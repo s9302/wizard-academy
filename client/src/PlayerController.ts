@@ -6,6 +6,16 @@
 //   slides that movement along walls, up small steps and slopes, and tells us
 //   whether we're standing on the ground.
 // - Gravity and jumping are just a vertical speed we manage ourselves.
+// - Weight: a real person takes a moment to get up to speed, to stop and to
+//   turn around. So the keys say how fast you'd *like* to go, and your actual
+//   speed moves toward that by so many m/s every second ("acceleration"). It
+//   takes about an eighth of a second: enough to feel solid, not sluggish.
+//   In the air you can still steer, a little more loosely.
+// - Standing on a floor, you're held at its exact height instead of being
+//   pressed into it by gravity: pushing a capsule along a floor it also pushes
+//   into makes the physics catch now and then, a stutter you can see.
+// - Stairs: the capsule pops up a step at a time. What you see (the camera and
+//   your body) glides up after it instead (see stepOffset).
 // - "Coyote time": you can still jump for a moment after walking off a ledge.
 //   "Jump buffering": pressing jump just before landing still counts. Both
 //   make platforming feel fair instead of frame-perfect.
@@ -35,15 +45,35 @@ import {
 } from "../../shared/src/constants.ts";
 import type { Input } from "./Input.ts";
 
-const COYOTE_TIME = 0.1; // seconds
-const JUMP_BUFFER_TIME = 0.12; // seconds
+const COYOTE_TIME = 0.12; // seconds
+const JUMP_BUFFER_TIME = 0.15; // seconds
 const DOUBLE_JUMP_SPEED = JUMP_SPEED * 0.85;
+// How fast your speed can change, in m/s per second.
+const GROUND_ACCEL = 65; // standing still to a full run in 0.12 s
+const GROUND_STOP = 80; // letting go of the keys: 0.1 s, 40 cm from a full run
+const GROUND_TURN = 110; // the other way: you dig your feet in
+const AIR_ACCEL = 52;
+const AIR_STOP = 38;
+const AIR_TURN = 78;
+// Pushing against a wall keeps this much speed, so you're over a ledge or up a
+// step the moment there's room.
+const WALL_PUSH = 2.5;
+const STEP_SMOOTH = 21; // how quickly you glide up after a stair step (higher: snappier)
+const STEP_MAX = 0.6; // m
 const DASH_SPEED = 22; // m/s, for DASH_TIME: about 3.5 m
 const DASH_TIME = 0.16;
 export const DASH_COOLDOWN = 2; // seconds
 
 export type Perks = { doubleJump: boolean; dash: boolean };
 const FLY_SPEED = 10; // m/s (Shift doubles it)
+
+// A floor under the player: its slope, and how high the capsule's center is
+// when standing on it.
+type Floor = { y: number; nx: number; ny: number; nz: number };
+const SKIN = 0.02; // the gap the physics keeps between you and everything (m)
+const HOVER = 0.002; // ...and a hair more over the floor, so moving along it is free (m)
+const MAX_CLIMB = (50 * Math.PI) / 180; // the steepest slope you can walk up
+const RISE_SPEED = 5.5; // m/s: running up a steep ramp, you gain height at most this fast
 
 export class PlayerController {
   // Interpolated position for rendering (see Game.ts for why).
@@ -54,6 +84,23 @@ export class PlayerController {
   private collider: RAPIER.Collider;
   private controller: RAPIER.KinematicCharacterController;
   private velocityY = 0;
+  // Speed over the ground (m/s), as steered by the keys (see steer).
+  private vel = { x: 0, z: 0 };
+  // How far you actually moved in the last step, per second: what your body's
+  // legs should be doing (nothing, if you're running into a wall).
+  readonly velocity = new THREE.Vector3();
+  private sinceLadder = Infinity; // seconds
+  private keepUp = false; // just teleported: no run-up needed
+  // Climbing stairs, what you see lags behind the capsule by this much (m),
+  // easing back to 0 on a spring.
+  private stepOffset = 0;
+  private stepSpeed = 0;
+  private stepBefore = 0;
+  // The floor right under you, and how far the capsule is off resting exactly
+  // on it (the physics is a centimeter or two loose; what you see isn't).
+  private floor: Floor | null = null;
+  private snug = 0;
+  private blocked = 0; // steps in a row spent pushing against something
   private grounded = false;
   private timeSinceGrounded = 0;
   private timeSinceJumpPressed = Infinity;
@@ -81,6 +128,7 @@ export class PlayerController {
   // Ladders and jump pads in this level (Phase 16).
   ladders: Ladder[] = [];
   jumpPads: JumpPad[] = [];
+  ladder: Ladder | null = null; // the one you're holding on to
   crouched = false;
   crouchBlend = 0; // 0 standing .. 1 crouched, eased (the camera and body use it)
   private standingShape = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS - 0.03);
@@ -98,9 +146,9 @@ export class PlayerController {
       this.body,
     );
 
-    this.controller = world.createCharacterController(0.02); // small skin gap
+    this.controller = world.createCharacterController(SKIN);
     this.controller.setUp({ x: 0, y: 1, z: 0 });
-    this.controller.setMaxSlopeClimbAngle((50 * Math.PI) / 180);
+    this.controller.setMaxSlopeClimbAngle(MAX_CLIMB);
     this.controller.setMinSlopeSlideAngle((55 * Math.PI) / 180);
     this.controller.enableAutostep(0.35, 0.2, false); // walk up stairs up to 35 cm
     this.controller.enableSnapToGround(0.3); // stick to the ground going down ramps
@@ -124,6 +172,12 @@ export class PlayerController {
     return this.grounded;
   }
 
+  // Off the ground long enough to look like it (not a bump in the floor), and
+  // not riding, flying or climbing.
+  get airborne(): boolean {
+    return !this.flying && !this.broom && !this.ladder && !this.grounded && this.timeSinceGrounded > 0.06;
+  }
+
   // Fell off the level; Game asks the server where to respawn.
   get fellOut(): boolean {
     return !this.flying && this.current.y < this.killY;
@@ -135,6 +189,11 @@ export class PlayerController {
     this.current.set(x, y, z);
     this.previous.copy(this.current);
     this.velocityY = 0;
+    this.velocity.set(0, 0, 0);
+    this.keepUp = true;
+    this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
+    this.floor = null;
+    this.ladder = null;
   }
 
   // A Knight's charge: rush flat along (x, z) at `speed` for `seconds`.
@@ -159,6 +218,8 @@ export class PlayerController {
   // Frost Nova: frozen solid, no walking or jumping (you can still fall).
   freeze(seconds: number): void {
     this.frozenLeft = Math.max(this.frozenLeft, seconds);
+    this.vel.x = this.vel.z = 0;
+    this.dashLeft = 0;
   }
 
   soar(seconds: number, climb: number, speedMul: number): void {
@@ -210,6 +271,7 @@ export class PlayerController {
   }
 
   // Admin flight: move freely in the look direction's plane, Space up, C down.
+  private flyVel = new THREE.Vector3();
   private fly(dt: number, input: Input): void {
     const speed = FLY_SPEED * (input.running ? 2 : 1);
     const sin = Math.sin(input.yaw);
@@ -220,11 +282,15 @@ export class PlayerController {
     const dy = (input.ascend ? 1 : 0) - (input.descend ? 1 : 0);
     input.consumeJump();
     this.velocityY = 0;
-    this.current.set(this.current.x + (dx / len) * speed * dt, this.current.y + dy * speed * dt, this.current.z + (dz / len) * speed * dt);
+    this.flyVel.lerp(this.tmp.set((dx / len) * speed, dy * speed, (dz / len) * speed), 1 - Math.exp(-dt * 9));
+    this.velocity.copy(this.flyVel);
+    this.current.addScaledVector(this.flyVel, dt);
     this.body.setNextKinematicTranslation(this.current);
     this.body.setTranslation(this.current, true);
     this.world.step();
   }
+
+  private tmp = new THREE.Vector3();
 
   // On a broom: forward follows your aim (look up to climb), Space and C go
   // straight up and down, and the broom eases into speed and drifts to a stop.
@@ -238,7 +304,7 @@ export class PlayerController {
     const sp = Math.sin(input.pitch);
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
-    const want = new THREE.Vector3(
+    const want = this.tmp.set(
       (-sin * cp * input.forward + cos * input.strafe) * speed,
       sp * input.forward * speed + ((input.ascend ? 1 : 0) - (input.descend ? 1 : 0)) * BROOM_CLIMB,
       (-cos * cp * input.forward - sin * input.strafe) * speed,
@@ -256,16 +322,101 @@ export class PlayerController {
     if (Math.abs(moved.z) < Math.abs(desired.z) * 0.5) this.broomVel.z = 0;
     const t = this.body.translation();
     this.current.set(t.x + moved.x, t.y + moved.y, t.z + moved.z);
+    this.velocity.set(moved.x / dt, moved.y / dt, moved.z / dt);
     this.body.setNextKinematicTranslation(this.current);
     this.world.step();
   }
 
-  // Get on or off. Getting off in the air, you fall.
+  // Get on or off, at the speed you were going. Getting off in the air, you fall.
   setBroom(on: boolean): void {
     if (on === this.broom) return;
     this.broom = on;
-    this.broomVel.set(0, 0, 0);
+    if (on) this.broomVel.set(this.vel.x, 0, this.vel.z);
+    else {
+      const k = Math.min(1, RUN_SPEED / (Math.hypot(this.broomVel.x, this.broomVel.z) || 1));
+      this.vel = { x: this.broomVel.x * k, z: this.broomVel.z * k };
+    }
     this.velocityY = 0;
+    this.ladder = null;
+  }
+
+  // Bring your speed over the ground toward (x, z), the speed the keys ask for.
+  private steer(x: number, z: number, top: number, dt: number): void {
+    const gx = x - this.vel.x;
+    const gz = z - this.vel.z;
+    const gap = Math.hypot(gx, gz);
+    if (gap < 1e-6) return;
+    const air = !this.grounded && this.timeSinceGrounded > COYOTE_TIME;
+    const stopping = x === 0 && z === 0;
+    const back = this.vel.x * x + this.vel.z * z < 0; // turning around
+    // (A faster class gets up to its speed in the same time.)
+    const rate = (stopping ? (air ? AIR_STOP : GROUND_STOP) : back ? (air ? AIR_TURN : GROUND_TURN) : air ? AIR_ACCEL : GROUND_ACCEL) * Math.max(1, top / RUN_SPEED);
+    const k = Math.min(1, (rate * dt) / gap);
+    this.vel.x += gx * k;
+    this.vel.z += gz * k;
+  }
+
+  // Ran into something: you only have the speed you actually got out of it.
+  private bump(wantX: number, wantZ: number, gotX: number, gotZ: number, dt: number): void {
+    const want = Math.hypot(wantX, wantZ);
+    if (want < 1e-5) return;
+    const ux = wantX / want;
+    const uz = wantZ / want;
+    // (Most of the way through: a slope, or a wall you're sliding along.)
+    this.blocked = (gotX * ux + gotZ * uz) / want > 0.3 ? 0 : this.blocked + 1;
+    if (this.blocked < 2) return;
+    const push = Math.min(WALL_PUSH, want / dt);
+    this.vel.x = gotX / dt + ux * push;
+    this.vel.z = gotZ / dt + uz * push;
+  }
+
+  // At the top of a ladder with a ledge or a low wall still ahead: the speed
+  // up that pulls you over it (0 if there's nothing to get over).
+  private pullUp(ladder: Ladder): number {
+    const feet = this.current.y - PLAYER_HALF_HEIGHT - PLAYER_RADIUS;
+    if (feet < ladder.pos[1] + ladder.height - 0.2) return 0;
+    const reach = 1.25;
+    const from = { x: this.current.x - Math.sin(ladder.yaw) * 0.6, y: feet + reach, z: this.current.z - Math.cos(ladder.yaw) * 0.6 };
+    const hit = this.world.castRay(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), reach, true, undefined, undefined, this.collider);
+    const rise = hit ? reach - hit.timeOfImpact : 0;
+    return rise > 0.05 && rise < 1.2 ? Math.sqrt(2 * GRAVITY * (rise + 0.12)) : 0;
+  }
+
+  // Everything the last move ran into was floor, not a wall or a step.
+  private onlyFloorTouched(): boolean {
+    for (let i = 0; i < this.controller.numComputedCollisions(); i++) {
+      const hit = this.controller.computedCollision(i);
+      if (hit && Math.abs(hit.normal1.y) < 0.98) return false;
+    }
+    return true;
+  }
+
+  // The floor under the middle of you, if it's one you can walk on.
+  private floorUnder(p: THREE.Vector3): Floor | null {
+    const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(p, { x: 0, y: -1, z: 0 }), 1.6, true, undefined, undefined, this.collider);
+    if (!hit || hit.normal.y < Math.cos(MAX_CLIMB)) return null;
+    // On a slope the round bottom of the capsule touches uphill of its middle.
+    const y = p.y - hit.timeOfImpact + PLAYER_HALF_HEIGHT + (PLAYER_RADIUS + SKIN) / hit.normal.y;
+    return { y, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z };
+  }
+
+  // Work out the height to draw you at. On a floor that's its exact height; a
+  // stair step up or down at once is remembered, and eased away on a spring.
+  private settle(before: number, floorBefore: Floor | null, onFloor: boolean, dx: number, dz: number, dt: number): void {
+    const oldSnug = this.snug;
+    this.floor = this.grounded ? this.floorUnder(this.current) : null;
+    const off = this.floor ? this.floor.y - this.current.y : 0;
+    this.snug = Math.abs(off) < 0.05 ? off : 0;
+    let jump: number;
+    if (onFloor && this.grounded) {
+      const slope = (rise(floorBefore, dx, dz) + rise(this.floor, dx, dz)) / 2;
+      jump = this.current.y + this.snug - before - slope;
+    } else jump = this.snug - oldSnug; // jumped off, or landed
+    this.stepBefore = this.stepOffset + oldSnug;
+    if (Math.abs(jump) > 0.002) this.stepOffset = Math.max(-STEP_MAX, Math.min(STEP_MAX, this.stepOffset - jump));
+    const w = STEP_SMOOTH;
+    this.stepSpeed += (-2 * w * this.stepSpeed - w * w * this.stepOffset) * dt;
+    this.stepOffset += this.stepSpeed * dt;
   }
 
   // Advance one fixed physics step of length dt seconds.
@@ -324,13 +475,21 @@ export class PlayerController {
       this.dashCooldown = DASH_COOLDOWN;
       this.events.dashed = true;
     }
-    let hx = dx * speed;
-    let hz = dz * speed;
+    if (this.keepUp) {
+      // Just arrived somewhere: go on as if nothing happened.
+      this.keepUp = false;
+      this.vel = { x: dx * speed, z: dz * speed };
+    } else this.steer(dx * speed, dz * speed, speed, dt);
+    let hx = this.vel.x;
+    let hz = this.vel.z;
     if (this.dashLeft > 0) {
       this.dashLeft -= dt;
       hx = this.dashDir.x * this.burstSpeed;
       hz = this.dashDir.z * this.burstSpeed;
       this.velocityY = Math.max(this.velocityY, 0); // no falling mid-dash
+      // Come out of it at a run (or a walk, if you aren't running) and ease off.
+      const out = Math.min(this.burstSpeed, Math.max(WALK_SPEED, speed));
+      this.vel = { x: this.dashDir.x * out, z: this.dashDir.z * out };
     }
 
     // Gravity.
@@ -340,13 +499,17 @@ export class PlayerController {
     // Ladders: W climbs, S goes down, nothing holds on. Jumping lets go.
     const here: [number, number, number] = [this.current.x, this.current.y, this.current.z];
     const ladder = this.ladders.find((l) => onLadder(here, l));
+    this.ladder = null;
     if (ladder && this.timeSinceJumpPressed > 0.05 && !frozen) {
       const climb = input.forward * CLIMB_SPEED;
       if (climb !== 0 || !this.grounded) {
         this.velocityY = climb;
         this.events.climbing = climb !== 0;
+        this.ladder = ladder;
+        if (climb > 0) this.velocityY = Math.max(climb, this.pullUp(ladder));
       }
     }
+    this.sinceLadder = this.ladder ? 0 : this.sinceLadder + dt;
     // Jump pads: straight up.
     if (this.grounded && this.velocityY <= 0) {
       const pad = this.jumpPads.find((j) => onPad(here, j.pos, PAD_RADIUS));
@@ -357,19 +520,46 @@ export class PlayerController {
     }
 
     const desired = { x: hx * dt, y: this.velocityY * dt, z: hz * dt };
+    const onFloor = this.grounded && this.velocityY <= 0;
+    const floorBefore = this.floor;
+    if (onFloor && floorBefore) {
+      // Uphill, the same speed along the slope is less over the ground.
+      const flat = Math.hypot(hx, hz);
+      const grade = flat > 0.01 ? rise(floorBefore, hx, hz) / flat : 0;
+      if (grade > 0) {
+        const k = Math.min(1 / Math.hypot(1, grade), RISE_SPEED / (flat * grade));
+        desired.x *= k;
+        desired.z *= k;
+      }
+      // Follow the floor, easing out any error in height (standing on an edge
+      // it isn't an error; snapping to the ground takes care of those).
+      const off = floorBefore.y + HOVER - this.current.y;
+      desired.y = rise(floorBefore, desired.x, desired.z) + (Math.abs(off) < 0.05 ? off : 0);
+    }
     this.controller.computeColliderMovement(this.collider, desired);
-    const moved = this.controller.computedMovement();
+    let moved = this.controller.computedMovement();
+    if (onFloor && Math.hypot(moved.x, moved.z) < Math.hypot(desired.x, desired.z) * 0.6 && this.onlyFloorTouched()) {
+      // The floor itself caught us, with nothing in the way: once more, a
+      // little higher.
+      desired.y += 0.01;
+      this.controller.computeColliderMovement(this.collider, desired);
+      moved = this.controller.computedMovement();
+    }
     const wasGrounded = this.grounded;
     this.grounded = this.controller.computedGrounded();
     if (this.grounded && !wasGrounded && this.velocityY < 0) this.events.landed = Math.max(this.events.landed, -this.velocityY);
     if (this.grounded) this.events.walked += Math.hypot(moved.x, moved.z);
+    if (this.dashLeft <= 0 && this.sinceLadder > 0.4) this.bump(desired.x, desired.z, moved.x, moved.z, dt);
+    this.velocity.set(moved.x / dt, moved.y / dt, moved.z / dt);
 
     if (this.grounded && this.velocityY < 0) this.velocityY = 0;
     // Bumped our head on a ceiling: stop rising.
     if (this.velocityY > 0 && moved.y < desired.y * 0.5) this.velocityY = 0;
 
     const t = this.body.translation();
+    const before = this.current.y + this.snug;
     this.current.set(t.x + moved.x, t.y + moved.y, t.z + moved.z);
+    this.settle(before, floorBefore, onFloor, moved.x, moved.z, dt);
     this.body.setNextKinematicTranslation(this.current);
     this.world.step();
   }
@@ -378,4 +568,15 @@ export class PlayerController {
   interpolate(alpha: number): THREE.Vector3 {
     return this.renderPosition.lerpVectors(this.previous, this.current, alpha);
   }
+
+  // How far from there the camera and your body should be drawn: on the floor
+  // exactly, and gliding up stairs as if they were a slope.
+  stepLag(alpha: number): number {
+    return this.stepBefore + (this.stepOffset + this.snug - this.stepBefore) * alpha;
+  }
+}
+
+// The height a floor gains over (dx, dz).
+function rise(f: Floor | null, dx: number, dz: number): number {
+  return f ? -(f.nx * dx + f.nz * dz) / f.ny : 0;
 }
