@@ -103,11 +103,15 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   }
 
   // Bots move by setting their position directly; relay it like a real move.
-  protected moveBot(me: Player, p: Player["p"], ry: number, now: number): void {
+  protected moveBot(me: Player, p: Player["p"], ry: number, now: number, how: { air?: boolean; climbing?: boolean; look?: number } = {}): void {
     const from = me.p;
     me.p = p;
     me.ry = ry;
-    this.relayMove(me, now);
+    me.air = !!how.air;
+    me.ladder = !!how.climbing;
+    me.look = Math.round((how.look ?? 0) * 100) / 100;
+    me.at = me.timer.moved(now);
+    this.relayMove(me);
     this.onPlayerMoved(me, from, p, now);
   }
 

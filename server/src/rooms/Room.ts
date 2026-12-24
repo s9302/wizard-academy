@@ -11,6 +11,7 @@ import { awardXp } from "../accounts.ts";
 import type { Peer } from "../Connection.ts";
 import { SlidingWindowLimiter } from "../limits.ts";
 import { MoveCheck } from "../MoveCheck.ts";
+import { MoveTimer } from "../MoveTimer.ts";
 
 // A few rejected moves can happen to anyone on a bad connection; this many in
 // a short time means a cheat client.
@@ -23,6 +24,11 @@ export type Player = {
   ry: number;
   crouch?: boolean; // crouching: 0.6 m shorter (p is still the standing center)
   broom?: boolean; // riding a broom (only where the room allows them)
+  air?: boolean; // jumping or falling, and
+  ladder?: boolean; // climbing: only for how others see them
+  look?: number; // how far up or down they're looking, radians
+  at: number; // when they were at p (server clock)
+  timer: MoveTimer;
   tp: number; // how many times the server has teleported this player
   moveCheck: MoveCheck;
 };
@@ -110,7 +116,7 @@ export abstract class Room {
   join(conn: Peer, from?: string): void {
     const arrival = from ? this.arrivalPoint(from) : null;
     const spawn = arrival?.p ?? this.spawnPoint();
-    const player: Player = { conn, p: spawn, ry: arrival?.yaw ?? 0, tp: 0, moveCheck: new MoveCheck() };
+    const player: Player = { conn, p: spawn, ry: arrival?.yaw ?? 0, tp: 0, moveCheck: new MoveCheck(), at: Date.now(), timer: new MoveTimer() };
 
     conn.send({
       t: "welcome",
@@ -183,8 +189,10 @@ export abstract class Room {
     player.tp += 1;
     player.p = p;
     player.moveCheck.reset();
+    player.air = player.ladder = false;
+    player.at = player.timer.moved(Date.now());
     player.conn.send({ t: "teleport", p, tp: player.tp, yaw });
-    this.relayMove(player, Date.now());
+    this.relayMove(player);
   }
 
   // Can players ride brooms here? (The academy and ditchquid say yes.)
@@ -218,7 +226,11 @@ export abstract class Room {
     player.ry = msg.ry;
     player.crouch = !!msg.c;
     player.broom = player.moveCheck.broom;
-    this.relayMove(player, now);
+    player.air = !!msg.a;
+    player.ladder = !!msg.l;
+    player.look = msg.rx;
+    player.at = player.timer.at(msg.ct, now);
+    this.relayMove(player);
     this.onPlayerMoved(player, from, msg.p, now);
     if (player.conn.room === this && this.players.get(player.conn.id) === player && player.tp === msg.tp) this.checkFeatures(player, now);
   }
@@ -254,10 +266,13 @@ export abstract class Room {
 
   // Tell everyone else where this player is now. (The battle royale skips
   // this while someone has vanished, so nobody's game even knows.)
-  protected relayMove(player: Player, now: number): void {
-    const moved: MovedMsg = { t: "moved", id: player.conn.id, p: player.p, ry: player.ry, time: now };
+  protected relayMove(player: Player): void {
+    const moved: MovedMsg = { t: "moved", id: player.conn.id, p: player.p, ry: player.ry, time: player.at };
     if (player.crouch) moved.c = true;
     if (player.broom) moved.b = true;
+    if (player.air) moved.a = true;
+    if (player.ladder) moved.l = true;
+    if (player.look) moved.rx = player.look;
     this.broadcast(moved, player.conn.id);
   }
 

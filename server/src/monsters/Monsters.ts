@@ -6,11 +6,15 @@
 // swing (the client shows it rearing back), and only if you're still in
 // reach when the wind-up ends does it land. Backing off or jumping away
 // in time dodges it.
+//
+// How each kind moves (GAIT): a wolf is off like a shot and turns on a dime, a
+// golem gathers speed slowly and has to turn around first.
 
 import { MAX_MONSTERS, MONSTER_ID_BASE, MONSTER_KINDS, type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../../../shared/src/monsters.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
-import { followPath, type Vec2 } from "../bots/followPath.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
+import { Trail } from "../Trail.ts";
+import { angleBetween, type Body, halt, type Legs, newBody, stride, turnTo, type Vec2, yawOf } from "../bots/stride.ts";
 
 export type Prey = { id: number; p: Vec3 };
 
@@ -33,7 +37,7 @@ type Monster = {
   id: number;
   kind: MonsterKind;
   p: Vec3;
-  ry: number;
+  body: Body; // its speed, and which way it faces
   hp: number;
   path: Vec2[];
   goal: Vec2 | null;
@@ -51,6 +55,22 @@ type Monster = {
   push: { v: Vec3; until: number } | null;
   // In a pit or a black hole: walks at a crawl until then.
   slowUntil?: number;
+  // Where it has been lately, for shots at where someone saw it.
+  trail: Trail;
+  // Where its prey was last tick, and how fast it was going (to keep up with it).
+  chased: { id: number; p: Vec3; vx: number; vz: number } | null;
+};
+
+// accel: m/s per second. turn: radians per second.
+const GAIT: Record<MonsterKind, { accel: number; turn: number }> = {
+  slime: { accel: 14, turn: 5 },
+  wolf: { accel: 24, turn: 7.5 },
+  skeleton: { accel: 20, turn: 6.5 },
+  zombie: { accel: 7, turn: 3.4 },
+  imp: { accel: 11, turn: 6 },
+  witch: { accel: 8, turn: 4.5 },
+  dragon: { accel: 6, turn: 2.8 },
+  golem: { accel: 5, turn: 2.6 },
 };
 
 const SPAWN_CLEARANCE = 12; // meters from any player
@@ -71,6 +91,7 @@ export class Monsters {
   private spawned = 0;
   private lastBroadcast = 0;
   private sentEmpty = true;
+  private news = false; // someone just raised a claw: tell everyone now
 
   constructor(host: MonsterHost) {
     this.host = host;
@@ -130,8 +151,8 @@ export class Monsters {
     return [...this.monsters.values()].map((m) => ({
       id: m.id,
       kind: m.kind,
-      p: m.p,
-      ry: Math.round(m.ry * 100) / 100,
+      p: [cm(m.p[0]), cm(m.p[1]), cm(m.p[2])],
+      ry: Math.round(m.body.ry * 100) / 100,
       hp: m.hp,
       attacking: m.windupUntil > 0,
       owner: m.owner,
@@ -139,9 +160,10 @@ export class Monsters {
     }));
   }
 
-  // For hit tests: id, center, radius.
-  bodies(): { id: number; p: Vec3; radius: number; height: number }[] {
-    return [...this.monsters.values()].map((m) => ({ id: m.id, p: m.p, radius: MONSTERS[m.kind].radius, height: MONSTERS[m.kind].height }));
+  // For hit tests: id, center, radius. ago: where they were that many ms back.
+  bodies(ago = 0): { id: number; p: Vec3; radius: number; height: number }[] {
+    const when = Date.now() - ago;
+    return [...this.monsters.values()].map((m) => ({ id: m.id, p: (ago && m.trail.at(when)) || m.p, radius: MONSTERS[m.kind].radius, height: MONSTERS[m.kind].height }));
   }
 
   has(id: number): boolean {
@@ -175,8 +197,10 @@ export class Monsters {
       if (m.push) this.fly(m, now, dt);
       else this.think(m, prey, now, dt);
     }
-    this.separate();
-    if (now - this.lastBroadcast < BROADCAST_MS) return null;
+    this.separate(dt);
+    for (const m of this.monsters.values()) m.trail.add(now, m.p);
+    if (now - this.lastBroadcast < BROADCAST_MS && !this.news) return null;
+    this.news = false;
     if (!this.monsters.size && this.sentEmpty) return null;
     this.lastBroadcast = now;
     this.sentEmpty = this.monsters.size === 0;
@@ -251,7 +275,9 @@ export class Monsters {
       id: nextId++,
       kind,
       p,
-      ry: Math.random() * Math.PI * 2,
+      body: newBody(Math.random() * Math.PI * 2),
+      trail: new Trail(),
+      chased: null,
       hp: MONSTERS[kind].hp,
       path: [],
       goal: null,
@@ -272,6 +298,7 @@ export class Monsters {
     const m = this.monsters.get(id);
     if (!m) return;
     m.push = { v: [...v], until: Date.now() + seconds * 1000 };
+    m.body = newBody(m.body.ry);
     m.windupUntil = 0;
     m.windupTarget = null;
     m.path = [];
@@ -310,11 +337,18 @@ export class Monsters {
       const hostile = m.owner === undefined ? o.owner !== undefined : o.owner === undefined || (o.owner !== m.owner && !this.host.friendly?.(m.owner, o.owner));
       if (hostile) prey.push({ id: o.id, p: o.p });
     }
+    const gait = GAIT[m.kind];
     // Finishing an attack.
     if (m.windupUntil) {
-      if (now < m.windupUntil) return; // rooted while it swings
-      m.windupUntil = 0;
       const t = prey.find((p) => p.id === m.windupTarget);
+      if (now < m.windupUntil) {
+        // Rooted while it swings, but it keeps its eyes on them.
+        this.hold(m, dt);
+        if (t) turnTo(m.body, yawOf(t.p[0] - m.p[0], t.p[2] - m.p[2]), gait.turn, dt);
+        return;
+      }
+      m.windupUntil = 0;
+      this.news = true;
       if (t && def.ranged) {
         // Throw it where they are now (they had the windup to move).
         if (this.inReach(m, t.p, 2)) this.host.shoot?.(m.id, [m.p[0], m.p[1] + 0.3, m.p[2]], t.p, m.dmgMul ?? 1);
@@ -338,14 +372,17 @@ export class Monsters {
       }
     }
     m.target = best?.id ?? null;
+    this.watch(m, best, dt);
     if (best) {
-      m.ry = Math.atan2(-(best.p[0] - m.p[0]), -(best.p[2] - m.p[2]));
+      const toward = yawOf(best.p[0] - m.p[0], best.p[2] - m.p[2]);
       const ranged = def.ranged;
       const see = !ranged || (this.host.canSee?.([m.p[0], m.p[1] + 0.3, m.p[2]], best.p) ?? true);
       if (this.inReach(m, best.p, 0) && see && now >= m.nextAttack) {
         m.windupUntil = now + def.windupMs;
         m.windupTarget = best.id;
-        return;
+        this.news = true;
+        turnTo(m.body, toward, gait.turn, dt);
+        return this.hold(m, dt);
       }
       if (ranged && see && bestD <= ranged.range) {
         // In range with a clear shot: keep your distance, else hold still.
@@ -353,17 +390,31 @@ export class Monsters {
           const away = Math.atan2(m.p[0] - best.p[0], m.p[2] - best.p[2]);
           const goal: Vec2 = [m.p[0] + Math.sin(away) * 4, m.p[2] + Math.cos(away) * 4];
           if (this.host.grid().isWalkable(goal[0], goal[1]) && (now >= m.replanAt || !m.path.length)) this.plan(m, goal, now);
-          this.walk(m, def.speed, dt, false);
-        }
+          this.walk(m, def.speed, dt, false, toward);
+        } else this.hold(m, dt);
+        turnTo(m.body, toward, gait.turn, dt);
         return;
       }
       const goal: Vec2 = [best.p[0], best.p[2]];
       if (now >= m.replanAt || !m.goal || Math.hypot(goal[0] - m.goal[0], goal[1] - m.goal[1]) > 2) this.plan(m, goal, now);
-      this.walk(m, def.speed, dt, true);
+      // Close by, or flying with them in sight, it looks at them; else where it's going.
+      this.walk(m, def.speed, dt, true, bestD < def.reach + 1.5 || (def.fly !== undefined && see) ? toward : undefined);
     } else {
       // Nobody around: amble somewhere.
       if (!m.path.length || now >= m.replanAt) this.plan(m, this.host.grid().randomSpot(), now + 5000);
       this.walk(m, def.speed * 0.45, dt, false);
+    }
+  }
+
+  // How fast is its prey moving?
+  private watch(m: Monster, prey: Prey | null, dt: number): void {
+    const last = m.chased;
+    if (!prey) m.chased = null;
+    else if (!last || last.id !== prey.id || dt <= 0) m.chased = { id: prey.id, p: prey.p, vx: 0, vz: 0 };
+    else {
+      const [vx, vz] = [(prey.p[0] - last.p[0]) / dt, (prey.p[2] - last.p[2]) / dt];
+      const k = Math.hypot(vx, vz) > 15 ? 0 : 1 - Math.exp(-dt * 8); // (faster than that is a teleport)
+      m.chased = { id: prey.id, p: prey.p, vx: last.vx + (vx - last.vx) * k, vz: last.vz + (vz - last.vz) * k };
     }
   }
 
@@ -385,7 +436,7 @@ export class Monsters {
     if (!ok) return;
     const nx = m.p[0] + ok[0];
     const nz = m.p[2] + ok[1];
-    const floor = grid.floorAt(nx, nz);
+    const floor = grid.smoothFloorAt(nx, nz);
     m.p = [nx, Number.isNaN(floor) ? m.p[1] : floor + rideHeight(MONSTERS[m.kind]), nz];
   }
 
@@ -417,19 +468,48 @@ export class Monsters {
     m.replanAt = now + REPLAN_MS * (0.8 + Math.random() * 0.4);
   }
 
+  private legs(m: Monster, speed: number, stop: number): Legs {
+    const def = MONSTERS[m.kind];
+    return { speed, accel: GAIT[m.kind].accel, stop, height: rideHeight(def), fly: def.fly !== undefined, heading: def.ranged ? undefined : m.body.ry };
+  }
+
   // Follow the path; the last stretch stops short of whoever it's chasing.
-  private walk(m: Monster, speed: number, dt: number, chasing: boolean): void {
+  // facing: look that way meanwhile (omit: where it's going).
+  private walk(m: Monster, speed: number, dt: number, chasing: boolean, facing?: number): void {
     const def = MONSTERS[m.kind];
     if (m.slowUntil !== undefined && Date.now() < m.slowUntil) speed *= 0.4;
     // (A ranged one comes right in: it stops on its own once it has a clear shot.)
     const stop = chasing ? (def.ranged ? 1.5 : def.reach * 0.7) : 0;
-    const moved = followPath(this.host.grid(), m.p, m.path, speed, dt, stop, rideHeight(def));
-    m.p = moved.p;
-    if (!chasing && moved.dir) m.ry = Math.atan2(-moved.dir[0], -moved.dir[1]);
+    const next = m.path[0];
+    if (facing !== undefined) turnTo(m.body, facing, GAIT[m.kind].turn, dt);
+    else if (next && Math.hypot(next[0] - m.p[0], next[1] - m.p[2]) > 0.2) {
+      // Into the corner like something with a body: between where it's moving
+      // and where it's headed.
+      const ahead = yawOf(next[0] - m.p[0], next[1] - m.p[2]);
+      const moving = Math.hypot(m.body.vx, m.body.vz) > 0.5 ? yawOf(m.body.vx, m.body.vz) : ahead;
+      turnTo(m.body, moving + angleBetween(moving, ahead) * 0.5, GAIT[m.kind].turn, dt);
+    }
+    const legs = this.legs(m, speed, stop);
+    if (chasing && m.chased) {
+      const { p, vx, vz } = m.chased;
+      const d = Math.hypot(p[0] - m.p[0], p[2] - m.p[2]) || 1;
+      legs.lead = Math.max(0, (vx * (p[0] - m.p[0]) + vz * (p[2] - m.p[2])) / d);
+    }
+    m.p = stride(this.host.grid(), m.p, m.path, m.body, legs, dt);
+    if (m.body.stuck > 12) {
+      m.body.stuck = 0;
+      m.replanAt = 0;
+    }
+  }
+
+  // Stand (coming to a stop first).
+  private hold(m: Monster, dt: number): void {
+    m.p = halt(this.host.grid(), m.p, m.body, this.legs(m, 0, 0), dt);
   }
 
   // Monsters push each other apart a little, so a pack doesn't stack up.
-  private separate(): void {
+  private separate(dt: number): void {
+    const grid = this.host.grid();
     const list = [...this.monsters.values()];
     for (let i = 0; i < list.length; i++) {
       for (let j = i + 1; j < list.length; j++) {
@@ -440,10 +520,16 @@ export class Monsters {
         const dz = b.p[2] - a.p[2];
         const d = Math.hypot(dx, dz);
         if (d >= min || d < 1e-3) continue;
-        const push = (min - d) / 2;
-        a.p = [a.p[0] - (dx / d) * push, a.p[1], a.p[2] - (dz / d) * push];
-        b.p = [b.p[0] + (dx / d) * push, b.p[1], b.p[2] + (dz / d) * push];
+        // (Gently: a shove, not a jump.)
+        const push = Math.min((min - d) / 2, 2.4 * dt);
+        for (const [m, way] of [[a, -1], [b, 1]] as const) {
+          const x = m.p[0] + (dx / d) * push * way;
+          const z = m.p[2] + (dz / d) * push * way;
+          if (grid.isWalkable(x, z)) m.p = [x, m.p[1], z];
+        }
       }
     }
   }
 }
+
+const cm = (n: number) => Math.round(n * 100) / 100;

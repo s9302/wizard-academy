@@ -82,7 +82,8 @@ export class ChaseBot extends BotWalker {
       this.wander(now);
     }
 
-    return { p: this.step(me.p, speed, view.dt), ry: this.ry, tag, grapple };
+    const p = this.step(me.p, speed, view.dt);
+    return { p, ry: this.ry, tag, grapple };
   }
 
   // Of a handful of random spots, the one furthest from the chasers, ignoring

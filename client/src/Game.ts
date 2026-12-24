@@ -502,7 +502,7 @@ export class Game {
         break;
       case "moved":
         this.clock.note(msg.time);
-        this.remotes.push(msg.id, msg.p, msg.ry, msg.time, !!msg.c, !!msg.b);
+        this.remotes.push(msg.id, msg.p, msg.ry, msg.time, { crouch: !!msg.c, broom: !!msg.b, air: !!msg.a, ladder: !!msg.l, pitch: msg.rx ?? 0 });
         break;
       case "leave":
         this.remotes.remove(msg.id);
@@ -1070,8 +1070,9 @@ export class Game {
     }
 
     // Camera follows the interpolated player position.
-    const pos = this.player.interpolate(this.accumulator / FIXED_DT);
-    this.camera.position.set(pos.x, pos.y + this.eyeHeight(), pos.z);
+    const alpha = this.accumulator / FIXED_DT;
+    const pos = this.player.interpolate(alpha);
+    this.camera.position.set(pos.x, pos.y + this.player.stepLag(alpha) + this.eyeHeight(), pos.z);
     if (performance.now() < this.spinUntil) this.input.yaw += 9 * dt;
     this.camera.rotation.set(this.input.pitch, this.input.yaw, performance.now() < this.invertUntil ? Math.PI : 0);
     if (performance.now() < this.giantUntil) this.camera.position.y += 1.1; // see over things
@@ -1097,11 +1098,15 @@ export class Game {
     this.sendTimer += dt * 1000;
     if (this.sendTimer >= NET_INTERVAL_MS) {
       this.sendTimer %= NET_INTERVAL_MS;
-      const p = this.player.position;
-      const position: Vec3 = [round(p.x), round(p.y), round(p.z)];
-      const move: MoveMsg = { t: "move", p: position, ry: round(wrapAngle(this.input.yaw)), tp: this.teleportCount };
+      // (What this frame shows, and when: see server/src/MoveTimer.ts.)
+      const position: Vec3 = [round(pos.x), round(pos.y + this.player.stepLag(alpha)), round(pos.z)];
+      const move: MoveMsg = { t: "move", p: position, ry: round(wrapAngle(this.input.yaw)), tp: this.teleportCount, ct: Math.round(now * 10) / 10 };
       if (this.player.crouched) move.c = true;
       if (this.player.broom) move.b = true;
+      if (this.player.airborne) move.a = true;
+      if (this.player.ladder) move.l = true;
+      const pitch = Math.round(this.input.pitch * 100) / 100;
+      if (pitch) move.rx = pitch;
       this.net.send(move);
     }
 

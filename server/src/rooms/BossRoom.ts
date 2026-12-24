@@ -46,7 +46,7 @@ export class BossRoom extends RoyaleRoom {
       fighters: () => (this.state !== "playing" ? [] : [...this.players.values()].filter((p) => this.alive.has(p.conn.id)).map((p) => ({ id: p.conn.id, p: p.p }))),
       hurt: (id, by, amount) => {
         const target = this.players.get(id);
-        if (target) this.damage(target, amount, null, this.boss.body(BOSS_BODY_ID)?.p, `was struck down by ${by}`);
+        if (target) this.damage(target, amount, null, this.boss.target(BOSS_BODY_ID)?.p, `was struck down by ${by}`);
       },
       defeated: (ids) => this.victory(ids),
       broadcast: (msg) => this.broadcast(msg),
@@ -54,7 +54,7 @@ export class BossRoom extends RoyaleRoom {
       grid: () => navGridFor(this.level),
       summon: (kind, near, n) => {
         this.monsters.summon(kind, near, n);
-        this.broadcast({ t: "monsters", list: this.monsters.list() });
+        this.broadcast({ t: "monsters", list: this.monsters.list(), time: Date.now() });
       },
       summoned: () => this.monsters.countOf("wolf"),
     });
@@ -107,7 +107,7 @@ export class BossRoom extends RoyaleRoom {
   protected override onRoundEnded(): void {
     super.onRoundEnded();
     this.monsters.clearAll();
-    this.broadcast({ t: "monsters", list: [] });
+    this.broadcast({ t: "monsters", list: [], time: Date.now() });
   }
 
   protected override results(): { title: string; lines: string[] } {
@@ -140,9 +140,9 @@ export class BossRoom extends RoyaleRoom {
     this.boss.step(now, dt);
   }
 
-  protected override bodies(): Body[] {
-    const body = this.boss.body(BOSS_BODY_ID);
-    return body ? [...super.bodies(), body] : super.bodies();
+  protected override bodies(ago = 0): Body[] {
+    const body = this.boss.target(BOSS_BODY_ID, ago);
+    return body ? [...super.bodies(ago), body] : super.bodies(ago);
   }
 
   protected override hitOther(id: number, amount: number, by: Player | null): boolean {

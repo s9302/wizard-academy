@@ -9,7 +9,7 @@
 // little per cell, so bots walk up them like anyone else.
 
 import { segmentHitsBox } from "../../../shared/src/levels/geometry.ts";
-import type { Box, Level } from "../../../shared/src/levels/types.ts";
+import type { Box, Ladder, Level } from "../../../shared/src/levels/types.ts";
 
 const CELL = 0.5; // meters
 const CLIMB = 1.0; // the most a bot will hop up between cells (jump height ~1.2)
@@ -22,8 +22,8 @@ type Vec2 = [number, number]; // x, z
 // through a teleporter. A waypoint reached by one carries its kind (and the
 // floor height there).
 export type LinkKind = "ladder" | "pad" | "teleport";
-export type Waypoint = Vec2 & { link?: LinkKind; y?: number };
-type Link = { to: number; kind: LinkKind };
+export type Waypoint = Vec2 & { link?: LinkKind; y?: number; ladder?: Ladder };
+type Link = { to: number; kind: LinkKind; ladder?: Ladder };
 
 // Rotate a vector by euler angles the way three.js does (order XYZ:
 // matrix = Rx * Ry * Rz, so Rz applies first).
@@ -188,10 +188,10 @@ export class NavGrid {
     return best;
   }
 
-  private addLink(from: number, to: number, kind: LinkKind): void {
+  private addLink(from: number, to: number, kind: LinkKind, ladder?: Ladder): void {
     if (from < 0 || to < 0 || from === to) return;
     const list = this.links.get(from) ?? [];
-    list.push({ to, kind });
+    list.push({ to, kind, ladder });
     this.links.set(from, list);
   }
 
@@ -202,8 +202,8 @@ export class NavGrid {
       const fz = -Math.cos(l.yaw);
       const foot = this.standAt(l.pos[0] - fx * 0.8, l.pos[2] - fz * 0.8, l.pos[1], nearWall);
       const top = this.standAt(l.pos[0] + fx * 0.9, l.pos[2] + fz * 0.9, l.pos[1] + l.height, nearWall);
-      this.addLink(foot, top, "ladder");
-      this.addLink(top, foot, "ladder");
+      this.addLink(foot, top, "ladder", l);
+      this.addLink(top, foot, "ladder", l);
     }
     // Jump pads: up onto the nearest ledge the launch can reach.
     for (const pad of level.jumpPads ?? []) {
@@ -314,6 +314,26 @@ export class NavGrid {
     return i < 0 ? NaN : this.floor[i];
   }
 
+  // The same, blended between the cells around the point, so a ramp is a slope
+  // instead of a row of little steps. (Ledges stay ledges.)
+  smoothFloorAt(x: number, z: number): number {
+    const own = this.floorAt(x, z);
+    if (Number.isNaN(own)) return own;
+    const cx = (x - this.minX) / CELL - 0.5;
+    const cz = (z - this.minZ) / CELL - 0.5;
+    const c0 = Math.floor(cx);
+    const r0 = Math.floor(cz);
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      const c = c0 + (k & 1);
+      const r = r0 + (k >> 1);
+      const weight = (k & 1 ? cx - c0 : 1 - cx + c0) * (k >> 1 ? cz - r0 : 1 - cz + r0);
+      const f = c < 0 || r < 0 || c >= this.cols || r >= this.rows ? NaN : this.floor[r * this.cols + c];
+      sum += weight * (Math.abs(f - own) < 0.45 ? f : own); // (NaN, or a ledge: our own height)
+    }
+    return sum;
+  }
+
   // Can you stand here and walk from here to the rest of the level?
   isWalkable(x: number, z: number): boolean {
     const i = this.cellAt(x, z);
@@ -352,6 +372,13 @@ export class NavGrid {
   // straight runs), or null if there's no way there.
   // useLinks: false for monsters and bosses (they walk everywhere).
   findPath(from: Vec2, to: Vec2, useLinks = true): Waypoint[] | null {
+    const path = this.search(from, to, useLinks);
+    // Starting off the map (thrown there, or a wall went up around it): back on first.
+    if (path && !this.isWalkable(from[0], from[1])) path.unshift(this.center(this.nearestWalkable(from[0], from[1])));
+    return path;
+  }
+
+  private search(from: Vec2, to: Vec2, useLinks: boolean): Waypoint[] | null {
     const start = this.nearestWalkable(from[0], from[1]);
     const goal = this.nearestWalkable(to[0], to[1]);
     if (start < 0 || goal < 0) return null;
@@ -364,7 +391,7 @@ export class NavGrid {
     };
     const cost = new Map<number, number>([[start, 0]]);
     const cameFrom = new Map<number, number>();
-    const via = new Map<number, LinkKind>(); // reached by a link (not a step)
+    const via = new Map<number, Link>(); // reached by a link (not a step)
     const open = new MinHeap();
     open.push(start, heuristic(start));
     const closed = new Set<number>();
@@ -395,7 +422,7 @@ export class NavGrid {
         if (g < (cost.get(j) ?? Infinity)) {
           cost.set(j, g);
           cameFrom.set(j, i);
-          via.set(j, l.kind);
+          via.set(j, l);
           open.push(j, g + heuristic(j));
         }
       }
@@ -413,7 +440,8 @@ export class NavGrid {
       const seg = cells.slice(segStart, k);
       if (segStart > 0) {
         const wp = this.center(seg[0]) as Waypoint;
-        wp.link = via.get(seg[0]);
+        wp.link = via.get(seg[0])!.kind;
+        wp.ladder = via.get(seg[0])!.ladder;
         wp.y = this.floor[seg[0]];
         out.push(wp);
       }
@@ -443,6 +471,21 @@ export class NavGrid {
     const i = this.cellAt(a[0], a[1]);
     const j = this.cellAt(b[0], b[1]);
     return i >= 0 && j >= 0 && this.open(i) && this.straightWalk(i, j);
+  }
+
+  // The same, but up and down ramps too: nothing on the way that takes a hop
+  // or a drop.
+  walkLine(a: Vec2, b: Vec2): boolean {
+    let i = this.cellAt(a[0], a[1]);
+    if (i < 0 || !this.open(i)) return false;
+    const steps = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / (CELL / 4));
+    for (let s = 1; s <= steps; s++) {
+      const j = this.cellAt(a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps);
+      if (j === i) continue;
+      if (j < 0 || !this.open(j) || Math.abs(this.floor[j] - this.floor[i]) > 0.4) return false;
+      i = j;
+    }
+    return true;
   }
 
   private straightWalk(a: number, b: number): boolean {

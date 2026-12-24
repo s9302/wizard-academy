@@ -14,9 +14,11 @@ import { DQ, type Hoop } from "../../../shared/src/ditchquid.ts";
 import { BROOM_SPEED, EYE_HEIGHT } from "../../../shared/src/constants.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
+import { newBody, turnTo, yawOf } from "./stride.ts";
 
 const SPEED = BROOM_SPEED * 0.85;
 const ACCEL = 2.5; // how quickly it turns and gets up to speed (per second)
+const TURN = 5; // radians/s
 const THROW_FROM = 9; // meters in front of the hoop
 
 export type DqView = {
@@ -46,6 +48,7 @@ const norm = (v: Vec3): Vec3 => {
 export class DitchquidBot {
   readonly peer: BotPeer;
   private vel: Vec3 = [0, 0, 0];
+  private body = newBody(); // (only which way it faces)
   private goalHoop: Hoop | null = null; // the hoop it's going for with the ball
   private thinkAt = 0; // reacts a few times a second, not every tick
   private aimError: Vec3 = [0, 0, 0];
@@ -131,7 +134,9 @@ export class DitchquidBot {
       Math.max(1, Math.min(b.top, me.p[1] + this.vel[1] * v.dt)),
       Math.max(-b.z, Math.min(b.z, me.p[2] + this.vel[2] * v.dt)),
     ];
-    const ry = Math.hypot(this.vel[0], this.vel[2]) > 0.5 ? Math.atan2(-this.vel[0], -this.vel[2]) : Math.atan2(-to[0], -to[2]);
+    if (Math.hypot(this.vel[0], this.vel[2]) > 0.5) turnTo(this.body, yawOf(this.vel[0], this.vel[2]), TURN, v.dt);
+    else if (Math.hypot(to[0], to[2]) > 0.5) turnTo(this.body, yawOf(to[0], to[2]), TURN, v.dt);
+    const ry = this.body.ry;
 
     // A jinx now and then (every 1.5 to 4 s at most, and only when fairly
   // close: a bot that jinxed at every chance would freeze the game).

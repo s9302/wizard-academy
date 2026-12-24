@@ -2,11 +2,12 @@
 //
 // Game-dev note: updates arrive every ~50 ms but we draw 60+ frames a second.
 // Snapping avatars to each update would look jerky, so we deliberately draw
-// everyone INTERP_DELAY_MS in the past. That way we almost always have one
+// everyone VIEW_DELAY_MS in the past. That way we almost always have one
 // update just before and one just after the moment we're drawing, and can
-// slide smoothly between them ("entity interpolation").
+// follow a smooth curve between them ("entity interpolation"; see Track).
 
 import * as THREE from "three";
+import { VIEW_DELAY_MS } from "../../shared/src/constants.ts";
 import type { PlayerInfo, Vec3 } from "../../shared/src/protocol.ts";
 import { segmentHitsPlayer } from "../../shared/src/levels/geometry.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
@@ -29,12 +30,12 @@ import {
   setAvatarWeapon,
   swingAvatar,
 } from "./Avatar.ts";
+import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
 
-const INTERP_DELAY_MS = 120;
-const BUFFER_KEEP_MS = 1000;
-
-type Snapshot = { time: number; p: Vec3; ry: number; c?: boolean; b?: boolean }; // c: crouching, b: on a broom
+// What a player is doing, sent along with where they are.
+export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number };
+const STANDING: Doing = { crouch: false, broom: false, air: false, ladder: false, pitch: 0 };
 
 type Remote = {
   name: string;
@@ -42,19 +43,8 @@ type Remote = {
   scale: number; // a Knight's Giant Form
   scaleUntil: number;
   avatar: THREE.Group;
-  snapshots: Snapshot[]; // oldest first
-  speed: number; // smoothed ground speed, m/s (for the walk animation)
-  lastX: number;
-  lastZ: number;
+  track: Track<Doing>;
 };
-
-function lerpAngle(a: number, b: number, t: number): number {
-  // Turn the short way around (e.g. 350 deg -> 10 deg goes through 0).
-  let diff = (b - a) % (Math.PI * 2);
-  if (diff > Math.PI) diff -= Math.PI * 2;
-  if (diff < -Math.PI) diff += Math.PI * 2;
-  return a + diff * t;
-}
 
 export class RemotePlayers {
   private scene: THREE.Scene;
@@ -76,7 +66,7 @@ export class RemotePlayers {
     this.remove(info.id);
     const avatar = createAvatar(info.id, info.name, info.look, info.admin);
     this.scene.add(avatar);
-    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, snapshots: [], speed: 0, lastX: info.p[0], lastZ: info.p[2] };
+    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track() };
     this.remotes.set(info.id, remote);
     setAvatarStatus(avatar, this.statuses.get(info.id) ?? "runner");
     this.push(info.id, info.p, info.ry, serverTime);
@@ -250,63 +240,33 @@ export class RemotePlayers {
     for (const id of [...this.remotes.keys()]) this.remove(id);
   }
 
-  push(id: number, p: Vec3, ry: number, serverTime: number, crouch = false, broom = false): void {
-    const remote = this.remotes.get(id);
-    if (!remote) return;
-    remote.snapshots.push({ time: serverTime, p, ry, c: crouch, b: broom });
-    const cutoff = serverTime - BUFFER_KEEP_MS;
-    while (remote.snapshots.length > 2 && remote.snapshots[0].time < cutoff) {
-      remote.snapshots.shift();
-    }
+  push(id: number, p: Vec3, ry: number, serverTime: number, doing: Partial<Doing> = {}): void {
+    this.remotes.get(id)?.track.push(serverTime, p, ry, { ...STANDING, ...doing });
   }
 
   private lastUpdate = performance.now();
 
   update(): void {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
+    this.lastUpdate = now;
     if (!this.clock.ready) return;
-    const frameStart = performance.now();
-    const renderTime = this.clock.now() - INTERP_DELAY_MS;
+    const time = this.clock.now() - VIEW_DELAY_MS;
 
     for (const remote of this.remotes.values()) {
-      const snaps = remote.snapshots;
-      if (snaps.length === 0) continue;
-
-      // Find the two snapshots either side of renderTime.
-      let from = snaps[0];
-      let to = snaps[0];
-      for (let i = snaps.length - 1; i >= 0; i--) {
-        if (snaps[i].time <= renderTime) {
-          from = snaps[i];
-          to = snaps[i + 1] ?? snaps[i]; // no newer one yet: hold still
-          break;
-        }
-      }
-
-      const span = to.time - from.time;
-      const t = span > 0 ? Math.min(1, Math.max(0, (renderTime - from.time) / span)) : 1;
-      remote.avatar.position.set(
-        from.p[0] + (to.p[0] - from.p[0]) * t,
-        from.p[1] + (to.p[1] - from.p[1]) * t,
-        from.p[2] + (to.p[2] - from.p[2]) * t,
-      );
-      remote.avatar.rotation.y = lerpAngle(from.ry, to.ry, t);
+      const pose = remote.track.pose(time);
+      const doing = remote.track.dataAt(time);
+      if (!pose || !doing) continue;
+      const a = remote.avatar;
+      a.position.set(pose.x, pose.y, pose.z);
+      a.rotation.y = pose.yaw;
       // Giant Form: grow and shrink smoothly; the avatar's origin is its middle, so lift it.
-      const want = performance.now() < remote.scaleUntil ? remote.scale : 1;
-      const s = remote.avatar.scale.x + (want - remote.avatar.scale.x) * 0.15;
-      remote.avatar.scale.setScalar(s);
-      remote.avatar.position.y += (s - 1) * 0.9;
-      const now = performance.now();
-      const dt = Math.max(1e-3, (now - this.lastUpdate) / 1000);
-      const moved = Math.hypot(remote.avatar.position.x - remote.lastX, remote.avatar.position.z - remote.lastZ);
-      remote.lastX = remote.avatar.position.x;
-      remote.lastZ = remote.avatar.position.z;
-      // Teleports (respawns) aren't walking.
-      const speed = moved / dt < 30 ? moved / dt : 0;
-      remote.speed += (speed - remote.speed) * Math.min(1, dt * 10);
-      const snap = t < 0.5 ? from : to;
-      setAvatarBroom(remote.avatar, !!snap.b);
-      animateAvatar(remote.avatar, now, snap.b ? 0 : remote.speed, snap.c ? 1 : 0);
+      const want = now < remote.scaleUntil ? remote.scale : 1;
+      const s = a.scale.x + (want - a.scale.x) * (1 - Math.exp(-dt * 10));
+      a.scale.setScalar(s);
+      a.position.y += (s - 1) * 0.9;
+      setAvatarBroom(a, doing.broom);
+      animateAvatar(a, now, doing.broom ? 0 : Math.hypot(pose.vx, pose.vz), doing.crouch ? 1 : 0);
     }
-    this.lastUpdate = frameStart;
   }
 }

@@ -193,13 +193,13 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
     if (!this.cloaked.delete(id)) return;
     this.broadcast({ t: "effect", id, kind: "stealth", ms: 0 });
     const player = this.players.get(id);
-    if (player) super.relayMove(player, Date.now()); // show where they are now
+    if (player) super.relayMove(player); // show where they are now
   }
 
   // While someone is cloaked, nobody else's game hears where they are.
-  protected override relayMove(player: Player, now: number): void {
-    if (this.isCloaked(player.conn.id, now)) return;
-    super.relayMove(player, now);
+  protected override relayMove(player: Player): void {
+    if (this.isCloaked(player.conn.id, Date.now())) return;
+    super.relayMove(player);
   }
 
   protected override onRoundTick(now: number): void {
@@ -411,7 +411,7 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
       playing: this.state === "playing",
       grapple: this.grappleOn,
     });
-    this.moveBot(me, action.p, action.ry, now);
+    this.moveBot(me, action.p, action.ry, now, bot);
     if (action.tag !== null) this.handleTag(me, action.tag);
     if (action.grapple) this.grapple(me, action.grapple);
   }

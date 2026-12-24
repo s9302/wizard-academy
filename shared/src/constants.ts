@@ -6,6 +6,15 @@
 export const NET_RATE_HZ = 20;
 export const NET_INTERVAL_MS = 1000 / NET_RATE_HZ;
 
+// Everyone else is drawn this far in the past, so there's nearly always an
+// update just before and just after the moment being drawn to move smoothly
+// between. The server takes it into account: a shot counts against where its
+// target was on the shooter's screen.
+export const VIEW_DELAY_MS = 120;
+// Monsters, bosses and a Rogue's copies are only sent every CREATURE_MS.
+export const CREATURE_MS = 100;
+export const CREATURE_DELAY_MS = 160;
+
 // Movement, in meters and seconds.
 export const WALK_SPEED = 4.5;
 export const RUN_SPEED = 8;

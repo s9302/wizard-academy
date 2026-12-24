@@ -115,7 +115,9 @@ export class RoyaleBot extends BotWalker {
     if (!view.fighting) {
       this.target = null;
       this.wander(now);
-      return { p: this.step(me.p, WANDER_SPEED, view.dt), ry: this.ry, cast: null, attack: null, hand: null, ability: null };
+      const p = this.step(me.p, WANDER_SPEED, view.dt);
+      this.lookAt(null, view.dt);
+      return { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     }
 
     let speed = TRAVEL_SPEED;
@@ -146,10 +148,10 @@ export class RoyaleBot extends BotWalker {
     }
 
     speed *= moveSpeed(this.cls, view.hand) * (view.slowed ? SLOW_FACTOR : 1);
-    const p = this.step(me.p, speed, view.dt);
+    const p = this.step(me.p, speed, view.dt, target?.p); // (facing them while strafing)
+    this.lookAt(target?.p ?? null, view.dt);
     const action: RoyaleAction = { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     if (target) {
-      action.ry = this.ry = Math.atan2(-(target.p[0] - p[0]), -(target.p[2] - p[2])); // face them while strafing
       const wanted = this.wantedHand(view, flatDist(p, target.p));
       if (wanted !== view.hand) action.hand = wanted;
       else this.fight(view, target, p, action);

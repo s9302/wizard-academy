@@ -102,15 +102,18 @@ import {
   type PowerupKind,
   WARD_SHIELD,
 } from "../../../shared/src/combat.ts";
-import { EYE_HEIGHT, GRAVITY, PLAYER_RADIUS, RUN_SPEED } from "../../../shared/src/constants.ts";
+import { CREATURE_DELAY_MS, EYE_HEIGHT, GRAVITY, PLAYER_RADIUS, RUN_SPEED, VIEW_DELAY_MS } from "../../../shared/src/constants.ts";
 import { abilitiesFor, abilityAllowed, CLASS_LOOK } from "../../../shared/src/unlocks.ts";
 import { boxTouchesPlayer, floorBelow, groundTarget, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import { isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
 import { Monsters } from "../monsters/Monsters.ts";
 import type { CastMsg, ClientMsg, DecoyState, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
+import type { NavGrid } from "../bots/NavGrid.ts";
 import { RoyaleBot } from "../bots/RoyaleBot.ts";
+import { type Body as Moving, newBody, stride, turnTo, type Vec2, yawOf } from "../bots/stride.ts";
 import type { BotPeer } from "../Connection.ts";
+import { Trail } from "../Trail.ts";
 import { XP } from "../xp.ts";
 import type { Player } from "./Room.ts";
 import { ARENAS, arenasOfSize } from "../../../shared/src/levels/arenas.ts";
@@ -135,9 +138,8 @@ const STOMP_PER_METER = 3;
 const COOLDOWN_SLACK = 0.85; // accept casts a bit early: messages arrive unevenly
 const MELEE_HISTORY_MS = 300; // lag compensation for swings, like tag's
 // Shots are tested against where the target was on the shooter's screen:
-// others are drawn this far in the past (client RemotePlayers), plus the
-// round trip. Never more than MAX_REWIND_MS back.
-const VIEW_DELAY_MS = 120;
+// others are drawn VIEW_DELAY_MS in the past, monsters CREATURE_DELAY_MS, plus
+// the round trip. Never more than MAX_REWIND_MS back.
 const MAX_REWIND_MS = 400;
 const HISTORY_KEEP_MS = MAX_REWIND_MS + 100;
 const MELEE_HEIGHT = 1.8; // how far above or below you a swing reaches
@@ -180,7 +182,7 @@ type Fighter = {
 // carried: who a tornado is holding (players, bots, monsters), until when.
 type Field = FieldInfo & { until: number; nextTick: number; hit: Set<number>; carried: Map<number, number> };
 const TORNADO_HOLD_MS = 1600;
-type Decoy = DecoyState & { dir: [number, number]; until: number };
+type Decoy = DecoyState & { body: Moving; path: Vec2[]; trail: Trail; until: number };
 const FIELD_TICK_MS = 250;
 const DECOY_BROADCAST_MS = 100;
 let nextFieldId = 1;
@@ -188,7 +190,7 @@ let nextDecoyId = DECOY_ID_BASE;
 
 // Flown by time since launch, so arrows can arc (see projectileAt).
 // caster: a player, or a monster (a Fire Imp's bolt; `power` scales its damage).
-type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number };
+type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number; rewindBodies?: number };
 type Pickup = PickupInfo & { spot: number };
 
 let nextSpellId = 1;
@@ -353,8 +355,16 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // Monsters, and whatever else a subclass adds (a boss), for hit tests.
-  protected bodies(): Body[] {
-    return [...this.monsters.bodies(), ...[...this.decoys.values()].map((d) => ({ id: d.id, p: d.p, radius: 0.45, height: 0.9 }))];
+  // ago: where they were that many ms back (see onScreen).
+  protected bodies(ago = 0): Body[] {
+    const when = Date.now() - ago;
+    return [...this.monsters.bodies(ago), ...[...this.decoys.values()].map((d) => ({ id: d.id, p: (ago && d.trail.at(when)) || d.p, radius: 0.45, height: 0.9 }))];
+  }
+
+  // How far in the past this player sees others, or (creatures) monsters,
+  // bosses and copies.
+  private onScreen(player: Player, creatures = false): number {
+    return player.conn.isBot ? 0 : Math.min(MAX_REWIND_MS, (creatures ? CREATURE_DELAY_MS : VIEW_DELAY_MS) + player.conn.rtt);
   }
 
   // A hit on a body that isn't a monster (a boss): return true if handled.
@@ -661,7 +671,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     conn.send({ t: "zone", zone: this.zone });
     conn.send({ t: "pickups", items: this.pickupList() });
     conn.send({ t: "monsterCount", count: this.monsters.count, max: MAX_MONSTERS });
-    conn.send({ t: "monsters", list: this.monsters.list() });
+    conn.send({ t: "monsters", list: this.monsters.list(), time: Date.now() });
     for (const [id, f] of this.fighters) {
       conn.send({ t: "health", id, hp: f.hp, max: f.maxHp, shield: f.shield });
       conn.send({ t: "equip", id, cls: f.cls, hand: f.hand });
@@ -802,7 +812,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       }
     }
     const monsters = this.monsters.step(now, dt);
-    if (monsters) this.broadcast({ t: "monsters", list: monsters });
+    if (monsters) this.broadcast({ t: "monsters", list: monsters, time: now });
     for (const [id, c] of this.conjured) if (now >= c.until) this.unconjure(id);
     for (const player of this.players.values()) {
       const f = this.fighters.get(player.conn.id);
@@ -951,7 +961,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     // Monsters (and a boss) in reach take the hit too (all of them for a cleave).
     const reach = m.reach;
     const hitDamage = m.damage;
-    for (const m of this.bodies()) {
+    for (const m of this.bodies(this.onScreen(attacker, true))) {
       const flat = Math.hypot(m.p[0] - from[0], m.p[2] - from[2]) - m.radius;
       if (flat > reach || Math.abs(m.p[1] - y) > MELEE_HEIGHT + m.height) continue;
       if (!inFront(yaw, [m.p[0] - from[0], m.p[2] - from[2]], WEAPONS[weapon].melee!.arcDeg) && flat > 0.4) continue;
@@ -1040,9 +1050,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   private launch(player: Player, spell: SpellId, clientO: Vec3, aim: Vec3, seq: number, now: number): void {
     const o = this.castOrigin(player, clientO);
     const caster = player.conn.id;
-    const rewind = player.conn.isBot ? 0 : Math.min(MAX_REWIND_MS, VIEW_DELAY_MS + player.conn.rtt);
+    const rewind = this.onScreen(player);
+    const rewindBodies = this.onScreen(player, true);
     castDirections(spell, aim).forEach((d, k) => {
-      const p: Projectile = { id: nextSpellId++, caster, spell, o, d, t: 0, p: o, rewind };
+      const p: Projectile = { id: nextSpellId++, caster, spell, o, d, t: 0, p: o, rewind, rewindBodies };
       this.projectiles.set(p.id, p);
       this.broadcast({ t: "spell", id: p.id, caster, seq, k, spell, o, d, time: now });
     });
@@ -1077,7 +1088,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
           hitPlayer = target;
         }
       }
-      for (const m of this.bodies()) {
+      for (const m of this.bodies(spell.rewindBodies)) {
         // A monster's bolt only hits what monsters hunt: Druid beasts and Rogue copies.
         if (byMonster && m.id === spell.caster) continue;
         if (byMonster && owner === null && !(this.monsters.ownerOf(m.id) !== undefined || this.decoys.has(m.id))) continue;
@@ -1293,7 +1304,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   protected override onPlayerMoved(player: Player, from: Vec3, to: Vec3, now: number): void {
     const list = this.history.get(player.conn.id) ?? [];
-    list.push({ time: now, p: to });
+    list.push({ time: player.at, p: to }); // (the time everyone else is told)
     while (list.length && now - list[0].time > HISTORY_KEEP_MS) list.shift();
     this.history.set(player.conn.id, list);
     if (this.state !== "playing" || !this.alive.has(player.conn.id)) return;
@@ -1331,9 +1342,9 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // While someone has vanished, nobody else's game hears where they are.
-  protected override relayMove(player: Player, now: number): void {
-    if (this.isStealthed(player.conn.id, now)) return;
-    super.relayMove(player, now);
+  protected override relayMove(player: Player): void {
+    if (this.isStealthed(player.conn.id)) return;
+    super.relayMove(player);
   }
 
   private breakStealth(player: Player): void {
@@ -1341,7 +1352,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     if (!f || !f.stealthUntil) return;
     f.stealthUntil = 0;
     this.broadcast({ t: "effect", id: player.conn.id, kind: "stealth", ms: 0 });
-    super.relayMove(player, Date.now()); // here they are
+    super.relayMove(player); // here they are
   }
 
   // Rock Disguise ends (time's up, or they attacked or were hit).
@@ -1610,7 +1621,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         const n = id === "swarm" ? 3 : 1;
         if (this.monsters.beastsOf(pid) + n > SUMMON_LIMIT + (id === "swarm" ? 2 : 0)) return "You have as many beasts out as you can.";
         for (let i = 0; i < n; i++) this.monsters.callBeast(kind, player.p, pid, now + ms);
-        this.broadcast({ t: "monsters", list: this.monsters.list() });
+        this.broadcast({ t: "monsters", list: this.monsters.list(), time: Date.now() });
         this.broadcast({ t: "effect", id: pid, kind: "heal", ms: 0 });
         return null;
       }
@@ -1783,7 +1794,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       case "wildhunt":
         if (this.monsters.beastsOf(pid) + WILDHUNT.wolves > SUMMON_LIMIT + WILDHUNT.wolves) return "You have as many beasts out as you can.";
         for (let i = 0; i < WILDHUNT.wolves; i++) this.monsters.callBeast("wolf", player.p, pid, now + ms);
-        this.broadcast({ t: "monsters", list: this.monsters.list() });
+        this.broadcast({ t: "monsters", list: this.monsters.list(), time: Date.now() });
         this.broadcast({ t: "effect", id: pid, kind: "heal", ms: 0 });
         return null;
       case "dragonform":
@@ -1812,7 +1823,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         const yaw = Math.atan2(flat[0], flat[1]);
         for (let i = 0; i < DECOYS.count; i++) {
           const a = yaw + (i === 0 ? -DECOYS.spread : DECOYS.spread);
-          const decoy: Decoy = { id: nextDecoyId++, owner: pid, p: [...player.p], ry: player.ry, dir: [Math.sin(a), Math.cos(a)], until: now + ms };
+          const body = newBody(player.ry);
+          body.vx = Math.sin(a) * DECOYS.speed; // off at a run
+          body.vz = Math.cos(a) * DECOYS.speed;
+          const decoy: Decoy = { id: nextDecoyId++, owner: pid, p: [...player.p], ry: player.ry, body, path: [], trail: new Trail(), until: now + ms };
           this.decoys.set(decoy.id, decoy);
         }
         this.broadcastDecoys(now);
@@ -2007,7 +2021,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.fields.clear();
     if (this.decoys.size) {
       this.decoys.clear();
-      this.broadcast({ t: "decoys", list: [] });
+      this.broadcast({ t: "decoys", list: [], time: Date.now() });
     }
   }
 
@@ -2115,7 +2129,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         }
       }
     }
-    // Rogue copies run straight on; at a wall or an edge they turn.
+    // Rogue copies run straight on; near a wall or an edge they turn.
     if (!this.decoys.size) return;
     const grid = navGridFor(this.level);
     let expired = false;
@@ -2125,19 +2139,31 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         expired = true;
         continue;
       }
-      const nx = decoy.p[0] + decoy.dir[0] * DECOYS.speed * dt;
-      const nz = decoy.p[2] + decoy.dir[1] * DECOYS.speed * dt;
-      if (grid.isWalkable(nx, nz)) {
-        const floor = grid.floorAt(nx, nz);
-        decoy.p = [round1(nx), round1(floor + 0.95), round1(nz)];
-      } else {
-        const a = Math.random() * Math.PI * 2;
-        decoy.dir = [Math.sin(a), Math.cos(a)];
-      }
-      decoy.ry = Math.atan2(-decoy.dir[0], -decoy.dir[1]);
+      const b = decoy.body;
+      const left = decoy.path.length ? Math.hypot(decoy.path[0][0] - decoy.p[0], decoy.path[0][1] - decoy.p[2]) : 0;
+      if (decoy.path.length < 2 && left < 2.5) decoy.path = this.runOn(grid, decoy);
+      decoy.p = stride(grid, decoy.p, decoy.path, b, { speed: DECOYS.speed, accel: 30, stop: 0, height: 0.95, through: true }, dt);
+      if (Math.hypot(b.vx, b.vz) > 0.5) turnTo(b, yawOf(b.vx, b.vz), 9, dt);
+      decoy.ry = b.ry;
+      decoy.trail.add(now, decoy.p);
     }
     // Gone ones are told right away (the last one going would otherwise never be).
     if (expired || now - this.lastDecoyBroadcast >= DECOY_BROADCAST_MS) this.broadcastDecoys(now);
+  }
+
+  // Where a copy runs next: the clearest way that isn't much of a turn.
+  private runOn(grid: NavGrid, decoy: Decoy): Vec2[] {
+    const [x, , z] = decoy.p;
+    const yaw = Math.atan2(decoy.body.vx, decoy.body.vz);
+    const side = Math.random() < 0.5 ? 1 : -1;
+    for (const far of [10, 5]) {
+      for (const turn of [0, 0.4, -0.4, 0.8, -0.8, 1.3, -1.3, 1.9, -1.9, 2.6, -2.6, Math.PI]) {
+        const a = yaw + turn * side;
+        const to: Vec2 = [x + Math.sin(a) * far, z + Math.cos(a) * far];
+        if (grid.walkLine([x, z], to)) return [to];
+      }
+    }
+    return grid.findPath([x, z], grid.randomSpot(), false) ?? [];
   }
 
   // A tornado catches enemies (players, bots, monsters) it touches, once
@@ -2215,7 +2241,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   private broadcastDecoys(now: number): void {
     this.lastDecoyBroadcast = now;
-    this.broadcast({ t: "decoys", list: [...this.decoys.values()].map(({ id, owner, p, ry }) => ({ id, owner, p, ry: Math.round(ry * 100) / 100 })) });
+    this.broadcast({ t: "decoys", list: [...this.decoys.values()].map(({ id, owner, p, ry }) => ({ id, owner, p: [cm(p[0]), cm(p[1]), cm(p[2])] as Vec3, ry: cm(ry) })), time: now });
   }
 
   // Where your aim meets something you could stand on, within CONJURE_RANGE.
@@ -2513,7 +2539,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       const ground = (Number.isNaN(floor) ? me.p[1] - 0.95 : floor) + 0.95;
       const y = Math.max(ground, me.p[1] + push.v[1] * dt);
       if (now >= push.until && y <= ground + 0.01) this.botPush.delete(me.conn.id);
-      this.moveBot(me, ok ? [nx, y, nz] : [me.p[0], y, me.p[2]], me.ry, now);
+      this.moveBot(me, ok ? [nx, y, nz] : [me.p[0], y, me.p[2]], me.ry, now, { air: y > ground + 0.05 });
       // Thrown into lava or the void (bots never walk into them themselves).
       const into = (this.level.pits ?? []).find((pt) => inPit(me.p, pt));
       if (into) this.onPit(me, into);
@@ -2552,7 +2578,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       if (action.attack) action.attack = wild(action.attack);
       action.ability = null;
     }
-    if (now >= (f?.frozenUntil ?? 0)) this.moveBot(me, action.p, action.ry, now); // (frozen bots stay put)
+    if (now >= (f?.frozenUntil ?? 0)) this.moveBot(me, action.p, action.ry, now, bot); // (frozen bots stay put)
     if (action.hand) this.setHand(me, action.hand);
     if (action.cast) this.cast(me, { ...action.cast, o: eye(me.p), seq: 0 });
     if (action.attack) this.attack(me, eye(me.p), action.attack, 0);
@@ -2579,6 +2605,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 export const bodyAsEnemy = (m: Body): Player => ({ conn: { id: m.id }, p: m.p, ry: 0 }) as unknown as Player;
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
+const cm = (n: number) => Math.round(n * 100) / 100;
 // A direction's flat (x, z) part, normalized.
 const norm2 = (d: Vec3): [number, number] => {
   const l = Math.hypot(d[0], d[2]) || 1;

@@ -24,7 +24,11 @@ export type HelloMsg = { t: "hello"; room: string; from?: string };
 // tp = the number of the last server teleport the client has applied. The
 // server ignores moves sent before the client saw its latest teleport.
 // c = crouching (p stays the standing capsule's center, 0.9 m above the feet).
-export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true }; // c: crouching, b: on a broom
+// c: crouching, b: on a broom, a: in the air, l: on a ladder, rx: how far up
+// (or down) you're looking, in radians.
+// ct: what your own clock read (ms) when you were there; the server uses it to
+// even out the network's unsteady timing.
+export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true; a?: true; l?: true; rx?: number; ct?: number };
 // "I fell off the level, put me somewhere safe."
 export type RespawnMsg = { t: "respawn" };
 
@@ -94,9 +98,10 @@ export type PlayerInfo = { id: number; name: string; p: Vec3; ry: number; look: 
 export type WelcomeMsg = { t: "welcome"; id: number; room: string; spawn: Vec3; yaw?: number; time: number; players: PlayerInfo[] };
 export type JoinMsg = { t: "join"; player: PlayerInfo; time: number };
 export type LeaveMsg = { t: "leave"; id: number };
-// Another player's position, relayed by the server. "time" is the server clock
-// (ms) when the server received it, which clients use for interpolation.
-export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true };
+// Another player's position, relayed by the server. "time" is when they were
+// there by the server's clock (ms), which clients use for interpolation.
+// (c, b, a, l and rx: as in MoveMsg.)
+export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true; a?: true; l?: true; rx?: number };
 // The server moves your player: a respawn, or a snap back after a rejected move.
 export type TeleportMsg = { t: "teleport"; p: Vec3; tp: number; yaw?: number };
 export type ErrorMsg = { t: "error"; message: string };
@@ -175,7 +180,7 @@ export type FieldEndMsg = { t: "fieldEnd"; id: number };
 // To one player: you're thrown (horizontal velocity for `s` seconds, and up).
 export type KnockMsg = { t: "knock"; v: Vec3; s: number };
 export type DecoyState = { id: number; owner: number; p: Vec3; ry: number };
-export type DecoysMsg = { t: "decoys"; list: DecoyState[] };
+export type DecoysMsg = { t: "decoys"; list: DecoyState[]; time: number };
 // To one player: the abilities you have on E and R (after picking, or joining).
 export type AbilitySetMsg = { t: "abilitySet"; e: AbilityId; r: AbilityId };
 // A team round: who's on which team (0 red, 1 blue); null when it isn't one.
@@ -218,12 +223,12 @@ export type BounceMsg = { t: "bounce" };
 // Someone stepped on a teleporter (everyone sees the flash at both ends).
 export type WarpMsg = { t: "warp"; id: number; from: Vec3; to: Vec3 };
 // Every monster, ~10 times a second while there are any.
-export type MonstersMsg = { t: "monsters"; list: MonsterState[] };
+export type MonstersMsg = { t: "monsters"; list: MonsterState[]; time: number };
 // One went down (by: who finished it off, if anyone).
 export type MonsterDiedMsg = { t: "monsterDied"; id: number; kind: MonsterKind; by: number | null };
 export type MonsterCountMsg = { t: "monsterCount"; count: number; max: number };
 // A trial's boss: where it is, its health, and what it's doing.
-export type BossMsg = { t: "boss"; kind: BossKind; p: Vec3; ry: number; hp: number; max: number; state: "sleep" | "fight" | "dead"; windup: boolean };
+export type BossMsg = { t: "boss"; kind: BossKind; p: Vec3; ry: number; hp: number; max: number; state: "sleep" | "fight" | "dead"; windup: boolean; time: number };
 export type BossShotMsg = { t: "bossShot"; shot: BossShot };
 export type BossShotEndMsg = { t: "bossShotEnd"; id: number; p: Vec3 };
 export type BossWaveMsg = { t: "bossWave"; o: Vec3; time: number };

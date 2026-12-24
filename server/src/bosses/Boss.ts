@@ -35,8 +35,9 @@ import { segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/
 import { inZone, type Box, type Zone } from "../../../shared/src/levels/types.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import type { MonsterKind } from "../../../shared/src/monsters.ts";
-import { followPath, type Vec2 } from "../bots/followPath.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
+import { angleBetween, newBody, stride, turnTo, type Vec2, yawOf } from "../bots/stride.ts";
+import { Trail } from "../Trail.ts";
 
 export type BossFighter = { id: number; p: Vec3 };
 
@@ -61,6 +62,8 @@ const LICH_WARD = { damageTaken: 0.35, maxDead: 6, summonMs: 14_000 };
 const HP_SCALE = Math.min(1, Math.max(0.01, Number(process.env.BOSS_HP_SCALE || 1)));
 const RESPAWN_MS = 12_000;
 const STATE_MS = 100;
+// How fast each can turn to face you (radians/s).
+const TURN: Record<BossKind, number> = { golem: 2, wraith: 3, tyrant: 2.4, wyrm: 2.2, lich: 4 };
 
 type Bolt = { id: number; caster: number; o: Vec3; d: Vec3; t: number; p: Vec3 };
 type Wave = { o: Vec3; start: number; hit: Set<number> };
@@ -68,6 +71,7 @@ type Strike = { p: Vec3; at: number; r: number; kind: StrikeKind };
 // The Tyrant in the air: from -> to between start and end (server times).
 type Leap = { from: Vec3; to: Vec3; start: number; end: number };
 
+const cm = (n: number) => Math.round(n * 100) / 100;
 let nextShotId = 1;
 let nextBoltId = 5_000_000; // apart from the battle royale's spell ids
 
@@ -77,7 +81,11 @@ export class Boss {
   private arena: Zone;
   private home: Vec3; // where it stands (its center)
   private p: Vec3;
-  private ry = Math.PI; // asleep, it faces the arena's entrance (+z in both trials)
+  // Its speed and which way it faces (asleep: the arena's entrance, +z in both trials).
+  private body = newBody(Math.PI);
+  private pace = 0; // 0..1: a circling one slows down while it winds up
+  private hover = 0; // the height the Lich floats at
+  private trail = new Trail();
   private hp: number;
   private max: number;
   private state: "sleep" | "fight" | "dead" = "sleep";
@@ -125,14 +133,15 @@ export class Boss {
   }
 
   // Its body, for the battle royale's hit tests (BossRoom): only while it fights.
-  body(id: number): { id: number; p: Vec3; radius: number; height: number } | null {
+  // ago: where it was that many ms back.
+  target(id: number, ago = 0): { id: number; p: Vec3; radius: number; height: number } | null {
     if (this.state !== "fight") return null;
-    return { id, p: this.p, radius: BOSSES[this.kind].radius, height: BOSSES[this.kind].height };
+    return { id, p: (ago && this.trail.at(Date.now() - ago)) || this.p, radius: BOSSES[this.kind].radius, height: BOSSES[this.kind].height };
   }
 
   // The current state, for someone who just arrived.
   stateMsg(): ServerMsg {
-    return { t: "boss", kind: this.kind, p: this.p, ry: this.ry, hp: this.hp, max: this.max, state: this.state, windup: this.windupUntil > 0 };
+    return { t: "boss", kind: this.kind, p: [cm(this.p[0]), cm(this.p[1]), cm(this.p[2])], ry: cm(this.body.ry), hp: this.hp, max: this.max, state: this.state, windup: this.windupUntil > 0, time: Date.now() };
   }
 
   // A wizard in the arena casts at it (left click).
@@ -158,6 +167,7 @@ export class Boss {
     } else {
       this.think(fighters, now, dt);
     }
+    this.trail.add(now, this.p);
     this.stepBolts(dt, now);
     this.stepShots(fighters, now);
     this.stepWaves(fighters, now);
@@ -172,7 +182,9 @@ export class Boss {
     this.state = "sleep";
     this.hp = this.max;
     this.p = [...this.home];
-    this.ry = this.kind === "tyrant" ? 0 : Math.PI;
+    this.body = newBody(this.kind === "tyrant" ? 0 : Math.PI);
+    this.pace = this.hover = 0;
+    this.flight = [0, 0, 0];
     this.windupUntil = 0;
     this.windupAttack = null;
     this.leap = null;
@@ -196,35 +208,34 @@ export class Boss {
   private think(fighters: { id: number; p: Vec3 }[], now: number, dt: number): void {
     if (this.kind === "tyrant") return this.thinkTyrant(fighters, now, dt);
     if (this.kind === "wyrm") return this.thinkWyrm(fighters, now, dt);
-    if (this.kind === "lich") return this.thinkLich(fighters, now);
+    if (this.kind === "lich") return this.thinkLich(fighters, now, dt);
     const def = BOSSES[this.kind];
     // Face (and, for the golem, lumber toward) the nearest wizard.
     let near = fighters[0];
     for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
-    this.ry = Math.atan2(-(near.p[0] - this.p[0]), -(near.p[2] - this.p[2]));
-    if (this.windupUntil) {
-      if (now >= this.windupUntil) {
-        this.windupUntil = 0;
-        this.windupAttack?.();
-        this.windupAttack = null;
-      }
-      return;
-    }
+    this.face(near.p, dt);
     const floor = this.arena.min[1];
+    const busy = this.windupUntil > 0;
+    this.pace += ((busy ? 0 : 1) - this.pace) * (1 - Math.exp(-dt * 3));
     if (this.kind === "golem") {
+      // It gathers speed, and turns before it goes.
       const d = dist(near.p, this.p);
-      if (d > 4) {
-        const k = Math.min(1, (def.speed * dt) / d);
-        this.p = this.clamp([this.p[0] + (near.p[0] - this.p[0]) * k, floor + def.height, this.p[2] + (near.p[2] - this.p[2]) * k]);
-      }
+      const toward = yawOf(near.p[0] - this.p[0], near.p[2] - this.p[2]);
+      const speed = busy || d < 4 ? 0 : def.speed * Math.max(0.1, Math.cos(angleBetween(this.body.ry, toward)));
+      const b = this.body;
+      const k = 1 - Math.exp(-dt * 3);
+      b.vx += (-Math.sin(b.ry) * speed - b.vx) * k;
+      b.vz += (-Math.cos(b.ry) * speed - b.vz) * k;
+      this.p = this.clamp([this.p[0] + b.vx * dt, floor + def.height, this.p[2] + b.vz * dt]);
     } else {
       // The wraith circles the middle of its arena, bobbing.
-      this.orbit += dt * 0.35;
+      this.orbit += dt * 0.35 * this.pace;
       const cx = (this.arena.min[0] + this.arena.max[0]) / 2;
       const cz = (this.arena.min[2] + this.arena.max[2]) / 2;
       const r = Math.min(this.arena.max[0] - this.arena.min[0], this.arena.max[2] - this.arena.min[2]) * 0.3;
-      this.p = [cx + Math.cos(this.orbit) * r, floor + def.height + Math.sin(now / 600) * 0.4, cz + Math.sin(this.orbit) * r];
+      this.glide([cx + Math.cos(this.orbit) * r, floor + def.height + Math.sin(now / 600) * 0.4, cz + Math.sin(this.orbit) * r], 2.5, dt);
     }
+    if (this.windingUp(now)) return;
     if (now < this.nextAttack) return;
     const angry = this.hp < this.max / 2;
     this.nextAttack = now + (angry ? 1700 : 2500);
@@ -237,6 +248,35 @@ export class Boss {
       else if (roll < 0.75) this.lightning(fighters, now, angry ? 2 : 1);
       else this.windup(800, () => this.slam(now + 800));
     }
+  }
+
+  private face(p: Vec3, dt: number): void {
+    turnTo(this.body, yawOf(p[0] - this.p[0], p[2] - this.p[2]), TURN[this.kind], dt);
+  }
+
+  // Fly toward a spot on a soft spring: it takes off gently, and swings into
+  // place. pull: how eagerly.
+  private flight: Vec3 = [0, 0, 0]; // m/s
+  private glide(to: Vec3, pull: number, dt: number): void {
+    const v = this.flight;
+    const push = [0, 1, 2].map((i) => (to[i] - this.p[i]) * pull * pull - 2 * pull * v[i]);
+    const hard = Math.min(1, 12 / (Math.hypot(...push) || 1));
+    for (const i of [0, 1, 2] as const) v[i] += push[i] * hard * dt;
+    const fast = Math.min(1, 12 / (Math.hypot(...v) || 1));
+    this.flight = [v[0] * fast, v[1] * fast, v[2] * fast];
+    this.p = [this.p[0] + this.flight[0] * dt, this.p[1] + this.flight[1] * dt, this.p[2] + this.flight[2] * dt];
+  }
+
+  // Raising its arms for an attack (true), or time to let it go?
+  private windingUp(now: number): boolean {
+    if (!this.windupUntil) return false;
+    if (now >= this.windupUntil) {
+      this.windupUntil = 0;
+      this.windupAttack?.();
+      this.windupAttack = null;
+      this.lastState = 0; // (tell everyone right away)
+    }
+    return true;
   }
 
   private clamp(p: Vec3): Vec3 {
@@ -275,6 +315,7 @@ export class Boss {
       this.p = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * 9, from[2] + (to[2] - from[2]) * k];
       if (k >= 1) {
         this.leap = null;
+        this.body = newBody(this.body.ry);
         this.slam(now);
         this.nextAttack = now + 900;
       }
@@ -283,26 +324,21 @@ export class Boss {
 
     let near = fighters[0];
     for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
-    this.ry = Math.atan2(-(near.p[0] - this.p[0]), -(near.p[2] - this.p[2]));
-    if (this.windupUntil) {
-      if (now >= this.windupUntil) {
-        this.windupUntil = 0;
-        this.windupAttack?.();
-        this.windupAttack = null;
-      }
-      return;
-    }
+    this.face(near.p, dt);
 
-    // Walk toward the nearest fighter, stopping at arm's length.
+    // Walk toward the nearest fighter, stopping at arm's length (or on the
+    // spot, to wind up an attack).
     const grid = this.host.grid?.();
-    if (grid && dist(near.p, this.p) > 4) {
-      if (now >= this.replanAt || !this.path.length) {
+    if (grid) {
+      const walk = !this.windupUntil && dist(near.p, this.p) > 4;
+      if (walk && (now >= this.replanAt || !this.path.length)) {
         this.path = grid.findPath([this.p[0], this.p[2]], [near.p[0], near.p[2]], false) ?? [];
         this.replanAt = now + 600;
       }
       const speed = def.speed * (phase === 3 ? 1.3 : 1);
-      this.p = followPath(grid, this.p, this.path, speed, dt, 3.5, def.height).p;
+      this.p = stride(grid, this.p, walk ? this.path : [], this.body, { speed, accel: 6, stop: 3.5, height: def.height }, dt);
     }
+    if (this.windingUp(now)) return;
 
     if (now < this.nextAttack) return;
     this.nextAttack = now + [0, 2600, 2100, 1600][phase];
@@ -382,28 +418,22 @@ export class Boss {
       this.p = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * 3, from[2] + (to[2] - from[2]) * k];
       if (k >= 1) {
         this.leap = null;
+        this.flight = [0, 0, 0];
         this.slam(now);
         this.grounded = now + 3500;
       }
       return;
     }
-    this.ry = Math.atan2(-(near.p[0] - this.p[0]), -(near.p[2] - this.p[2]));
-    if (this.windupUntil) {
-      if (now >= this.windupUntil) {
-        this.windupUntil = 0;
-        this.windupAttack?.();
-        this.windupAttack = null;
-      }
-      return;
-    }
-    // Flying: circle the home point, high up (after a landing, rise back).
+    this.face(near.p, dt);
+    // Flying: circle the home point, high up (after a landing, rise back;
+    // hanging in the air to wind up an attack).
     if (now >= this.grounded) {
-      this.orbit += dt * (phase === 3 ? 0.5 : 0.35);
+      this.pace += ((this.windupUntil ? 0.15 : 1) - this.pace) * (1 - Math.exp(-dt * 3));
+      this.orbit += dt * (phase === 3 ? 0.5 : 0.35) * this.pace;
       const r = 13;
-      const want: Vec3 = [this.home[0] + Math.cos(this.orbit) * r, this.home[1] + 6 + Math.sin(now / 700) * 0.6, this.home[2] + Math.sin(this.orbit) * r];
-      const k = Math.min(1, dt * 1.5);
-      this.p = [this.p[0] + (want[0] - this.p[0]) * k, this.p[1] + (want[1] - this.p[1]) * k, this.p[2] + (want[2] - this.p[2]) * k];
+      this.glide([this.home[0] + Math.cos(this.orbit) * r, this.home[1] + 6 + Math.sin(now / 700) * 0.6, this.home[2] + Math.sin(this.orbit) * r], 2, dt);
     }
+    if (this.windingUp(now)) return;
     if (now < this.nextAttack) return;
     this.nextAttack = now + [0, 2400, 1900, 1500][phase];
     const far = fighters.reduce((a, b) => (dist(b.p, this.p) > dist(a.p, this.p) ? b : a));
@@ -442,19 +472,14 @@ export class Boss {
   // from phase 2, and while they live it takes far less damage (LICH_WARD);
   // a soul storm when it's nearly beaten.
   private nextBlink = 0;
-  private thinkLich(fighters: BossFighter[], now: number): void {
+  private thinkLich(fighters: BossFighter[], now: number, dt: number): void {
     const phase = this.phaseCheck(now, ["The Lich calls the dead from their graves!", "The Lich unleashes the soul storm!"]);
     let near = fighters[0];
     for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
-    this.ry = Math.atan2(-(near.p[0] - this.p[0]), -(near.p[2] - this.p[2]));
-    if (this.windupUntil) {
-      if (now >= this.windupUntil) {
-        this.windupUntil = 0;
-        this.windupAttack?.();
-        this.windupAttack = null;
-      }
-      return;
-    }
+    this.face(near.p, dt);
+    this.hover ||= this.p[1];
+    this.p = [this.p[0], this.hover + Math.sin(now / 650) * 0.22, this.p[2]];
+    if (this.windingUp(now)) return;
     // Blink to a new spot (a few meters from the fighters, never on them).
     const grid = this.host.grid?.();
     if (grid && now >= this.nextBlink) {
@@ -463,13 +488,14 @@ export class Boss {
         const [x, z] = grid.randomSpot();
         const d = Math.min(...fighters.map((f) => Math.hypot(f.p[0] - x, f.p[2] - z)));
         if (d < 7 || d > 24) continue;
-        this.p = [x, grid.floorAt(x, z) + BOSSES.lich.height, z];
+        this.hover = grid.floorAt(x, z) + BOSSES.lich.height;
+        this.p = [x, this.hover, z];
+        this.body.ry = yawOf(near.p[0] - x, near.p[2] - z);
         // It attacks right as it reappears.
         this.nextAttack = Math.min(this.nextAttack, now + 350);
         break;
       }
     }
-    this.p = [this.p[0], this.p[1] + Math.sin(now / 500) * 0.01, this.p[2]];
     if (now < this.nextAttack) return;
     this.nextAttack = now + [0, 1900, 1500, 1150][phase];
     if (phase >= 2 && now >= this.nextSummon && (this.host.summoned?.() ?? 0) < LICH_WARD.maxDead) {

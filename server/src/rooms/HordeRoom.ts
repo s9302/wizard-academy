@@ -145,7 +145,7 @@ export class HordeRoom extends RoyaleRoom {
   protected override onRoundEnded(): void {
     super.onRoundEnded();
     this.monsters.clearAll();
-    this.broadcast({ t: "monsters", list: [] });
+    this.broadcast({ t: "monsters", list: [], time: Date.now() });
     this.queue = [];
     this.nextWaveAt = null;
     this.sendHorde(true);
@@ -215,7 +215,7 @@ export class HordeRoom extends RoyaleRoom {
     if (!at) return;
     const tough = toughness(this.wave);
     for (const { kind } of this.queue.splice(0, 3)) this.monsters.summon(kind, at, 1, tough);
-    this.broadcast({ t: "monsters", list: this.monsters.list() });
+    this.broadcast({ t: "monsters", list: this.monsters.list(), time: Date.now() });
   }
 
   // A wave beaten: XP for everyone in it, everyone back on their feet, and a
