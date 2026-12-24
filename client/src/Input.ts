@@ -1,9 +1,19 @@
 // Keyboard state and mouse look. Mouse look uses the browser's Pointer Lock
 // API: after a click, the cursor is hidden and we get raw mouse movement.
 
-const MOUSE_SENSITIVITY = 0.0022; // radians per pixel
+import { controls } from "./controls.ts";
+
+const MOUSE_SENSITIVITY = 0.0022; // radians per pixel, at mouse speed 1
 const MAX_PITCH = Math.PI / 2 - 0.01; // just short of straight up/down
 const DOUBLE_TAP_MS = 300; // two W presses this close together start a run
+// Some browsers now and then report one huge mouse jump out of nowhere, and
+// the view whips around. No hand turns the view this far (radians) between two
+// events a few milliseconds apart, so that one is dropped.
+const GLITCH_TURN = 0.55;
+const GLITCH_MS = 40;
+
+// Typing in a box or dragging a slider isn't playing.
+const inField = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
 
 export class Input {
   yaw = 0; // left/right look, radians
@@ -19,18 +29,23 @@ export class Input {
   private handQueued: "main" | "backup" | "toggle" | null = null;
   private lastWheel = 0;
   private element: HTMLElement;
+  private lastTurn = 0; // how far the last mouse event turned the view, and when
+  private lastTurnAt = -Infinity;
+  private mouseHeld = false;
   private lastForwardTap = -Infinity;
   private sprintTap = false; // W was double-tapped and is still held
 
   constructor(element: HTMLElement) {
     this.element = element;
     window.addEventListener("keydown", (e) => {
+      if (inField(e)) return;
       if (e.code === "Space" && !e.repeat) this.jumpQueued = true;
       if (e.code === "KeyR" && !e.repeat && this.locked) this.restartQueued = true;
       if (e.code === "KeyQ" && !e.repeat && this.locked) this.dashQueued = true;
       if (e.code === "KeyE" && !e.repeat && this.locked) this.interactQueued = true;
       if (e.code === "KeyF" && !e.repeat && this.locked) this.flyQueued = true;
       if (e.code === "KeyV" && !e.repeat && this.locked) this.viewQueued = true;
+      if (e.code === "KeyX" && !e.repeat && this.locked) this.shoulderQueued = true;
       if (e.code === "KeyB" && !e.repeat && this.locked) this.broomQueued = true;
       // Double-tap W (or Up): run until you let go of it.
       if ((e.code === "KeyW" || e.code === "ArrowUp") && !e.repeat) {
@@ -47,29 +62,53 @@ export class Input {
       if ((e.code === "KeyW" || e.code === "ArrowUp") && !this.down("KeyW", "ArrowUp")) this.sprintTap = false;
     });
     // Forget held keys when the window loses focus, or the player keeps walking.
-    window.addEventListener("blur", () => this.keys.clear());
+    window.addEventListener("blur", () => {
+      this.keys.clear();
+      this.sprintTap = false;
+      this.mouseHeld = false;
+    });
+    // Back in the game: a slider you just used in the pause panel would
+    // otherwise still react to the arrow keys.
+    document.addEventListener("pointerlockchange", () => {
+      this.mouseHeld = false;
+      this.lastTurnAt = -Infinity;
+      if (this.locked && document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    });
 
     document.addEventListener("mousedown", (e) => {
-      if (e.button === 0 && this.locked) this.clickQueued = true;
+      if (e.button === 0 && this.locked) this.clickQueued = this.mouseHeld = true;
       if (e.button === 2 && this.locked) this.rightClickQueued = true;
+    });
+    document.addEventListener("mouseup", (e) => {
+      if (e.button === 0) this.mouseHeld = false;
     });
     // Right-click is a spell while playing, not the browser menu.
     document.addEventListener("contextmenu", (e) => {
       if (this.locked) e.preventDefault();
     });
 
-    // The mouse wheel swaps hands. Trackpads send a stream of wheel events
-    // per gesture, so at most one swap every 350 ms.
+    // The mouse wheel swaps hands (in the arena) or moves the third-person
+    // camera in and out. Trackpads send a stream of wheel events per gesture,
+    // so at most one swap every 350 ms.
     document.addEventListener("wheel", (e) => {
-      if (!this.locked || Math.abs(e.deltaY) < 1 || e.timeStamp - this.lastWheel < 350) return;
+      if (!this.locked || Math.abs(e.deltaY) < 1) return;
+      const notches = e.deltaMode === 0 ? e.deltaY / 100 : e.deltaY / 3;
+      this.zoomQueued += Math.max(-2, Math.min(2, notches));
+      if (e.timeStamp - this.lastWheel < 350) return;
       this.lastWheel = e.timeStamp;
       this.handQueued = "toggle";
     });
 
     document.addEventListener("mousemove", (e) => {
       if (!this.locked) return;
-      this.yaw -= e.movementX * MOUSE_SENSITIVITY;
-      this.pitch -= e.movementY * MOUSE_SENSITIVITY;
+      const turn = MOUSE_SENSITIVITY * controls.mouse;
+      const size = (Math.abs(e.movementX) + Math.abs(e.movementY)) * turn;
+      const glitch = size > GLITCH_TURN && size > this.lastTurn * 8 && e.timeStamp - this.lastTurnAt < GLITCH_MS;
+      this.lastTurnAt = e.timeStamp;
+      if (glitch) return;
+      this.lastTurn = size;
+      this.yaw -= e.movementX * turn;
+      this.pitch -= e.movementY * turn * (controls.invert ? -1 : 1);
       this.pitch = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.pitch));
     });
   }
@@ -106,6 +145,11 @@ export class Input {
     const queued = this.clickQueued;
     this.clickQueued = false;
     return queued;
+  }
+
+  // The left button is down: weapons go on attacking as soon as they're ready.
+  get attacking(): boolean {
+    return this.mouseHeld && this.locked;
   }
 
   // Returns true once per right click while playing (battle royale: fireball).
@@ -148,6 +192,22 @@ export class Input {
   consumeView(): boolean {
     const queued = this.viewQueued;
     this.viewQueued = false;
+    return queued;
+  }
+
+  private shoulderQueued = false;
+  // Returns true once per X press (third person: look over the other shoulder).
+  consumeShoulder(): boolean {
+    const queued = this.shoulderQueued;
+    this.shoulderQueued = false;
+    return queued;
+  }
+
+  private zoomQueued = 0;
+  // How far the mouse wheel turned, in notches (toward you: farther back).
+  consumeZoom(): number {
+    const queued = this.zoomQueued;
+    this.zoomQueued = 0;
     return queued;
   }
 

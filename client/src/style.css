@@ -644,6 +644,12 @@ body.stealthed #hud::after { content: ""; position: absolute; inset: 0; pointer-
 #audio-controls { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 8px; font-size: 13px; opacity: 0.85; }
 #audio-controls label { display: flex; align-items: center; gap: 6px; }
 #audio-controls input[type="range"] { width: 110px; accent-color: var(--accent); }
+/* Mouse and camera settings: sliders on one line, switches on the next. */
+#control-settings { margin-top: 8px; font-size: 13px; opacity: 0.85; }
+#control-settings > div { display: flex; gap: 4px 14px; justify-content: center; flex-wrap: wrap; margin-top: 4px; }
+#control-settings label { display: flex; align-items: center; gap: 6px; }
+#control-settings input[type="range"] { width: 110px; accent-color: var(--accent); }
+#control-settings output { min-width: 38px; text-align: left; font-variant-numeric: tabular-nums; }
 
 /* The arena's controls line would run into the action bar: it moves up
    under the status box, and the XP bar takes its place. */

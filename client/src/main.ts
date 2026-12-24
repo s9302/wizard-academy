@@ -12,6 +12,7 @@ import { initTextures, setTextureSet, TEXTURE_SET_NAMES, textureSet } from "./gr
 import { Input } from "./Input.ts";
 import { formatTime } from "./ParkourHud.ts";
 import { sound } from "./audio/Sound.ts";
+import { setupControlsPanel } from "./ui/controlsPanel.ts";
 import "./style.css";
 
 type Profile = { username: string; xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean };
@@ -324,6 +325,8 @@ texturesButton.addEventListener("click", (e) => {
     });
 });
 initTextures();
+
+setupControlsPanel($("control-settings"));
 
 wardrobeButton.addEventListener("click", (e) => {
   e.stopPropagation();
