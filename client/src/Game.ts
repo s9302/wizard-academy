@@ -28,6 +28,7 @@ import { HubPanel, type PanelProfile } from "./hub/HubPanel.ts";
 import { Portals } from "./levels/Portals.ts";
 import { StoryCard } from "./StoryCard.ts";
 import { addDecor, onGrass } from "./levels/Decor.ts";
+import { installSoftShadows, softenShadow } from "./graphics/softShadows.ts";
 import { fancy, quality, ultra } from "./quality.ts";
 import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
@@ -97,6 +98,7 @@ export class Game {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
   private camera = new THREE.PerspectiveCamera(75, 1, 0.1, 500);
+  private reflection: THREE.WebGLRenderTarget | null = null; // the sky, for Ultra's shiny surfaces
   private sun = new THREE.DirectionalLight("#fff4d6", 2.2);
   private sky!: Sky;
   private postfx: PostFX | null = null;
@@ -199,7 +201,8 @@ export class Game {
     const dpr = window.devicePixelRatio;
     this.renderer.setPixelRatio(quality() === "high" ? Math.min(dpr, 2) : ultra() ? Math.min(dpr, 1.5) : 1);
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = ultra() ? THREE.VSMShadowMap : THREE.PCFShadowMap;
+    this.renderer.shadowMap.type = ultra() ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+    if (ultra()) installSoftShadows(); // gives BasicShadowMap soft edges
     container.appendChild(this.renderer.domElement);
     this.particleSystem = new Particles(this.scene);
     particles.set(this.particleSystem);
@@ -350,6 +353,12 @@ export class Game {
     this.sky = new Sky(this.levelRoot, this.scene, style, fancy());
     this.sun.color.copy(this.sky.sunColor);
     this.sun.intensity = this.sky.preset.sunIntensity;
+    if (ultra()) {
+      this.reflection?.dispose();
+      this.reflection = this.sky.reflection(this.renderer);
+      this.scene.environment = this.reflection.texture;
+      this.scene.environmentIntensity = 0.6;
+    }
     this.sunOffset.copy(this.sky.sunDirection).multiplyScalar(SUN_DISTANCE);
     // Light from the whole sky (blue-ish from above, earthy from below).
     this.hemi.color.set(this.sky.preset.hemiSky);
@@ -427,19 +436,27 @@ export class Game {
     this.sun.castShadow = true;
     const size = ultra() ? 4096 : quality() === "high" ? 2048 : 1024;
     this.sun.shadow.mapSize.set(size, size);
-    if (ultra()) {
-      // Soft-edged shadows (variance shadow maps blur well).
-      this.sun.shadow.radius = 6;
-      this.sun.shadow.blurSamples = 12;
-      this.sun.shadow.bias = -0.0004;
-    }
     const s = this.sun.shadow.camera;
     s.left = -SHADOW_RANGE;
     s.right = SHADOW_RANGE;
     s.top = SHADOW_RANGE;
     s.bottom = -SHADOW_RANGE;
     s.far = 120;
+    if (ultra()) softenShadow(this.sun.shadow);
     this.scene.add(this.sun, this.sun.target);
+  }
+
+  // Move the shadow map only in whole pixels of itself, so shadow edges
+  // don't crawl while you walk.
+  private snapSun(): void {
+    const texel = (SHADOW_RANGE * 2) / this.sun.shadow.mapSize.x;
+    const right = new THREE.Vector3(0, 1, 0).cross(this.sunOffset).normalize();
+    const up = this.sunOffset.clone().cross(right).normalize();
+    const t = this.sun.target.position;
+    for (const axis of [right, up]) {
+      const d = t.dot(axis);
+      t.addScaledVector(axis, Math.round(d / texel) * texel - d);
+    }
   }
 
   private resize(): void {
@@ -795,6 +812,7 @@ export class Game {
     this.npcs?.dispose();
     this.story?.dispose();
     this.postfx?.dispose();
+    this.reflection?.dispose();
     this.particleSystem.dispose();
     particles.set(null);
     this.hubPanel?.close();
@@ -1070,7 +1088,8 @@ export class Game {
     if (this.input.consumeView()) this.setThirdPerson(!this.thirdPerson);
     this.updateSelf(pos, dt);
     this.sun.target.position.copy(pos);
-    this.sun.position.copy(pos).add(this.sunOffset);
+    if (ultra()) this.snapSun();
+    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.sky.update(this.camera, dt);
     this.movementSounds(dt);
 

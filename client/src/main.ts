@@ -299,7 +299,7 @@ async function backToMenu(reason = ""): Promise<void> {
 const qualityButton = $<HTMLButtonElement>("quality-button");
 const showQuality = (note = "") => (qualityButton.textContent = `Graphics: ${QUALITY_NAMES[quality()]}${note}`);
 showQuality();
-qualityButton.title = "Low: fastest. High: detailed surfaces, clouds, grass. Ultra: glow, soft shadows, ambient occlusion, torchlight (needs a good graphics card).";
+qualityButton.title = "Low: fastest. High: detailed surfaces, clouds, grass. Ultra: textured relief and shine, glow, soft shadows, ambient occlusion, torchlight (needs a good graphics card).";
 qualityButton.addEventListener("click", (e) => {
   e.stopPropagation();
   setQuality(QUALITIES[(QUALITIES.indexOf(quality()) + 1) % QUALITIES.length]);

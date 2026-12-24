@@ -15,6 +15,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { Level, Prop } from "../../../shared/src/levels/types.ts";
 import { type OgaAssets, pick, place } from "../graphics/ogaAssets.ts";
 import { particles } from "../graphics/Particles.ts";
+import { withPropDetail } from "../graphics/surface.ts";
 import { swapLook } from "../graphics/textures.ts";
 import { addBoard, resetBoards, tickBoards } from "../hub/hallOfFame.ts";
 import { HOUSES } from "../../../shared/src/houses.ts";
@@ -44,7 +45,7 @@ class Batch {
     for (const [color, list] of this.parts) {
       const geometry = mergeGeometries(list);
       const material = standard
-        ? new THREE.MeshStandardMaterial({ color, roughness: 0.85, flatShading: true })
+        ? withPropDetail(new THREE.MeshStandardMaterial({ color, flatShading: true }), color)
         : new THREE.MeshLambertMaterial({ color, flatShading: true });
       const mesh = new THREE.Mesh(geometry, material);
       mesh.castShadow = mesh.receiveShadow = true;

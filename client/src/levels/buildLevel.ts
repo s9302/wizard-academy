@@ -119,6 +119,7 @@ export function buildLevel(scene: THREE.Object3D, world: RAPIER.World, level: Le
   // Glowing boxes (windows, crystals, lava) are a second merged mesh, drawn
   // unlit and extra bright. On High and Ultra, solid boxes get surface
   // detail (bricks, planks, grass; see graphics/surface.ts); on every
+  // Ultra adds normal, roughness and occlusion maps. On every
   // quality, the OpenGameArt texture set if it's chosen (graphics/textures.ts).
   const q = quality();
   const solid: THREE.BufferGeometry[] = [];
@@ -148,10 +149,10 @@ export function buildLevel(scene: THREE.Object3D, world: RAPIER.World, level: Le
   }
   const material = () =>
     q === "ultra"
-      ? withSurfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.88, metalness: 0 }), true)
+      ? withSurfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0 }), "pbr")
       : q === "high"
-        ? withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), true)
-        : withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), false, false); // the OpenGameArt textures only
+        ? withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), "bump")
+        : withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), "none", false); // the OpenGameArt textures only
   if (solid.length) {
     const mesh = new THREE.Mesh(mergeGeometries(solid), material());
     mesh.castShadow = true;

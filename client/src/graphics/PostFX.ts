@@ -62,8 +62,23 @@ export class PostFX {
     this.composer = new EffectComposer(renderer, target);
     this.composer.addPass(new RenderPass(scene, camera));
     this.gtao = new GTAOPass(scene, camera, size.x, size.y);
-    this.gtao.blendIntensity = 0.85;
-    this.gtao.updateGtaoMaterial({ radius: 0.6, distanceExponent: 1.5, thickness: 1.5, scale: 1, samples: 12 });
+    this.gtao.blendIntensity = 1;
+    // three leaves only points and lines out of the occlusion pass. Signs, name
+    // tags and see-through effects aren't solid either: with them in, signs
+    // come out black.
+    const pass = this.gtao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] };
+    pass._overrideVisibility = () => {
+      scene.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        const seeThrough = !!m && !Array.isArray(m) && m.transparent && !m.depthWrite;
+        const kind = o as { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
+        if (o.visible && (kind.isPoints || kind.isLine || kind.isSprite || seeThrough)) {
+          o.visible = false;
+          pass._visibilityCache.push(o);
+        }
+      });
+    };
+    this.gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1, thickness: 1.2, scale: 1.5, samples: 16 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.composer.addPass(this.gtao);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.55, 0.45, 0.82);

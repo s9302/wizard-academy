@@ -1,6 +1,7 @@
 // Graphics quality, chosen in the pause panel and remembered in this browser.
 // "ultra": everything in "high", plus post-processing (bloom, ambient
-// occlusion, filmic color), soft 4K shadows, torchlight and more particles.
+// occlusion, filmic color), normal/roughness/occlusion maps made from noise,
+// shadows that soften with distance, torchlight and more particles.
 // "high": surface detail, clouds, grass and pebbles. "low": for slower
 // laptops. The game plays the same either way.
 

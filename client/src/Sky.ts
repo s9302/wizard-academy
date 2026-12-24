@@ -246,6 +246,17 @@ export class Sky {
     parent.add(this.stars);
   }
 
+  // The sky as a reflection map (Ultra): what shiny surfaces mirror. The
+  // caller disposes it.
+  reflection(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+    const scene = new THREE.Scene();
+    scene.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
+    const generator = new THREE.PMREMGenerator(renderer);
+    const target = generator.fromScene(scene, 0, 1, DOME_RADIUS * 2);
+    generator.dispose();
+    return target;
+  }
+
   update(camera: THREE.Camera, dt: number): void {
     this.dome.position.copy(camera.position);
     this.stars?.position.copy(camera.position);
