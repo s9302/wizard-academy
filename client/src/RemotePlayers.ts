@@ -57,7 +57,6 @@ const FEET_RANGE = 14;
 const FAR = 40;
 const VERY_FAR = 80;
 
-
 export class RemotePlayers {
   private scene: THREE.Scene;
   private remotes = new Map<number, Remote>();

@@ -38,7 +38,6 @@ type Person = {
   glance: number; // how far the head is turned to look at you
 };
 
-
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 

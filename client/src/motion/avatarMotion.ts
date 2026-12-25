@@ -354,7 +354,7 @@ export class Motion {
       wrap(this.chest - aim) + twist * mix(0.28, 0.08, this.armed) + swing * 1.05 * wave(1) + c.cy,
       0.03 * wave(1, dut / 2) * go - sway * 0.02 + c.cz + f.z,
     );
-    this.offTheGround(j, m, speed, t, dt, aim);
+    this.offTheGround(j, speed, t, dt, aim);
 
     // The hips can't be higher than the standing legs reach.
     j.body.updateMatrix();
@@ -605,7 +605,7 @@ export class Motion {
 
   // ---- In the air, on a ladder, on a broom ----
 
-  private offTheGround(j: Joints, m: Moves, speed: number, t: number, dt: number, aim: number): void {
+  private offTheGround(j: Joints, speed: number, t: number, dt: number, aim: number): void {
     const v = this.v;
     if (this.air > 0.002) {
       // Going up: a knee up, the other leg trailing. Coming down: reaching for the ground.

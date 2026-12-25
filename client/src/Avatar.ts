@@ -20,7 +20,7 @@ import { type Accessory, type Face, type Feature, HAIR_COLOR_VALUES, type Hair, 
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
-import { FOREARM, HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
+import { HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
 import { disposeWeapon, makeWeapon, setBowDraw } from "./royale/WeaponModels.ts";
 
