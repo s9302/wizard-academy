@@ -48,7 +48,7 @@ export class Skin {
   readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, Plain>;
   private readonly runs: { from: Plain; start: number; end: number }[] = [];
 
-  constructor(pieces: Piece[], bones: THREE.Object3D[], around: THREE.Box3) {
+  constructor(pieces: Piece[], skeleton: THREE.Skeleton, around: THREE.Box3) {
     const xyz: number[] = [];
     const normals: number[] = [];
     const bone: number[] = [];
@@ -92,8 +92,7 @@ export class Skin {
     this.mesh = new THREE.SkinnedMesh(g, material);
     this.mesh.castShadow = pieces.some((p) => p.mesh.castShadow);
     this.mesh.customDepthMaterial = SHADOW;
-    // (Corners are measured from their joint, so there's no pose to undo first.)
-    this.mesh.bind(new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4())), new THREE.Matrix4());
+    this.mesh.bind(skeleton, new THREE.Matrix4());
     // Is it in view? With room for its limbs, wherever they swing.
     this.mesh.boundingBox = around.clone().expandByScalar(0.1);
     const ball = around.getBoundingSphere(new THREE.Sphere());
@@ -143,9 +142,12 @@ export function fuse(root: THREE.Object3D, moving: THREE.Object3D[]): Skin[] {
     for (const child of o.children) look(child, bone, at, whole, mirrored);
   };
   look(root, 0, new THREE.Matrix4(), new THREE.Matrix4(), false);
+  // One for all of them: where the joints are only has to be sent once a frame.
+  // (Corners are measured from their joint, so there's no pose to undo first.)
+  const skeleton = new THREE.Skeleton(bones as THREE.Bone[], bones.map(() => new THREE.Matrix4()));
   return [...kinds.values()].map(({ pieces, around }) => {
     for (const p of pieces) p.mesh.removeFromParent();
-    const skin = new Skin(pieces, bones, around);
+    const skin = new Skin(pieces, skeleton, around);
     root.add(skin.mesh);
     return skin;
   });
