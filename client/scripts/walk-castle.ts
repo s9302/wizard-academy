@@ -9,7 +9,10 @@ import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
 import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { COMMON, DEEP, DOOR_Z, HOLLOW, PAD, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
+import { atDoor } from "../../shared/src/levels/types.ts";
+import { ROOM } from "../../shared/src/levels/vigil.ts";
 import type { Input } from "../src/Input.ts";
 import { Doors } from "../src/levels/Doors.ts";
 import { MovingStairs } from "../src/levels/MovingStairs.ts";
@@ -64,6 +67,12 @@ function walk(route: Spot[], seconds = 25): string | null {
     if (typeof spot === "string") {
       if (doors.isOpen(spot)) continue;
       const at = doors.near(player.position.toArray());
+      const still = academy.doors!.find((d) => d.id === spot && d.how === "still");
+      if (still && atDoor(player.position.toArray(), still, ROOM) === "front") {
+        doors.set(spot, clock + still.seconds * 1000); // (say you've stood there for a while)
+        for (let t = 0; t < 1.5; t += DT) tick();
+        continue;
+      }
       if (at?.door.id !== spot) return `not at the door "${spot}" (${at?.door.id ?? "no door in reach"})`;
       doors.set(spot, clock + at.door.seconds * 1000);
       for (let t = 0; t < 1.5; t += DT) tick();
@@ -176,6 +185,28 @@ if ("up the willow".includes(only)) {
   const S = STAIRS;
   shut("the wall with nothing behind it", [S.x, L2, -54], [S.x, -58]);
   go("into the room that isn't there", [S.x, L2, -58], [[S.x, -56.9], "nowhere", [S.x, -53.5, L2]]);
+}
+
+// ---- The dungeons, and Snakerins' rooms under the lake ----
+{
+  const D = DEEP;
+  go("down the long stair to the dungeons", [-43.9, F, -64], [[-43.5, -67, F], [-43.5, -84, D], [-45, -85.2, D], [-60, -85.2, D], [-68, DOOR_Z, D], [VIGIL_RING, DOOR_Z, D]]);
+  go("into the cell that isn't locked", [-60, D, -85.2], [[-56.8, -84.6, D], [-56.8, -81.8, D], [-55.2, -80.8, D]]);
+  shut("the first cell", [-61.2, D, -84.6], [-61.2, -81]);
+  shut("the last cell", [-50, D, -84.6], [-50, -81]);
+  shut("the wall that waits", [VIGIL_RING, D, DOOR_Z], [-79, DOOR_Z]);
+  go("past the serpent into the common room", [VIGIL_RING, D, DOOR_Z], ["serpent", [-78.6, DOOR_Z, D], [-81.6, -85.8, D]]);
+  go("out of the common room", [-81, D, DOOR_Z], [[-78.4, DOOR_Z, D], "serpent", [VIGIL_RING, DOOR_Z, D], [-68, DOOR_Z, D]]);
+  go("to Snakerins' house roll", [-79.5, D, DOOR_Z], [[-80.6, -88, D]]);
+  go("to the pad up to the lawn", [-79.5, D, DOOR_Z], [[COMMON[1] - 1.5, -90.2, D]]);
+  go("round the common room", [-79.5, D, DOOR_Z], [[-81.9, -86.4, D], [-88, -85.6, D], [-91.6, -86.4, D], [-91.6, -93, D], [-86.8, -94.6, D], [-82, -93.4, D], [-81.9, -91, D]]);
+  go("to the fire", [-79.5, D, DOOR_Z], [[-82.2, -83.4, D], [-85, -82.2, D]]);
+  go("to the dormitory and along the beds", [-79.5, D, -83.6], [[-80.6, -80, D], [-80.6, -76.2, D], [-80.8, -72.6, D], [-95, -72.5, D]]);
+  shut("the little stone snakes", [-78.5, D, -94.7], [-75, -94.7]);
+  go("to the little stone snakes", [-79.5, D, DOOR_Z], [[-80, -90, D], [-79.6, -93, D], [-78.5, -94.7, D]]);
+  go("into the Hollow, up to the great mouth", [-78.5, D, -94.7], ["hollow", [-75.4, -94.7, D], [-72, -94.7, D], [-72, -101, D], [HOLLOW[1] - 5, -101, D]]);
+  go("round the Hollow's far end", [HOLLOW[1] - 5, D, -101], [[HOLLOW[1] - 5, -94, D]]);
+  go("off the lawn onto the pad", [-23.5, 0, -15], [[PAD[0], PAD[2], 0.05]]);
 }
 
 // ---- The Grand Staircase ----

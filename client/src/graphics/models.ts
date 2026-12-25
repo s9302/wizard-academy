@@ -10,6 +10,7 @@ import furniture from "../models/furniture.pack?url";
 import monsters from "../models/monsters.pack?url";
 import nature from "../models/nature.pack?url";
 import people from "../models/people.pack?url";
+import snakerins from "../models/snakerins.pack?url";
 import things from "../models/things.pack?url";
 import weapons from "../models/weapons.pack?url";
 import { Pattern, type PatternId } from "./surface.ts";
@@ -147,7 +148,7 @@ function once(...packs: string[]): () => Promise<void> {
       },
     ));
 }
-export const loadModels = once(castle, academy, nature, furniture, arena, weapons, people);
+export const loadModels = once(castle, academy, snakerins, nature, furniture, arena, weapons, people);
 // Monsters, pickups, boulders: there are none in the academy, so nobody has to
 // wait for them at the gate.
 export const loadArenas = once(monsters, things);

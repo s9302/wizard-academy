@@ -5,7 +5,7 @@
 // North is -z, up is +y, everything in meters. The storeys are STOREY apart.
 //
 //                          Ravenhand Tower <- bridge
-//        Great     Snakerins   Library ...    |bridge|
+//        Great     Owlery      Library ...    |bridge|
 //        Hall   <  antechamber  main building  East Range
 //                  Liondor     (Hall of      Grand Staircase
 //                               Trials)

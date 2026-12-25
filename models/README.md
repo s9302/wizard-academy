@@ -13,6 +13,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
 | `monsters.py` | `monsters.pack` | Monsters and bosses |
+| `snakerins.py` | `snakerins.pack` | The dungeons, Snakerins' common room, the stone serpent, the owls |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh

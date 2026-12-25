@@ -1,4 +1,4 @@
-// Everything under the castle: the larder corridor and the kitchens, the
+// What's right under the castle (the dungeons are deeper: academySnake.ts): the larder corridor and the kitchens, the
 // cider cellar, hidden stairs, and the tunnel out to the Thumping Willow.
 //
 // Rooms down here are holes in the earth (academyGrounds.ts cuts them) with
@@ -7,6 +7,7 @@
 import { cellarRooms } from "./academyCellarRooms.ts";
 import { CELLAR, HALL, L1, MAIN } from "./academyPlan.ts";
 import { ANTE_STAIR } from "./academyHall.ts";
+import { DEEP_STAIR } from "./academySnake.ts";
 import { Mason, type Rect } from "./mason.ts";
 import type { Box, Door, Label, Ladder, PointLightDef, Prop, Station } from "./types.ts";
 
@@ -26,7 +27,7 @@ export const CORRIDOR: Rect = [-45, -41.8, -67.6, -42];
 export const LANDING: Rect = [-41.8, -30, -67.6, -64.6];
 export const KITCHEN: Rect = [-80, -45.8, -61, -42];
 export const CIDER: Rect = [-41, -34, -61.5, -42];
-// The library's hidden stair comes down in the foot of Snakerins Tower.
+// The library's hidden stair comes down in the foot of the Owlery's tower.
 export const LIBRARY_SHAFT: Rect = [-37.4, -32.6, -73.9, -69.1];
 export const LIBRARY_WAY: Rect = [-36, -34.4, -69.1, -67.6];
 export const LIBRARY_DOOR = { z: -71.6, wide: 2 }; // the bookcase, in the library's west wall
@@ -48,7 +49,7 @@ const grow = ([a, b, c, d]: Rect, by = LINING): Rect => [a - by, b + by, c - by,
 
 // For academyGrounds.ts: where the earth is open to the sky, and where it's dug out below.
 export const OPEN: Rect[] = [ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT];
-export const UNDER: Rect[] = [CORRIDOR, LANDING, KITCHEN, CIDER, LIBRARY_WAY, TAPESTRY_WAY, ...TUNNEL, ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT].map((r) => grow(r));
+export const UNDER: Rect[] = [CORRIDOR, LANDING, KITCHEN, CIDER, LIBRARY_WAY, TAPESTRY_WAY, ...TUNNEL, ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT, DEEP_STAIR].map((r) => grow(r));
 
 export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[]; ladders: Ladder[] } {
   const m = new Mason(boxes);
@@ -87,12 +88,12 @@ export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; lab
     for (const [a, b, c, d] of [[x0, x0 + t, z0, z1], [x1 - t, x1, z0, z1], [x0 + t, x1 - t, z0, z0 + t], [x0 + t, x1 - t, z1 - t, z1]]) m.box(a, b, -1.75, 0, c, d, WALL);
   }
   room({ at: LANDING, top: -2.2, doors: [["s", -33.2, -30, 4.4], ["w", -67.4, -64.8, 3.2], ["n", -36, -34.4, 2.3]] });
-  room({ at: CORRIDOR, top: -2.6, doors: [["e", -67.4, -64.8, 3.2], ["w", -52.5, -50.5, 2.6], ["e", -53.5, -50.5, 2.9]] });
+  room({ at: CORRIDOR, top: -2.6, doors: [["n", DEEP_STAIR[0], DEEP_STAIR[1], 3], ["e", -67.4, -64.8, 3.2], ["w", -52.5, -50.5, 2.6], ["e", -53.5, -50.5, 2.9]] });
   room({ at: KITCHEN, top: -1.2, doors: [["e", -52.5, -50.5, 2.6], ["w", -61, -59.7, 2.3]] });
   room({ at: CIDER, top: -2.2, doors: [["w", -53.5, -50.5, 2.9], ["s", -38.9, -36.3, 2.5]] });
 
   // ---- The library's hidden stair ----
-  // Up inside the foot of Snakerins Tower (academyHouses.ts leaves room for
+  // Up inside the foot of the Owlery's tower (academyHouses.ts leaves room for
   // it), and out behind a bookcase.
   {
     const [x0, x1, z0, z1] = LIBRARY_SHAFT;

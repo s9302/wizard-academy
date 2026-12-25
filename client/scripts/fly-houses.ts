@@ -63,6 +63,7 @@ for (const t of HOUSE_TOWERS) {
   player.setBroom(false);
   for (let s = 0; s < 1.5; s += DT) player.step(DT, input as unknown as Input);
   check(Math.abs(pos().y - (TOWER_FLOOR + 0.9)) < 0.3, `${t.house}: off the broom, standing on its floor (y ${pos().y.toFixed(2)})`);
+  if (t.house === "owls") continue; // (nothing but owls: no roll, no beds)
   // Walk to the house roll.
   const st = academy.stations!.find((s) => s.house === t.house)!;
   for (let s = 0; s < 8; s += DT) {

@@ -1,6 +1,6 @@
-// The academy's four houses. Each has a common room at the top of one of
-// the academy's corner towers (levels/academyHouses.ts); join one there and
-// its crest goes on your robe.
+// The academy's four houses. Each has a common room somewhere in the castle, in
+// a tower (levels/academyHouses.ts, academyRaven.ts) or under the lake
+// (academySnake.ts); join one there and its crest goes on your robe.
 
 export type HouseId = "liondor" | "snakerins" | "ravenhand" | "simpletonpuff";
 export type Emblem = "lion" | "snake" | "eagle" | "badger";

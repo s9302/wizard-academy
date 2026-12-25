@@ -9,7 +9,7 @@
 export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
-  | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward";
+  | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -124,6 +124,20 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       hiss(ctx, out, "lowpass", 160, 70, 1, t, 0.7, 0.9, 0.05);
       tone(ctx, out, "sine", 55, 45, t, 0.6, 0.5, 0.05);
       return 0.8;
+    case "hiss": // a very large snake, very close
+      hiss(ctx, out, "highpass", 2600 * r, 5200 * r, 0.7, t, 1.1, 0.5, 0.12);
+      hiss(ctx, out, "bandpass", 1500 * r, 900 * r, 1.4, t, 0.9, 0.4, 0.2);
+      tone(ctx, out, "sawtooth", 74 * r, 52 * r, t, 0.9, 0.09, 0.2);
+      return 1.4;
+    case "snap": // stone jaws
+      hiss(ctx, out, "highpass", 3400, 1800, 0.7, t, 0.12, 0.6, 0.02);
+      tone(ctx, out, "square", 210 * r, 70, t + 0.13, 0.09, 0.5, 0.002);
+      hiss(ctx, out, "lowpass", 2400, 200, 1, t + 0.13, 0.22, 0.9, 0.002);
+      return 0.5;
+    case "slither": // stone scales over stone
+      for (let i = 0; i < 7; i++) hiss(ctx, out, "bandpass", (420 + 160 * Math.sin(i * 2.1)) * r, 260 * r, 2.2, t + i * 0.17, 0.16, 0.5, 0.05);
+      hiss(ctx, out, "lowpass", 180, 90, 1, t, 1.2, 0.7, 0.2);
+      return 1.6;
     case "jump":
       hiss(ctx, out, "bandpass", 700, 1500, 1, t, 0.1, 0.12, 0.02);
       return 0.15;

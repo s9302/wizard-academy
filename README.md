@@ -799,8 +799,16 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   by the pad in the courtyard, which takes you as far as the bridge). Its door
   has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
-  and another riddle after the next. The other three towers are open to all.
-- **Seven secrets.** The Prowler's Map, on a stand by the fountain, has a
+  and another riddle after the next. The other house towers are open to all.
+- **Snakerins live in the dungeons**: down the long stair at the end of the
+  larder corridor (or by the pad on the front lawn), past the cells, to a blank
+  wall with a stone serpent over it. It wants no password, only patience: it
+  comes down to look you in the eye, and if you **stand still** for 13 seconds
+  while it does its best to make you flinch (half that if you're one of its
+  own), the wall opens. Behind it: a common room and a dormitory under the
+  lake, with fish at the windows, and now and then something longer.
+- **The Owlery**, in the tower Snakerins used to have.
+- **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a willow, a groundskeeper's hut, a greenhouse, a wood with
   a ring of standing stones, and a broom pitch.
@@ -813,13 +821,18 @@ How it works:
   you're standing at the door, and it alone knows the answers to the riddles.
   A closed door is solid in each player's own game, like the magic barriers,
   so a modified client could walk through. Behind it is only scenery.
+- **The stone serpent**: the server decides who it's looking at and since when
+  (`rooms/Vigil.ts`); what it does meanwhile follows from the clock
+  (`client/src/levels/Serpent.ts`), so everyone watching sees the same. The
+  lake outside the windows is a shallow bowl with shaders that make it look
+  endless (`client/src/levels/Lake.ts`).
 - **It's drawn in blocks** (`graphics/staticBatch.ts`), and blocks behind a
   wall are left out (`graphics/occlusion.ts`), so it costs about as much to
   draw as the much smaller castle before it.
 
 ```sh
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
-GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles and the secret doors
+GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
 ```
 
 ## Admin accounts
@@ -1210,6 +1223,7 @@ server/src/      HTTP + WebSocket server, PIN gate, rooms
   rooms/PlaygroundRoom.ts  free movement
   rooms/HubRoom.ts      the academy hub: arrival spots, portal player counts
   rooms/DoorKeeper.ts   the castle's secret doors and the eagle's riddles
+  rooms/Vigil.ts        the stone serpent that waits for you to flinch
   rooms/RoyaleRoom.ts   battle royale: spells, damage, pickups, the storm
 server/migrations/ numbered SQL schema files
 shared/src/levels/  level data (boxes, zones, portals) for client and server

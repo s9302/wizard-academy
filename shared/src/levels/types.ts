@@ -6,6 +6,7 @@ import type { Hoop } from "../ditchquid.ts";
 import type { HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import type { BossKind } from "../bosses.ts";
+import type { Vigil } from "./vigil.ts";
 
 export type Box = {
   pos: Vec3; // center
@@ -42,12 +43,12 @@ export type PropKind =
   | "rock"
   | "flowers" // a bed of flowers, size = [width, depth]
   | "torch" // a standing torch (pos = its foot); light: also a real light on Ultra
-  | "sconce" // a torch on a wall (pos = the flame), facing yaw
+  | "sconce" // a torch on a wall (pos = the flame), facing yaw; color = what color it burns
   | "lamp" // a lantern on a post (pos = its foot)
   | "banner" // hangs from pos (its top middle), facing yaw; size = [width, height]; name = a house's emblem, or "tapestry"
   | "portrait" // a painted witch or wizard who watches you, at pos facing yaw, size = [width, height] (name = which one)
   | "cone" // a pointed slate roof: pos = its base center, size = [radius, height]
-  | "water" // animated water surface at pos, size = [width, depth]
+  | "water" // animated water surface at pos, size = [width, depth]; name "underground": no sky in it
   | "fountain" // the stone fountain, water and all (pos = the middle of its foot)
   | "crystal" // a glowing, slowly spinning crystal
   | "window" // stained glass at pos facing yaw, size = [width, height]
@@ -60,7 +61,7 @@ export type PropKind =
   | "candle" // a lit candle standing on pos
   | "floatingCandles" // a cloud of candles in the air: pos = its lowest middle, size = [along x, along z], scale = how high it reaches
   | "starryCeiling" // a roof (its ridge along x) bewitched to look like the night sky: pos = the middle of the ridge, size = [length, half its width], scale = its slope
-  | "fire" // a log fire on pos (a fireplace's)
+  | "fire" // a log fire on pos (a fireplace's); color = what color it burns
   | "cauldron" // a bubbling cauldron standing on pos; color = the brew
   | "globe" // a spinning globe on a floor stand
   | "orrery" // a brass orrery on a table
@@ -147,8 +148,9 @@ export type Door = {
   // radians (more than 0: toward you), or slides (across, up, out).
   move: { hinge: "left" | "right"; turn: number } | { slide: Vec3 };
   // How you open it from the front: answer its riddle, know where to push (E),
-  // or walk past it three times. From the back, E always does.
-  how: "riddle" | "use" | "pace";
+  // walk past it three times, or stand still in front of it (vigil.ts). From
+  // the back, E always does.
+  how: "riddle" | "use" | "pace" | "still";
   front: Vec3; // where to stand to use it, on the floor
   back: Vec3;
   ask: { front?: string; back: string }; // what E does, from either side
@@ -164,6 +166,11 @@ export function atDoor(p: Vec3, d: Door, reach = DOOR_REACH): "front" | "back" |
   if (Math.min(front, back) > reach) return null;
   return front < back ? "front" : "back";
 }
+
+// Deep water, seen through the windows of rooms under the lake
+// (client/src/levels/Lake.ts): from where to where, but for the rooms (x from,
+// x to, z from, z to) in it. floor: where its light plays over a room's floor.
+export type Lake = { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; room: [number, number, number, number]; floor: [[number, number, number, number], number] };
 
 // One of the castle's secrets, for the Prowler's Map: you've found it once you've
 // been in one of its zones. hint: what the map says until then.
@@ -265,6 +272,8 @@ export type Level = {
   jumpPads?: JumpPad[];
   movingStairs?: MovingStair[];
   doors?: Door[];
+  vigil?: Vigil; // the stone serpent over one of them
+  lake?: Lake;
   secrets?: Secret[];
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).

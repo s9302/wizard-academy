@@ -1,5 +1,6 @@
-// What the moving parts of the castle look like: its secret doors (Doors.ts)
-// and the Grand Staircase's flights (MovingStairs.ts). They're made of the same
+// What the moving parts of the castle look like: its secret doors (Doors.ts),
+// the Grand Staircase's flights (MovingStairs.ts) and the stone serpent over
+// one of the doors (Serpent.ts). They're made of the same
 // stone and wood as the rest of the level, as separate meshes that can move.
 
 import * as THREE from "three";
@@ -12,6 +13,7 @@ import { fruit } from "./oils.ts";
 import { painting } from "./paintings.ts";
 import { PALETTE } from "./palette.ts";
 import { frameShape } from "./Props.ts";
+import { neck, type SerpentParts } from "./Serpent.ts";
 
 export class MovingParts {
   private parent: THREE.Object3D;
@@ -45,6 +47,22 @@ export class MovingParts {
     this.model(group, "stairFlight", new THREE.Matrix4());
     this.parent.add(group);
     return group;
+  };
+
+  // The stone serpent: its neck, its head, its lower jaw.
+  serpent = (): SerpentParts | null => {
+    if (!hasModel("serpentNeck")) return null;
+    const one = new StaticBatch(this.levelId);
+    one.model(model("serpentNeck"), new THREE.Matrix4(), PALETTE);
+    const group = new THREE.Group();
+    const material = (this.material ??= levelMaterial());
+    one.build(group, material);
+    const [near, far] = group.children as THREE.Mesh[];
+    far?.geometry.dispose();
+    const [head, jaw] = [new THREE.Group(), new THREE.Group()];
+    this.model(head, "serpentHead", new THREE.Matrix4());
+    this.model(jaw, "serpentJaw", new THREE.Matrix4());
+    return { neck: neck(near.geometry, material), head, jaw };
   };
 
   // Makes a door, and returns the part of it that moves (see pose in Doors.ts).

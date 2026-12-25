@@ -2,7 +2,8 @@
 // everyone, only from close by; the eagle asks, gives a hint, asks something
 // else, and opens for the right answer; the wall that isn't there opens after
 // you've walked past it three times; and someone who arrives later hears
-// what's open.
+// what's open. The stone serpent opens for whoever stands still for long enough,
+// starts again when they move, and is quicker with its own house.
 //
 // Creates test accounts, so run it against a test stack, never production.
 //
@@ -11,6 +12,7 @@
 import WebSocket from "ws";
 import { academy } from "../../shared/src/levels/academy.ts";
 import type { ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
+import { FAMILIAR_MS, VIGIL_MS } from "../../shared/src/levels/vigil.ts";
 import { RIDDLES } from "../src/riddles.ts";
 import { signIn } from "./signIn.ts";
 
@@ -70,7 +72,7 @@ async function enter(name: string) {
 const door = (id: string) => academy.doors!.find((d) => d.id === id)!;
 const stand = (at: Vec3): Vec3 => [at[0], at[1] + 0.9, at[2]];
 
-const [a, b] = await Promise.all([enter("test_door_a"), enter("test_door_b")]);
+const [a, b, s] = await Promise.all([enter("test_door_a"), enter("test_door_b"), enter("test_door_s")]);
 
 // From far away: nothing.
 check("a door too far away doesn't open", (await a.use("library", "door")) === null);
@@ -123,6 +125,54 @@ await Promise.all([
     check("a Vanishing Cabinet takes you to the other one", b.me.snaps === snaps + 1 && Math.hypot(b.me.pos[0] - out1[0], b.me.pos[1] - out1[1], b.me.pos[2] - out1[2]) < 0.6, b.me.pos.map((v) => v.toFixed(1)).join(", "));
     await b.fly(stand(door("pear").front));
     check("the pear is ticklish", (await b.use("pear", "door"))?.id === "pear");
+  })(),
+  (async () => {
+    const d = door("serpent");
+    const at = stand(d.front);
+    // Stands somewhere, off the broom, and keeps saying so.
+    let spot = at;
+    s.send({ t: "loadout", primary: "bolt", hat: "classic", robe: "auto", house: "liondor" });
+    await s.fly(at);
+    check("on a broom, the serpent doesn't look at you", (await s.next("vigil", 0, 1200)) === null);
+    const still = setInterval(() => s.send({ t: "move", p: spot, ry: 0, tp: s.me.tp }), 50);
+    let from = s.msgs.length;
+    const seen = await s.next("vigil", from, 2500);
+    check("stand still, and it looks at you", seen?.by === s.me.id && Math.abs(seen.until - seen.from - VIGIL_MS) < 5);
+    // (Other doors open meanwhile, and everyone hears about those.)
+    const opened = async (from: number, ms: number) => {
+      for (let i = 0; i < ms / 25; i++) {
+        const m = s.msgs.slice(from).find((m) => m.t === "door" && m.id === "serpent");
+        if (m?.t === "door") return m;
+        await sleep(25);
+      }
+      return null;
+    };
+    from = s.msgs.length;
+    s.send({ t: "useDoor", id: "serpent" });
+    check("it can't be opened by hand", (await opened(from, 1000)) === null);
+    // Flinch.
+    from = s.msgs.length;
+    spot = [at[0] + 0.3, at[1], at[2]];
+    const lost = await s.next("vigil", from);
+    check("move, and it's over", lost?.by === s.me.id && lost.until === 0);
+    const again = await s.next("vigil", from + s.msgs.slice(from).indexOf(lost!) + 1, 3500);
+    check("...until you stand still again", again?.by === s.me.id && again.until > 0);
+    const late = await enter("test_door_late");
+    await sleep(200);
+    check("someone who arrives now hears who it's looking at", late.msgs.some((m) => m.t === "vigil" && m.by === s.me.id && m.until === again?.until));
+    late.ws.close();
+    const open = await opened(from, VIGIL_MS + 1000);
+    check("wait it out, and the wall opens", open?.id === "serpent" && open.by === s.me.id && Math.abs(Date.now() - again!.until) < 400);
+    // One of its own.
+    s.send({ t: "loadout", primary: "bolt", hat: "classic", robe: "auto", house: "snakerins" });
+    from = s.msgs.length;
+    const known = await s.next("vigil", from, d.seconds * 1000 + 3000);
+    check("its own house waits half as long", !!known && Math.abs(known.until - known.from - FAMILIAR_MS) < 5, `${known && known.until - known.from} ms`);
+    s.ws.close();
+    clearInterval(still);
+    await sleep(400);
+    const last = b.msgs.findLast((m) => m.t === "vigil");
+    check("whoever leaves is forgotten", last?.t === "vigil" && last.by === s.me.id && last.until === 0);
   })(),
 ]);
 

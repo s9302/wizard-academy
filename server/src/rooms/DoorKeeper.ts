@@ -31,6 +31,10 @@ export class DoorKeeper {
     this.broadcast = broadcast;
   }
 
+  isOpen(id: string, now = Date.now()): boolean {
+    return (this.open.get(id) ?? 0) > now;
+  }
+
   // Someone arrived: tell them what's open.
   joined(player: Player, now = Date.now()): void {
     for (const [id, until] of this.open) if (until > now) player.conn.send({ t: "door", id, until });
@@ -79,6 +83,12 @@ export class DoorKeeper {
     this.seen.set(who, [...seen, riddle].slice(-Math.floor(RIDDLES.length / 2)));
     this.asked.set(who, { door: door.id, riddle, wrong: 0 });
     player.conn.send({ t: "riddle", id: door.id, text: RIDDLES[riddle].ask, ...(wrong ? { wrong: true } : {}) });
+  }
+
+  // Somebody else decides about this one (Vigil.ts), and says it may open.
+  grant(id: string, by: number, now = Date.now()): void {
+    const door = this.doors.find((d) => d.id === id);
+    if (door) this.unlock(door, by, now);
   }
 
   private unlock(door: Door, by: number, now: number): void {

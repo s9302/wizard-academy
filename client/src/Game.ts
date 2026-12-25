@@ -52,6 +52,8 @@ import { addFeatures, type Features } from "./levels/Features.ts";
 import { Doors } from "./levels/Doors.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
+import { Lake } from "./levels/Lake.ts";
+import { Serpent } from "./levels/Serpent.ts";
 import { SecretsFound } from "./hub/secrets.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
@@ -95,6 +97,7 @@ const HELP: Record<string, string> = {
   ditchquid: "Look to steer \u00b7 Space up \u00b7 C down \u00b7 Click throw (or jinx without the ball)",
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
+const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
 const GRASS_STEPS = ["stepGrass0", "stepGrass1", "stepGrass2", "stepGrass3"] as const;
@@ -139,6 +142,8 @@ export class Game {
   // The academy's: flights of stairs that swing round, doors with a secret.
   private stairs: MovingStairs | null = null;
   private doors: Doors | null = null;
+  private serpent: Serpent | null = null; // the one over Snakerins' door,
+  private lake: Lake | null = null; // and what's outside their windows
   private secrets: SecretsFound | null = null;
   private trial: Trial | null = null;
   private bossView: BossView | null = null; // Trial VII
@@ -393,6 +398,9 @@ export class Game {
     if (this.stairs) this.stairs.onStart = (at) => sound.fx("rumble", { at, volume: 0.5, rate: 0.7 });
     this.doors = level.doors ? new Doors(this.world, level.doors, moving.door) : null;
     if (this.doors) this.doors.onMove = (d) => (d.sound === "stone" ? sound.fx("rumble", { at: d.pos, volume: 0.7 }) : sound.play("wood0", { at: d.pos, volume: 0.7, rate: 0.55 }));
+    this.serpent = level.vigil ? this.wakeSerpent(new Serpent(level.vigil, moving.serpent)) : null;
+    this.lake = level.lake ? new Lake(level.lake) : null;
+    if (this.lake) this.levelRoot.add(this.lake.root, this.lake.light);
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
     // Everything's been added: turn it into meshes, and work out its light.
@@ -406,6 +414,7 @@ export class Game {
         if (far) hideMeshes(far, on);
       });
     }
+    for (const it of [this.serpent, this.lake]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
     parts.glow.build(this.levelRoot);
     parts.clear.build(this.levelRoot, this.sky.sunDirection, this.sky.horizon);
     parts.flames.build(this.levelRoot);
@@ -713,6 +722,10 @@ export class Game {
         if (door) this.hubPanel?.solved(msg.id, msg.by === this.myId);
         break;
       }
+      case "vigil":
+        this.serpent?.hear(msg, this.clock.now());
+        if (msg.by === this.myId) this.addFeed(msg.until ? "The stone serpent has noticed you. Don't move." : FLINCHED[Math.floor(Math.random() * FLINCHED.length)]);
+        break;
       case "riddle":
         this.hubPanel?.riddle(msg, (answer) => this.net.send({ t: "useDoor", id: msg.id, answer }));
         sound.play(msg.wrong ? "bell" : "bookOpen", { volume: msg.wrong ? 0.35 : 0.7 });
@@ -898,6 +911,18 @@ export class Game {
       sound.play("bookOpen");
       document.exitPointerLock(); // free the mouse to click in the window
     }
+  }
+
+  // What the stone serpent sounds like.
+  private wakeSerpent(s: Serpent): Serpent {
+    this.levelRoot.add(s.root);
+    s.onSound = (what, at) => {
+      if (what === "wake") sound.fx("slither", { at, volume: 1 });
+      else if (what === "bow") sound.fx("slither", { at, volume: 0.6, rate: 1.3 });
+      else if (what === "snap") sound.fx("snap", { at, volume: 1 });
+      else sound.fx("hiss", { at, volume: 1, rate: 0.9 });
+    };
+    return s;
   }
 
   // Somewhere you're not supposed to know about? It goes on your map.
@@ -1286,6 +1311,8 @@ export class Game {
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);
     this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
+    this.serpent?.update(this.clock.now(), dt, this.doors?.isOpen(this.serpent.def.door) ?? false);
+    this.lake?.update(this.clock.now());
     this.lookForSecrets();
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();

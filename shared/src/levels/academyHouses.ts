@@ -1,10 +1,10 @@
-// Three house towers on the main building's corners, each with its house's
-// common room at the top, on two floors: the common room itself (fly in
-// through the arch onto the balcony), and up a staircase inside, the
-// dormitory. On foot, a glowing pad takes you up: at the foot of Liondor's,
-// and for the two back towers, under an archway on the front lawn (so nobody
-// has to walk round the back of the academy). Ravenhand has a tower of its
-// own (academyRaven.ts).
+// The towers on the main building's corners. Two are houses', with the common
+// room at the top, on two floors: the common room itself (fly in through the
+// arch onto the balcony), and up a staircase inside, the dormitory. On foot, a
+// glowing pad takes you up: at the tower's foot, or under an archway on the
+// front lawn (so nobody has to walk round the back of the academy). The third
+// is the Owlery (academyOwls.ts). Ravenhand has a tower of its own
+// (academyRaven.ts), and Snakerins lives in the dungeons (academySnake.ts).
 //
 // academy.ts calls houseTowers() with its boxes and props.
 
@@ -12,6 +12,7 @@ import { HOUSES, type HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import { houseTower } from "./academyCastle.ts";
 import { LIBRARY_DOOR, LIBRARY_SHAFT } from "./academyCellars.ts";
+import { OWLERY, owlery } from "./academyOwls.ts";
 import { L1 } from "./academyPlan.ts";
 import { Furnisher, type Gap } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -37,9 +38,9 @@ const PAINT: Record<HouseId, string> = { liondor: "#b27e6c", snakerins: "#7d9a80
 // Each tower's middle, and which way its arch faces (+1: south, toward the
 // plaza; -1: north, over the back of the grounds). `pad`: where its pad on
 // the ground is, if not at its own foot.
-export const HOUSE_TOWERS: { house: HouseId; x: number; z: number; face: 1 | -1; pad?: Vec3 }[] = [
+export const HOUSE_TOWERS: { house: HouseId | "owls"; x: number; z: number; face: 1 | -1; pad?: Vec3 }[] = [
   { house: "liondor", x: -35, z: -31, face: 1 },
-  { house: "snakerins", x: -35, z: -72, face: -1, pad: [-23.5, 0.05, -23] },
+  { house: "owls", x: -35, z: -72, face: -1 },
   { house: "simpletonpuff", x: 35, z: -72, face: -1, pad: [23.5, 0.05, -23] },
 ];
 
@@ -52,7 +53,7 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     boxes.push({ pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], size: [Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)], color, ...extra });
 
   for (const { house, x: cx, z: cz, face: d, pad } of HOUSE_TOWERS) {
-    const H = HOUSES[house];
+    const H = house === "owls" ? { ...OWLERY, emblem: undefined } : HOUSES[house];
     const sx = Math.sign(cx); // outward, away from the academy
     const F1 = TOWER_FLOOR;
     const F2 = TOWER_UPPER;
@@ -83,9 +84,9 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     };
 
     // ---- The tower ----
-    // Solid stone up to the rooms. (Snakerins' has a hidden stair in it, up to
+    // Solid stone up to the rooms. (The Owlery's has a hidden stair in it, up to
     // the library: academyCellars.ts.)
-    if (house === "snakerins") {
+    if (house === "owls") {
       const way: Rect = [LIBRARY_SHAFT[1] - 0.1, INNER_EDGE * sx, LIBRARY_DOOR.z - 0.9, LIBRARY_DOOR.z + 0.9];
       const at = [Math.min(xi, xo), Math.max(xi, xo), Math.min(zf, zb), Math.max(zf, zb)] as const;
       const mason = new Mason(boxes);
@@ -107,6 +108,32 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     for (const s of [-1, 1]) box(cx + s * 2.35 - 0.16, cx + s * 2.35 + 0.16, F1, F1 + 1.05, zf, zf + d * 2.75, STONE_LIGHT, { invisible: true });
     for (const s of [-1, 1]) props.push({ kind: "banner", pos: [cx + s * 3.05, F1 - 0.9, zf + d * 0.2], yaw: toFront, size: [1.5, 5], color: H.color, name: H.emblem });
     labels.push({ pos: [cx, ROOM_TOP + 1.6, zf + d * 2.6], title: H.name, subtitle: H.motto, color: H.color });
+
+    // ---- Up and down on foot ----
+    const pads = (): void => {
+      const ground: Vec3 = pad ?? [cx, 0.05, zf + d * 1.6];
+      const up = at(1.2, 1.4); // inside, by the arch (the academy side)
+      // (A teleporter's yaw is the way you face: forward is (-sin yaw, -cos yaw).)
+      const faceBack = d > 0 ? 0 : Math.PI;
+      teleporters.push({ pos: ground, to: [cx, F1 + 1, Z(2.2)], yaw: faceBack, color: H.color });
+      const outside: Vec3 = pad ? [pad[0], 1, pad[2] + 3] : [cx, 1, zf + d * 4];
+      teleporters.push({ pos: [up[0], F1 + 0.05, up[1]], to: outside, yaw: Math.PI, color: H.color });
+      if (pad) {
+        // An archway in house colors around the pad on the front lawn.
+        props.push({ kind: "model", name: "gateArch", pos: [pad[0], 0, pad[2]], yaw: 0, color: H.color });
+        for (const s of [-1, 1]) box(pad[0] + s * 1.82 - 0.42, pad[0] + s * 1.82 + 0.42, 0, 4.4, pad[2] - 0.4, pad[2] + 0.4, STONE, { invisible: true });
+        labels.push({ pos: [pad[0], 7.2, pad[2]], title: `To ${H.name} Tower`, subtitle: "Step on the pad, or fly round the back on a broom (B)", color: H.color });
+      } else {
+        props.push({ kind: "model", name: "towerDoor", pos: [cx, 0, zf], yaw: toFront, color: H.color });
+        labels.push({ pos: [cx, 4.6, zf + d * 1.6], title: house === "owls" ? H.name : `${H.name} Tower`, subtitle: "Step on the pad, or fly in on a broom (B)", color: H.color });
+      }
+    };
+    if (house === "owls") {
+      kit.planks(X(0), X(U), Z(0), Z(W), F1, "#6b4a30");
+      owlery(kit, props, labels, { at, U, W, floor: F1, top: ROOM_TOP, toBack, toFront, toOuter, toInner });
+      pads();
+      continue;
+    }
 
     // ---- Paneled walls and wooden floors on both floors ----
     // (Local walls, left to right as you look at them; which end is left
@@ -273,23 +300,7 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
       labels.push({ pos: [lx, F2 + 4.2, lz], title: `${H.name} Dormitory`, color: H.color, near: 12 });
     }
 
-    // ---- Up and down on foot ----
-    const ground: Vec3 = pad ?? [cx, 0.05, zf + d * 1.6];
-    const up = at(1.2, 1.4); // inside, by the arch (the academy side)
-    // (A teleporter's yaw is the way you face: forward is (-sin yaw, -cos yaw).)
-    const faceBack = d > 0 ? 0 : Math.PI;
-    teleporters.push({ pos: ground, to: [cx, F1 + 1, Z(2.2)], yaw: faceBack, color: H.color });
-    const outside: Vec3 = pad ? [pad[0], 1, pad[2] + 3] : [cx, 1, zf + d * 4];
-    teleporters.push({ pos: [up[0], F1 + 0.05, up[1]], to: outside, yaw: Math.PI, color: H.color });
-    if (pad) {
-      // An archway in house colors around the pad on the front lawn.
-      props.push({ kind: "model", name: "gateArch", pos: [pad[0], 0, pad[2]], yaw: 0, color: H.color });
-      for (const s of [-1, 1]) box(pad[0] + s * 1.82 - 0.42, pad[0] + s * 1.82 + 0.42, 0, 4.4, pad[2] - 0.4, pad[2] + 0.4, STONE, { invisible: true });
-      labels.push({ pos: [pad[0], 7.2, pad[2]], title: `To ${H.name} Tower`, subtitle: "Step on the pad, or fly round the back on a broom (B)", color: H.color });
-    } else {
-      props.push({ kind: "model", name: "towerDoor", pos: [cx, 0, zf], yaw: toFront, color: H.color });
-      labels.push({ pos: [cx, 4.6, zf + d * 1.6], title: `${H.name} Tower`, subtitle: "Step on the pad, or fly in on a broom (B)", color: H.color });
-    }
+    pads();
   }
   return { stations, labels, teleporters };
 }

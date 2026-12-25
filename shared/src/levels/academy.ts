@@ -19,6 +19,7 @@ import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { ravenTower } from "./academyRaven.ts";
+import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { grandStairs } from "./academyStairs.ts";
 import { cabinets, secrets } from "./academySecrets.ts";
 import { Furnisher } from "./furnish.ts";
@@ -309,15 +310,16 @@ for (const z of [SANC_Z + 5.6, SANC_Z - 5.6]) props.push({ kind: "chandelier", p
 
 const houses = houseTowers(boxes, props);
 const raven = ravenTower(boxes, props);
+const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, raven, hall, stairs, below]) {
+for (const part of [houses, raven, deep, hall, stairs, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [raven, hall, stairs, below]) lights.push(...part.lights);
+for (const part of [raven, deep, hall, stairs, below]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels);
 lights.push(...outside.lights);
 
@@ -506,9 +508,11 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...raven.teleporters, ...vanishing],
+  teleporters: [...houses.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
-  doors: [...raven.doors, ...stairs.doors, ...below.doors],
+  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],
+  vigil: VIGIL,
+  lake: LAKE,
   secrets,
 };

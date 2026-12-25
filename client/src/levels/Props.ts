@@ -178,6 +178,7 @@ function bannerMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
 export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color };
 
 const PORTRAIT_FRAMES = ["#c39a3e", "#a87e30", "#c39a3e", "#4e3322", "#b98d3a"];
+const UNDERFOOT = new THREE.Vector3(0, -1, 0); // where the sun is, for water in a cave
 const NEAR = 32; // meters: small moving things farther off than this aren't drawn
 
 export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts, opts: PropOptions): Animated {
@@ -227,11 +228,12 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
   const local = (x: number, y: number, z: number, yaw: number, dx: number, dy: number, dz: number) =>
     at(x + dx * Math.cos(yaw) + dz * Math.sin(yaw), y + dy, z - dx * Math.sin(yaw) + dz * Math.cos(yaw), yaw);
   // A torch's flame, y = the middle of the bowl. light: it flickers, too.
-  const flame = (x: number, y: number, z: number, light: boolean) => {
-    parts.flames.add([x, y - 0.06, z], { width: 0.42, height: 0.72 });
-    sparks.push({ pos: new THREE.Vector3(x, y + 0.3, z), every: 0.35, next: rand(), big: 0.06 });
-    if (light) firelight(x, y + 0.35, z, "#ffa24a", 7, 11);
-    else lamp(x, y + 0.35, z, "#ffa24a", 4.5, 9);
+  // (Sparks are orange, so a flame of another color has none.)
+  const flame = (x: number, y: number, z: number, light: boolean, color?: string) => {
+    parts.flames.add([x, y - 0.06, z], { width: 0.42, height: 0.72, color });
+    if (!color) sparks.push({ pos: new THREE.Vector3(x, y + 0.3, z), every: 0.35, next: rand(), big: 0.06 });
+    if (light) firelight(x, y + 0.35, z, color ?? "#ffa24a", 7, 11);
+    else lamp(x, y + 0.35, z, color ?? "#ffa24a", 4.5, 9);
   };
   // Turned the same way every visit.
   const spin = (x: number, z: number) => Math.abs(Math.sin(x * 3.7 + z * 1.3)) * Math.PI * 2;
@@ -280,7 +282,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         break;
       case "sconce":
         put("sconce", at(x, y, z, yaw));
-        flame(x, y, z, p.light ?? true);
+        flame(x, y, z, p.light ?? true, p.color);
         break;
       case "lamp":
         put("lampPost", at(x, y, z, Math.round(spin(x, z)) * (Math.PI / 3)));
@@ -304,7 +306,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
           fountains.push(spouts(parent, x, y, z, w, d));
           break;
         }
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky));
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), p.name === "underground" ? waterMaterial(p.color ?? "#1f5f8f", UNDERFOOT, new THREE.Color(p.color ?? "#1f5f8f").multiplyScalar(2.2)) : waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(x, y, z);
         parent.add(mesh);
@@ -387,9 +389,9 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         break;
       case "fire":
         put("logs", at(x, y, z, yaw));
-        for (const [dx, dz, w, h] of [[0, 0, 0.75, 1.05], [-0.25, 0.1, 0.5, 0.7], [0.25, -0.1, 0.55, 0.75], [0.06, 0.16, 0.4, 0.5]]) parts.flames.add([x + dx, y + 0.08, z + dz], { width: w, height: h });
-        sparks.push({ pos: new THREE.Vector3(x, y + 0.6, z), every: 0.12, next: rand(), big: 0.05 });
-        firelight(x, y + 0.7, z, "#ff9a4a", p.light ? 9 : 5, 9);
+        for (const [dx, dz, w, h] of [[0, 0, 0.75, 1.05], [-0.25, 0.1, 0.5, 0.7], [0.25, -0.1, 0.55, 0.75], [0.06, 0.16, 0.4, 0.5]]) parts.flames.add([x + dx, y + 0.08, z + dz], { width: w, height: h, color: p.color });
+        if (!p.color) sparks.push({ pos: new THREE.Vector3(x, y + 0.6, z), every: 0.12, next: rand(), big: 0.05 });
+        firelight(x, y + 0.7, z, p.color ?? "#ff9a4a", p.light ? 9 : 5, 9);
         break;
       case "cauldron": {
         const color = p.color ?? "#7dff5a";

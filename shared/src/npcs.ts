@@ -77,7 +77,7 @@ export const NPCS: Record<string, Npc> = {
     look: L({ hat: "none", robe: "auto", skin: "porcelain", hair: "long", hairColor: "silver", face: "fierce", outfit: "cloak" }),
     lines: [
       "Wiped your feet, did you? No. Of course you didn't.",
-      "Seven ways through this castle that aren't on any plan, and I'll find every one of 'em. Seven! Somebody even drew a map. It's by the fountain, and it's not staying there.",
+      "Eight ways through this castle that aren't on any plan, and I'll find every one of 'em. Eight! Somebody even drew a map. It's by the fountain, and it's not staying there.",
       "One's behind a book. One's behind a rug on a wall. And the fruit in the larder corridor GIGGLES, and nobody will tell me why.",
       "The kitchens? Below. The library? Above. Students? Everywhere.",
     ],
@@ -101,6 +101,28 @@ export const NPCS: Record<string, Npc> = {
       "It has no keyhole, because a key can be stolen. It asks a riddle, because an answer has to be your own.",
       "Get it wrong and it will only give you a hint. Get it wrong again and it finds you another. It isn't cruel. It likes company.",
       "And if someone else answers, slip in after them. That's a kind of wit too.",
+    ],
+  },
+  sibyl: {
+    name: "Sibyl Marrow, Prefect",
+    look: L({ hat: "none", robe: "emerald", skin: "olive", hair: "long", hairColor: "black", face: "smirk", acc: "earrings", outfit: "scholar" }),
+    lines: [
+      "Looking for the handle? Everyone does. There isn't one. There's no password either, so you can stop muttering.",
+      "Stand on the ring, in front of the wall. Then do nothing at all. It'll come down and look at you.",
+      "It lunges. It always lunges. It has never bitten anybody, but it does so love to see them jump. Move a foot, and it starts again.",
+      "If you're one of ours, it knows you, and gets bored sooner. The rest of you get the full performance.",
+      "I've watched a whole Ditchquid team fail this, one after another. Loudest people in the castle.",
+    ],
+  },
+  baron: {
+    name: "The Damp Baron",
+    look: L({ hat: "none", robe: "storm", skin: "porcelain", hair: "long", hairColor: "silver", face: "fierce", features: ["beard"], outfit: "cloak" }),
+    ghost: true,
+    lines: [
+      "They locked me in here in the winter of the great flood. The door was open by spring. I had got used to it.",
+      "That dripping? That's the lake. It's right above you. And beside you. I shouldn't think about it.",
+      "Something swims past their windows, in the green room. Long. It was here before the castle, and it looks in. I believe it's lonely.",
+      "There's an older door in there than the one you came for. Eight stone snakes look out of the wall. Seven are stone.",
     ],
   },
   featherby: {
@@ -213,5 +235,7 @@ export const STUDENT_LINES = [
   "There's a barrel in the cellar that sounds hollow. I'm only saying.",
   "Ravenhand's door asked me a riddle, and I stood there till supper.",
   "Don't go near the big willow. It hits.",
+  "I nearly got into the Snakerins dungeon. Then I sneezed.",
+  "They say the Snakerins common room is under the lake, and something swims past the windows.",
   "Somebody told me there's a whole room on the second floor that isn't there.",
 ];

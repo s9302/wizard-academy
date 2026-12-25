@@ -16,6 +16,9 @@ import { levelMaterial } from "../src/graphics/surface.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
+import { MovingParts } from "../src/levels/doorLooks.ts";
+import { Lake } from "../src/levels/Lake.ts";
+import { Serpent } from "../src/levels/Serpent.ts";
 import { addFeatures } from "../src/levels/Features.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
 import { addOutskirts } from "../src/levels/outskirts.ts";
@@ -37,6 +40,8 @@ export type View = {
   unlocked?: string[];
   shadow?: number; // shadow map size
   range?: number; // how far shadows reach
+  time?: number; // s, for what swims in the lake
+  vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
 };
 
@@ -53,6 +58,8 @@ let parts: LevelParts;
 let portals: Portals | null = null;
 let pool: LightPool;
 let npcs: Npcs | null = null;
+let lake: Lake | null = null;
+let serpent: Serpent | null = null;
 
 function build(o: View): void {
   const level = LEVELS[o.level ?? "academy"];
@@ -98,6 +105,10 @@ function build(o: View): void {
   addFeatures(root, level, parts);
   props = addProps(root, level, parts, { sunDir: sky.sunDirection, sky: sky.horizon });
   portals = level.portals ? new Portals(root, level.portals, {}) : null;
+  const moving = new MovingParts(root, level.id);
+  for (const d of level.doors ?? []) moving.door(d);
+  if (level.lake) root.add((lake = new Lake(level.lake)).root, lake.light);
+  if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
   parts.still.build(root, levelMaterial());
   parts.glow.build(root);
   parts.clear.build(root, sky.sunDirection, sky.horizon);
@@ -142,6 +153,13 @@ async function view(o: View): Promise<string> {
   parts.flames.update(1.3);
   parts.still.update(camera.position);
   portals?.update(1.3);
+  lake?.update((o.time ?? 0) * 1000);
+  if (serpent) {
+    const v = o.vigil;
+    const t = 1e7;
+    if (v) serpent.hear({ t: "vigil", by: 1, p: v.p, from: t, until: t + (v.of ?? 13) * 1000 }, t);
+    for (let s = 0; s < (v?.s ?? 0); s += 1 / 60) serpent.update(t + s * 1000, 1 / 60, false);
+  }
   npcs?.update(1.3, 0.016, feet);
   camera.updateMatrixWorld();
   pool.update(camera, 0.5);

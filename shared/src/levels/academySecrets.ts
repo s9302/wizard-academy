@@ -1,10 +1,11 @@
 // The castle's secrets: the list on the Prowler's Map (by the fountain), and
 // the pair of Vanishing Cabinets. The passages themselves are in
-// academyCellars.ts and academyStairs.ts.
+// academyCellars.ts, academyStairs.ts and academySnake.ts.
 
 import type { Vec3 } from "../protocol.ts";
 import { CIDER, KITCHEN, LIBRARY_SHAFT, TAPESTRY_SHAFT, TUNNEL, WILLOW } from "./academyCellars.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
+import { HOLLOW_ZONE } from "./academySnake.ts";
 import type { Furnisher } from "./furnish.ts";
 import type { Mason, Rect } from "./mason.ts";
 import type { Secret, Teleporter, Zone } from "./types.ts";
@@ -89,5 +90,11 @@ export const secrets: Secret[] = [
     name: "The Vanishing Cabinets",
     hint: "Two black cabinets, one in a room that isn't there and one among the barrels. Step into either.",
     zones: CABINETS.map(({ at: [x, y, z] }) => ({ min: [x - 0.75, y - 0.2, z - 0.75], max: [x + 0.75, y + 3, z + 0.75] })),
+  },
+  {
+    id: "hollow",
+    name: "The Hollow",
+    hint: "In the Snakerins common room a row of stone snakes looks out from the wall. One of them likes to be scratched under the chin.",
+    zones: [HOLLOW_ZONE],
   },
 ];

@@ -93,8 +93,8 @@ export class Furnisher {
     else this.in("rug", x, y, z, Math.PI / 2, { color, stretch: [d / 4, 1, w / 3] });
   }
   // A great fireplace against a wall, facing into the room, with its fire and
-  // two candles on the mantel.
-  fireplace(x: number, y: number, z: number, yaw: number, k = 1): void {
+  // two candles on the mantel. (flame: the color it burns.)
+  fireplace(x: number, y: number, z: number, yaw: number, k = 1, flame?: string): void {
     const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
     const at = (across: number, out: number): [number, number] => [x + across * c + out * s, z - across * s + out * c];
     this.put("fireplace", x, y, z, yaw, { stretch: [k, k, 1] });
@@ -109,7 +109,7 @@ export class Furnisher {
     const [hx, hz] = at(0, 1.35);
     this.solid([hx, y + 0.05, hz], [3.8 * k, 0.1, 0.95], yaw);
     const [fx, fz] = at(0, 0.5);
-    this.props.push({ kind: "fire", pos: [fx, y + 0.02, fz], yaw, light: true });
+    this.props.push({ kind: "fire", pos: [fx, y + 0.02, fz], yaw, light: true, ...(flame ? { color: flame } : {}) });
     for (const side of [-1.6, 1.6]) {
       const [cx, cz] = at(side * k, 0.9);
       this.props.push({ kind: "candle", pos: [cx, y + 2.14 * k, cz], scale: 1.3 });
