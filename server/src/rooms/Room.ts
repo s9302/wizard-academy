@@ -2,7 +2,7 @@
 // fixed-rate "tick" for timers and game rules. Each mode (parkour, tag, battle
 // royale...) will be a subclass that overrides the hooks below.
 
-import type { ClientMsg, MovedMsg, MoveMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
+import type { ClientMsg, Maneuver, MovedMsg, MoveMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { MAX_PLAYERS_PER_ROOM, NET_INTERVAL_MS } from "../../../shared/src/constants.ts";
 import { inPit, type Level, onPad, PAD_RADIUS, type Pit, TELEPORT_RADIUS } from "../../../shared/src/levels/types.ts";
 import { GRAVITY } from "../../../shared/src/constants.ts";
@@ -26,6 +26,7 @@ export type Player = {
   broom?: boolean; // riding a broom (only where the room allows them)
   air?: boolean; // jumping or falling, and
   ladder?: boolean; // climbing: only for how others see them
+  maneuver?: Maneuver; // visual only
   look?: number; // how far up or down they're looking, radians
   at: number; // when they were at p (server clock)
   timer: MoveTimer;
@@ -190,6 +191,7 @@ export abstract class Room {
     player.p = p;
     player.moveCheck.reset();
     player.air = player.ladder = false;
+    player.maneuver = undefined;
     player.at = player.timer.moved(Date.now());
     player.conn.send({ t: "teleport", p, tp: player.tp, yaw });
     this.relayMove(player);
@@ -229,6 +231,9 @@ export abstract class Room {
     player.air = !!msg.a;
     player.ladder = !!msg.l;
     player.look = msg.rx;
+    const maneuver = msg.maneuver;
+    player.maneuver = maneuver && (maneuver.kind === "dash" ? !player.broom && !player.ladder && this.info.mode !== "parkour" : player.broom)
+      ? maneuver : undefined;
     player.at = player.timer.at(msg.ct, now);
     this.relayMove(player);
     this.onPlayerMoved(player, from, msg.p, now);
@@ -273,6 +278,7 @@ export abstract class Room {
     if (player.air) moved.a = true;
     if (player.ladder) moved.l = true;
     if (player.look) moved.rx = player.look;
+    if (player.maneuver) moved.maneuver = player.maneuver;
     this.broadcast(moved, player.conn.id);
   }
 

@@ -4,7 +4,7 @@
 import { isHouse } from "../../shared/src/houses.ts";
 import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.ts";
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
-import type { ClientMsg, MoveMsg, Vec3 } from "../../shared/src/protocol.ts";
+import { type ClientMsg, MANEUVER_MS, type MoveMsg, type Vec3 } from "../../shared/src/protocol.ts";
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
@@ -61,6 +61,12 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.l) move.l = true;
       if (msg.rx !== undefined) move.rx = msg.rx;
       if (msg.ct !== undefined) move.ct = msg.ct;
+      if (msg.maneuver && typeof msg.maneuver === "object") {
+        const { kind, ms } = msg.maneuver as Record<string, unknown>;
+        if ((kind === "dash" || kind === "rollLeft" || kind === "rollRight") && isFiniteNumber(ms) && ms >= 0 && ms < MANEUVER_MS[kind]) {
+          move.maneuver = { kind, ms };
+        }
+      }
       return move;
     }
     case "respawn":
