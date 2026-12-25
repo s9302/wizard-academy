@@ -31,6 +31,7 @@ export type BakeJob = {
   min: [number, number, number];
   max: [number, number, number];
   cells: number; // about how many grid cells to use
+  blocks: number; // ...and how many little solid-or-empty blocks to run rays through
 };
 
 export type BakeResult = {
@@ -51,10 +52,14 @@ export function bakeLight(job: BakeJob): BakeResult {
   const volume = span[0] * span[1] * span[2];
   const cell = Math.min(2.2, Math.max(0.8, Math.cbrt(volume / job.cells)));
   const [NX, NY, NZ] = span.map((s) => Math.max(2, Math.ceil(s / cell)));
-  const solid = fillSolid(job, Math.max(0.36, Math.cbrt(volume / 2.6e6)));
+  const solid = fillSolid(job, Math.max(0.36, Math.cbrt(volume / job.blocks)));
   const { march, s: fine } = solid;
   const N = NX * NY * NZ;
   const valid = new Uint8Array(N);
+  // Most of a castle's grid is thin air, where light hardly changes from one
+  // cell to the next: far from anything solid only one cell in eight is worked
+  // out, and the ones between are filled in from those.
+  const between = new Uint8Array(N);
   const sun = new Float32Array(N);
   const direct = new Float32Array(N * 3);
   const dir = new Float32Array(N * 3); // sum of (brightness x direction)
@@ -72,7 +77,12 @@ export function bakeLight(job: BakeJob): BakeResult {
         const x = (i + 0.5) * cell;
         const y = (j + 0.5) * cell;
         const z = (k + 0.5) * cell;
-        if (solid.inside(x, y, z)) continue;
+        const room = solid.room(x, y, z);
+        if (room === 0) continue;
+        if ((i & 1 || j & 1 || k & 1) && room > cell * 4 && i < NX - 1 && j < NY - 1 && k < NZ - 1) {
+          between[c] = 1;
+          continue;
+        }
         valid[c] = 1;
         // Four spots across the cell, so the edge of a shadow is soft.
         let lit = 0;
@@ -181,6 +191,40 @@ export function bakeLight(job: BakeJob): BakeResult {
       }
     }
   }
+
+  // The cells between: from the worked-out ones around them.
+  for (let k = 0, c = 0; k < NZ; k++) {
+    for (let j = 0; j < NY; j++) {
+      for (let i = 0; i < NX; i++, c++) {
+        if (!between[c]) continue;
+        let n = 0;
+        for (let q = 0; q < 8; q++) {
+          if ((q & 1 && !(i & 1)) || (q & 2 && !(j & 1)) || (q & 4 && !(k & 1))) continue;
+          const o = at((i & ~1) + (q & 1 ? 2 : 0), (j & ~1) + (q & 2 ? 2 : 0), (k & ~1) + (q & 4 ? 2 : 0));
+          if (!valid[o] || between[o]) continue;
+          n++;
+          sun[c] += sun[o];
+          sky[c] += sky[o];
+          weight[c] += weight[o];
+          for (let a = 0; a < 3; a++) {
+            direct[c * 3 + a] += direct[o * 3 + a];
+            bounce[c * 3 + a] += bounce[o * 3 + a];
+            dir[c * 3 + a] += dir[o * 3 + a];
+          }
+        }
+        if (!n) continue;
+        sun[c] /= n;
+        sky[c] /= n;
+        weight[c] /= n;
+        for (let a = 0; a < 3; a++) {
+          direct[c * 3 + a] /= n;
+          bounce[c * 3 + a] /= n;
+          dir[c * 3 + a] /= n;
+        }
+      }
+    }
+  }
+  for (let c = 0; c < N; c++) if (between[c]) valid[c] = 1;
 
   // Smooth out the graininess of looking in only so many directions. Walls
   // aren't crossed: cells inside them don't count.
@@ -382,7 +426,14 @@ function fillSolid(job: BakeJob, s: number) {
     const k = (z * inv) | 0;
     return i < nx && j < ny && k < nz && kind[i + nx * (j + ny * k)] > 0;
   };
-  return { kind, s, march, inside, travelled: () => went };
+  // How far the nearest solid thing is (at most; 0: inside one), in meters.
+  const room = (x: number, y: number, z: number) => {
+    const i = (x * inv) | 0;
+    const j = (y * inv) | 0;
+    const k = (z * inv) | 0;
+    return i < nx && j < ny && k < nz ? gap[i + nx * (j + ny * k)] * s : 1e9;
+  };
+  return { kind, s, march, inside, room, travelled: () => went };
 }
 
 // A number as a 16-bit float (what the texture stores).

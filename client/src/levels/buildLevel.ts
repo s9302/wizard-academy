@@ -107,7 +107,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   const here = level.boxes.filter((b) => !(b.gate && unlocked.has(b.gate))); // opened barriers aren't there at all
   for (const box of here) {
     addCollider(world, box);
-    if (box.invisible) continue;
+    if (box.invisible || box.clear) continue;
     if (box.gate) addBarrier(parent, box);
     else if (box.glow) {
       if (!isFire(box)) parts.glow.add(new THREE.BoxGeometry(...box.size), boxMatrix(box), box.color, box.glow); // (Features.ts makes those)
@@ -121,7 +121,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   }
   // The academy was built in detail, block by block; everywhere else, plain
   // blocks are dressed up by a set of rules.
-  if (level.id === "academy") parts.still.boxes(solid, here);
+  if (level.id === "academy") parts.still.boxes(solid, here.filter((b) => !b.clear));
   else {
     const { plain, solid: filled } = dress(level, solid, here, parts);
     parts.still.boxes(plain, filled);

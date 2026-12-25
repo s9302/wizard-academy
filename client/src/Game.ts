@@ -74,7 +74,7 @@ const RESPAWN_RETRY_MS = 1000;
 const FEED_MESSAGE_MS = 6000;
 // The sun's shadow camera covers this many meters around the player.
 const SHADOW_RANGE = 40;
-const SUN_DISTANCE = 45; // the shadow-casting light sits this far toward the sun
+const SUN_DISTANCE = 45; // the shadow-casting light sits this far toward the sun (unless the level says)
 const SUN_STEP = 3; // meters you walk before the shadow map is moved after you
 
 // The controls line at the bottom left, per mode.
@@ -370,7 +370,9 @@ export class Game {
       this.scene.environment = this.reflection.texture;
       this.scene.environmentIntensity = 0.6;
     }
-    this.sunOffset.copy(this.sky.sunDirection).multiplyScalar(SUN_DISTANCE);
+    this.sunOffset.copy(this.sky.sunDirection).multiplyScalar(level.shadowReach ?? SUN_DISTANCE);
+    this.sun.shadow.camera.far = (level.shadowReach ?? SUN_DISTANCE) + 75;
+    this.sun.shadow.camera.updateProjectionMatrix();
     // Light from the whole sky (blue-ish from above, earthy from below).
     this.hemi.color.set(this.sky.preset.hemiSky);
     this.hemi.groundColor.set(this.sky.preset.hemiGround);

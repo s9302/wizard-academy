@@ -179,7 +179,7 @@ class WorldLight {
     uniforms.uAirSky.value.copy(sky.hemi).lerp(sky.ground ?? sky.hemi, 0.35).multiplyScalar(sky.hemiIntensity);
     uniforms.uAirSun.value.copy(sky.sun).multiplyScalar(sky.sunIntensity);
     uniforms.uToSun.value.copy(sky.toSun).normalize();
-    const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves");
+    const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves" && !b.clear);
     const key = `${level.id}:${quality()}:${boxes.length}:${this.lights.length}`;
     const ready = this.done.get(key);
     if (ready) return this.show(ready);
@@ -253,7 +253,10 @@ class WorldLight {
       skyLight: rgb(sky.hemi, sky.hemiIntensity),
       min,
       max,
-      cells: quality() === "low" ? 80_000 : 170_000,
+      // (A great castle needs more of both, or its rooms blur together and
+      // light leaks through their walls.)
+      cells: (quality() === "low" ? 80_000 : 170_000) * (level.lightDetail ?? 1),
+      blocks: 2_600_000 * (level.lightDetail ?? 1),
     };
   }
 

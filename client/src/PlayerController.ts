@@ -190,10 +190,28 @@ export class PlayerController {
     this.previous.copy(this.current);
     this.velocityY = 0;
     this.velocity.set(0, 0, 0);
+    this.carried.x = this.carried.z = 0;
     this.keepUp = true;
     this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
     this.floor = null;
     this.ladder = null;
+  }
+
+  // Something you stand on (or that runs into you) moves: you go with it, from
+  // the next step on. (levels/MovingStairs.ts)
+  private carried = { x: 0, z: 0 };
+  carry(x: number, z: number): void {
+    this.carried.x += x;
+    this.carried.z += z;
+  }
+  private goAlong(): void {
+    const { x, z } = this.carried;
+    if (x === 0 && z === 0) return;
+    this.carried.x = this.carried.z = 0;
+    this.current.x += x;
+    this.current.z += z;
+    this.body.setTranslation(this.current, true);
+    this.world.propagateModifiedBodyPositionsToColliders();
   }
 
   // A Knight's charge: rush flat along (x, z) at `speed` for `seconds`.
@@ -422,6 +440,7 @@ export class PlayerController {
   // Advance one fixed physics step of length dt seconds.
   step(dt: number, input: Input): void {
     this.previous.copy(this.current);
+    this.goAlong();
     if (this.flying) return this.fly(dt, input);
     if (this.broom) return this.ride(dt, input);
     this.slowLeft = Math.max(0, this.slowLeft - dt);

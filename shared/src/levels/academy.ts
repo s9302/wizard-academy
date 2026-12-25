@@ -12,46 +12,37 @@
 
 import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
-import { castle, wallTops } from "./academyCastle.ts";
+import { castle } from "./academyCastle.ts";
+import { cellars, OPEN, UNDER } from "./academyCellars.ts";
+import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
+import { greatHall } from "./academyHall.ts";
+import { ANTE, COURT, L1, MAIN, STAIRS } from "./academyPlan.ts";
+import { ravenTower } from "./academyRaven.ts";
+import { grandStairs } from "./academyStairs.ts";
 import { Furnisher } from "./furnish.ts";
 import { houseTowers } from "./academyHouses.ts";
+import { Mason, type Rect } from "./mason.ts";
 import { UPPER, upperFloor } from "./academyUpper.ts";
 import { type Box, type Label, type Level, type PointLightDef, type Portal, PORTAL_HEIGHT, PORTAL_STEP, PORTAL_WIDTH, portalPoint, type Prop, type Station } from "./types.ts";
 
-const GRASS = "#6fae5c";
-const FLAGSTONE = "#9c9384";
 const WALL = "#857f99";
 const STONE = "#8d8aa6";
 const STONE_DARK = "#57536f";
 const WOOD = "#7a5236";
 const GOLD = "#e8c547";
 const SOIL = "#4a3830";
-const LEAVES = "#3f8a4a";
-const TRUNK = "#6b4a30";
 const BARRIER = "#b48cff"; // drawn as a shimmering see-through wall
 const CARPET = "#8c2a3c";
 
-const HALF = 38; // the grounds are 76 m wide, from z = HALF (south)...
-const NORTH = -82; // ...to here, behind the academy
 const PORTAL_RING = 17; // portals stand on a circle this far from the center
 const boxes: Box[] = [];
 // Decoration the client draws (trees, banners, torches, roofs...).
 const props: Prop[] = [];
 const kit = new Furnisher(boxes, props);
+const mason = new Mason(boxes);
 
-// Ground and a boundary wall.
-const MIDZ = (HALF + NORTH) / 2;
-const DEPTH = HALF - NORTH;
-boxes.push({ pos: [0, -0.5, MIDZ], size: [HALF * 2 + 8, 1, DEPTH + 4], color: GRASS }); // (the house towers stand out over the side walls)
-for (const [x, z, w, d] of [
-  [0, NORTH, HALF * 2, 1],
-  [0, HALF, HALF * 2, 1],
-  [-HALF, MIDZ, 1, DEPTH],
-  [HALF, MIDZ, 1, DEPTH],
-]) {
-  boxes.push({ pos: [x, 2, z], size: [w, 4, d], color: WALL });
-}
-wallTops(boxes, props, HALF, NORTH, HALF); // battlements, buttresses, corner towers
+// The ground, the walls round the court, the wards outside them.
+const wards = grounds(boxes, props, OPEN, UNDER);
 
 // ---- The academy building (north) ----
 
@@ -59,15 +50,20 @@ wallTops(boxes, props, HALF, NORTH, HALF); // battlements, buttresses, corner to
 // doors are always open: inside is the Hall of Trials (Trials I to III), and
 // behind the hall's inner doors (they open with Chapter III), the
 // Headmaster's Sanctum with Trials IV to IX.
-const FRONT = -28; // z of the facade
-const BACK = FRONT - 48; // z of the back wall
-const AW = 30; // half the building's width
-const MID = FRONT - 22; // the wall between the hall and the Sanctum
+const FRONT = MAIN.front; // z of the facade
+const BACK = MAIN.back; // z of the back wall
+const AW = MAIN.half; // half the building's width
+const MID = MAIN.mid; // the wall between the hall and the Sanctum
 const HALL_Z = (FRONT + MID) / 2; // the middle of the Hall of Trials
 const SANC_Z = (MID + BACK) / 2; // the middle of the Sanctum
 const INNER = AW - 0.6; // inside face of the side walls
 boxes.push({ pos: [0, 7, BACK + 0.3], size: [AW * 2, 14, 0.6], color: WALL });
-for (const x of [-AW + 0.3, AW - 0.3]) boxes.push({ pos: [x, 7, (FRONT + BACK) / 2], size: [0.6, 14, FRONT - BACK], color: WALL });
+// Its side walls lead on into the rest of the castle: to the Hourglass Hall
+// on the west side, to the Grand Staircase on the east, and upstairs from both
+// ends of the Portrait Gallery.
+const GALLERY_ENDS: Rect = [-54.3, -51.3, L1, L1 + 3.4];
+mason.wallZ(-AW, -INNER, BACK, FRONT, 0, 14, WALL, [[ANTE.door - 2, ANTE.door + 2, 0, 5.4], GALLERY_ENDS]);
+mason.wallZ(INNER, AW, BACK, FRONT, 0, 14, WALL, [[STAIRS.z - 2.1, STAIRS.z + 2.1, 0, 5.2], [-31.4, -29, L1, L1 + 3.2], GALLERY_ENDS]);
 for (const s of [-1, 1]) boxes.push({ pos: [s * (3 + (AW - 3) / 2), 7, FRONT - 0.3], size: [AW - 3, 14, 0.6], color: WALL });
 boxes.push({ pos: [0, 11, FRONT - 0.3], size: [6, 6, 0.6], color: WALL });
 // Its ceiling is open over the middle of the Hall of Trials, right up into
@@ -127,9 +123,11 @@ for (const x of [-3.95, 3.95]) props.push({ kind: "sconce", pos: [x, 4.6, MID + 
 // east end.
 for (const s of [-1, 1]) {
   const yaw = (-s * Math.PI) / 2;
-  kit.books(s * (INNER - 0.3), -34.6, 6, yaw, 0);
-  kit.books(s * (INNER - 0.3), -42.8, 3.6, yaw, 0);
-  for (const z of [-39.6, -46.2]) kit.glass(s * INNER, 1.5, z, yaw, 2.3);
+  // (Between them, the ways on: to the Great Hall and to the Grand Staircase.)
+  kit.books(s * (INNER - 0.3), s < 0 ? -34.6 : -33.2, s < 0 ? 6 : 5, yaw, 0);
+  if (s > 0) kit.books(INNER - 0.3, -46.8, 3.6, yaw, 0);
+  kit.glass(s * INNER, 1.5, s < 0 ? -39.4 : -43.2, yaw, 2.3);
+  if (s < 0) kit.glass(-INNER, 1.5, -47.7, yaw, 2.3);
   // The wall either side of the doors, down to the corners.
   for (const x of [21.2, 26.7]) kit.glass(s * x, 1.5, FRONT - 0.6, Math.PI, 2.4);
   for (const x of [7.35, 15.65, 21.2, 26.7]) kit.glass(s * x, UPPER + 1.3, FRONT - 0.6, Math.PI, 2.4);
@@ -299,11 +297,19 @@ for (const z of [SANC_Z + 5.6, SANC_Z - 5.6]) props.push({ kind: "chandelier", p
   lights.push(...upper.lights);
 }
 
-// ---- The house towers on the four corners (academyHouses.ts) ----
+// ---- The rest of the castle, each part in its own file ----
 
 const houses = houseTowers(boxes, props);
-stations.push(...houses.stations);
-labels.push(...houses.labels);
+const raven = ravenTower(boxes, props);
+const hall = greatHall(boxes, props);
+const stairs = grandStairs(boxes, props);
+const below = cellars(boxes, props);
+for (const part of [houses, raven, hall, stairs, below]) {
+  stations.push(...part.stations);
+  labels.push(...part.labels);
+}
+for (const part of [raven, hall, stairs, below]) lights.push(...part.lights);
+labels.push(...wards.labels);
 
 // ---- Central plaza ----
 
@@ -413,15 +419,10 @@ for (const [room, gate] of [
 
 // ---- Greenery ----
 
-// A tree: a solid (invisible) trunk to bump into, and the prop that draws it.
-function tree(x: number, z: number, scale = 1, kind: "tree" | "pine" = "tree"): void {
-  boxes.push({ pos: [x, 1.4 * scale, z], size: [0.5 * scale, 2.8 * scale, 0.5 * scale], color: TRUNK, invisible: true });
-  props.push({ kind, pos: [x, 0, z], scale, color: kind === "tree" ? LEAVES : undefined });
-}
 for (const [x, z, s] of [
   [-30, 30, 1.2],
-  [-31, -14, 1],
-  [31, -14, 1.3],
+  [-31, -11, 1],
+  [31, -10.5, 1.3],
   [-12, 31, 0.9],
   [12, 31, 1],
   [-28, 8, 0.8],
@@ -433,15 +434,15 @@ for (const [x, z, s] of [
   [-20, 13, 0.85],
   [20, 12, 0.9],
 ]) {
-  tree(x, z, s);
+  tree(boxes, props, x, z, s);
 }
 // Pines along the walls.
-for (const [x, z] of [[-35.5, -15], [-35, -8], [35.5, -15], [35, 14], [-35, 14], [-8, 35], [8, 35], [-34.5, -44], [34.5, -46], [-34.5, -60], [34.5, -62]]) {
-  tree(x, z, 0.9 + ((x * 7 + z * 3) % 5 + 5) / 25, "pine");
+for (const [x, z] of [[-35.2, -20.5], [-35, -8], [35, -22.5], [35, 14], [-35, 14], [-8, 35], [8, 35]]) {
+  tree(boxes, props, x, z, 0.9 + ((x * 7 + z * 3) % 5 + 5) / 25, "pine");
 }
 // Bushes, rocks and flower beds.
-for (const [x, z] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-24, -18], [24, -18]]) props.push({ kind: "bush", pos: [x, 0, z] });
-for (const [x, z, sc] of [[-34.5, -38, 1.4], [34.5, -39, 1.1], [-33, 4, 1], [33, 22.5, 0.8]]) props.push({ kind: "rock", pos: [x, 0, z], scale: sc });
+for (const [x, z] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-24, -12.6], [24, -12.6]]) props.push({ kind: "bush", pos: [x, 0, z] });
+for (const [x, z, sc] of [[-33, 4, 1], [33, 22.5, 0.8]]) props.push({ kind: "rock", pos: [x, 0, z], scale: sc });
 for (const [x, z] of [[-6.5, -12], [6.5, -12], [-6.5, 12.5], [6.5, 12.5]]) props.push({ kind: "flowers", pos: [x, 0, z], size: [3, 1.2] });
 // Lamps along the paths (a few give real light on Ultra).
 for (const z of [-11, -19]) for (const x of [-2.2, 2.2]) props.push({ kind: "lamp", pos: [x, 0, z], light: z === -19 });
@@ -479,11 +480,14 @@ export const academy: Level = {
   killY: FALL_RESPAWN_Y,
   sky: "#a9c8f5",
   skyStyle: "golden",
+  lightDetail: 3.6,
+  shadowReach: 110,
   boxes,
   props,
   portals,
   stations,
   labels,
   lights,
-  teleporters: houses.teleporters,
+  teleporters: [...houses.teleporters, ...raven.teleporters],
+  movingStairs: stairs.movingStairs,
 };

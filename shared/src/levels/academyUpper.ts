@@ -250,7 +250,9 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     painting(x, F + 4.6, CORR + 0.08, 0, 2.6, 1.7, subject);
   }
   for (const x of [-22, -9, 9, 22]) sconce(x, F + 2.6, zMidS - 0.35, Math.PI);
-  for (const s of [-1, 1]) kit.glass(s * inner, F + 1.3, (CORR + zMidS) / 2, -s * Math.PI / 2, 2.4);
+  // A doorway at either end: to the bridge over the Hourglass Hall, and to
+  // the East Range.
+  for (const s of [-1, 1]) kit.put("doorway3", s * (inner + 0.3), F, (CORR + zMidS) / 2, Math.PI / 2);
   labels.push(
     { pos: [-18, F + 4.5, (CORR + zMidS) / 2], title: "The Library", color: "#8fb8ff", near: 14 },
     { pos: [0, F + 4.5, (CORR + zMidS) / 2], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD, near: 14 },

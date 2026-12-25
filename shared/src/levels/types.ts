@@ -24,6 +24,9 @@ export type Box = {
   glow?: number;
   // Solid but not drawn: a prop (a tree, say) stands where it is.
   invisible?: boolean;
+  // Light shines through it: a pane of glass, or a fence you can't see at the
+  // edge of a cliff. (Never drawn either.)
+  clear?: boolean;
   // Part of an arena's tree (ArenaKit.tree). What you bump into and hide
   // behind is these blocks; what you see is a tree model on the trunk.
   part?: "trunk" | "leaves";
@@ -115,6 +118,14 @@ export type Pit = { pos: Vec3; size: [number, number]; kind: "lava" | "void" };
 // A jump pad on the floor: throws you straight up at `power` m/s.
 export type JumpPad = { pos: Vec3; power: number };
 
+// A flight of stairs that swings from one side to another (the academy's
+// Grand Staircase). pos: the pivot at its foot, on the floor it starts from.
+// It climbs `rise` meters over `reach` meters, toward (sin yaw, cos yaw) for
+// the first of its yaws, then the other, changing over every `period` seconds
+// (`shift`: how far ahead of the others it is). Where it is follows from the
+// server's clock alone, so everyone sees the same.
+export type MovingStair = { id: string; pos: Vec3; rise: number; reach: number; yaws: [number, number]; period: number; shift: number };
+
 export const TELEPORT_RADIUS = 0.9;
 export const PAD_RADIUS = 1.0;
 export const CLIMB_SPEED = 3.2;
@@ -193,6 +204,10 @@ export type Level = {
   killY: number; // falling below this height means you fell off
   sky: string; // fallback color
   skyStyle?: "day" | "dusk" | "golden" | "night"; // the sky dome preset (client/src/Sky.ts); default day
+  // Big, tall levels (the academy): how much finer to work out their light
+  // (1: as usual), and from how far toward the sun things still cast shadows (m).
+  lightDetail?: number;
+  shadowReach?: number;
   boxes: Box[];
   course?: Course; // parkour levels only
   portals?: Portal[]; // the hub only
@@ -205,6 +220,7 @@ export type Level = {
   teleporters?: Teleporter[];
   pits?: Pit[];
   jumpPads?: JumpPad[];
+  movingStairs?: MovingStair[];
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).
   arena?: { size: "small" | "medium" | "large"; stormRadius: number; stormScale: number };

@@ -3,8 +3,9 @@
 // (models/architecture.py) that the client draws; what's solid about them is
 // invisible boxes here. The plain walls between them are academy.ts's blocks.
 //
-// academy.ts calls castle() for the building and wallTops() for the garden
-// wall; academyHouses.ts calls houseTower() for each corner tower.
+// academy.ts calls castle() for the main building, academyGrounds.ts calls
+// gardenWall() and cornerTower() for the walls round the plaza, and
+// academyHouses.ts calls houseTower() for each house's tower.
 
 import type { Vec3 } from "../protocol.ts";
 import type { Box, Prop } from "./types.ts";
@@ -86,22 +87,9 @@ export function castle(boxes: Box[], props: Prop[], f: CastleFrame): void {
     d.row(F, "parapet", 2, s > 0 ? 12.7 : -29.5, s > 0 ? 29.5 : -12.7, 14.6);
   }
 
-  // ---- The long sides, and the back ----
-  for (const [wall, sign] of [[east(half), -1], [west(-half), 1]] as const) {
-    // t runs along -z on the east side and +z on the west.
-    const T = (z: number) => sign * z;
-    for (const z of [-39.9, -45.7, -51.5, -57.3, -63.1]) {
-      d.on(wall, "window3", T(z), 2.3);
-      d.on(wall, "window3", T(z), 8.5);
-    }
-    for (const z of [-42.8, -48.6, -54.4, -60.2]) {
-      d.on(wall, "buttress", T(z), 0);
-      d.block(wall, T(z), 0, 14, 1.24, 1.6);
-    }
-    const [t0, t1] = [T(-37), T(-66)].sort((a, b) => a - b);
-    d.row(wall, "string", 4, t0, t1, 7.9);
-    d.row(wall, "plinth", 4, t0, t1, 0);
-  }
+  // ---- The back ----
+  // (The long sides are inside the castle now: the Hourglass Hall is against
+  // the west one, the Grand Staircase and the East Range against the other.)
   const B = north(back);
   const bay = 5.88;
   for (let i = 0; i < 10; i++) {
@@ -177,34 +165,32 @@ export function castle(boxes: Box[], props: Prop[], f: CastleFrame): void {
   d.solid([0, 23.5, zTower], [8.4, 19, 8.4]);
 }
 
-// ---- The garden wall ----
+// ---- Garden walls ----
 
-// A sloping cap and battlements along the top of the wall round the grounds,
-// buttresses against it, and a round tower at each corner.
-export function wallTops(boxes: Box[], props: Prop[], x: number, z0: number, z1: number): void {
+// A straight piece of the wall round the plaza: 1 m thick, with a sloping cap
+// and battlements along its top and buttresses against it. It stands on the
+// line x = at (or z = at), from `from` to `to`.
+export function gardenWall(boxes: Box[], props: Prop[], along: "x" | "z", at: number, from: number, to: number, color: string, high = 4): void {
   const d = new Dresser(boxes, props);
-  // (Seen from inside the grounds.)
-  const sides: [Wall, number, number][] = [
-    [north(z1), -x, x], // the south wall, facing north
-    [south(z0), -x, x],
-    [east(-x), -z1, -z0],
-    [west(x), z0, z1],
-  ];
-  for (const [wall, a, b] of sides) {
-    d.row(wall, "coping", 2.5, a + 1.6, b - 1.6, 4);
-    const n = Math.round((b - a) / 10);
-    for (let i = 1; i < n; i++) {
-      const t = a + ((b - a) * i) / n;
-      d.on(wall, "wallPier", t, 0);
-      d.solid(wall.at(t, 2.4), [1.15, 4.8, 1.75], [0, wall.yaw, 0]);
-    }
+  const mid = (from + to) / 2;
+  const long = to - from;
+  boxes.push({ pos: along === "x" ? [mid, high / 2, at] : [at, high / 2, mid], size: along === "x" ? [long, high, 1] : [1, high, long], color });
+  const wall = along === "x" ? south(at) : west(at);
+  d.row(wall, "coping", 2.5, from, to, high);
+  if (high < 3) return;
+  const n = Math.round(long / 10);
+  for (let i = 1; i < n; i++) {
+    const t = from + (long * i) / n;
+    d.on(wall, "wallPier", t, 0);
+    d.solid(wall.at(t, 2.4), [1.15, 4.8, 1.75], [0, wall.yaw, 0]);
   }
-  for (const cx of [-x, x]) {
-    for (const cz of [z0, z1]) {
-      d.put("cornerTower", [cx, 0, cz]);
-      for (const a of [0, 1, 2, 3]) d.solid([cx, 3.7, cz], [3.4, 7.4, 1.41], [0, (a * Math.PI) / 4, 0]);
-    }
-  }
+}
+
+// A round tower where garden walls meet.
+export function cornerTower(boxes: Box[], props: Prop[], x: number, z: number): void {
+  const d = new Dresser(boxes, props);
+  d.put("cornerTower", [x, 0, z]);
+  for (const a of [0, 1, 2, 3]) d.solid([x, 3.7, z], [3.4, 7.4, 1.41], [0, (a * Math.PI) / 4, 0]);
 }
 
 // ---- The house towers ----
