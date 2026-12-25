@@ -92,10 +92,7 @@ back can trip the limit too: restart the test server between batches.
 
 
 - Open `http://game:8080` on a tailnet device, enter a name, click into the
-  page to capture the mouse. **WASD** move, **Shift** run, **Space** jump,
-  **C** (held) crouch, **Esc** releases the mouse. Crouching makes you 1.2 m
-  tall instead of 1.8 (spells aimed at a standing head fly over you) and
-  halves your walking speed; you stand back up when there's room.
+  page to capture the mouse, and move around (see "Controls and movement").
 - Open a second browser window (or have someone else on the tailnet join) to
   see another wizard move.
 - No second person handy? Run test bots that log in with the PIN and walk in
@@ -112,6 +109,49 @@ back can trip the limit too: restart the test server between batches.
   ```sh
   GAME_PIN=... node server/scripts/security-check.ts http://game:8080
   ```
+
+## Controls and movement
+
+| | |
+|---|---|
+| **WASD**, **Shift** (or tap W twice) | walk, run |
+| **Space**, **C** (held) | jump, crouch |
+| **Left click** (hold it to keep attacking) | attack; a click up to 0.2 s early still counts |
+| **V** | first person or over your shoulder; remembered |
+| **X** | the camera looks over your other shoulder |
+| **Mouse wheel** | camera distance (in the arena it switches hands) |
+| **Esc** | releases the mouse and opens the pause panel |
+
+The pause panel also sets the mouse speed, the camera distance, inverted up
+and down, and **Camera motion** (the slight bob and lean in first person;
+off by default if your computer asks for reduced motion). Crouching makes you
+1.2 m tall instead of 1.8 (spells aimed at a standing head fly over you) and
+halves your walking speed; you stand back up when there's room.
+
+**How it works**
+
+- **You** (`client/src/PlayerController.ts`): you take about an eighth of a
+  second to reach full speed, stop or turn around, and what you see glides up
+  stairs instead of popping up a step at a time.
+- **The third-person camera** (`client/src/View.ts`, `client/src/ShoulderCam.ts`)
+  never goes through a wall. Next to one it moves in behind you or looks over
+  your other shoulder, and it sees a wall coming a moment before it gets there.
+  What's under the crosshair is what you hit, in both views. In a fight your
+  body faces where you aim; anywhere else it faces the way it walks.
+- **Everyone else** is drawn a little in the past (120 ms for people, 160 ms
+  for monsters) along a smooth curve through the network updates
+  (`client/src/motion/Track.ts`). Each update carries the time it was true
+  (`server/src/MoveTimer.ts`), so uneven Wi-Fi doesn't show as jerks, and the
+  server counts a hit against where your target was on your screen.
+- **Bots, monsters and walking bosses** (`server/src/bots/stride.ts`) speed up,
+  slow down and round corners like bodies with weight.
+- **Bodies** (`client/src/motion/`) are skeletons of joints, and nothing is a
+  recorded animation: every pose is worked out from how fast someone moves,
+  where they look and what they hold. A foot on the ground stays put until its
+  next step. `avatarMotion.ts` is for people, `beasts.ts`, `giants.ts` and
+  `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
+  joints by name: `group.userData.joints` (people) or `body.userData.joints`
+  (monsters and bosses).
 
 ## Accounts, XP and levels
 
@@ -535,7 +575,7 @@ panel). Check script: `druid-monk-check`.
 
 - **1 / 2 / mouse wheel** switch hands. Switching takes 0.4 s (no attacking
   meanwhile), so it can't be used to skip a cooldown; both hands share one
-  cooldown.
+  cooldown. **Hold left click** to attack again as soon as you can.
 - **Right click** is still a Fireball, for every class (Fire Tome pickups).
 - **Ready vote:** a battle royale round (and each attempt at the Tyrant)
   starts only when more than half of the real players have voted: press
@@ -632,6 +672,11 @@ Druid beast.
 | **Witch** | 60 | **flies** (about 2.4 m up); **ranged**: hexes from her broom (8, and they slow you), from up to 22 m; keeps 10 m away |
 | **Stone Golem** | 180 | 22 up close, slow and heavy |
 | **Dragon** | 320 | **flies** (about 3.4 m up, out of a sword's reach); **ranged**: balls of fire (18) from up to 22 m; big and tough |
+
+Each one draws back before it hits, for as long as its attack takes to come:
+that's your moment to get out of the way or to interrupt it. Bosses do too,
+and each of their attacks looks different (the server says which one is
+coming, and when: `act` and `ms` in the `boss` message).
 
 A Druid's beasts are tinted: **blue** if they're on your side (yours, a
 teammate's, or anyone's in Horde and the boss fights), **red** if they're
@@ -939,6 +984,8 @@ server/src/bots/   server-side bots: NavGrid (walking map + A*), BotWalker
 server/scripts/  test bot, security-check, parkour-check, chase-check, bots-check, hub-check, royale-check, unlocks-check, story-check
 client/scripts/  simulate-course, walk-hub, walk-arena (physics bots)
 client/src/royale/ battle royale client: spells, storm, pickups, HUD
+client/src/motion/ how people, monsters and bosses move (skeletons, steps, attacks)
+client/src/bosses/ the bosses: bodies, projectiles, warnings
 client/src/hub/    the Spellbook / Wardrobe / Chronicle window
 client/src/StoryCard.ts  chapter text in the trials
 client/src/      game client (Game.ts is the main loop)
