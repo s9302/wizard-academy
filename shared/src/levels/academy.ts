@@ -277,14 +277,14 @@ const labels: Label[] = [
   { pos: [-22.8, 4, 27.5], title: "The Spell Garden", color: "#8fe3ff", unlock: "area:garden" },
   { pos: [22.8, 4, 27.5], title: "The Observatory", color: "#ffe066", unlock: "area:observatory" },
   { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
-  { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum" },
-  { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a" },
-  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Potions · Champions · Office", color: "#ffd25a" },
-  { pos: [-13, 3, BACK + 2.6], title: "Trial V", color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true },
-  { pos: [13, 3, BACK + 2.6], title: "Trial VI", color: "#c65bd6", unlock: "area:trial6", onlyLocked: true },
-  { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true },
-  { pos: [-INNER + 1.4, 3, SANC_Z], title: "Trial VIII", color: "#bff4ff", unlock: "area:trial8", onlyLocked: true },
-  { pos: [18, 3, MID - 2.4], title: "Trial IX", color: "#9a7bff", unlock: "area:trial9", onlyLocked: true },
+  { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
+  { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a", near: 32 },
+  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Potions · Champions · Office", color: "#ffd25a", near: 32 },
+  { pos: [-13, 3, BACK + 2.6], title: "Trial V", color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true, near: 32 },
+  { pos: [13, 3, BACK + 2.6], title: "Trial VI", color: "#c65bd6", unlock: "area:trial6", onlyLocked: true, near: 32 },
+  { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true, near: 32 },
+  { pos: [-INNER + 1.4, 3, SANC_Z], title: "Trial VIII", color: "#bff4ff", unlock: "area:trial8", onlyLocked: true, near: 32 },
+  { pos: [18, 3, MID - 2.4], title: "Trial IX", color: "#9a7bff", unlock: "area:trial9", onlyLocked: true, near: 32 },
 ];
 
 // (Every light costs every lit pixel, so the ground floor makes do with one

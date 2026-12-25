@@ -2,9 +2,11 @@
 // light as they turn.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { quality } from "../quality.ts";
 
 let shape: THREE.BufferGeometry | null = null;
+let cluster: THREE.BufferGeometry | null = null;
 
 // A crystal 2 units tall and about 1.1 across, every facet flat.
 export function crystalShape(): THREE.BufferGeometry {
@@ -15,6 +17,21 @@ export function crystalShape(): THREE.BufferGeometry {
     shape.userData.shared = true;
   }
   return shape;
+}
+
+// One with three splinters going round it, all in one shape.
+export function crystalCluster(): THREE.BufferGeometry {
+  if (!cluster) {
+    const parts = [crystalShape().clone().scale(1.15, 1.15, 1.15)];
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2;
+      const m = new THREE.Matrix4().compose(new THREE.Vector3(Math.cos(a) * 0.95, (i - 1) * 0.28, Math.sin(a) * 0.95), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.3, a, 0.25)), new THREE.Vector3().setScalar(0.24));
+      parts.push(crystalShape().clone().applyMatrix4(m));
+    }
+    cluster = mergeGeometries(parts);
+    cluster.userData.shared = true;
+  }
+  return cluster;
 }
 
 // One material per color (they're all the same shader).

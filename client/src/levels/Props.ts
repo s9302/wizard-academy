@@ -18,7 +18,7 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import { model } from "../graphics/models.ts";
 import { PALETTE } from "./palette.ts";
 import { PictureBatch } from "../graphics/atlas.ts";
-import { crystalMaterial, crystalShape } from "../graphics/crystal.ts";
+import { crystalCluster, crystalMaterial } from "../graphics/crystal.ts";
 import { lights } from "../graphics/lightPool.ts";
 import { particles } from "../graphics/Particles.ts";
 import { StaticBatch } from "../graphics/staticBatch.ts";
@@ -316,24 +316,12 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         break;
       case "crystal": {
         const color = p.color ?? "#e8c547";
-        const group = new THREE.Group();
-        group.position.set(x, y, z);
-        const material = crystalMaterial(color, 1.15);
-        const heart = new THREE.Mesh(crystalShape(), material);
-        heart.scale.setScalar(1.15 * s);
-        heart.castShadow = true;
-        group.add(heart);
-        // Three splinters going round it.
-        for (let i = 0; i < 3; i++) {
-          const a = (i / 3) * Math.PI * 2;
-          const bit = new THREE.Mesh(crystalShape(), material);
-          bit.position.set(Math.cos(a) * 0.95 * s, (i - 1) * 0.28 * s, Math.sin(a) * 0.95 * s);
-          bit.rotation.set(0.3, a, 0.25);
-          bit.scale.setScalar(0.24 * s);
-          group.add(bit);
-        }
-        parent.add(group);
-        crystals.push({ obj: group, y });
+        const crystal = new THREE.Mesh(crystalCluster(), crystalMaterial(color, 1.15));
+        crystal.position.set(x, y, z);
+        crystal.scale.setScalar(s);
+        crystal.castShadow = true;
+        parent.add(crystal);
+        crystals.push({ obj: crystal, y });
         lamp(x, y, z, color, 14, 14);
         break;
       }

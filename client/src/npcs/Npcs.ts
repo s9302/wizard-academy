@@ -4,7 +4,8 @@
 // never hears about them, so they cost it nothing.
 //
 // To keep them cheap for your computer too, anyone far away stops animating
-// and, further still, isn't drawn at all.
+// and, further still, isn't drawn at all. Those behind a wall or behind your
+// back hardly move either.
 
 import * as THREE from "three";
 import { randomAppearance } from "../../../shared/src/appearance.ts";
@@ -13,6 +14,7 @@ import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
 import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar } from "../Avatar.ts";
 import { sound } from "../audio/Sound.ts";
+import { isHidden } from "../graphics/occlusion.ts";
 import { wrap } from "../motion/ease.ts";
 
 const TALK_REACH = 2.8;
@@ -37,6 +39,7 @@ type Person = {
   yaw: number; // the way they'd like to face
   turning: number; // how fast they're turning, rad/s
   glance: number; // how far the head is turned to look at you
+  skipped: number; // how many frames they've stood still, out of sight
 };
 
 let seed = 1;
@@ -87,6 +90,7 @@ export class Npcs {
         yaw: prop.yaw ?? 0,
         turning: 0,
         glance: 0,
+        skipped: this.people.length % 10, // (not all of them in the same frame)
       });
     }
     this.box = document.getElementById("dialogue")!;
@@ -211,6 +215,10 @@ export class Npcs {
       person.glance += (glance - person.glance) * (1 - Math.exp(-dt * 5));
       // (A ghost glides, a little off the floor.)
       if (person.ghost) a.position.y = person.home.y + 1.15 + 0.09 * Math.sin(time * 1.1 + person.home.x);
+      // Somebody you can't see needn't move every finger: just now and then, so
+      // they aren't caught standing on one leg when you come round the corner.
+      if (isHidden(a) && ++person.skipped < 10) continue;
+      person.skipped = 0;
       animateAvatar(a, now, person.ghost ? { vx: 0, vy: 0, vz: 0, glance: person.glance, talk: talkingToMe } : { vx, vy: 0, vz, glance: person.glance, talk: talkingToMe });
     }
   }

@@ -9,6 +9,9 @@
 // Each cell is there twice ("levels of detail"): as it is up close, and with
 // about a fifth of the triangles for when it's far off and you couldn't tell.
 //
+// Drawing a cell with ten triangles in it costs the computer as much as one
+// with ten thousand, so cells with next to nothing in them join a neighbor.
+//
 // All of it shares one vertex format and one material (surface.ts): where the
 // corner is, which way it faces, its color, meters along its surface, and
 // what it's made of.
@@ -23,6 +26,8 @@ import { facePattern, faceTexture, family, Pattern, type PatternId, patternTextu
 const CELL = 16; // meters
 const STOREY = 7.6;
 const NEAR = { low: 11, high: 26, ultra: 42 }; // cells farther off than this are drawn simpler
+const SMALL = 2600; // triangles: cells with fewer than this join a neighbor...
+const WIDEST = [30, 17, 30]; // ...if the two together stay within this, meters
 
 // Numbers appended one after another (a plain array would box each one).
 class Floats {
@@ -33,6 +38,11 @@ class Floats {
     this.data[this.length++] = a;
     this.data[this.length++] = b;
     this.data[this.length++] = c;
+  }
+  append(o: Floats): void {
+    while (this.length + o.length > this.data.length) this.grow();
+    this.data.set(o.data.subarray(0, o.length), this.length);
+    this.length += o.length;
   }
   private grow(): void {
     const next = new Float32Array(this.data.length * 2);
@@ -62,6 +72,35 @@ class Chunk {
   }
   tri(a: number, b: number, c: number): void {
     this.idx.push(a, b, c);
+  }
+
+  get triangles(): number {
+    return this.idx.length / 3;
+  }
+
+  // Makes the box big enough for everything in here.
+  bounds(box: THREE.Box3): THREE.Box3 {
+    const { min, max } = box;
+    for (let i = 0; i < this.count * 3; i += 3) {
+      const x = this.pos.data[i];
+      const y = this.pos.data[i + 1];
+      const z = this.pos.data[i + 2];
+      if (x < min.x) min.x = x;
+      if (x > max.x) max.x = x;
+      if (y < min.y) min.y = y;
+      if (y > max.y) max.y = y;
+      if (z < min.z) min.z = z;
+      if (z > max.z) max.z = z;
+    }
+    return box;
+  }
+
+  // Takes over everything in another one.
+  absorb(o: Chunk): void {
+    for (const k of ["pos", "nor", "col", "uv"] as const) this[k].append(o[k]);
+    for (const v of o.mat) this.mat.push(v);
+    for (const v of o.idx) this.idx.push(v + this.count);
+    this.count += o.count;
   }
 
   geometry(): THREE.BufferGeometry {
@@ -424,6 +463,7 @@ export class StaticBatch {
   readonly cells: Cell[] = [];
   private reach = NEAR[quality()];
   build(parent: THREE.Object3D, material: THREE.Material): void {
+    this.gather();
     for (const [name, versions] of this.chunks) {
       const cell: Cell = { near: null, far: null, box: new THREE.Box3(), wide: false };
       for (const which of ["near", "far"] as const) {
@@ -444,6 +484,43 @@ export class StaticBatch {
       if (cell.near ?? cell.far) this.cells.push(cell);
     }
     this.chunks.clear();
+  }
+
+  // Has the small cells join the neighbor with which they take up the least
+  // extra room (indoors with indoors: those cast no shadows).
+  private gather(): void {
+    type Spot = { key: string; near: Chunk; far: Chunk; inside: boolean; box: THREE.Box3; room: number };
+    const size = new THREE.Vector3();
+    const both = new THREE.Box3();
+    // (A meter around it, so that something flat takes up room too.)
+    const room = (b: THREE.Box3): number => (b.getSize(size), (size.x + 1) * (size.y + 1) * (size.z + 1));
+    const spots: Spot[] = [];
+    for (const [key, { near, far }] of this.chunks) {
+      if (key === "wide" || !near.count) continue;
+      const box = far.bounds(near.bounds(new THREE.Box3()));
+      spots.push({ key, near, far, inside: key.startsWith("inside"), box, room: room(box) });
+    }
+    const small = spots.filter((s) => s.near.triangles < SMALL).sort((a, b) => a.near.triangles - b.near.triangles);
+    for (const s of small) {
+      // (It may have been joined by others meanwhile, and be large enough now.)
+      if (s.near.triangles >= SMALL) continue;
+      let best: Spot | null = null;
+      let least = Infinity;
+      for (const o of spots) {
+        if (o === s || o.inside !== s.inside) continue;
+        both.copy(s.box).union(o.box).getSize(size);
+        if (size.x > WIDEST[0] || size.y > WIDEST[1] || size.z > WIDEST[2]) continue;
+        const extra = room(both) - s.room - o.room;
+        if (extra < least) [best, least] = [o, extra];
+      }
+      if (!best) continue;
+      best.near.absorb(s.near);
+      best.far.absorb(s.far);
+      best.box.union(s.box);
+      best.room = room(best.box);
+      spots.splice(spots.indexOf(s), 1);
+      this.chunks.delete(s.key);
+    }
   }
 
   // Picks each cell's version, by how far off it is, and says which to draw

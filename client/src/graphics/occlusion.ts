@@ -15,6 +15,7 @@ import { HIDDEN } from "./layers.ts";
 const KEEP_MS = 300; // what was seen this recently still shows
 const JUMP = 3; // meters in one frame: you were teleported, so ask everything again
 const ROOM = 0.03; // the boxes are this much bigger, so a flat wall can't cover its own box
+const FAR = [25, 60]; // meters: beyond the first, hidden things are asked about half as often, beyond the second a third
 
 export type Watched = {
   box: THREE.Box3;
@@ -38,6 +39,10 @@ cube.userData.shared = true; // (screen.ts)
 // version of a cell to use, and the shadow map still wants to know.)
 export function hideMeshes(root: THREE.Object3D, on: boolean): void {
   root.traverse((o) => o.layers.set(on ? HIDDEN : 0));
+}
+
+export function isHidden(root: THREE.Object3D): boolean {
+  return root.layers.isEnabled(HIDDEN);
 }
 
 export class Occlusion {
@@ -119,7 +124,8 @@ export class Occlusion {
         w.stale = false;
       }
       const inView = this.frustum.intersectsBox(w.box);
-      const close = !(w.box.distanceToPoint(this.eye) >= 0.6); // (or its numbers make no sense)
+      const off = w.box.distanceToPoint(this.eye);
+      const close = !(off >= 0.6); // (or its numbers make no sense)
       // Coming into view (or close to it): it shows until we hear otherwise.
       if (jumped || (inView && !w.inView) || close) {
         w.shows = true;
@@ -128,7 +134,9 @@ export class Occlusion {
         w.unsure = !close;
       }
       w.inView = inView;
-      const show = w.shows || now - w.seen < KEEP_MS;
+      // (Out of view, a cell isn't drawn anyway. But a person's shadow would be:
+      // it's within their box, so nobody sees that either.)
+      const show = inView && (w.shows || now - w.seen < KEEP_MS);
       if (show === w.hidden) {
         w.hidden = !show;
         w.hide(w.hidden);
@@ -138,8 +146,10 @@ export class Occlusion {
         if (w.shows) showing++;
       }
       // Hidden things (and those just come into view) every other frame, the
-      // rest now and then.
-      const ask = inView && !w.asked && (this.frame + i) % (show && !w.unsure ? this.every.showing : this.every.hidden) === 0;
+      // rest now and then. (A far-off roof that turns up a moment late goes
+      // unnoticed, and a castle has a lot of those: asking costs time too.)
+      const pause = w.unsure ? this.every.hidden : show ? this.every.showing : this.every.hidden * (off > FAR[1] ? 3 : off > FAR[0] ? 2 : 1);
+      const ask = inView && !w.asked && (this.frame + i) % pause === 0;
       w.proxy.visible = ask;
       if (ask) {
         const { min, max } = w.box;
@@ -173,7 +183,7 @@ export class Occlusion {
   // For the frame rate counter: how much is left out right now.
   get hiddenCount(): number {
     let n = 0;
-    for (const w of this.watched) if (w.hidden) n++;
+    for (const w of this.watched) if (w.hidden && w.inView) n++;
     return n;
   }
 
