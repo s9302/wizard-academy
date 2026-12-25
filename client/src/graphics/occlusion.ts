@@ -25,6 +25,8 @@ export type Watched = {
   inView: boolean;
   query: WebGLQuery;
   asked: boolean; // an answer is on its way
+  stale: boolean; // ...to a question from before it came into view: it says nothing
+  unsure: boolean; // it shows, but only because we haven't heard yet
   proxy: THREE.Mesh;
 };
 
@@ -74,7 +76,7 @@ export class Occlusion {
     proxy.frustumCulled = false; // (update() looks at that)
     proxy.visible = false;
     proxy.renderOrder = -5; // before other see-through things
-    const w: Watched = { box, hide, hidden: false, shows: true, seen: performance.now(), inView: false, query: this.gl.createQuery()!, asked: false, proxy };
+    const w: Watched = { box, hide, hidden: false, shows: true, seen: performance.now(), inView: false, query: this.gl.createQuery()!, asked: false, stale: false, unsure: true, proxy };
     proxy.onBeforeRender = () => this.gl.beginQuery(this.gl.ANY_SAMPLES_PASSED_CONSERVATIVE, w.query);
     proxy.onAfterRender = () => {
       this.gl.endQuery(this.gl.ANY_SAMPLES_PASSED_CONSERVATIVE);
@@ -109,14 +111,21 @@ export class Occlusion {
       i++;
       if (w.asked && gl.getQueryParameter(w.query, gl.QUERY_RESULT_AVAILABLE)) {
         w.asked = false;
-        w.shows = !!gl.getQueryParameter(w.query, gl.QUERY_RESULT);
-        if (w.shows) w.seen = now;
+        if (!w.stale) {
+          w.shows = !!gl.getQueryParameter(w.query, gl.QUERY_RESULT);
+          w.unsure = false;
+          if (w.shows) w.seen = now;
+        }
+        w.stale = false;
       }
       const inView = this.frustum.intersectsBox(w.box);
+      const close = !(w.box.distanceToPoint(this.eye) >= 0.6); // (or its numbers make no sense)
       // Coming into view (or close to it): it shows until we hear otherwise.
-      if (jumped || (inView && !w.inView) || w.box.distanceToPoint(this.eye) < 0.6) {
+      if (jumped || (inView && !w.inView) || close) {
         w.shows = true;
         w.seen = now;
+        w.stale = w.asked;
+        w.unsure = !close;
       }
       w.inView = inView;
       const show = w.shows || now - w.seen < KEEP_MS;
@@ -128,8 +137,9 @@ export class Occlusion {
         looking++;
         if (w.shows) showing++;
       }
-      // Hidden things every other frame, the rest now and then.
-      const ask = inView && !w.asked && (this.frame + i) % (show ? this.every.showing : this.every.hidden) === 0;
+      // Hidden things (and those just come into view) every other frame, the
+      // rest now and then.
+      const ask = inView && !w.asked && (this.frame + i) % (show && !w.unsure ? this.every.showing : this.every.hidden) === 0;
       w.proxy.visible = ask;
       if (ask) {
         const { min, max } = w.box;
@@ -230,7 +240,7 @@ export class Crowd {
   private meet(root: THREE.Object3D): void {
     let parts = 0;
     root.traverse((o) => {
-      if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts += 8; // (a whole body in one, see motion/fuse.ts)
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts += 8; // (a whole body in one, see figure.ts)
       else if ((o as THREE.Mesh).isMesh) parts++;
     });
     const size = new THREE.Box3().setFromObject(root);

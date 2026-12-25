@@ -216,6 +216,7 @@ def _key(piece, mesh, distance, rays):
     if piece.skin:
         for a in _joints(mesh):
             h.update(a.tobytes())
+    h.update(getattr(piece, "stamp", "").encode())
     h.update(repr([(mat, [tuple(round(c, 3) for c in aim(Vector(p))) for p in ((0, 1, 0), (1, 2, 0), (-1, 3, 1), (0.3, 5, -1))]) for mat, aim in piece.round.items()]).encode())
     for bm in piece.block:
         h.update(repr([tuple(round(c, 4) for c in v.co) for v in bm.verts]).encode())
@@ -310,6 +311,8 @@ def arrays(piece, distance=0.8, rays=40, most=None):
             if v not in known:
                 known[v] = aim(Vector(pos[i])).normalized()
             nor[i] = known[v]
+    if piece.face:
+        nor = piece.face(pos, nor, _joints(mesh)[0][vi])
     open_ = _shade(mesh, nor, piece, distance, rays) if rays else np.ones(n, np.float32)
     uv = np.empty(n * 2, np.float32)
     mesh.uv_layers["uv"].data.foreach_get("uv", uv)

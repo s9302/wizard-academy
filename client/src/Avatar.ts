@@ -157,8 +157,8 @@ function hung(parent: THREE.Object3D, at: V3): THREE.Group {
 export type AvatarStatus = "runner" | "it" | "cursed";
 
 const STATUS_LOOK = {
-  it: { aura: new THREE.Color("#ff4a3d"), hat: new THREE.Color("#d8332a") },
-  cursed: { aura: new THREE.Color("#8cff5a"), hat: new THREE.Color("#24361c") },
+  it: { aura: "#ff4a2d", hat: "#d8332a" },
+  cursed: { aura: "#7dff4a", hat: "#24361c" },
 };
 const CURSED_BODY = new THREE.Color("#3c5a2e");
 
@@ -175,7 +175,6 @@ type AvatarParts = {
   eyes: Eyes;
   look: Look;
   status: AvatarStatus;
-  aura: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   baseColor: THREE.Color; // the robe's
 };
 
@@ -183,10 +182,9 @@ export function setAvatarStatus(group: THREE.Group, status: AvatarStatus): void 
   const parts = group.userData.parts as AvatarParts;
   parts.status = status;
   const look = status === "runner" ? null : STATUS_LOOK[status];
-  parts.aura.visible = look !== null;
-  if (look) parts.aura.material.color.copy(look.aura);
-  // The clothes: a robe's trousers are of the same cloth, a shade darker.
   const { figure, look: worn } = parts;
+  figure.glow(look?.aura ?? null);
+  // The clothes: a robe's trousers are of the same cloth, a shade darker.
   const main = parts.baseColor.clone();
   if (status === "cursed") main.lerp(CURSED_BODY, 0.65);
   figure.paint("hat", look?.hat ?? HAT_COLORS[worn.hat] ?? HAT_COLORS.classic);
@@ -206,15 +204,6 @@ export type AvatarOptions = { nameTag?: boolean; tagColor?: string };
 export function createAvatar(id: number, name: string, look: Look, admin = false, opts: AvatarOptions = {}): THREE.Group {
   const group = new THREE.Group();
 
-  // A glowing shell around the body, shown for "It" and the cursed.
-  const aura = new THREE.Mesh(
-    new THREE.SphereGeometry(0.75, 12, 8),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.28, depthWrite: false }),
-  );
-  aura.scale.y = 1.55;
-  aura.visible = false;
-  group.add(aura);
-
   if (opts.nameTag !== false) group.add(makeNameTag(name, admin, opts.tagColor));
   const parts = {
     rig: makeJoints(),
@@ -222,7 +211,6 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
     motion: new Motion(),
     fellFrom: [],
     fell: null,
-    aura,
     baseColor: new THREE.Color(),
     status: "runner",
   } as unknown as AvatarParts; // (setAvatarLook makes the rest)
@@ -491,7 +479,7 @@ export function fadeAvatar(group: THREE.Group, opacity: number): void {
   const { rig } = group.userData.parts as AvatarParts;
   group.userData.opacity = opacity;
   rig.body.traverse((o) => {
-    if (!(o instanceof THREE.Mesh)) return;
+    if (!(o instanceof THREE.Mesh) || o.name === "aura") return;
     for (const m of [o.material].flat() as THREE.Material[]) {
       if (m.transparent !== opacity < 1) m.needsUpdate = true;
       m.transparent = opacity < 1;

@@ -264,6 +264,31 @@ const LOOKS = {
     a = pow( 1.0 - h, 2.4 ) * ( smoothstep( 0.4, 0.8, s ) * 0.8 + smoothstep( 0.45, 0.8, s2 ) * 0.4 + 0.12 ) * smoothstep( 0.0, 0.5, age );
     c = mix( color, vec3( 1.0 ), smoothstep( 0.3, 0.0, h ) * 0.35 );`,
 
+  // A blast front racing outward along the ground: a low wall of flames, and
+  // the ground lit up and cracking behind it. (uv: the ground up to 0.5, the
+  // wall from there.)
+  wave: /* glsl */ `
+    float side = smoothstep( 0.3, 0.7, vN.x * vN.x );
+    float along = mix( vW.x, vW.z + 7.3, side );
+    if ( vUv.y < 0.5 ) {
+      float u = vUv.y * 2.0;
+      float n = lumps( vW.xz * 0.06 );
+      float v = threads( vW.xz * 0.075 );
+      a = pow( u, 3.0 ) * ( 0.3 + 0.6 * n ) + v * u * u * 0.9;
+      c = mix( color, vec3( 1.0 ), v * u * 0.6 );
+      cover = u * u * 0.25;
+    } else {
+      float u = ( vUv.y - 0.5 ) * 2.0;
+      float n = lumps( vec2( along * 0.085, u * 0.13 - time * 0.42 ) );
+      float m = lumps( vec2( along * 0.21 + 0.4, u * 0.2 - time * 0.8 ) );
+      float tip = 0.25 + 1.15 * ( n * 0.65 + m * 0.45 );
+      float body = smoothstep( tip, tip * 0.35, u );
+      float hot = exp( -u * 9.0 );
+      a = body * ( 0.34 + 0.62 * smoothstep( 0.3, 0.7, m ) ) + hot * 0.3;
+      c = mix( color * mix( 0.55, 1.0, smoothstep( 0.25, 0.65, m ) ), vec3( 1.0 ), clamp( hot * 0.5 + smoothstep( 0.55, 0.85, m ) * body * 0.22, 0.0, 0.7 ) );
+      cover = body * 0.62;
+    }`,
+
   // The wall of the storm. size: radius, height.
   storm: /* glsl */ `
     // The clouds are painted from two sides, blended into each other where
@@ -385,9 +410,10 @@ const FLAT = new THREE.CircleGeometry(1, 40).rotateX(-Math.PI / 2);
 const TUBE = new THREE.CylinderGeometry(1, 1, 1, 40, 1, true).translate(0, 0.5, 0);
 const FUNNEL = new THREE.CylinderGeometry(1, 1, 1, 36, 22, true).translate(0, 0.5, 0);
 const BALL = new THREE.SphereGeometry(1, 40, 24);
+const WAVE = new THREE.LatheGeometry([[0.72, 0.05], [0.86, 0.05], [0.995, 0.06], [1.0, 0.5], [1.012, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 96);
 const CARD = new THREE.PlaneGeometry(1, 1);
-for (const g of [FLAT, TUBE, FUNNEL, BALL, CARD]) g.userData.shared = true; // (screen.ts)
-const SHAPE: Record<Look, THREE.BufferGeometry> = { circle: FLAT, pit: FLAT, hole: CARD, funnel: FUNNEL, dome: BALL, pillar: TUBE, curtain: TUBE, storm: TUBE, barrier: CARD };
+for (const g of [FLAT, TUBE, FUNNEL, BALL, WAVE, CARD]) g.userData.shared = true; // (screen.ts)
+const SHAPE: Record<Look, THREE.BufferGeometry> = { circle: FLAT, pit: FLAT, hole: CARD, funnel: FUNNEL, dome: BALL, pillar: TUBE, curtain: TUBE, wave: WAVE, storm: TUBE, barrier: CARD };
 
 export type MagicMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 export type MagicOptions = {
@@ -432,7 +458,7 @@ export function magic(look: Look, o: MagicOptions, geometry = SHAPE[look]): Magi
   const mesh = new THREE.Mesh(geometry, material);
   mesh.name = `magic ${look}`;
   if (geometry === FLAT || geometry === BALL) mesh.scale.setScalar(o.size);
-  else if (geometry === TUBE) mesh.scale.set(o.size, o.height ?? 1, o.size);
+  else if (geometry === TUBE || geometry === WAVE) mesh.scale.set(o.size, o.height ?? 1, o.size);
   mesh.frustumCulled = look !== "funnel" && look !== "hole"; // (those are shaped on the graphics card)
   mesh.renderOrder = look === "circle" || look === "pit" ? 2 : 6;
   return mesh;

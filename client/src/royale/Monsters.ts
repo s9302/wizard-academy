@@ -10,7 +10,9 @@ import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import { type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../../../shared/src/monsters.ts";
 import { sound } from "../audio/Sound.ts";
-import { redden, stomp } from "../graphics/creatureFx.ts";
+import type { Beast } from "../graphics/beast.ts";
+import { knockedOut, redden, stomp } from "../graphics/creatureFx.ts";
+import { blink, flames } from "../graphics/effects.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
@@ -20,14 +22,13 @@ import { clamp, smooth } from "../motion/ease.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
 import { Imp, Witch, youngDragon } from "../motion/fliers.ts";
 import { type Frame, golem } from "../motion/giants.ts";
-import type { Model } from "../motion/model.ts";
 import { Track } from "../motion/Track.ts";
 import { buildMonster } from "./monsterModels.ts";
 
 type View = {
   kind: MonsterKind;
   root: THREE.Group; // at the monster's middle
-  model: Model;
+  model: Beast;
   mover: Creature;
   track: Track<null>;
   speed: THREE.Vector3; // m/s
@@ -45,9 +46,8 @@ const FOE_TINT = "#ff4a4a"; // another Druid's
 const ATTACK: Record<MonsterKind, string> = { slime: "jump", wolf: "bite", skeleton: "slash", zombie: "grab", imp: "throw", witch: "throw", golem: "slam", dragon: "breath" };
 // Knocked out and lying down: how high its middle is.
 const THICK: Record<MonsterKind, number> = { slime: 0.1, wolf: 0.24, skeleton: 0.15, zombie: 0.15, imp: 0.25, witch: 0.25, golem: 0.6, dragon: 0.5 };
-const BLOOD: Record<MonsterKind, string> = { slime: "#5ad16e", wolf: "#6a5a9a", imp: "#ff7a2e", golem: "#9a96aa", skeleton: "#e6e0cc", zombie: "#7fa36a", witch: "#c05bff", dragon: "#ff5a1a" };
 
-function moverFor(kind: MonsterKind, joints: Joints, thud: Frame["thud"]): Creature {
+export function moverFor(kind: MonsterKind, joints: Joints, thud: Frame["thud"]): Creature {
   switch (kind) {
     case "slime":
       return new Slime(joints);
@@ -95,6 +95,9 @@ export class MonsterViews {
   private dying: Dying[] = [];
   private last = performance.now();
   private ground: Ground | null = null;
+  // One of each kind, hidden, until the room has compiled its shaders: so the
+  // first of them to turn up doesn't make the game stutter.
+  private spare = new THREE.Group();
 
   // isFriend: is this player (a Druid) you or on your team?
   private isFriend: (owner: number) => boolean;
@@ -102,6 +105,10 @@ export class MonsterViews {
   constructor(scene: THREE.Scene, isFriend: (owner: number) => boolean = () => false) {
     this.scene = scene;
     this.isFriend = isFriend;
+    this.spare.name = "warm up";
+    this.spare.visible = false;
+    for (const kind of Object.keys(MONSTERS) as MonsterKind[]) this.spare.add(buildMonster(kind).body);
+    scene.add(this.spare);
   }
 
   // The server's latest list, and when they were there (its clock).
@@ -146,7 +153,7 @@ export class MonsterViews {
     const mover = moverFor(m.kind, model.joints, (x, z, hard) => stomp(root, MONSTERS[m.kind].height, x, z, hard));
     const v: View = { kind: m.kind, root, model, mover, track: new Track(), speed: new THREE.Vector3(), bar, hp: -1, attacking: false, hurtAt: -Infinity, bornAt: now };
     this.views.set(m.id, v);
-    particles.emit({ at: m.p, count: 30, color: "#b48cff", color2: "#2a1050", speed: 3, life: 0.8, size: 0.3 });
+    blink(m.p);
     return v;
   }
 
@@ -170,7 +177,7 @@ export class MonsterViews {
     const v = this.views.get(id);
     if (!v) return;
     const { x, y, z } = v.root.position;
-    particles.emit({ at: v.root.position, count: 36, color: BLOOD[v.kind], color2: "#ffffff", speed: 4, up: 1.5, life: 1, size: 0.3, gravity: 6 });
+    knockedOut(v.kind, [x, y, z], MONSTERS[v.kind].height);
     sound.play(v.kind === "golem" ? "metalHeavy0" : "punchHeavy1", { at: [x, y, z] });
     this.views.delete(id);
     v.bar.visible = false;
@@ -216,6 +223,7 @@ export class MonsterViews {
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     this.ground = ground;
+    if (this.spare.parent) this.dropSpare();
     this.dying = this.dying.filter((d) => this.sink(d, now, dt));
     for (const v of this.views.values()) {
       const pose = v.track.pose(serverNow - CREATURE_DELAY_MS);
@@ -231,14 +239,19 @@ export class MonsterViews {
     }
   }
 
+  private dropSpare(): void {
+    this.scene.remove(this.spare);
+    discard(this.spare);
+  }
+
   // Sparks and embers.
   private trail(v: View, dt: number): void {
     const { x, y, z } = v.root.position;
-    if (v.kind === "witch" && Math.random() < 7 * dt) particles.emit({ at: [x, y - 0.3, z], count: 1, color: "#d07bff", color2: "#4a2a6e", speed: 0.3, life: 0.6, size: 0.12, gravity: 0.5 });
-    else if (v.kind === "imp" && Math.random() < 9 * dt) particles.emit({ at: [x, y + 0.1, z], count: 1, color: "#ffb347", color2: "#ff3a1a", speed: 0.4, up: 1, life: 0.5, size: 0.12, gravity: -1 });
-    else if (v.kind === "dragon" && v.attacking && Math.random() < 30 * dt) {
-      const at = v.model.joints.fire.getWorldPosition(new THREE.Vector3());
-      particles.emit({ at, count: 1, color: "#ffb347", color2: "#ff3a1a", speed: 0.6, up: 1, life: 0.4, size: 0.2 });
+    if (v.kind === "witch" && Math.random() < 9 * dt) particles.emit({ at: [x, y - 0.4, z], kind: "star", count: 1, color: "#e2ccff", color2: "#a03fe0", spread: 0.5, speed: 0.3, gravity: 0.6, wander: 0.2, size: 0.13, life: 0.9 });
+    else if (v.kind === "imp" && Math.random() < 9 * dt) flames([x, y + 0.1, z], "#ffcc62", "#ff4a10", { count: 1, spread: 0.3, speed: 0.2, up: 0.6, size: 0.17, life: 0.4 });
+    else if (v.kind === "dragon" && v.attacking && Math.random() < 34 * dt) {
+      const { x, y, z } = v.model.joints.fire.getWorldPosition(new THREE.Vector3());
+      flames([x, y, z], "#ffcc62", "#ff4a10", { count: 2, spread: 0.15, speed: 0.7, size: 0.32, life: 0.35 });
     }
   }
 

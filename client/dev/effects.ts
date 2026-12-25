@@ -10,7 +10,13 @@ import type { FieldInfo } from "../../shared/src/abilities.ts";
 import { type SpellId, SPELLS } from "../../shared/src/combat.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
+import type { BossKind, BossShot, StrikeKind } from "../../shared/src/bosses.ts";
+import { type MonsterKind, MONSTERS } from "../../shared/src/monsters.ts";
+import { BossAttacks } from "../src/bosses/BossAttacks.ts";
+import { CtfView } from "../src/ctf/CtfView.ts";
+import { knockedOut, stomp } from "../src/graphics/creatureFx.ts";
 import * as recipes from "../src/graphics/effects.ts";
+import { loadArenas } from "../src/graphics/models.ts";
 import { LightPool, lights } from "../src/graphics/lightPool.ts";
 import { magic, magicTime, place } from "../src/graphics/magic.ts";
 import { Particles, particles } from "../src/graphics/Particles.ts";
@@ -21,6 +27,7 @@ import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { PALETTE } from "../src/levels/palette.ts";
 import { setQuality, type Quality } from "../src/quality.ts";
 import { Fields } from "../src/royale/Fields.ts";
+import { Pickups } from "../src/royale/Pickups.ts";
 import { Spells } from "../src/royale/Spells.ts";
 import type { ServerClock } from "../src/ServerClock.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
@@ -61,6 +68,7 @@ async function build(o: Sheet): Promise<void> {
   installWorldLight();
   setQuality(o.quality ?? "high");
   initTextures();
+  await loadArenas();
   renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -138,6 +146,61 @@ function start(name: string): Run {
             f.remove(1);
           }
           f.update(dt);
+        },
+        end: () => f.dispose(),
+      };
+    }
+    case "boss": { // boss golem rock, boss lich orb, boss wyrm frost, boss tyrant wave, boss wyrm ice, boss tyrant meteor, ...
+      const a = new BossAttacks(scene, which as BossKind);
+      const doing = rest[0];
+      const end = () => a.dispose();
+      if (doing === "wave") a.wave([0, 0, 0], clock);
+      else if (doing === "rock" || doing === "orb" || doing === "frost") {
+        const o: Vec3 = [-9, 3.4, -1.5];
+        const to: Vec3 = [3, 0.4, 1];
+        const far = Math.hypot(to[0] - o[0], to[1] - o[1], to[2] - o[2]);
+        const speed = 14;
+        const shot: BossShot = { id: 1, kind: doing, o, d: [(to[0] - o[0]) / far, (to[1] - o[1]) / far, (to[2] - o[2]) / far], speed, radius: doing === "rock" ? 0.8 : 0.5, time: clock };
+        a.shoot(shot);
+        return {
+          step: (dt) => {
+            if (clock >= shot.time + (far / speed) * 1000) a.land(1, to);
+            a.update(clock, clock, dt);
+          },
+          end,
+        };
+      } else {
+        const wait: Record<string, number> = { meteor: 1600, leap: 1400 };
+        a.warn([0, 0, 0], clock + (wait[doing] ?? 1300), Number(rest[1] ?? 2.4), doing as StrikeKind);
+      }
+      return { step: (dt) => a.update(clock, clock, dt), end };
+    }
+    case "dead": // a monster, knocked out
+      knockedOut(which as MonsterKind, [0, MONSTERS[which as MonsterKind].height, 0], MONSTERS[which as MonsterKind].height);
+      return {};
+    case "stomp": {
+      const root = new THREE.Group();
+      stomp(root, 0, 0, 0, Number(which || 1), Number(rest[0] ?? 1));
+      return {};
+    }
+    case "pickups": { // one of each
+      const p = new Pickups(scene);
+      p.set((["tome", "potion", "ward", "haste", "quadjump", "cloak", "fury"] as const).map((kind, i) => ({ id: i, kind, p: [(i - 3) * 1.7, 0.9, i % 2 ? 0.8 : -0.4] })));
+      return { step: () => p.update(clock / 1000), end: () => p.set([]) };
+    }
+    case "flags": { // flags home | carried | dropped: a red and a blue one
+      const hud = document.createElement("div");
+      const at = [new THREE.Vector3(), new THREE.Vector3()];
+      const f = new CtfView(scene, hud, [[-1.6, 0, 0], [1.6, 0, 0]], { whereIs: (id) => ({ at: at[id], yaw: Math.PI / 2 - (clock / 1000) * 1.6, size: 1 }), myTeam: () => 0, myId: () => 9 });
+      const t0 = clock;
+      const state = which === "carried" ? "carried" : which === "dropped" ? "dropped" : "home";
+      const say = (s: "home" | "carried" | "dropped") => f.onMessage({ t: "ctf", score: [0, 0], toWin: 3, flags: [0, 1].map((i) => ({ state: s, p: [i ? 1.6 : -1.6, s === "dropped" ? 1.4 : 0, 0] as Vec3, carrier: i })) as never });
+      say(state);
+      return {
+        step: () => {
+          // (Round in a circle.)
+          at.forEach((p, i) => p.set(Math.sin(((clock - t0) / 1000) * 1.6 + i * Math.PI) * 4, 0.9, Math.cos(((clock - t0) / 1000) * 1.6 + i * Math.PI) * 2.6 - 0.8));
+          f.update(clock / 1000, (_x, y, _z, up = 0.6, down = 0.6) => (y + up >= 0 && y - down <= 0 ? 0 : null));
         },
         end: () => f.dispose(),
       };

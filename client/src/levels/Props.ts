@@ -14,11 +14,10 @@
 //   only the few flames nearest you get a real, flickering light as well.
 
 import * as THREE from "three";
-import type { Level, Prop } from "../../../shared/src/levels/types.ts";
+import type { Level } from "../../../shared/src/levels/types.ts";
 import { model } from "../graphics/models.ts";
 import { PALETTE } from "./palette.ts";
 import { PictureBatch } from "../graphics/atlas.ts";
-import { GlowBatch } from "../graphics/glowBatch.ts";
 import { crystalMaterial, crystalShape } from "../graphics/crystal.ts";
 import { lights } from "../graphics/lightPool.ts";
 import { particles } from "../graphics/Particles.ts";

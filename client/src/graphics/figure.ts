@@ -1,20 +1,25 @@
 // People in one drawing: a head, hair, a hat, clothes and hands (models made
 // in models/people.py) poured into a single mesh that bends with its skeleton.
 //
-// Game-dev note on skinning: every corner of the mesh knows up to four joints
-// and how much each one moves it, so a sleeve bends round the elbow instead of
-// breaking there. The graphics card does the moving; all we send each frame is
-// where the joints are. A robe hangs the same way from 84 points of cloth that
-// skirt.ts moves around.
+// Game-dev note on draw calls: for every mesh, the browser hands the graphics
+// card an order: this shape, in that material, over there. Giving the order
+// takes longer than drawing a few dozen triangles, so a body in one piece costs
+// far less than the same body in forty, and its shadow needs as many again.
+//
+// And on skinning: every corner of the mesh knows up to four joints and how
+// much each one moves it, so a sleeve bends round the elbow instead of breaking
+// there. The graphics card does the moving; all we send each frame is where the
+// joints are. A robe hangs the same way from 84 points of cloth that skirt.ts
+// moves around.
 //
 // Colors go by role ("main" is the robe's): corners hold a role's number, and
 // each person has a little table of colors. So turning someone's hat red is
 // one number, not a new mesh.
 
 import * as THREE from "three";
-import { SHADOW } from "../motion/fuse.ts";
-import { SKIRT_POINTS, type Skirt } from "../motion/skirt.ts";
+import type { Skirt } from "../motion/skirt.ts";
 import { type Quality, quality, ultra } from "../quality.ts";
+import { type Aura, aura } from "./aura.ts";
 import { GLOWS, MIRROR, PATTERNS } from "./held.ts";
 import { type Model, model, SKIN_JOINTS } from "./models.ts";
 import { noiseTexture } from "./noiseTexture.ts";
@@ -45,11 +50,16 @@ export type FigureJoints = Record<string, THREE.Object3D | undefined>;
 // From how near the detailed model is drawn (m).
 const NEAR: Record<Quality, number> = { low: 5, high: 11, ultra: 18 };
 
+// The graphics card's shadow pass, for bending meshes only (three.js would
+// otherwise prepare its own one again each time a stiff mesh comes between).
+export const SHADOW = new THREE.MeshDepthMaterial();
+
 const at = new THREE.Vector3();
 const eye = new THREE.Vector3();
 
 export class Figure {
   readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, THREE.MeshLambertMaterial>;
+  private readonly aura: Aura;
   // Its own numbers in the shader.
   private readonly palette = ROLES.map(() => new THREE.Color("#888888"));
   private readonly shown = { value: 0 };
@@ -78,6 +88,14 @@ export class Figure {
     };
     this.mesh.onBeforeRender = (_r, _s, camera) => pick(camera);
     this.mesh.onBeforeShadow = (_r, _s, camera) => pick(camera);
+    this.aura = aura(this.mesh, this.shown, nearCount, count - nearCount);
+    this.mesh.add(this.aura);
+  }
+
+  // Light in this color licks off them (null: no more).
+  glow(color: THREE.ColorRepresentation | null): void {
+    this.aura.visible = color !== null;
+    if (color !== null) this.aura.material.uniforms.color.value.set(color);
   }
 
   paint(role: Role, color: THREE.ColorRepresentation): void {
@@ -118,19 +136,23 @@ export class Figure {
 
 // ---- The skeleton ----
 
+// Points that cloth hangs from, besides the joints: it writes how far each has
+// moved (hips: where the body they hang on is) into a list of matrices.
+export type Cloth = { readonly points: number; write(hips: THREE.Matrix4, out: Float32Array, at: number): void };
+
 // Where the joints are, as the graphics card wants it: for each, how far it
 // has moved the corners that hang from it since the body stood straight.
-class Bones extends THREE.Skeleton {
+export class Bones extends THREE.Skeleton {
   private readonly hips: THREE.Object3D;
-  private readonly skirt: Skirt | null;
+  private readonly cloth: Cloth | null;
   private readonly joints: (THREE.Object3D | null)[];
 
-  constructor(joints: (THREE.Object3D | null)[], hips: THREE.Object3D, skirt: Skirt | null) {
-    const all = [...joints, ...(skirt ? Array.from({ length: SKIRT_POINTS }, () => null) : [])];
+  constructor(joints: (THREE.Object3D | null)[], hips: THREE.Object3D, cloth: Cloth | null) {
+    const all = [...joints, ...(cloth ? Array.from({ length: cloth.points }, () => null) : [])];
     super(all as unknown as THREE.Bone[], all.map((o) => (o ? standing(o).invert() : new THREE.Matrix4())));
     this.joints = joints;
     this.hips = hips;
-    this.skirt = skirt;
+    this.cloth = cloth;
   }
 
   override update(): void {
@@ -140,7 +162,7 @@ class Bones extends THREE.Skeleton {
       const o = joints[i];
       if (o) m.multiplyMatrices(o.matrixWorld, boneInverses[i]).toArray(boneMatrices, i * 16);
     }
-    this.skirt?.write(this.hips.matrixWorld, boneMatrices, joints.length * 16);
+    this.cloth?.write(this.hips.matrixWorld, boneMatrices, joints.length * 16);
     if (this.boneTexture) this.boneTexture.needsUpdate = true;
   }
 }

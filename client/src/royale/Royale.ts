@@ -41,6 +41,10 @@ import { Decoys } from "./Decoys.ts";
 import { setAvatarWeapon } from "../Avatar.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
+import { thing } from "../graphics/beast.ts";
+import { pullChain } from "../graphics/chain.ts";
+import { family } from "../graphics/surface.ts";
+import { BASALT } from "../levels/dress.ts";
 import { blessing, burn, explosion, flash, flurry, freeze, frostNova, holyNova, lightning, rubble, shockwave, soul, sparks, ward, whirl } from "../graphics/effects.ts";
 import { isMonsterId } from "../../../shared/src/monsters.ts";
 import { sound } from "../audio/Sound.ts";
@@ -112,9 +116,10 @@ export class Royale {
   private pendingCls: ClassId | null = null; // picked mid-round
   private myHealth = { hp: -1, shield: 0 };
   private inStorm = false;
-
+  private level: Level;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, hudEl: HTMLElement, clock: ServerClock, level: Level, roomName: string, remotes: RemotePlayers, primary: SpellId, cls: ClassId, hooks: RoyaleHooks) {
+    this.level = level;
     this.primary = primary;
     this.cls = cls;
     this.hooks = hooks;
@@ -581,7 +586,7 @@ export class Royale {
       this.boosts.rock = this.rockUntil;
       this.applySpeed();
       this.viewmodel.setHidden(ms > 0 || performance.now() < this.dragonUntil);
-      this.disguise(id, ms > 0 ? rockModel() : null);
+      this.disguise(id, ms > 0 ? rockModel(this.level) : null);
       if (ms > 0) {
         this.hud.callout("You're a rock! Attack or use E/R to turn back");
         setTimeout(() => {
@@ -591,7 +596,7 @@ export class Royale {
       return;
     }
     if (ms > 0) {
-      this.remotes.disguise(id, rockModel(), true);
+      this.remotes.disguise(id, rockModel(this.level), true);
       this.rocks.set(id, performance.now() + ms);
     } else if (this.rocks.delete(id)) this.remotes.disguise(id, null);
   }
@@ -744,15 +749,7 @@ export class Royale {
       this.glow(id, "#ffd25a", ms);
     } else if (kind === "chain" && from && to) {
       // A chain from the Knight to whoever they hooked, for a moment.
-      const chain = chainBetween(new THREE.Vector3(from[0], from[1] + 0.3, from[2]), new THREE.Vector3(to[0], to[1] + 0.3, to[2]));
-      this.scene.add(chain);
-      sparks([to[0], to[1] + 0.3, to[2]], "#ffffff", "#ffb35a", { count: 14, speed: 4 });
-      setTimeout(() => {
-        this.scene.remove(chain);
-        chain.geometry.dispose();
-        chain.material.dispose();
-        chain.dispose();
-      }, Math.max(250, ms));
+      pullChain(this.scene, from, to, ms);
       sound.play("chop", { at: mine ? null : to });
       if (mine) this.hud.callout("Hooked!");
     }
@@ -891,6 +888,7 @@ export class Royale {
 
   // A new arena: spells stop at its walls.
   setLevel(level: Level): void {
+    this.level = level;
     this.spells.setBoxes(level.boxes);
   }
 
@@ -911,38 +909,20 @@ export class Royale {
   }
 }
 
-// An iron chain, pulled tight: links, each a quarter turn from the last.
-function chainBetween(a: THREE.Vector3, b: THREE.Vector3): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> {
-  const LINK = 0.13;
-  const n = Math.min(240, Math.max(2, Math.round(a.distanceTo(b) / LINK)));
-  const chain = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(new THREE.TorusGeometry(0.055, 0.016, 6, 12).scale(1, 1.55, 1), new THREE.MeshStandardMaterial({ color: "#8d8f9c", roughness: 0.45, metalness: 0.6 }), n);
-  const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-  const quarter = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
-  const m = new THREE.Matrix4();
-  const one = new THREE.Vector3(1, 1, 1);
-  for (let i = 0; i < n; i++) {
-    m.compose(a.clone().lerp(b, (i + 0.5) / n), i % 2 ? along.clone().multiply(quarter) : along, one);
-    chain.setMatrixAt(i, m);
-  }
-  chain.frustumCulled = false;
-  return chain;
-}
-
-// A Wizard in Rock Disguise: a grey boulder like the arenas' own, sitting on
-// the ground (an avatar's origin is 0.9 m above its feet).
-export function rockModel(): THREE.Group {
+// A Wizard in Rock Disguise: a boulder like the map's own, sitting on the
+// ground (an avatar's origin is 0.9 m above its feet).
+export function rockModel(level: Level): THREE.Group {
+  const rocks = level.boxes.filter((b) => family(b.color) === "rock");
+  const other = level.boxes.some((b) => b.color === BASALT.box) ? BASALT.rock : "#8a8698";
+  const stone = (rocks.find((b) => Math.max(...b.size) <= 4.5) ?? rocks[0])?.color ?? other;
+  const colors = { stone, stoneDark: `#${new THREE.Color(stone).multiplyScalar(0.42).getHexString()}` };
   const group = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ color: "#8a8698", flatShading: true });
-  const boulder = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), mat);
-  boulder.scale.set(1.1, 0.8, 1);
-  boulder.rotation.set(0.3, 0.7, 0.1);
-  boulder.position.y = -0.9 + 0.5;
-  const pebble = new THREE.Mesh(new THREE.DodecahedronGeometry(0.28, 0), mat);
-  pebble.position.set(0.75, -0.9 + 0.15, 0.3);
-  for (const m of [boulder, pebble]) {
-    m.castShadow = true;
-    m.receiveShadow = true;
-    group.add(m);
+  for (const [x, y, z, w, h, d, turn] of [[0, 0.44, 0, 1.05, 0.74, 0.95, 0.7], [0.82, 0.12, 0.34, 0.3, 0.24, 0.27, 2.1], [-0.62, 0.08, 0.6, 0.2, 0.17, 0.22, 4.4]]) {
+    const rock = thing("boulder", colors);
+    rock.position.set(x, y - 0.9, z);
+    rock.scale.set(w, h, d);
+    rock.rotation.y = turn;
+    group.add(rock);
   }
   return group;
 }

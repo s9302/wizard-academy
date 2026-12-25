@@ -57,6 +57,10 @@ const FEET_RANGE = 14;
 const FAR = 40;
 const VERY_FAR = 80;
 
+// Someone's team, on the ground round their feet.
+const RING = new THREE.TorusGeometry(0.5, 0.045, 8, 48).rotateX(Math.PI / 2);
+RING.userData.shared = true;
+
 export class RemotePlayers {
   private scene: THREE.Scene;
   private remotes = new Map<number, Remote>();
@@ -127,9 +131,8 @@ export class RemotePlayers {
       return;
     }
     if (!ring) {
-      ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.05, 6, 24), new THREE.MeshBasicMaterial({ color, toneMapped: false }));
+      ring = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color, toneMapped: false }));
       ring.name = "team-ring";
-      ring.rotation.x = Math.PI / 2;
       ring.position.y = -0.86;
       remote.avatar.add(ring);
     }
@@ -245,6 +248,12 @@ export class RemotePlayers {
   positionOf(id: number): Vec3 | null {
     const a = this.remotes.get(id)?.avatar;
     return a ? [a.position.x, a.position.y + 1, a.position.z] : null;
+  }
+
+  // Where their middle is drawn, which way they face, and how big they are.
+  whereIs(id: number): { at: THREE.Vector3; yaw: number; size: number } | null {
+    const a = this.remotes.get(id)?.avatar;
+    return a ? { at: a.position, yaw: a.rotation.y, size: a.scale.x } : null;
   }
 
   clear(): void {

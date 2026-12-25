@@ -6,7 +6,7 @@ import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import type { DecoyState } from "../../../shared/src/protocol.ts";
 import { animateAvatar, disposeAvatar, setAvatarHealth } from "../Avatar.ts";
-import { particles } from "../graphics/Particles.ts";
+import { blink } from "../graphics/effects.ts";
 import { Track } from "../motion/Track.ts";
 import type { ServerClock } from "../ServerClock.ts";
 
@@ -51,7 +51,7 @@ export class Decoys {
     }
     for (const [id, v] of this.views) {
       if (seen.has(id)) continue;
-      particles.emit({ at: v.avatar.position, count: 30, color: "#5a4a7a", color2: "#c58fff", speed: 2.5, up: 1, spread: 0.4, life: 0.7, size: 0.25 });
+      blink(v.avatar.position.toArray());
       this.scene.remove(v.avatar);
       disposeAvatar(v.avatar);
       this.views.delete(id);

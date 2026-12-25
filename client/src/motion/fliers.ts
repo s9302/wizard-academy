@@ -397,7 +397,7 @@ export const wyrm = (joints: Joints): Dragon =>
 // ---- Floating in a robe ----
 
 // ghost: there's nothing in the robe.
-export type Robe = { veil: Veil; rest: Stance; attacks: Attacks; wrist?: THREE.Object3D; hem?: Veil; ghost?: boolean };
+export type Robe = { veil: Veil; rest: Stance; attacks: Attacks; wrist?: THREE.Object3D; ghost?: boolean };
 
 export class Floater extends Creature {
   private o: Robe;
@@ -435,7 +435,6 @@ export class Floater extends Creature {
     j.elbowL.rotation.x = Math.max(0, P("le", 0.1 * Math.sin(t * 1.35 + 1)));
     if (o.wrist) o.wrist.rotation.x = -Math.PI / 2 - P("rw");
     o.veil.update(dt, this.right, this.fwd, this.turn, t);
-    o.hem?.update(dt, this.right, this.fwd, this.turn, t + 0.4);
     if (j.ring) {
       j.ring.rotation.y += dt * (0.6 + 2.5 * act.up);
       j.ring.position.y = 0.06 * Math.sin(t * 1.3) + act.up * 0.25;

@@ -416,49 +416,80 @@ export class Tail {
   }
 }
 
-// A robe with nobody's legs in it: rings of cloth, each trailing further
-// behind than the one above.
-export class Veil {
-  readonly mesh: THREE.Mesh;
-  private readonly rings: { x: number; z: number }[];
-  private readonly rest: Float32Array;
-  private readonly around: number;
-  private readonly long: number;
+// A robe with nobody's legs in it: rings of points, each trailing further
+// behind than the one above. Its cloth hangs from them (beast.ts), the way a
+// skirt does (skirt.ts).
+export type VeilShape = {
+  y: number; // the top, from the middle of the body
+  long: number;
+  top: number; // how wide it is there, and at the hem
+  bottom: number;
+  rows: number; // rings below the top (that one stays where it is)
+  around: number;
+};
 
-  // (Its top is at the mesh's origin.) ragged: how uneven the hem is (m).
-  constructor(material: THREE.Material, top: number, bottom: number, long: number, around = 10, rings = 6, ragged = 0.25) {
-    const g = new THREE.CylinderGeometry(top, bottom, long, around, rings, true);
-    g.translate(0, -long / 2, 0);
-    const p = g.attributes.position;
-    for (let i = 0; i <= around; i++) p.setY(rings * (around + 1) + i, -long + (i % 2 ? ragged : 0));
-    this.rest = Float32Array.from(p.array);
-    this.rings = Array.from({ length: rings + 1 }, () => ({ x: 0, z: 0 }));
-    this.mesh = new THREE.Mesh(g, material);
-    this.mesh.castShadow = true;
-    this.mesh.frustumCulled = false; // (its shape changes)
-    this.mesh.userData.apart = true; // (fuse.ts)
-    this.around = around;
-    this.long = long;
+export class Veil {
+  readonly points: number;
+  private readonly o: VeilShape;
+  private readonly rings: { x: number; z: number }[];
+  private t = 0;
+
+  constructor(o: VeilShape) {
+    this.o = o;
+    this.points = o.rows * o.around;
+    this.rings = Array.from({ length: o.rows + 1 }, () => ({ x: 0, z: 0 }));
   }
 
   // right, forward: how fast it's moving (m/s); turn: radians/s; t: seconds.
   update(dt: number, right: number, forward: number, turn: number, t: number): void {
-    const p = this.mesh.geometry.attributes.position as THREE.BufferAttribute;
-    const n = this.around + 1;
+    this.t = t;
     for (const [row, ring] of this.rings.entries()) {
-      const down = row / (this.rings.length - 1);
-      const hang = this.long * down ** 1.7;
+      const down = row / this.o.rows;
+      const hang = this.o.long * down ** 1.7;
       const k = easing(mix(20, 3, down), dt);
       ring.x += (clamp(-right * 0.075 + turn * 0.05, -0.55, 0.55) * hang + Math.sin(t * 1.3 - down * 2.4) * 0.05 * hang - ring.x) * k;
       ring.z += (clamp(forward * 0.075, -0.35, 0.6) * hang + Math.sin(t * 1.7 - down * 3) * 0.04 * hang - ring.z) * k;
-      for (let i = 0; i < n; i++) {
-        const at = (row * n + i) * 3;
-        const flap = 1 + down * down * 0.09 * Math.sin(t * 2.6 + ((i % this.around) / this.around) * Math.PI * 6 - down * 4);
-        p.array[at] = this.rest[at] * flap + ring.x;
-        p.array[at + 2] = this.rest[at + 2] * flap + ring.z;
+    }
+  }
+
+  // How each point moves the cloth around it, as matrices. body: where the
+  // body is in the world.
+  write(body: THREE.Matrix4, to: Float32Array, from: number): void {
+    const { rings, t } = this;
+    const { y: top, long, top: wide, bottom, rows, around } = this.o;
+    const b = body.elements;
+    for (let row = 1, o = from; row <= rows; row++) {
+      const down = row / rows;
+      const [above, ring, below] = [rings[row - 1], rings[row], rings[Math.min(rows, row + 1)]];
+      const high = (long / rows) * (row < rows ? 2 : 1);
+      // The cloth leans the way the rings do: a turn from straight down to there.
+      const [lx, lz] = [(below.x - above.x) / high, (below.z - above.z) / high];
+      const c = 1 / Math.hypot(lx, 1, lz);
+      const [ax, az] = [-lz * c, lx * c];
+      const k = 1 / (1 + c);
+      const [r00, r01, r02] = [c + ax * ax * k, -az, ax * az * k];
+      const [r10, r11, r12] = [az, c, -ax];
+      const [r20, r21, r22] = [ax * az * k, ax, c + az * az * k];
+      const y = top - long * down;
+      const r = mix(wide, bottom, down);
+      for (let i = 0; i < around; i++, o += 16) {
+        const a = (i / around) * Math.PI * 2;
+        const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
+        const flap = 1 + down * down * 0.09 * Math.sin(t * 2.6 + a * 3 - down * 4);
+        const px = x * flap + ring.x - (r00 * x + r01 * y + r02 * z);
+        const py = y - (r10 * x + r11 * y + r12 * z);
+        const pz = z * flap + ring.z - (r20 * x + r21 * y + r22 * z);
+        for (let e = 0; e < 3; e++) {
+          const [p, q, s] = [b[e], b[4 + e], b[8 + e]];
+          to[o + e] = p * r00 + q * r10 + s * r20;
+          to[o + 4 + e] = p * r01 + q * r11 + s * r21;
+          to[o + 8 + e] = p * r02 + q * r12 + s * r22;
+          to[o + 12 + e] = p * px + q * py + s * pz + b[12 + e];
+        }
+        to[o + 3] = to[o + 7] = to[o + 11] = 0;
+        to[o + 15] = 1;
       }
     }
-    p.needsUpdate = true;
   }
 }
 

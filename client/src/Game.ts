@@ -34,6 +34,7 @@ import { levelParts } from "./levels/parts.ts";
 import { Governor } from "./graphics/Governor.ts";
 import { blessing, blink, launch } from "./graphics/effects.ts";
 import { LightPool, lights } from "./graphics/lightPool.ts";
+import { pullChain } from "./graphics/chain.ts";
 import { magicTime } from "./graphics/magic.ts";
 import { Crowd, hideMeshes, Occlusion } from "./graphics/occlusion.ts";
 import { discard, keepShaders, openScreen } from "./graphics/screen.ts";
@@ -287,7 +288,7 @@ export class Game {
     // Capture the flag: the arena's combat, plus the flags.
     if (room.mode === "ctf" && level.ctf) {
       this.ctfView = new CtfView(this.scene, hud, level.ctf.flags, {
-        positionOf: (id) => (id === this.myId ? this.player.position : this.remotes.positionOf(id) ? new THREE.Vector3(...this.remotes.positionOf(id)!) : null),
+        whereIs: (id) => (id === this.myId ? { at: this.view.at, yaw: this.view.heading, size: 1 } : this.remotes.whereIs(id)),
         myTeam: () => this.myTeam,
         myId: () => this.myId,
       });
@@ -921,18 +922,9 @@ export class Game {
 
   // A grapple's chain, for a moment (tag and infection; the arena's are Royale's).
   private drawChain(from: Vec3, to: Vec3, ms: number, mine: boolean): void {
-    const a = new THREE.Vector3(from[0], from[1] + 0.3, from[2]);
-    const b = new THREE.Vector3(to[0], to[1] + 0.3, to[2]);
-    const link = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, a.distanceTo(b), 5), new THREE.MeshLambertMaterial({ color: "#8a8a96" }));
-    link.position.copy(a).add(b).multiplyScalar(0.5);
-    link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-    this.scene.add(link);
+    pullChain(this.scene, from, to, ms);
     sound.play("chop", { at: mine ? null : to });
     if (mine) this.addFeed("Grappled!");
-    window.setTimeout(() => {
-      this.scene.remove(link);
-      link.geometry.dispose();
-    }, Math.max(250, ms));
   }
 
   // ---- The way home ----
@@ -1226,7 +1218,7 @@ export class Game {
     this.decor?.update(now / 1000, this.camera, this.player.position);
     this.trial?.update(now / 1000, this.ground);
     this.bossView?.update(this.ground);
-    this.ctfView?.update(now / 1000);
+    this.ctfView?.update(now / 1000, this.ground);
     this.npcs?.update(now / 1000, dt, this.player.position);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);

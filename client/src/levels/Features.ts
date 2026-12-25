@@ -1,17 +1,20 @@
 // Draws the arena features that do something: ladders, teleporter pads,
-// jump pads, and lava or void pits. The rules live elsewhere (climbing and
+// jump pads, lava or void pits, and beds of fire. The rules live elsewhere (climbing and
 // bouncing in PlayerController, teleports and pits on the server); this is
 // what they look like, with a glow and particles so they read from afar.
 // The still parts are merged with the rest of the level (parts.ts).
 
 import * as THREE from "three";
-import type { JumpPad, Ladder, Level, Pit, Teleporter } from "../../../shared/src/levels/types.ts";
+import type { Box, JumpPad, Ladder, Level, Pit, Teleporter } from "../../../shared/src/levels/types.ts";
 import { PAD_RADIUS, TELEPORT_RADIUS } from "../../../shared/src/levels/types.ts";
+import { model } from "../graphics/models.ts";
 import { noiseTexture } from "../graphics/noiseTexture.ts";
+import { Solid } from "../graphics/solid.ts";
 import { Pattern } from "../graphics/surface.ts";
 import { particles } from "../graphics/Particles.ts";
 import { worldLight } from "../graphics/worldLight.ts";
 import { quality } from "../quality.ts";
+import { PALETTE } from "./palette.ts";
 import type { LevelParts } from "./parts.ts";
 
 const time = { value: 0 };
@@ -72,7 +75,9 @@ function poolMaterial(kind: Pit["kind"]): THREE.ShaderMaterial {
                vec3 col = mix(vec3(0.06, 0.02, 0.015) * (0.6 + fine), vec3(0.85, 0.12, 0.01), smoothstep(0.05, 0.5, heat));
                col = mix(col, vec3(1.0, 0.55, 0.08), smoothstep(0.45, 0.8, heat));
                col = mix(col, vec3(1.0, 0.9, 0.5), smoothstep(0.85, 1.0, heat));
-               col *= 1.0 + ultra * 1.5 * heat;`
+               // Ultra lets bright things glow. A lake of lava mustn't, or it drowns
+               // the whole picture: only its hottest veins do.
+               col *= 1.0 + ultra * 1.3 * smoothstep(1.25, 1.6, hot + vein * 0.7);`
             : `float r = length(vXZ);
                float turn = time * 0.25 + 2.0 / (0.4 + fbm(vXZ * 0.1));
                vec2 q = mat2(cos(turn), -sin(turn), sin(turn), cos(turn)) * p;
@@ -111,6 +116,78 @@ function beamMaterial(color: string): THREE.ShaderMaterial {
         gl_FragColor = vec4(color * a * 0.8, 1.0);
       }`,
   });
+}
+
+// ---- Beds of fire: the heart of the Ember Forge, and the volcano's crater ----
+
+const EMBER = "#ff7a2e";
+// Is this glowing block one of them?
+export const isFire = (box: Box): boolean => !!box.glow && box.color === EMBER;
+
+type FireBed = { at: [number, number, number]; wide: number; crater: boolean };
+
+function fireBed(parent: THREE.Object3D, { still, flames }: LevelParts, box: Box): FireBed {
+  const [w, h, d] = box.size;
+  const [cx, cy, cz] = box.pos;
+  const crater = h < 0.6;
+  const top = cy + h / 2;
+  let seed = 7341;
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const place = new THREE.Matrix4().makeTranslation(cx, cy, cz);
+  const edge = crater ? 0.1 : 0.3; // how thick what's round it is
+  if (crater) {
+    // Slag, heaped up round the hole.
+    for (let i = 0; i < 18; i++) {
+      const a = (i / 18) * Math.PI * 2 + rand() * 0.15;
+      const out = 1.04 + rand() * 0.16;
+      const big = 0.4 + rand() * 0.26;
+      const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.7, rand() * 6.3, (rand() - 0.5) * 0.7));
+      const at = new THREE.Vector3(cx + Math.cos(a) * (w / 2) * out, top - 0.4 + rand() * 0.1, cz + Math.sin(a) * (d / 2) * out);
+      still.model(model(`rock${1 + (i % 3)}`), new THREE.Matrix4().compose(at, turn, new THREE.Vector3(big, big * (0.95 + rand() * 0.6), big)), { ...PALETTE, "#8f8a96": i % 3 ? "#51484f" : "#645a5e" });
+    }
+  } else {
+    // A hearth of cut stone, black with soot on the inside.
+    const s = new Solid();
+    for (const side of [0, 1, 2, 3]) {
+      const [long, deep] = side % 2 ? [d, w] : [w, d];
+      const n = Math.max(2, Math.round(long / 0.7));
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [(i / n - 0.5) * long, ((i + 1) / n - 0.5) * long];
+        const high = h / 2 + 0.02 + rand() * 0.05;
+        const [near, far] = [deep / 2 - edge, deep / 2 + 0.01 + rand() * 0.03];
+        const [z0, z1] = side < 2 ? [near, far] : [-far, -near];
+        if (side % 2) s.block([z0, -h / 2, a], [z1, high, b], 0.035, "-y");
+        else s.block([a, -h / 2, z0], [b, high, z1], 0.035, "-y");
+      }
+    }
+    still.add(s.geometry(), place, { color: "#57506a", pattern: Pattern.Rock });
+    // Iron at its corners.
+    const iron = new Solid();
+    for (const x of [-1, 1]) for (const z of [-1, 1]) iron.block([x * (w / 2) - 0.1, -h / 2, z * (d / 2) - 0.1], [x * (w / 2) + 0.1, h / 2 + 0.13, z * (d / 2) + 0.1], 0.03, "-y");
+    still.add(iron.geometry(), place, { color: "#3a3742", pattern: Pattern.Metal });
+  }
+  // What glows, a hand below the edge; and in the forge, coals heaped on it.
+  const [iw, id] = [w - edge * 2, d - edge * 2];
+  const glow = new THREE.Mesh(crater ? new THREE.CircleGeometry(w / 2 + 0.12, 32) : new THREE.PlaneGeometry(iw, id), poolMaterial("lava"));
+  glow.rotation.x = -Math.PI / 2;
+  glow.position.set(cx, top - 0.14, cz);
+  parent.add(glow);
+  if (!crater) {
+    for (let i = 0; i < 78; i++) {
+      const [x, z] = [(rand() - 0.5) * (iw - 0.1), (rand() - 0.5) * (id - 0.1)];
+      const heap = 1 - Math.min(1, Math.hypot(x / iw, z / id) * 1.9);
+      const big = 0.055 + rand() * 0.06;
+      const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 6, rand() * 6, 0));
+      const at = new THREE.Vector3(cx + x, top - 0.14 + heap * 0.2 * rand() + big * 0.2, cz + z);
+      still.add(new THREE.IcosahedronGeometry(1, 0), new THREE.Matrix4().compose(at, turn, new THREE.Vector3(big, big * 0.8, big)), { color: rand() < 0.3 ? "#6b2a18" : "#1f1a1c", pattern: Pattern.Rock });
+    }
+    for (let i = 0; i < 7; i++) {
+      const [a, out] = [(i / 6) * Math.PI * 2, i === 6 ? 0 : 0.5 + rand() * 0.25];
+      const big = i === 6 ? 1.25 : 0.7 + rand() * 0.35;
+      flames.add([cx + (Math.cos(a) * iw * out) / 2, top - 0.12, cz + (Math.sin(a) * id * out) / 2], { width: 0.62 * big, height: 0.95 * big });
+    }
+  }
+  return { at: [cx, top, cz], wide: Math.min(iw, id), crater };
 }
 
 export type Features = { update(time: number, dt: number): void };
@@ -166,6 +243,8 @@ export function addFeatures(parent: THREE.Object3D, level: Level, parts: LevelPa
     }
   }
 
+  const fires = level.boxes.filter(isFire).map((box) => fireBed(parent, parts, box));
+
   let clock = 0;
   return {
     update(t: number, dt: number) {
@@ -185,6 +264,11 @@ export function addFeatures(parent: THREE.Object3D, level: Level, parts: LevelPa
         const at: [number, number, number] = [pit.pos[0] + (Math.random() - 0.5) * pit.size[0], pit.pos[1] + 0.1, pit.pos[2] + (Math.random() - 0.5) * pit.size[1]];
         if (pit.kind === "lava") particles.emit({ at, count: 1, color: "#ffb347", color2: "#ff3c0a", up: 1.5, speed: 0.3, life: 1.4, size: 0.14, gravity: -0.3 });
         else particles.emit({ at, count: 1, color: "#9a5aff", color2: "#2a1050", up: 0.8, speed: 0.2, life: 1.8, size: 0.2 });
+      }
+      for (const { at, wide, crater } of fires) {
+        particles.emit({ at, kind: "spark", count: 1, color: "#ffd27a", color2: "#ff5a14", spread: wide * 0.8, speed: 0.5, up: 2.2, gravity: -0.6, wander: 0.35, size: 0.045, life: 1.5 });
+        // (The volcano smokes.)
+        if (Math.random() < (crater ? 0.3 : 0.12)) particles.emit({ at: [at[0], at[1] + 0.6, at[2]], kind: "smoke", count: 1, color: "#5a5058", color2: "#2e2830", solid: 1, lit: 0.7, alpha: crater ? 0.4 : 0.22, spread: wide * 0.5, speed: 0.2, up: 1.3, gravity: -0.4, wander: 0.5, size: crater ? 1 : 0.6, grow: 2.8, spin: 0.5, life: 2.8 });
       }
     },
   };

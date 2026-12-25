@@ -9,7 +9,7 @@ import { type Loadout, UNLOCKS, unlocksFor } from "../../shared/src/unlocks.ts";
 import { Game } from "./Game.ts";
 import { graphicsCard, softwareDrawn } from "./graphics/Governor.ts";
 import { QUALITIES, QUALITY_NAMES, quality, RESOLUTION_NAMES, RESOLUTIONS, resolution, setQuality, setResolution, setShowFps, showFps } from "./quality.ts";
-import { loadModels } from "./graphics/models.ts";
+import { loadArenas, loadModels } from "./graphics/models.ts";
 import { worldLight } from "./graphics/worldLight.ts";
 import { initTextures, setTextureSet, TEXTURE_SET_NAMES, textureSet } from "./graphics/textures.ts";
 import { Input } from "./Input.ts";
@@ -157,7 +157,9 @@ let game: Game | null = null;
 let current: RoomInfo | null = null;
 let switching = false;
 let rapierReady: Promise<void> | null = null;
-loadModels().catch(() => {}); // starts right away; the Enter button waits for it
+loadModels() // starts right away; the Enter button waits for it
+  .then(loadArenas) // (and the first portal for these)
+  .catch(() => {});
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Dev server only (stripped from production builds): lets browser tests
@@ -227,7 +229,16 @@ async function switchRoom(roomId: string): Promise<void> {
   fade.style.background = portal?.color ?? "#b48cff";
   sound.fx("portal", { volume: 0.7 });
   fade.classList.add("show");
-  await Promise.all([sleep(250), game.dispose()]);
+  if (roomId !== HUB_ROOM) {
+    try {
+      await loadArenas(); // (long done, unless you ran)
+    } catch {
+      switching = false;
+      await backToMenu("Couldn't load what's behind that portal. Check your connection and try again.");
+      return;
+    }
+  }
+  await Promise.all([sleep(250), (game as Game | null)?.dispose()]);
   game = null;
   if (room.id === HUB_ROOM) await fetchProfile(); // fresh XP and best times for the signs
   const next = startGame(room, from);

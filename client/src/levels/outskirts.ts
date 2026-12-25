@@ -271,7 +271,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
           #else
           vec4 fine = texture2D(uNoise, (vPos.xz + vPos.y * 0.6) * 0.047);
           #endif
-          vec3 c = vColor;
+          vec3 c = clamp(vColor, 0.0, 1.5);
           #ifdef CLOUDS
           // Billows: bright on top, blue in the folds.
           float puff = smoothstep(0.25, 0.75, broad.g * 0.55 + fine.g * 0.45);
@@ -358,7 +358,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
     fragmentShader: /* glsl */ `
       varying vec3 vColor;
       void main() {
-        gl_FragColor = vec4(vColor, 1.0);
+        gl_FragColor = vec4(clamp(vColor, 0.0, 1.5), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

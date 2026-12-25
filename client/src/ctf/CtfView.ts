@@ -1,44 +1,43 @@
-// Capture the flag on screen: the two flags (at their stands, carried
-// above a player's head, or lying where they were dropped) and the score.
+// Capture the flag on screen: the two flags (at their stands, on someone's
+// back, or stuck in the ground where they were dropped) and the score.
 
 import * as THREE from "three";
 import type { CtfFlag, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
-import { celebrate } from "../graphics/effects.ts";
+import { thing } from "../graphics/beast.ts";
+import { celebrate, dustRing } from "../graphics/effects.ts";
+import { discard } from "../graphics/screen.ts";
+import type { Ground } from "../motion/avatarMotion.ts";
+import { FlagCloth } from "./flagCloth.ts";
 
 const COLORS = ["#ff4a4a", "#4a8cff"];
 const NAMES = ["Red", "Blue"];
 
-type FlagView = { root: THREE.Group; cloth: THREE.Mesh; state: CtfFlag };
+// Someone's place: their middle, which way they face, how big they are.
+export type Carrier = { at: THREE.Vector3; yaw: number; size: number };
+type FlagView = { pole: THREE.Group; cloth: FlagCloth; state: CtfFlag; falling: number }; // falling: how fast (m/s)
+type Hooks = { whereIs: (id: number) => Carrier | null; myTeam: () => 0 | 1 | null; myId: () => number };
+
+const UP = new THREE.Vector3(0, 1, 0);
+const CARRIED = new THREE.Euler(0.2, 0, -0.1); // on their back, leaning away from their head
+const DROPPED = new THREE.Euler(0.3, 0, 0.26); // stuck in the ground
 
 export class CtfView {
   private scene: THREE.Scene;
   private flags: FlagView[];
   private scoreEl: HTMLElement;
-  private positionOf: (id: number) => THREE.Vector3 | null;
-  private myTeam: () => 0 | 1 | null;
-  private myId: () => number;
+  private hooks: Hooks;
+  private last = 0;
 
-  constructor(scene: THREE.Scene, hud: HTMLElement, stands: [Vec3, Vec3], hooks: { positionOf: (id: number) => THREE.Vector3 | null; myTeam: () => 0 | 1 | null; myId: () => number }) {
+  constructor(scene: THREE.Scene, hud: HTMLElement, stands: [Vec3, Vec3], hooks: Hooks) {
     this.scene = scene;
-    this.positionOf = hooks.positionOf;
-    this.myTeam = hooks.myTeam;
-    this.myId = hooks.myId;
+    this.hooks = hooks;
     this.flags = stands.map((p, team) => {
-      const root = new THREE.Group();
-      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), new THREE.MeshLambertMaterial({ color: "#d9d4c8" }));
-      pole.position.y = 1.2;
-      const cloth = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.1, 0.7, 6, 2),
-        new THREE.MeshLambertMaterial({ color: COLORS[team], side: THREE.DoubleSide, emissive: COLORS[team], emissiveIntensity: 0.35 }),
-      );
-      cloth.position.set(0.56, 2.0, 0);
-      const knob = new THREE.Mesh(new THREE.SphereGeometry(0.08, 8, 6), new THREE.MeshLambertMaterial({ color: "#e8c547" }));
-      knob.position.y = 2.45;
-      root.add(pole, cloth, knob);
-      root.position.set(...p);
-      scene.add(root);
-      return { root, cloth, state: { state: "home", p, carrier: null } as CtfFlag };
+      const pole = thing("flagpole", { team: COLORS[team] });
+      const cloth = new FlagCloth(COLORS[team], team ? "moon" : "sun");
+      pole.position.set(...p);
+      scene.add(pole, cloth.mesh);
+      return { pole, cloth, state: { state: "home", p, carrier: null } as CtfFlag, falling: 0 };
     });
     this.scoreEl = document.createElement("div");
     this.scoreEl.id = "ctf-score";
@@ -63,9 +62,9 @@ export class CtfView {
       const f = this.flags[team].state;
       if (f.state === "home") return "at home";
       if (f.state === "dropped") return "dropped!";
-      return f.carrier === this.myId() ? "YOU have it!" : "taken!";
+      return f.carrier === this.hooks.myId() ? "YOU have it!" : "taken!";
     };
-    const mine = this.myTeam();
+    const mine = this.hooks.myTeam();
     this.scoreEl.replaceChildren();
     const line = document.createElement("div");
     line.className = "ctf-line";
@@ -83,28 +82,51 @@ export class CtfView {
     this.scoreEl.append(line, flags);
   }
 
-  update(time: number): void {
+  // ground: the floor's height under a point.
+  update(time: number, ground: Ground): void {
+    const dt = Math.min(0.1, Math.max(0, time - this.last));
+    this.last = time;
     for (const v of this.flags) {
-      const f = v.state;
-      if (f.state === "carried" && f.carrier !== null) {
-        const at = this.positionOf(f.carrier);
-        if (at) v.root.position.set(at.x - 0.3, at.y + 0.2, at.z);
+      const { pole, state } = v;
+      const carrier = state.state === "carried" && state.carrier !== null ? this.hooks.whereIs(state.carrier) : null;
+      let floor: number | null = null;
+      if (carrier) {
+        // Slung over their back.
+        const { at, yaw, size } = carrier;
+        pole.rotation.copy(CARRIED);
+        pole.quaternion.premultiply(new THREE.Quaternion().setFromAxisAngle(UP, yaw));
+        pole.position.set(0.1, -0.25, 0.26).multiplyScalar(size).applyAxisAngle(UP, yaw).add(at);
+        v.falling = 0;
+      } else if (state.state === "dropped") {
+        // Down it comes, and stays stuck in the ground.
+        const [x, y, z] = state.p;
+        pole.rotation.copy(DROPPED);
+        if (Math.hypot(pole.position.x - x, pole.position.z - z) > 0.01) pole.position.set(x, y + 0.3, z);
+        floor = ground(x, pole.position.y, z, 0.5, 40);
+        if (floor !== null && pole.position.y > floor - 0.08) {
+          v.falling += 14 * dt;
+          pole.position.y -= v.falling * dt;
+          if (pole.position.y <= floor - 0.08) {
+            pole.position.y = floor - 0.08;
+            dustRing([x, floor, z], 0.9, 0.6);
+            sound.play("softHeavy", { at: [x, floor, z], volume: 0.5 });
+          }
+        } else v.falling = 0;
       } else {
-        v.root.position.set(...f.p);
+        pole.rotation.set(0, 0, 0);
+        pole.position.set(...state.p);
+        v.falling = 0;
       }
-      v.root.rotation.z = f.state === "dropped" ? 1.2 : 0; // lying on the ground
-      // The cloth ripples.
-      const pos = v.cloth.geometry.getAttribute("position") as THREE.BufferAttribute;
-      for (let i = 0; i < pos.count; i++) {
-        const x = pos.getX(i) + 0.55;
-        pos.setZ(i, Math.sin(time * 6 + x * 5) * 0.08 * x);
-      }
-      pos.needsUpdate = true;
+      v.cloth.update(pole, time, dt, floor);
     }
   }
 
   dispose(): void {
-    for (const v of this.flags) this.scene.remove(v.root);
+    for (const { pole, cloth } of this.flags) {
+      this.scene.remove(pole, cloth.mesh);
+      discard(pole);
+      discard(cloth.mesh);
+    }
     this.scoreEl.remove();
   }
 }

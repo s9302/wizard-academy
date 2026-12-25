@@ -1,6 +1,6 @@
 # Wizard Academy
 
-A small multiplayer low-poly 3D browser game: walk, run, and jump around in
+A small multiplayer 3D browser game: walk, run, and jump around in
 first person with friends. Built in phases. **Phase 12** added class abilities (wizards
 reshape the arena; rogues teleport and vanish; knights charge and fortify)
 and three more story trials (Chapters IV–VI, through the Sanctum).
@@ -151,14 +151,9 @@ halves your walking speed; you stand back up when there's room.
   where they look and what they hold. A foot on the ground stays put until its
   next step. `avatarMotion.ts` is for people, `beasts.ts`, `giants.ts` and
   `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
-  joints by name: `group.userData.joints` (people) or `body.userData.joints`
-  (monsters and bosses).
-- **One body, one drawing** (`client/src/motion/fuse.ts`): a monster is some 40
-  shapes. Once built, they're poured into one mesh whose corners each follow a
-  joint (skinning on the graphics card), so a crowd costs a tenth of the
-  drawing orders. (People are poured together in `graphics/figure.ts`: see
-  [People](#people).) Something that has to stay separate, like cloth that changes
-  its shape, gets `userData.apart = true` before that.
+  joints by name: `group.userData.joints` (people) or the `joints` you get from
+  `beast()` (monsters and bosses). What they look like: [People](#people) and
+  [Monsters and bosses](#monsters-and-bosses).
 
 ## Accounts, XP and levels
 
@@ -844,10 +839,10 @@ what you bump into, stand on and hide behind. Two things turn them into places:
   footing, corner stones, a coping and maybe windows and ivy. A thin wooden one
   becomes a deck of boards on beams, a cube a stack of crates, a tall one a
   scaffold. The wall round a map gets battlements, buttresses, torches and
-  banners. Rock is worn round, tilted boxes become ramps with cleats and
-  posts. New maps get all of this without doing anything; a color that isn't
-  recognized goes into `KNOWN` in `graphics/surface.ts` (or `MADE_OF` in
-  `dress.ts`). Nothing may stick out more than a hand's width from its box, or
+  banners. Rock is worn round, ice grows into crystals, tilted boxes become
+  ramps with cleats and posts. New maps get all of this without doing anything;
+  a color that isn't recognized goes into `KNOWN` in `graphics/surface.ts` (or
+  `MADE_OF` in `dress.ts`). Nothing may stick out more than a hand's width from its box, or
   it would look like cover that isn't there.
 - **Scenery** (`levels/outskirts.ts`) is the country past the walls: woods and
   mountains, desert mesas, a sea with islands, snow, lava fields, a floor of
@@ -875,10 +870,14 @@ Fire, smoke, sparks, ice and magic are drawn by code too:
   Tornado, the Null Zone's dome, the storm's wall, barriers. The Black Hole
   follows each line of sight as gravity bends it, so you see the glowing disc
   behind it, too.
+- **What bosses do to you** (`bosses/BossAttacks.ts`): boulders, orbs, waves
+  along the ground, lightning, meteors, ice. Whatever comes down on you is
+  announced by a circle, and strikes when the ring in it has closed.
 
 With the dev server running, open `/dev/effects.html` and call, say,
 `show({ play: ["hit fireball", "field tornado 4 5"] })` in the browser's
-console to see effects frame by frame.
+console to see effects frame by frame. (`boss golem rock`, `pickups` and
+`flags carried` work, too; the whole list is in `dev/effects.ts`.)
 
 ### People
 
@@ -897,10 +896,33 @@ an outfit, and hands that are open or closed around something.
   irises that look around. The lids blink (`motion/eyes.ts`).
 - A robe or skirt hangs from 84 points that the legs push around
   (`motion/skirt.ts`); capes, sashes and hair swing from joints of their own.
+- Whoever is "It", or cursed, has flames licking off them (`graphics/aura.ts`).
+  That's their own body drawn a few times more, a little bigger each time, so
+  the flames bend as they do.
 
 With the dev server running, open `/dev/people.html` and call, say,
 `people({ who: [{ look: { outfit: "robe", hat: "classic" }, weapon: "sword", speed: 4 }] })`
 to see someone in any outfit, pose or light.
+
+### Monsters and bosses
+
+These are models as well (`models/monsters.py`), made of digital clay: soft
+shapes that melt into each other, with muscles, bones, wrinkles and scales
+pressed into them.
+
+- `graphics/beast.ts` draws each one in a single go: one skin over a skeleton,
+  like the people. Fur, scales, leather and stone are fine patterns drawn on
+  top (`graphics/hideTexture.ts`). The slime is see-through, with bubbles and a
+  bone inside.
+- The motion code turns their joints by name, so a new model with the same
+  joints moves right away.
+- Pickups, boulders, the flags' poles and the Ditchquid ball are made the same
+  way, but don't bend (`models/things.py`, `thing()` in `beast.ts`). A flag's
+  cloth is a net of points blown about by the wind (`ctf/flagCloth.ts`).
+
+With the dev server running, open `/dev/creatures.html` and call, say,
+`creatures({ who: [{ kind: "wolf", speed: 5 }, { kind: "golem", boss: true, act: "slam" }] })`
+to see any of them in any pose.
 
 ### Hands and weapons
 
@@ -946,6 +968,9 @@ graphics card to draw, and by the work done for every pixel:
   shadow map again.
 - **One canvas for the whole visit** (`graphics/screen.ts`), so walking through
   a portal doesn't compile every shader again.
+- **You don't wait for what you don't see yet.** The academy and the people in
+  it load first; the monsters and what else belongs in the arenas follow while
+  you look around (`graphics/models.ts`).
 
 None of this depends on the server: it only passes messages along, and uses
 a few percent of one processor core. A slow game is the computer (or its
@@ -1153,7 +1178,7 @@ server/scripts/  test bot, security-check, parkour-check, chase-check, bots-chec
 client/scripts/  simulate-course, walk-hub, fly-houses, walk-arena (physics bots)
 client/src/royale/ battle royale client: spells, storm, pickups, HUD
 client/src/motion/ how people, monsters and bosses move (skeletons, steps, attacks)
-client/src/bosses/ the bosses: bodies, projectiles, warnings
+client/src/bosses/ the bosses: bodies, health bar, attacks
 client/src/hub/    the Spellbook / Wardrobe / Chronicle window
 client/src/StoryCard.ts  chapter text in the trials
 client/src/graphics/  drawing: materials, light, shadows, particles (see Graphics)
@@ -1161,7 +1186,7 @@ client/src/levels/    turns level data into what you see
 client/src/models/    model packs, built by models/
 client/src/      game client (Game.ts is the main loop)
 client/dev/      viewers for models and levels (dev server only)
-models/          Blender scripts for people, the castle, furniture, plants, crates and weapons
+models/          Blender scripts for people, monsters, the castle, furniture, plants, weapons and more
 Caddyfile        static files, /ws proxy, security headers
 ```
 

@@ -19,6 +19,8 @@ import type { LevelParts } from "./parts.ts";
 
 const COURSE = 0.5; // one course of stone (surface.ts), so corners line up with the joints
 const IRON = "#3a3742";
+// Magma Islands' black rock: the color of its boxes, and what it's drawn in.
+export const BASALT = { box: "#3d3640", rock: "#5b5259", top: "#4c444b" };
 
 // One side of an upright block, as you walk round it with the block on your
 // left: from corner a to corner b, facing out. (Relative to its middle.)
@@ -31,7 +33,7 @@ type Paint = { color: string; pattern: PatternId; grain?: 0 | 1 | 2; only?: "nea
 const MADE_OF: Record<string, Family | "ice" | "iron" | "bone"> = {
   "#9fd4ef": "ice", "#dfe8f0": "stone", // the frozen summit
   "#2e2a36": "iron", "#cfc7b0": "bone", "#3a3548": "stone", // graves
-  "#3d3640": "stone", // basalt
+  [BASALT.box]: "rock",
   "#e8ecf5": "stone", "#e8e4dc": "stone",
   "#7b68b5": "stone", "#4fa3a5": "stone", "#5b3f8f": "stone", "#3d2f5c": "stone", "#7d3fbf": "stone", // the trials' enchanted stone
   "#b8505a": "stone", "#4f6fb8": "stone", // the two teams' gates
@@ -130,6 +132,7 @@ export class Dresser {
         return this.isRim(b) ? this.stockade(b) : this.wood(b);
       case "rock":
         if (this.isRim(b)) this.crags(b);
+        if (b.color.toLowerCase() === BASALT.box) return this.rock(b, BASALT.rock, BASALT.top, Pattern.Basalt);
         return this.rock(b, b.color, b.color);
       case "hedge":
         return this.isRim(b) ? this.thicket(b) : this.hedge(b);
@@ -431,7 +434,8 @@ export class Dresser {
     return true;
   }
 
-  // Gold: posts turn into columns, tall ones into obelisks, beams get worn edges.
+  // Gold: posts turn into columns, tall ones into obelisks, cubes into jewels,
+  // what lies on top of a tower into its spire. Beams get worn edges.
   private gilt(b: Box): boolean {
     const [w, h, d] = b.size;
     const [x, y, z] = [w / 2, h / 2, d / 2];
@@ -444,37 +448,79 @@ export class Dresser {
       return true;
     }
     if (long <= 1.4 && h >= 1.8 * long) return this.pillar(b, Pattern.Metal);
+    const s = new Solid();
+    const r = Math.min(x, z);
+    if (Math.max(long, h) < 1.3 * Math.min(w, h, d) && long < 1.6) {
+      const under = this.ground(b, b.pos[0], b.pos[1] - y + 0.05, b.pos[2]);
+      const n = under === null || under < b.pos[1] - y - 0.1 ? 8 : 16;
+      const o = Array.from({ length: n }, (_, i): P2 => [Math.cos((i / n) * -2 * Math.PI) * r, Math.sin((i / n) * -2 * Math.PI) * r]);
+      // In the air: a cut stone. Standing on something: a ball on a foot.
+      if (n === 8) s.column(o, -y, [[-0.97 * r, -0.12 * h], [-0.05 * r, 0.42 * h], [0, 0.47 * h], [0, 0.53 * h], [-0.05 * r, 0.58 * h], [-0.97 * r, 1.12 * h]]);
+      else {
+        const big = 0.418 * h;
+        const ball = Array.from({ length: 11 }, (_, i): P2 => [Math.cos(-0.87 + (i / 10) * 2.42) * big - r, 0.58 * h + Math.sin(-0.87 + (i / 10) * 2.42) * big]);
+        s.column(o, -y, [[-0.04 * r, 0], [0, 0.03 * h], [0, 0.09 * h], [-0.12 * r, 0.13 * h], [-0.42 * r, 0.19 * h], [-0.5 * r, 0.24 * h], ...ball]);
+      }
+      this.put(b, s, metal);
+      return true;
+    }
+    if (h < 0.3 * Math.min(w, d) && Math.min(w, d) > 2 && Math.max(w, d) < 6) {
+      const o: P2[] = [[-x, z], [x, z], [x, -z], [-x, -z]];
+      s.column(o, -y, [[-0.25, 0], [0, 0.12], [0, 0.3], [-0.12, 0.42], [-0.12, 0.5], [-0.3, 0.6], [-0.34 * r, 0.6 + 0.16 * r], [-0.62 * r, 0.6 + 0.55 * r], [-0.86 * r, 0.6 + 1.25 * r], [-0.99 * r, 0.6 + 2.2 * r]]);
+      this.put(b, s, metal);
+      return true;
+    }
     this.put(b, new Solid().block([-x, -y, -z], [x, y, z], Math.min(0.05, Math.min(x, y, z) * 0.35)), metal);
     return true;
   }
 
-  // A cluster of ice: six-sided crystals, some broken off short.
+  // A cluster of ice: a tall six-sided crystal, others round it in the corners
+  // of the block, and small ones breaking out at its foot.
   private ice(b: Box): boolean {
     const [w, h, d] = b.size;
     const rand = chance(...b.pos);
-    const s = new Solid();
-    const spike = (cx: number, cz: number, r: number, tall: number, lean: number) => {
+    const foot = -h / 2 - 0.05;
+    // lean: how far its tip hangs over, that way.
+    const crystal = (into: Solid, cx: number, cz: number, r: number, tall: number, lean: number, way: number): void => {
+      // (Every edge is cut off, which leaves a narrow face to catch the light.)
       const turn = rand() * 6.3;
-      const a = rand() * 6.3;
-      const o: P2[] = [];
+      const round: P2[] = [];
       for (let i = 0; i < 6; i++) {
-        const t = turn - (i / 6) * Math.PI * 2;
-        o.push([cx + Math.cos(t) * r * (0.9 + 0.2 * rand()), cz + Math.sin(t) * r * (0.9 + 0.2 * rand())]);
+        const t = turn - (i / 6) * Math.PI * 2 + (rand() - 0.5) * 0.3;
+        const far = r * (0.86 + 0.28 * rand());
+        for (const c of [0.07, -0.07]) round.push([Math.cos(t + c) * far, Math.sin(t + c) * far]);
       }
-      const first = s.mark();
-      s.column(o, -h / 2, [[0, 0], [-0.04 * r, tall - r * (0.7 + rand() * 0.5)], [-r * 0.82, tall]]);
-      s.bend(first, (p) => {
-        const up = (p[1] + h / 2) / h;
-        return [p[0] + Math.cos(a) * lean * up, p[1], p[2] + Math.sin(a) * lean * up];
-      });
+      // Its point is off to one side; now and then it's broken off.
+      const [side, off] = [rand() * 6.3, r * (0.15 + 0.45 * rand())];
+      const broken = r < 0.5 && rand() < 0.25;
+      const point = Math.min(0.5, (r * (1.1 + 0.9 * rand())) / tall);
+      const rings = [[0, 1], [0.45, 0.95], [1 - point, 0.84], broken ? [1 - point * 0.6, 0.6] : [1, 0.03]].map(([up, wide], k) =>
+        round.map(([x, z]): P3 => {
+          const shift = k === 3 ? (broken ? 0.4 : 1) * off : 0;
+          return [
+            cx + x * wide + Math.cos(way) * lean * up + Math.cos(side) * shift,
+            foot + up * tall + (k === 3 && broken ? x * 0.5 : 0),
+            cz + z * wide + Math.sin(way) * lean * up + Math.sin(side) * shift,
+          ];
+        }),
+      );
+      for (let k = 0; k < 3; k++) for (let i = 0; i < 12; i++) into.face(rings[k][i], rings[k][(i + 1) % 12], rings[k + 1][(i + 1) % 12], rings[k + 1][i]);
+      into.face(...rings[3]);
     };
+    const [tall, small] = [new Solid(), new Solid()];
     const r = Math.min(w, d) / 2;
-    spike(0, 0, r * 0.86, h, 0.05);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + rand();
-      spike(Math.cos(a) * w * 0.32, Math.sin(a) * d * 0.32, r * (0.32 + rand() * 0.2), h * (0.35 + rand() * 0.5), 0.12);
+    crystal(tall, 0, 0, r * 0.84, h + 0.12, 0.12 * rand(), rand() * 6.3);
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+      crystal(tall, x * (w / 2 - r * 0.42), z * (d / 2 - r * 0.42), r * (0.38 + 0.14 * rand()), h * (0.42 + 0.42 * rand()), 0.12 + 0.12 * rand(), Math.atan2(z, x));
     }
-    this.put(b, s, { color: b.color, pattern: Pattern.Metal });
+    for (let i = 0; i < (this.low ? 5 : 11); i++) {
+      const a = (i / 11) * Math.PI * 2 + 0.4 * rand();
+      const size = 0.1 + 0.16 * rand();
+      const long = 0.5 + 1.1 * rand();
+      crystal(small, Math.cos(a) * w * 0.44, Math.sin(a) * d * 0.44, size, long, long * (0.25 + 0.4 * rand()), a);
+    }
+    this.put(b, tall, { color: b.color, pattern: Pattern.Ice });
+    this.put(b, small, { color: lighter(b.color, 0.35), pattern: Pattern.Ice });
     return true;
   }
 

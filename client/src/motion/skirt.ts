@@ -46,6 +46,7 @@ const steps = new Float32Array(DOWN + 1);
 const frame = new Float32Array(9);
 
 export class Skirt {
+  readonly points = SKIRT_POINTS;
   private readonly top: number;
   private readonly length: number;
   private readonly flare: number;

@@ -38,12 +38,24 @@ export const Pattern = {
   Leaf: 11,
   Bark: 12,
   Foliage: 13, // single leaves and petals, moving in the wind (uv: how much, and its turn)
+  // On monsters, too (beast.ts):
+  Jelly: 14, // see-through
+  Shroud: 15, // torn cloth (uv: round it, and how far down)
   // On people (figure.ts):
   Skin: 20,
   Face: 21, // (uv: where on a face seen from the front, in meters)
   Eye: 22, // (uv: which way that spot of the eyeball looks)
   Hair: 23, // (uv: across and along the strands)
   Stubble: 24,
+  // On monsters (beast.ts; ice in the maps, too):
+  Fur: 25, // (uv's second number: 1 where it grows down a leg)
+  Scales: 26,
+  Bone: 27,
+  Hide: 28, // wrinkled skin
+  Membrane: 29, // wings (uv: across and along the fingers)
+  Ice: 30,
+  Slit: 31, // a cat's eye, glowing (uv: which way that spot looks)
+  Basalt: 32, // black rock, still hot inside
 } as const;
 export type PatternId = (typeof Pattern)[keyof typeof Pattern];
 
@@ -189,10 +201,12 @@ float surfWobble = 0.0; // how far mortar lines stray from straight, meters
 ${NOISE_FUNCTIONS}
 // How to tint this spot (a color multiplier), and its "height" for the bump
 // (surfHeight). Fine detail fades with distance (detail), so far-off walls
-// don't shimmer.
-vec3 surfaceShade() {
+// don't shimmer. toEye: from here to the eye, as the eye sees it.
+vec3 surfaceShade(vec3 toEye) {
   vec2 uv = vSurfUv;
   int pattern = int(vSurf.x + 0.5);
+  bool basalt = pattern == 32; // (rock, but for its cracks)
+  if (basalt) pattern = 8;
   float footprint = length(fwidth(uv));
   float detail = 1.0 - smoothstep(0.03, 0.2, footprint);
   vec3 tint = vec3(1.0);
@@ -306,7 +320,7 @@ vec3 surfaceShade() {
     tint *= (0.68 + 0.36 * broad + 0.3 * n) * (0.9 + 0.18 * fine);
     tint *= mix(vec3(0.95, 0.97, 1.04), vec3(1.05, 1.0, 0.93), broad);
     tint *= 1.0 - crack * 0.4 * surfCracks;
-    float moss = low * smoothstep(0.52, 0.75, far.r * 0.4 + n * 0.6);
+    float moss = basalt ? 0.0 : low * smoothstep(0.52, 0.75, far.r * 0.4 + n * 0.6);
     tint = mix(tint, vec3(0.5, 0.66, 0.36), moss * 0.4);
     surfHeight = broad * 0.5 + n * 0.5 - crack * 0.35;
   } else if (pattern == 9) {
@@ -346,11 +360,31 @@ vec3 surfaceShade() {
     tint = mix(vec3(0.88, 1.0, 0.86), vec3(1.18, 1.05, 0.8), turn);
     surfHeight = 0.5;
     return tint * mix(0.62, 1.14, mix(0.68, leaf, detail)) * (0.88 + 0.24 * rnd.x);
+  } else if (pattern == 30) {
+    // Ice: clouds and cracks deep inside, which shift as you walk past it, and
+    // white rime near the ground.
+    vec3 px = dFdx(-toEye), py = dFdy(-toEye);
+    vec2 ux = dFdx(uv), uy = dFdy(uv);
+    vec3 look = normalize(toEye);
+    vec2 lean = vec2(dot(look, normalize(px * uy.y - py * ux.y + 1e-9)), dot(look, normalize(py * ux.x - px * uy.x + 1e-9)));
+    lean *= sign(ux.x * uy.y - ux.y * uy.x) / max(abs(dot(look, normalize(cross(px, py)))), 0.4);
+    float cloud = texture(uNoise, (uv - lean * 0.4) * 0.09).g;
+    vec2 one = uv - lean * 0.12, two = uv - lean * 0.3; // (two sheets of them, one deeper, each split along its own slant)
+    float crack = 0.75 * texture(uNoise, vec2(one.x * 0.30 + one.y * 0.13, one.y * 0.035)).b + 0.55 * texture(uNoise, vec2(two.x * 0.05 - two.y * 0.02, two.y * 0.24 + two.x * 0.11) + 0.4).b;
+    float rime = smoothstep(0.42, 0.95, n * 0.7 + 0.75 * low - 0.1) * (0.7 + 0.5 * fine);
+    tint = vec3(0.34, 0.52, 0.68) + vec3(0.50, 0.62, 0.55) * cloud + vec3(1.15, 0.62, 0.42) * crack * mix(0.4, 1.0, detail);
+    tint = mix(tint, vec3(2.1, 1.25, 1.0), clamp(rime, 0.0, 1.0) * 0.75);
+    surfHeight = 0.5 * n + 0.3 * rime;
+    return tint;
   } else {
     tint *= (0.9 + 0.18 * n) * (0.96 + 0.06 * fine);
   }
   tint *= mix(vec3(1.0), vec3(0.88, 0.84, 0.78), low * 0.4);
   return tint;
+}
+
+float hotCrack(vec2 at) {
+  return texture(uNoise, at * 0.094).b * smoothstep(0.4, 0.66, texture(uNoise, at * 0.027 + 0.22).g);
 }
 
 // The OpenGameArt set: the face's texture, leaning toward the block's own
@@ -427,7 +461,7 @@ float reliefAt(int pattern, vec2 uv) {
 void addDetail(int pattern, vec2 uv, float strength) {
   // Which of the maps suits it (metal: plaster's, but fainter and shinier).
   int map = pattern < 7 ? pattern : pattern == 7 || pattern == 12 ? 3 : pattern == 8 ? 2 : pattern == 11 ? 1 : 0;
-  if (pattern == 9 || pattern == 10 || pattern == 13) strength *= 0.3;
+  if (pattern == 9 || pattern == 10 || pattern == 13 || pattern == 30) strength *= 0.3;
   float layer = float(map);
   vec4 a = texture(uDetail, vec3(uv / ${DETAIL_METERS.toFixed(1)}, layer));
   bool grained = map == 3; // wood grain only runs one way
@@ -441,6 +475,7 @@ void addDetail(int pattern, vec2 uv, float strength) {
     pbrRough = 0.3 + 0.3 * texture(uNoise, uv * 0.0406).g;
     pbrMetal = 0.85;
   } else if (pattern == 10) pbrRough = 0.95;
+  else if (pattern == 30) pbrRough = 0.14 + 0.2 * texture(uNoise, uv * 0.0406).g;
   pbrAO *= mix(1.0, a.w * mix(1.0, b.w, 0.5), strength);
 }
 
@@ -454,6 +489,7 @@ const PBR_LEVEL_FUNCTIONS = /* glsl */ `
 void surfacePbr() {
   vec2 uv = vSurfUv;
   int pattern = int(vSurf.x + 0.5);
+  if (pattern == 32) pattern = 8;
   float footprint = length(fwidth(uv));
   if (uTexOn > 0.5 && vSurf.y > 0.5) {
     // The OpenGameArt textures: read brightness as height.
@@ -526,7 +562,7 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
         vSurfUv = aUv;
         vSurf = aSurf;
         vSurfY = (modelMatrix * vec4(transformed, 1.0)).y;
-        if (aSurf.x > 12.5) {
+        if (abs(aSurf.x - 13.0) < 0.5) {
           vSurfUv = vec2(position.x + position.z * 0.8, position.y + position.z * 0.35);
           vSurfY = 100.0 + fract(aUv.y * 0.37);
           // Leaves sway in slow gusts, each a little out of step, and flutter.
@@ -536,13 +572,35 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
         }`,
       );
     let f = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\n" + SHADER_FUNCTIONS + (pbr ? PBR_FUNCTIONS : ""))
+      .replace("#include <common>", "#include <common>\nuniform float uWind;\n" + SHADER_FUNCTIONS + (pbr ? PBR_FUNCTIONS : ""))
       .replace(
         "#include <color_fragment>",
-        `#include <color_fragment>${pbr ? "\nsurfCracks = 0.35;" : ""}\nif (uTexOn > 0.5 && vSurf.y > 0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade();" : ""}`,
+        `#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 2.0); // (it can be off at a triangle's very edge)${pbr ? "\nsurfCracks = 0.35;" : ""}\nif (uTexOn > 0.5 && vSurf.y > 0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade(vViewPosition);" : ""}`,
       );
     // How open to the sky each corner is (nooks modeled into a shape).
     let shade = "float open = vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.4);";
+    const ice = `
+      if (abs(vSurf.x - 30.0) < 0.5) {
+        // Ice is lit from inside, and mirrors the sky.
+        vec3 view = normalize(vViewPosition);
+        float edge = 1.0 - max(dot(view, normal), 0.0);
+        float up = dot(reflect(-view, normal), viewMatrix[1].xyz);
+        totalEmissiveRadiance += (vec3(0.045, 0.105, 0.150) * (0.3 + 1.3 * pow(edge, 1.6)) + vec3(0.07, 0.10, 0.13) * smoothstep(0.1, 0.8, up)) * (0.25 + 0.75 * worldSpot.sky);
+        #if NUM_DIR_LIGHTS > 0
+        totalEmissiveRadiance += directionalLights[0].color * worldSpot.sun * 0.55 * pow(max(dot(normal, normalize(view + directionalLights[0].direction)), 0.0), 90.0);
+        #endif
+      }`;
+    const basalt = `
+      if (abs(vSurf.x - 32.0) < 0.5) {
+        // Its cracks glow, most of all near the lava. (By where they are in the
+        // world, from three sides: by the pattern's own coordinates, a corner
+        // would have the same cracks on both sides of it, like a face.)
+        vec3 at = cameraPosition - vViewPosition * mat3(viewMatrix);
+        vec3 side = pow(abs(normal * mat3(viewMatrix)), vec3(4.0));
+        float hot = (side.x * hotCrack(at.zy + 17.0) + side.y * hotCrack(at.xz + 5.0) + side.z * hotCrack(at.xy)) / (side.x + side.y + side.z);
+        totalEmissiveRadiance += vec3(1.7, 0.40, 0.06) * hot * (0.22 + 1.2 * exp(-max(vSurfY, 0.0) * 0.5)) * (0.8 + 0.2 * sin(uWind * 0.9 + at.x * 0.7));
+      }`;
+    if (relief !== "none") shade += ice + basalt;
     if (relief === "bump") {
       f = f.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePerturb(-vViewPosition, normal, faceDirection);");
       // Metal mirrors what's around it, which High doesn't work out: it gets
@@ -566,11 +624,11 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePbrNormal(normal);")
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\niblIrradiance = vec3(0.0);\n#endif")
         .replace("void main() {", PBR_LEVEL_FUNCTIONS + "\nvoid main() {");
-      shade = "float open = pbrAO * vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.indirectSpecular *= open * open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.35);";
+      shade = "float open = pbrAO * vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.indirectSpecular *= open * open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.35);" + ice + basalt;
     }
     shader.fragmentShader = f.replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + shade);
   };
-  material.customProgramCacheKey = () => `surface10-${relief}-${procedural}`;
+  material.customProgramCacheKey = () => `surface14-${relief}-${procedural}`;
   return material;
 }
 

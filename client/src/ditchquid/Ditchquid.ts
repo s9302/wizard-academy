@@ -9,8 +9,10 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import type { RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import { BotControls } from "../BotControls.ts";
+import { thing } from "../graphics/beast.ts";
 import { type Comet, Comets } from "../graphics/Comets.ts";
 import { celebrate, impact, SPARKS } from "../graphics/effects.ts";
+import { halo } from "../graphics/held.ts";
 import { particles } from "../graphics/Particles.ts";
 import { Track } from "../motion/Track.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
@@ -51,8 +53,9 @@ export class Ditchquid {
   private hooks: Hooks;
   private level: Level;
   private bots: BotControls;
-  private ball: THREE.Mesh;
-  private ballGlow: THREE.Mesh;
+  private ball: THREE.Group;
+  private wasAt = new THREE.Vector3();
+  private rolling = new THREE.Vector3(0, 1.6, 0); // round this, this fast (radians/s)
   private track = new Track<null>(); // the ball's way through the air
   carrier: number | null = null;
   private teams = new Map<number, 0 | 1>();
@@ -61,6 +64,8 @@ export class Ditchquid {
   private endsAt: number | null = null;
   private jinxes = new Map<number, { o: Vec3; d: Vec3; time: number; comet: Comet }>();
   private comets: Comets;
+  private lastFrame = 0;
+  private glow = 0; // seconds since it last left light behind
   private jinxReadyAt = 0;
   private scoreEl: HTMLElement;
   private timerEl: HTMLElement;
@@ -94,12 +99,14 @@ export class Ditchquid {
     this.hud.push(panel, this.bannerEl, this.resultsEl, this.holdEl);
     this.showScore();
 
-    // The ball: a glowing red-gold sphere with a soft halo.
-    this.ball = new THREE.Mesh(new THREE.SphereGeometry(DQ.ball.radius, 16, 12), new THREE.MeshStandardMaterial({ color: "#c0392b", emissive: "#ff6a3a", emissiveIntensity: 0.6, roughness: 0.5 }));
-    this.ball.castShadow = true;
-    this.ballGlow = new THREE.Mesh(new THREE.SphereGeometry(DQ.ball.radius * 1.9, 12, 8), new THREE.MeshBasicMaterial({ color: "#ffb84a", transparent: true, opacity: 0.25, depthWrite: false }));
-    this.ball.add(this.ballGlow);
+    // The ball: red leather, with light coming through its seams, and around
+    // it (you have to find it from the other end of the pitch).
+    this.ball = thing("ditchquid");
+    this.ball.traverse((o) => o instanceof THREE.Mesh && (o.material as THREE.MeshLambertMaterial).emissive.set("#a8321a"));
+    this.ball.add(halo("#ff8a2a", 1.5));
+    this.ball.scale.setScalar(DQ.ball.radius);
     this.ball.position.set(...(level.ditchquid?.ball ?? [0, 10, 0]));
+    this.wasAt.copy(this.ball.position);
     scene.add(this.ball);
   }
 
@@ -233,9 +240,7 @@ export class Ditchquid {
       const at = this.track.pose(this.clock.now() - BALL_DELAY_MS);
       if (at) this.ball.position.set(at.x, at.y, at.z);
     }
-    this.ball.rotation.y = now / 300;
-    (this.ballGlow.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(now / 200) * 0.08;
-    if (this.carrier === null && Math.random() < 0.3) particles.emit({ at: [this.ball.position.x, this.ball.position.y, this.ball.position.z], count: 1, color: "#ffb84a", speed: 0.3, life: 0.6, size: 0.12 });
+    this.spin(now);
     // Jinx bolts fly straight.
     this.comets.begin(now / 1000);
     for (const j of this.jinxes.values()) {
@@ -246,6 +251,28 @@ export class Ditchquid {
       this.comets.add(j.comet);
     }
     this.comets.end();
+  }
+
+  // It rolls the way it flies, trailing light.
+  private spin(now: number): void {
+    const { ball, wasAt, rolling } = this;
+    const dt = Math.min(0.1, Math.max(0.001, (now - this.lastFrame) / 1000));
+    this.lastFrame = now;
+    const went = ball.position.clone().sub(wasAt);
+    const from = wasAt.clone();
+    wasAt.copy(ball.position);
+    const speed = went.length() / dt;
+    const held = this.carrier !== null;
+    const want = held || speed > 60 ? new THREE.Vector3(0, 0.6, 0) : UP.clone().cross(went).multiplyScalar(0.35 / dt).add(new THREE.Vector3(0, 0.9, 0));
+    rolling.lerp(want, 1 - Math.exp(-dt * 7));
+    const fast = rolling.length();
+    if (fast > 0.01) ball.rotateOnWorldAxis(rolling.clone().divideScalar(fast), fast * dt);
+    this.glow += dt;
+    if (held || this.glow < 0.03) return;
+    this.glow = 0;
+    const n = speed > 60 ? 1 : Math.min(5, 1 + Math.floor(went.length() / 0.18));
+    for (let i = 1; i <= n; i++) particles.emit({ at: from.clone().lerp(ball.position, i / n), count: 1, even: true, color: "#ff9a3a", color2: "#ffc46a", size: 0.6, grow: 0.5, alpha: 0.17, life: 0.26 });
+    if (Math.random() < 0.35) particles.emit({ at: ball.position, kind: "spark", count: 1, color: "#fff0c0", color2: "#ff9a3a", spread: 0.4, speed: 0.6, gravity: 2.5, size: 0.05, stretch: 0.05, life: 0.7 });
   }
 
   private showScore(): void {

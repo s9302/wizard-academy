@@ -9,9 +9,12 @@ import * as THREE from "three";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { requirementText, UNLOCKS } from "../../../shared/src/unlocks.ts";
 import { Sign } from "./Sign.ts";
+import { crystalMaterial, crystalShape } from "../graphics/crystal.ts";
 import { magic, place } from "../graphics/magic.ts";
+import { Pattern } from "../graphics/surface.ts";
 import { worldLight } from "../graphics/worldLight.ts";
 import { dress } from "./dress.ts";
+import { isFire } from "./Features.ts";
 import type { LevelParts } from "./parts.ts";
 import { plant } from "./plants.ts";
 
@@ -60,23 +63,23 @@ function shine(box: Box): void {
   }
 }
 
+const plate = (): THREE.BufferGeometry =>
+  new THREE.LatheGeometry([[1.02, 0], [1.02, 0.025], [0.985, 0.06], [0.93, 0.066], [0.9, 0.045], [0, 0.045]].map(([r, y]) => new THREE.Vector2(r, y)), 40);
+
 const MARKER_IDLE = new THREE.Color("#b48cff");
 const MARKER_REACHED = new THREE.Color("#7dffb0");
 
 // Floating crystals over each checkpoint. Decoration only (no colliders):
 // they light up when the server says you reached that checkpoint.
 export class CheckpointMarkers {
-  private crystals: THREE.Mesh<THREE.OctahedronGeometry, THREE.MeshLambertMaterial>[] = [];
+  private crystals: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
   private baseY: number[] = [];
 
   constructor(scene: THREE.Object3D, level: Level) {
     for (const checkpoint of level.course?.checkpoints ?? []) {
-      const crystal = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.45),
-        new THREE.MeshLambertMaterial({ color: MARKER_IDLE, emissive: MARKER_IDLE, emissiveIntensity: 0.35, flatShading: true }),
-      );
+      const crystal = new THREE.Mesh(crystalShape(), crystalMaterial(MARKER_IDLE));
       crystal.position.set(...checkpoint.marker);
-      crystal.scale.y = 1.6;
+      crystal.scale.setScalar(0.72);
       crystal.castShadow = true;
       scene.add(crystal);
       this.crystals.push(crystal);
@@ -86,11 +89,7 @@ export class CheckpointMarkers {
 
   // Light up the first `reached` crystals.
   setReached(reached: number): void {
-    this.crystals.forEach((crystal, i) => {
-      const color = i < reached ? MARKER_REACHED : MARKER_IDLE;
-      crystal.material.color.copy(color);
-      crystal.material.emissive.copy(color);
-    });
+    this.crystals.forEach((crystal, i) => crystal.material.uniforms.color.value.copy(i < reached ? MARKER_REACHED : MARKER_IDLE));
   }
 
   // Slow spin and bob, so they read as magical things rather than geometry.
@@ -111,7 +110,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
     if (box.invisible) continue;
     if (box.gate) addBarrier(parent, box);
     else if (box.glow) {
-      parts.glow.add(new THREE.BoxGeometry(...box.size), boxMatrix(box), box.color, box.glow);
+      if (!isFire(box)) parts.glow.add(new THREE.BoxGeometry(...box.size), boxMatrix(box), box.color, box.glow); // (Features.ts makes those)
       shine(box);
     } else if (box.part === "trunk") {
       // An arena's tree: as tall as its blocks (4.95 m at scale 1), which are
@@ -141,5 +140,9 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
     if (label.near) parts.small.push({ obj: sign.sprite, pos: sign.sprite.position, reach: label.near, floor: 5.5 });
   }
   for (const l of level.lights ?? []) worldLight.add(l);
+  // Stone plates for the runes (trials/Trial.ts lights them up).
+  for (const task of level.course?.tasks ?? []) {
+    if (task.kind === "runes") for (const p of task.points) parts.still.add(plate(), new THREE.Matrix4().makeTranslation(...p), { color: "#57506a", pattern: Pattern.Rock });
+  }
   return new CheckpointMarkers(parent, level);
 }

@@ -1,13 +1,15 @@
 // The game's 3D models: castle pieces, people, creatures, furniture. They're
 // made in Blender by the scripts in models/ and come as a few "pack" files
 // (whole numbers, zipped). This unpacks them; staticBatch.ts puts the still
-// ones in a level, and figure.ts builds people from theirs.
+// ones in a level, figure.ts builds people from theirs, and beast.ts monsters.
 
 import arena from "../models/arena.pack?url";
 import castle from "../models/castle.pack?url";
 import furniture from "../models/furniture.pack?url";
+import monsters from "../models/monsters.pack?url";
 import nature from "../models/nature.pack?url";
 import people from "../models/people.pack?url";
+import things from "../models/things.pack?url";
 import weapons from "../models/weapons.pack?url";
 import { Pattern, type PatternId } from "./surface.ts";
 
@@ -36,6 +38,8 @@ const PATTERNS: Record<string, PatternId> = {
   plain: Pattern.Plain, grass: Pattern.Grass, brick: Pattern.Brick, wood: Pattern.Wood, sand: Pattern.Sand, slab: Pattern.Slab, roof: Pattern.Roof,
   grain: Pattern.Grain, rock: Pattern.Rock, metal: Pattern.Metal, cloth: Pattern.Cloth, leaf: Pattern.Leaf, bark: Pattern.Bark, foliage: Pattern.Foliage,
   face: Pattern.Face, eye: Pattern.Eye, hair: Pattern.Hair, stubble: Pattern.Stubble,
+  fur: Pattern.Fur, scales: Pattern.Scales, bone: Pattern.Bone, hide: Pattern.Hide, membrane: Pattern.Membrane, ice: Pattern.Ice, slit: Pattern.Slit,
+  jelly: Pattern.Jelly, shroud: Pattern.Shroud,
 };
 // Kinds of lit glass (glowBatch.ts draws their leading).
 export const GLASS: Record<string, number> = { glass: 1, stained: 2, rose: 3 };
@@ -129,18 +133,22 @@ export async function loadPack(url: string): Promise<void> {
   }
 }
 
-// Everything the game needs, once. (Asking again after a failure tries again.)
-let loading: Promise<void> | null = null;
-export function loadModels(): Promise<void> {
-  loading ??= Promise.all([castle, nature, furniture, arena, weapons, people].map(loadPack)).then(
-    () => {},
-    (error) => {
-      loading = null;
-      throw error;
-    },
-  );
-  return loading;
+// Loads some packs, once. (Asking again after a failure tries again.)
+function once(...packs: string[]): () => Promise<void> {
+  let loading: Promise<void> | null = null;
+  return () =>
+    (loading ??= Promise.all(packs.map(loadPack)).then(
+      () => {},
+      (error) => {
+        loading = null;
+        throw error;
+      },
+    ));
 }
+export const loadModels = once(castle, nature, furniture, arena, weapons, people);
+// Monsters, pickups, boulders: there are none in the academy, so nobody has to
+// wait for them at the gate.
+export const loadArenas = once(monsters, things);
 
 export function model(name: string): Model {
   const m = models.get(name);

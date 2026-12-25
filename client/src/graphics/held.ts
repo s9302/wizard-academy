@@ -141,10 +141,13 @@ export const MIRROR = /* glsl */ `
   float edge = pow(1.0 - max(dot(see, normal), 0.0), 4.0);
   outgoingLight = mix(outgoingLight + air * (0.03 + 0.22 * edge) * OPENNESS, outgoingLight * 0.3 + diffuseColor.rgb * air * (0.4 + 0.6 * OPENNESS) * 1.15 + air * edge * 0.25, heldMetal);
   // Pale skin and cloth keep their shading in the sun instead of going white.
+  // (Along the edge of a very thin triangle the card can hand us a color
+  // darker than black, and this would turn it into a blinding dot.)
+  outgoingLight = max(outgoingLight, 0.0);
   float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
   float over = max(most - 0.45, 0.0);
   outgoingLight *= (min(most, 0.45) + over / (1.0 + 1.1 * over)) / max(most, 0.001);
-  outgoingLight = mix(outgoingLight, diffuseColor.rgb * (0.75 + 0.75 * pow(max(dot(see, normal), 0.0), 1.5)), heldGlow);
+  outgoingLight = mix(outgoingLight, clamp(diffuseColor.rgb, 0.0, 4.0) * (0.75 + 0.75 * pow(max(dot(see, normal), 0.0), 1.5)), heldGlow);
 }
 #include <opaque_fragment>`;
 
@@ -208,6 +211,15 @@ export function magicOrb(color: string, size: number, own = false): THREE.Group 
         }`,
     }),
   );
+  const g = new THREE.Group();
+  g.add(ball, halo(color, size, own));
+  return g;
+}
+
+// A glow around something this big.
+export function halo(color: string, size: number, own = false): THREE.Mesh {
+  const uniforms = { uColor: { value: new THREE.Color(color) }, time: magicTime, uSize: { value: size } };
+  const near = own ? IN_FRONT : "";
   const glow = new THREE.Mesh(
     haloShape(),
     new THREE.ShaderMaterial({
@@ -239,14 +251,12 @@ export function magicOrb(color: string, size: number, own = false): THREE.Group 
     }),
   );
   glow.renderOrder = 1;
-  const g = new THREE.Group();
-  g.add(ball, glow);
-  return g;
+  return glow;
 }
 let orb: THREE.BufferGeometry | null = null;
 const orbShape = (): THREE.BufferGeometry => (orb ??= shared(new THREE.IcosahedronGeometry(1, 4)));
-let halo: THREE.BufferGeometry | null = null;
-const haloShape = (): THREE.BufferGeometry => (halo ??= shared(new THREE.PlaneGeometry(2, 2)));
+let card: THREE.BufferGeometry | null = null;
+const haloShape = (): THREE.BufferGeometry => (card ??= shared(new THREE.PlaneGeometry(2, 2)));
 const shared = (g: THREE.BufferGeometry): THREE.BufferGeometry => {
   g.userData.shared = true;
   return g;

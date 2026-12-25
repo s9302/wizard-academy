@@ -11,80 +11,104 @@ import { SPELLS } from "../../../shared/src/combat.ts";
 import type { Level, Task } from "../../../shared/src/levels/types.ts";
 import type { ClientMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
-import { BossView, glowMat } from "../bosses/BossView.ts";
+import { BossView } from "../bosses/BossView.ts";
 import { blink, celebrate } from "../graphics/effects.ts";
+import { magicOrb } from "../graphics/held.ts";
+import { magic, type MagicMesh, place } from "../graphics/magic.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { Spells } from "../royale/Spells.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { quality } from "../quality.ts";
 
-// ---- Rune symbols, drawn on canvases ----
+// ---- Runes cut into stone plates (the plates themselves: levels/buildLevel.ts) ----
 
-function runeTexture(symbol: string, color: string): THREE.CanvasTexture {
+function runeTexture(symbol: string): THREE.CanvasTexture {
   const c = document.createElement("canvas");
-  c.width = c.height = 128;
+  c.width = c.height = 256;
   const g = c.getContext("2d")!;
-  g.fillStyle = "#2a2240";
-  g.beginPath();
-  g.arc(64, 64, 62, 0, Math.PI * 2);
-  g.fill();
-  g.strokeStyle = color;
-  g.fillStyle = color;
-  g.lineWidth = 6;
-  g.beginPath();
-  g.arc(64, 64, 56, 0, Math.PI * 2);
-  g.stroke();
-  g.beginPath();
-  if (symbol === "sun") {
-    g.arc(64, 64, 18, 0, Math.PI * 2);
-    g.fill();
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      g.moveTo(64 + Math.cos(a) * 26, 64 + Math.sin(a) * 26);
-      g.lineTo(64 + Math.cos(a) * 40, 64 + Math.sin(a) * 40);
+  g.scale(2, 2);
+  g.lineCap = "round";
+  const draw = (): void => {
+    for (const [r, w] of [[57, 2.5], [51, 1.2]]) {
+      g.lineWidth = w;
+      g.beginPath();
+      g.arc(64, 64, r, 0, 7);
+      g.stroke();
     }
-    g.stroke();
-  } else if (symbol === "moon") {
-    g.arc(64, 64, 30, 0, Math.PI * 2);
-    g.fill();
-    g.globalCompositeOperation = "destination-out";
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const r = i % 6 ? 53 : 47;
+      g.beginPath();
+      g.moveTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+      g.lineTo(64 + Math.cos(a) * 55, 64 + Math.sin(a) * 55);
+      g.stroke();
+    }
+    g.lineWidth = 5;
     g.beginPath();
-    g.arc(78, 56, 26, 0, Math.PI * 2);
-    g.fill();
-    g.globalCompositeOperation = "source-over";
-  } else if (symbol === "star") {
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 14 : 34;
-      const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
-      g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+    if (symbol === "sun") {
+      g.arc(64, 64, 15, 0, 7);
+      g.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        g.beginPath();
+        g.moveTo(64 + Math.cos(a) * 23, 64 + Math.sin(a) * 23);
+        g.lineTo(64 + Math.cos(a) * (i % 2 ? 32 : 38), 64 + Math.sin(a) * (i % 2 ? 32 : 38));
+        g.stroke();
+      }
+    } else if (symbol === "moon") {
+      // A crescent: a disc with a smaller one taken out of its open side.
+      const [R, r, tip] = [35, 29, 0.66];
+      const off = R * Math.sin(tip);
+      const inner = Math.asin(off / r);
+      g.arc(66, 64, R, tip, -tip);
+      g.arc(66 + R * Math.cos(tip) - r * Math.cos(inner), 64, r, -inner, inner, true);
+      g.fill();
+    } else if (symbol === "star") {
+      for (let i = 0; i < 10; i++) {
+        const r = i % 2 ? 14 : 36;
+        const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+        g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r);
+      }
+      g.closePath();
+      g.fill();
+    } else {
+      // A flame.
+      g.moveTo(66, 26);
+      g.bezierCurveTo(70, 46, 92, 58, 88, 80);
+      g.bezierCurveTo(85, 98, 44, 98, 40, 78);
+      g.bezierCurveTo(38, 66, 48, 60, 50, 50);
+      g.bezierCurveTo(58, 56, 66, 44, 66, 26);
+      g.fill();
     }
-    g.closePath();
-    g.fill();
-  } else {
-    // A flame.
-    g.moveTo(64, 26);
-    g.bezierCurveTo(90, 56, 92, 74, 64, 98);
-    g.bezierCurveTo(36, 74, 38, 56, 64, 26);
-    g.fill();
-  }
+  };
+  g.strokeStyle = g.fillStyle = "#b48cff";
+  g.shadowColor = "#7a35ff";
+  g.shadowBlur = 22;
+  draw();
+  g.shadowBlur = 0;
+  g.strokeStyle = g.fillStyle = "#dcc6ff";
+  draw();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
+  t.anisotropy = 4;
   return t;
 }
+type Rune = { face: THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>; beam: MagicMesh; lit: boolean };
+
+const IDLE = "#77699c"; // a rune that sleeps
 
 export type TrialHooks = { send: (msg: ClientMsg) => void; feed: (text: string) => void };
 
 export class Trial {
   private scene: THREE.Scene;
-  private clock: ServerClock;
-  private level: Level;
   private hooks: TrialHooks;
   private tasks: Task[];
   private done = new Set<string>();
-  private orbMeshes = new Map<string, THREE.Mesh[]>();
-  private runeMeshes = new Map<string, THREE.Mesh[]>();
+  private orbMeshes = new Map<string, THREE.Object3D[]>();
+  private runes = new Map<string, Rune[]>();
   private wrongUntil = 0;
-  private seal: THREE.Mesh | null = null;
+  private seal: MagicMesh | null = null;
   private taskEl: HTMLElement;
   private heartsEl: HTMLElement;
   private boss: BossView | null = null;
@@ -95,8 +119,6 @@ export class Trial {
 
   constructor(scene: THREE.Scene, hud: HTMLElement, clock: ServerClock, level: Level, hooks: TrialHooks) {
     this.scene = scene;
-    this.clock = clock;
-    this.level = level;
     this.hooks = hooks;
     this.tasks = level.course?.tasks ?? [];
     this.spells = new Spells(scene, clock, level.boxes);
@@ -108,29 +130,19 @@ export class Trial {
     this.heartsEl.hidden = true;
     hud.appendChild(this.heartsEl);
 
-
     for (const task of this.tasks) {
       if (task.kind === "orbs") {
         this.orbMeshes.set(
           task.id,
           task.points.map((p) => {
-            const m = new THREE.Mesh(new THREE.IcosahedronGeometry(0.42, 0), glowMat(task.color ?? "#ffe58a", 2.6));
+            const m = magicOrb(task.color ?? "#ffe58a", 0.34);
             m.position.set(...p);
             scene.add(m);
             return m;
           }),
         );
       } else if (task.kind === "runes") {
-        this.runeMeshes.set(
-          task.id,
-          task.points.map((p, i) => {
-            const m = new THREE.Mesh(new THREE.CircleGeometry(0.85, 28), new THREE.MeshBasicMaterial({ map: runeTexture(task.symbols[i], "#b48cff"), toneMapped: false }));
-            m.rotation.x = -Math.PI / 2;
-            m.position.set(p[0], p[1] + 0.03, p[2]);
-            scene.add(m);
-            return m;
-          }),
-        );
+        this.runes.set(task.id, task.points.map((p, i) => this.rune(p, task.symbols[i])));
       } else {
         this.boss = new BossView(scene, hud, clock, task.boss, task.home);
       }
@@ -138,14 +150,25 @@ export class Trial {
     if (this.tasks.length && level.course) {
       const f = level.course.finish;
       const size = [f.max[0] - f.min[0], 3.4, f.max[2] - f.min[2]];
-      this.seal = new THREE.Mesh(
-        new THREE.BoxGeometry(size[0], size[1], size[2]),
-        new THREE.MeshBasicMaterial({ color: "#b48cff", transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }),
-      );
+      this.seal = magic("barrier", { color: "#b48cff", size: 1 }, new THREE.BoxGeometry(size[0], size[1], size[2]));
+      this.seal.material.uniforms.fade.value = 0.42; // (the runes are inside it: you have to see them)
       this.seal.position.set((f.min[0] + f.max[0]) / 2, f.min[1] + size[1] / 2, (f.min[2] + f.max[2]) / 2);
       scene.add(this.seal);
+      place(this.seal);
     }
     this.renderTasks();
+  }
+
+  private rune(p: Vec3, symbol: string): Rune {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: runeTexture(symbol), color: IDLE, toneMapped: false, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    face.position.set(p[0], p[1] + 0.055, p[2]);
+    // Awake: light rises out of it.
+    const beam = magic("curtain", { color: "#b48cff", size: 0.84, height: 1.5, strength: 0.8 });
+    beam.position.set(p[0], p[1] + 0.05, p[2]);
+    beam.visible = false;
+    this.scene.add(face, beam);
+    place(beam);
+    return { face, beam, lit: false };
   }
 
   get hasBoss(): boolean {
@@ -193,7 +216,7 @@ export class Trial {
         const got = this.orbMeshes.get(t.id)!.filter((m) => !m.visible).length;
         text += ` (${got}/${t.points.length})`;
       } else if (t.kind === "runes") {
-        const got = this.runeMeshes.get(t.id)!.filter((m) => m.userData.lit).length;
+        const got = this.runes.get(t.id)!.filter((r) => r.lit).length;
         text += ` (${got}/${t.points.length})`;
       }
       row.textContent = `${done ? "✓" : "○"} ${text}`;
@@ -206,15 +229,15 @@ export class Trial {
   reset(): void {
     this.done.clear();
     for (const list of this.orbMeshes.values()) for (const m of list) m.visible = true;
-    for (const list of this.runeMeshes.values()) for (const m of list) this.lightRune(m, false);
+    for (const list of this.runes.values()) for (const r of list) this.light(r, false);
     this.hearts = 3;
     this.renderHearts();
     this.renderTasks();
   }
 
-  private lightRune(m: THREE.Mesh, on: boolean): void {
-    m.userData.lit = on;
-    (m.material as THREE.MeshBasicMaterial).color.set(on ? "#ffffff" : "#8a80a8").multiplyScalar(on && quality() === "ultra" ? 2.2 : 1);
+  private light(r: Rune, on: boolean): void {
+    r.lit = r.beam.visible = on;
+    r.face.material.color.set(on ? "#ffffff" : IDLE).multiplyScalar(on && quality() === "ultra" ? 2.2 : 1);
   }
 
   private renderHearts(): void {
@@ -239,13 +262,12 @@ export class Trial {
             m.visible = !got.has(i);
           });
         } else if (task.kind === "runes") {
-          const meshes = this.runeMeshes.get(task.id)!;
-          meshes.forEach((m, i) => {
-            if (got.has(i) && !m.userData.lit) {
+          this.runes.get(task.id)!.forEach((r, i) => {
+            if (got.has(i) && !r.lit) {
               sound.fx("checkpoint");
-              celebrate(m.position.toArray(), "#b48cff", "#ffffff", 0.6);
+              celebrate(r.face.position.toArray(), "#b48cff", "#ffffff", 0.6);
             }
-            this.lightRune(m, got.has(i));
+            this.light(r, got.has(i));
           });
           if (msg.wrong) {
             this.wrongUntil = performance.now() + 600;
@@ -296,10 +318,9 @@ export class Trial {
       });
     }
     const wrong = now < this.wrongUntil;
-    for (const list of this.runeMeshes.values()) {
-      for (const m of list) if (!m.userData.lit) (m.material as THREE.MeshBasicMaterial).color.set(wrong ? "#ff4a3d" : "#8a80a8");
+    for (const list of this.runes.values()) {
+      for (const r of list) if (!r.lit) r.face.material.color.set(wrong ? "#ff4a3d" : IDLE);
     }
-    if (this.seal?.visible) (this.seal.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.05 * Math.sin(time * 2.5);
     this.heartsEl.hidden = !this.boss?.fighting;
     this.boss?.update(ground);
     this.spells.update();

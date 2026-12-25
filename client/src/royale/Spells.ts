@@ -98,6 +98,39 @@ export function surfaceAt(p: Vec3, boxes: Box[], reach = 0.4): Vec3 | null {
   return best;
 }
 
+// What a spell in flight leaves behind it at one spot. size: its ball's (m);
+// n: counts up along the way.
+export function shed(stuff: StuffName, at: Vec3, size: number, core: string, edge: string, n: number): void {
+  switch (stuff) {
+    case "fire":
+      particles.emit({ at, kind: "fire", count: 1, color: core, color2: edge, burns: 0.7, solid: 0.6, speed: 0.5, spread: size * 0.6, up: 0.4, gravity: -1.5, size: size * 1.5, grow: 0.6, spin: 1.5, life: 0.38 });
+      if (n % 2 === 0) particles.emit({ at, kind: "smoke", count: 1, color: "#4a4340", color2: "#26211f", solid: 1, lit: 1, hot: 0.8, alpha: 0.5, speed: 0.3, spread: size * 0.5, gravity: -0.5, size: size * 1.3, grow: 2.4, spin: 0.6, life: 0.95 });
+      if (n % 3 === 0) sparks(at, "#fff0b8", edge, { count: 1, speed: 1.6, size: 0.035, life: 0.6, gravity: 4 });
+      break;
+    case "arcane":
+      particles.emit({ at, count: 1, color: core, color2: edge, speed: 0.25, spread: 0.14, wander: 0.15, size: 0.09, life: 0.5, grow: 0.3 });
+      if (n % 3 === 0) particles.emit({ at, kind: "wisp", count: 1, color: edge, speed: 0.4, spread: 0.1, size: 0.32, grow: 1.3, spin: 2, life: 0.5, alpha: 0.7 });
+      break;
+    case "frost":
+      particles.emit({ at, kind: "wisp", count: 1, color: "#bfe6ff", color2: "#7fbdf0", solid: 0.25, alpha: 0.3, speed: 0.3, spread: 0.14, gravity: 0.3, size: 0.3 + Math.random() * 0.25, grow: 2.2, spin: 1, life: 0.75 });
+      if (n % 3 === 0) particles.emit({ at, kind: "flake", count: 1, color: "#ffffff", color2: core, speed: 0.4, spread: 0.2, gravity: 0.8, wander: 0.2, size: 0.09, grow: 0.8, spin: 2, life: 0.8 });
+      break;
+    case "lightning":
+      sparks(at, "#ffffff", edge, { count: 1, speed: 2.2, size: 0.03, life: 0.25, gravity: 1 });
+      break;
+    case "holy":
+      particles.emit({ at, kind: "star", count: 1, color: core, color2: edge, speed: 0.3, spread: 0.22, gravity: -0.4, size: 0.14, grow: 0.4, life: 0.6 });
+      break;
+    case "hex":
+      particles.emit({ at, kind: "smoke", count: 1, color: "#3a1458", color2: "#150622", solid: 1, lit: 0.4, alpha: 0.6, speed: 0.3, spread: 0.14, size: 0.26, grow: 1.9, spin: 1, life: 0.65 });
+      if (n % 2 === 0) particles.emit({ at, count: 1, color: core, color2: edge, speed: 0.4, spread: 0.25, wander: 0.2, size: 0.08, life: 0.5 });
+      break;
+    case "nature":
+      particles.emit({ at, kind: "leaf", count: 1, color: "#8fd06a", color2: "#4a8a34", solid: 1, lit: 1, speed: 0.5, spread: 0.1, gravity: 1.6, drag: 1, wander: 0.2, size: 0.085, grow: 0.8, spin: 5, life: 0.7 });
+      break;
+  }
+}
+
 export class Spells {
   private clock: ServerClock;
   private boxes: Box[];
@@ -232,36 +265,7 @@ export class Spells {
       const p = projectileAt(f.spell, f.o, f.d, Math.max(0, f.shed - Math.random() * gap) / def.speed);
       const near = Math.exp(-f.shed / 3.5);
       const at: Vec3 = [p[0] + f.hand.x * near, p[1] + f.hand.y * near, p[2] + f.hand.z * near];
-      switch (look.stuff) {
-        case "fire": {
-          const r = def.radius;
-          particles.emit({ at, kind: "fire", count: 1, color: core, color2: edge, burns: 0.7, solid: 0.6, speed: 0.5, spread: r * 0.6, up: 0.4, gravity: -1.5, size: r * 1.5, grow: 0.6, spin: 1.5, life: 0.38 });
-          if (f.odd % 2 === 0) particles.emit({ at, kind: "smoke", count: 1, color: "#4a4340", color2: "#26211f", solid: 1, lit: 1, hot: 0.8, alpha: 0.5, speed: 0.3, spread: r * 0.5, gravity: -0.5, size: r * 1.3, grow: 2.4, spin: 0.6, life: 0.95 });
-          if (f.odd % 3 === 0) sparks(at, "#fff0b8", edge, { count: 1, speed: 1.6, size: 0.035, life: 0.6, gravity: 4 });
-          break;
-        }
-        case "arcane":
-          particles.emit({ at, count: 1, color: core, color2: edge, speed: 0.25, spread: 0.14, wander: 0.15, size: 0.09, life: 0.5, grow: 0.3 });
-          if (f.odd % 3 === 0) particles.emit({ at, kind: "wisp", count: 1, color: edge, speed: 0.4, spread: 0.1, size: 0.32, grow: 1.3, spin: 2, life: 0.5, alpha: 0.7 });
-          break;
-        case "frost":
-          particles.emit({ at, kind: "wisp", count: 1, color: "#bfe6ff", color2: "#7fbdf0", solid: 0.25, alpha: 0.3, speed: 0.3, spread: 0.14, gravity: 0.3, size: 0.3 + Math.random() * 0.25, grow: 2.2, spin: 1, life: 0.75 });
-          if (f.odd % 3 === 0) particles.emit({ at, kind: "flake", count: 1, color: "#ffffff", color2: core, speed: 0.4, spread: 0.2, gravity: 0.8, wander: 0.2, size: 0.09, grow: 0.8, spin: 2, life: 0.8 });
-          break;
-        case "lightning":
-          sparks(at, "#ffffff", edge, { count: 1, speed: 2.2, size: 0.03, life: 0.25, gravity: 1 });
-          break;
-        case "holy":
-          particles.emit({ at, kind: "star", count: 1, color: core, color2: edge, speed: 0.3, spread: 0.22, gravity: -0.4, size: 0.14, grow: 0.4, life: 0.6 });
-          break;
-        case "hex":
-          particles.emit({ at, kind: "smoke", count: 1, color: "#3a1458", color2: "#150622", solid: 1, lit: 0.4, alpha: 0.6, speed: 0.3, spread: 0.14, size: 0.26, grow: 1.9, spin: 1, life: 0.65 });
-          if (f.odd % 2 === 0) particles.emit({ at, count: 1, color: core, color2: edge, speed: 0.4, spread: 0.25, wander: 0.2, size: 0.08, life: 0.5 });
-          break;
-        case "nature":
-          particles.emit({ at, kind: "leaf", count: 1, color: "#8fd06a", color2: "#4a8a34", solid: 1, lit: 1, speed: 0.5, spread: 0.1, gravity: 1.6, drag: 1, wander: 0.2, size: 0.085, grow: 0.8, spin: 5, life: 0.7 });
-          break;
-      }
+      shed(look.stuff, at, def.radius, core, edge, f.odd);
     }
   }
 

@@ -7,11 +7,11 @@ import * as THREE from "three";
 import { type FieldInfo, fieldCenter, inField, TORNADO } from "../../../shared/src/abilities.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
-import { debris, dustRing, explosion, flames, flash, mark, shockwave, smoke, SPARKS, sparks } from "../graphics/effects.ts";
+import { debris, dustRing, flames, flash, mark, shockwave, smoke, SPARKS, sparks } from "../graphics/effects.ts";
 import { type Glow, lights } from "../graphics/lightPool.ts";
 import { magic, type MagicMesh, place, warmUp } from "../graphics/magic.ts";
+import { crash, Meteor } from "../graphics/meteor.ts";
 import { Particles, particles } from "../graphics/Particles.ts";
-import { ultra } from "../quality.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { Vines } from "./vines.ts";
 
@@ -22,7 +22,7 @@ type View = {
   born: number; // performance.now()
   glow: Glow | null;
   next: number; // when it sheds something again
-  rock?: THREE.Mesh;
+  meteor?: Meteor;
   vines?: Vines;
   cloud?: Particles;
 };
@@ -30,33 +30,8 @@ type View = {
 // The last of a spell: a pillar of light fading away.
 type Fading = { mesh: MagicMesh; start: number; ms: number };
 
-let rock: THREE.BufferGeometry | null = null;
-// A burning boulder: lumpy and dark, with fire in its cracks and white-hot in front.
-function meteorite(): THREE.BufferGeometry {
-  if (rock) return rock;
-  rock = new THREE.IcosahedronGeometry(1, 5);
-  const p = rock.getAttribute("position");
-  const colors = new Float32Array(p.count * 3);
-  const v = new THREE.Vector3();
-  const c = new THREE.Color();
-  const lump = (x: number, y: number, z: number, f: number) => Math.sin(x * f + 1.3) * Math.sin(y * f * 1.1 + 2.1) * Math.sin(z * f * 0.9 + 0.4);
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i);
-    const n = lump(v.x, v.y, v.z, 3.1) * 0.6 + lump(v.y, v.z, v.x, 6.7) * 0.35 + lump(v.z, v.x, v.y, 13) * 0.18;
-    const crack = Math.max(0, 1 - Math.abs(n) * 9); // where the lumps meet
-    const front = Math.max(0, -v.y * 0.8 + 0.1);
-    v.multiplyScalar(1 + n * 0.28 - crack * 0.05);
-    p.setXYZ(i, v.x, v.y, v.z);
-    c.set("#1c1512").lerp(new THREE.Color("#ff6a14"), Math.min(1, crack * 0.9 + front * 0.75)).lerp(new THREE.Color("#ffe6a0"), Math.max(0, front - 0.35) + crack * front);
-    c.toArray(colors, i * 3);
-  }
-  rock.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  rock.userData.shared = true;
-  return rock;
-}
-
 const FALL_MS = 700; // the meteor is in sight for this long
-const FROM = new THREE.Vector3(10, 40, -5);
+const FROM: Vec3 = [10, 40, -5]; // (from where it lands)
 
 export class Fields {
   private scene: THREE.Scene;
@@ -120,11 +95,7 @@ export class Fields {
       case "meteor":
         // The marked circle; the meteor falls into it as it ends (remove).
         add(magic("circle", { color: "#ff6a24", size: r }));
-        v.rock = new THREE.Mesh(meteorite(), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
-        if (ultra()) (v.rock.material as THREE.MeshBasicMaterial).color.setScalar(1.8);
-        v.rock.scale.setScalar(1.25);
-        v.rock.visible = false;
-        root.add(v.rock);
+        v.meteor = new Meteor(this.scene, info.p, FROM);
         shine("#ff8a3a", 0.8, 5, r * 2.2, 0.5);
         sound.fx("charge", { at: info.p, rate: 0.7 });
         break;
@@ -188,7 +159,7 @@ export class Fields {
     for (const m of v.magic) m.material.dispose();
     v.vines?.dispose();
     v.cloud?.dispose();
-    (v.rock?.material as THREE.Material | undefined)?.dispose();
+    v.meteor?.dispose();
     if (!over) return;
     const { info } = v;
     const [x, y, z] = info.p;
@@ -209,10 +180,7 @@ export class Fields {
       sound.fx("thunder", { at: info.p, volume: 0.7 });
       sound.fx("explosion", { at: info.p, volume: 0.5 });
     } else if (info.kind === "meteor") {
-      explosion(at, info.r * 0.9, [0, 1, 0]);
-      shockwave(info.p, info.r * 1.5, "#ffb35a", "#ff5a14", 0.5);
-      debris(at, "#4a3a32", "#241c18", { count: 26, speed: 6, up: 6, size: 0.2 });
-      mark(at, [0, 1, 0], "crack", "#ff6a1a", info.r * 2, 3);
+      crash(info.p, info.r);
       sound.fx("explosion", { at: info.p });
       sound.fx("rumble", { at: info.p });
     } else if (info.kind === "blackhole") {
@@ -288,14 +256,7 @@ export class Fields {
       if (info.kind === "smite" || info.kind === "meteor") v.magic[0].material.uniforms.done.value = 1 - left / info.ms;
       v.vines?.update(age);
       v.cloud?.update(_dt);
-      if (v.rock) {
-        // The rock falls in over the last 0.7 s.
-        const k = Math.min(1, left / FALL_MS);
-        v.rock.visible = left < FALL_MS;
-        v.rock.position.copy(FROM).multiplyScalar(k);
-        v.rock.position.y += 0.6;
-        v.rock.rotation.y += _dt * 3;
-      }
+      v.meteor?.update(left / FALL_MS, _dt);
       // Whatever it sheds, a fixed number of times a second.
       if (t < v.next) continue;
       v.next = Math.max(t, v.next + 50);
@@ -317,14 +278,6 @@ export class Fields {
       flames(at, SPARKS.fireball[0], "#ff4a10", { count: 2, ring: r * 0.86, spread: 0.3, speed: 0.2, up: 1.5, size: 0.6, life: 0.6 });
       particles.emit({ at, count: 2, color: "#ffb45a", color2: "#ff4a10", spread: r * 1.3, up: 2.6, speed: 0.3, gravity: -0.8, wander: 0.4, size: 0.07, life: 1.6, grow: 0.3 });
       if (Math.random() < 0.3) smoke(at, "#3b2f2a", "#171110", { count: 1, hot: 0.8, spread: r, up: 1.7, alpha: 0.5, size: 0.8, life: 1.7 });
-    } else if (info.kind === "meteor" && v.rock?.visible) {
-      const p: Vec3 = [x + v.rock.position.x, y + v.rock.position.y, z + v.rock.position.z];
-      const back = FROM.clone().normalize().multiplyScalar(9);
-      flames(p, SPARKS.fireball[0], SPARKS.fireball[1], { count: 9, spread: 1.6, speed: 1.5, dir: back, drag: 1, gravity: 0, size: 1.5, life: 0.4 });
-      smoke(p, "#4a4340", "#26211f", { count: 4, hot: 1.2, spread: 1.4, speed: 0.8, dir: back.clone().multiplyScalar(0.4), size: 1.4, life: 1.3 });
-      sparks(p, "#fff0b8", "#ff7a1a", { count: 6, spread: 1.2, speed: 3, dir: back, life: 0.7 });
-      v.glow?.pos.set(...p);
-      if (v.glow) Object.assign(v.glow, { intensity: 60, distance: 26 });
     } else if (info.kind === "meteor" || info.kind === "smite") {
       if (Math.random() < 0.7) particles.emit({ at, count: 1, color: info.kind === "smite" ? "#fff0b8" : "#ffb45a", color2: info.kind === "smite" ? "#ffc83a" : "#ff5a14", spread: r * 1.5, up: 1 + (1 - left / info.ms) * 3, gravity: -0.6, size: 0.08, life: 0.9 });
     } else if (info.kind === "blackhole") {

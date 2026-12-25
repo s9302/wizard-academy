@@ -1,6 +1,6 @@
 # Models
 
-The people, the castle, furniture, plants, crates and weapons are modeled in
+The people, monsters, the castle, furniture, plants and weapons are modeled in
 [Blender](https://www.blender.org) by the Python scripts here, not by hand:
 change a number, run the script, and the whole castle is rebuilt.
 
@@ -12,9 +12,11 @@ change a number, run the script, and the whole castle is rebuilt.
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
+| `monsters.py` | `monsters.pack` | Monsters and bosses |
+| `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh
-./build.sh            # every pack (about a minute)
+./build.sh            # every pack (a few minutes)
 ./build.sh castle     # just one
 ```
 
@@ -54,6 +56,16 @@ decides which joints move it. `lib/clothes.py` sews the outfits, `lib/hair.py`
 and `lib/hats.py` fit theirs to the head, and `lib/head.py` turns one face into
 eight expressions.
 
+Monsters are made of clay (`lib/clay.py`). A shape there isn't a list of corners
+but a rule: how far is this point from the surface? Two such rules can be
+blended, so an arm grows out of a shoulder without a seam, and anything can be
+pressed into them (a groove, an eye socket, wrinkles). At the end the clay is
+turned into triangles, many where it's detailed and few where it's flat, and
+each corner follows the joints nearest to it along the bones. `Beast` collects
+the clay and everything that sits on it: claws, teeth, fur, rags, armor.
+They look toward -z as well, and their joints have the names that
+`client/src/motion/` uses.
+
 Models are only what you see. What you bump into is still the plain boxes in
 `shared/src/levels/`, which the server and the bots know too: mark a box
 `invisible` where a model stands in its place.
@@ -77,3 +89,6 @@ them; a `~` in front shows the far version:
 ./preview.sh furniture.py chairs.png 'chair()' '~chair()'
 ./preview.sh people.py face.png 'person("smile", hair.short(), hats.classic())'
 ```
+
+People, weapons and monsters have viewers of their own that pose them:
+`/dev/people.html`, `/dev/held.html` and `/dev/creatures.html`.
