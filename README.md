@@ -908,6 +908,26 @@ what you bump into, stand on and hide behind. Three things turn them into places
 a map without playing it, run the dev server and open
 `/dev/level.html?level=canyon`.
 
+### Day and night
+
+On maps with a day sky (the academy, the pitch, the first trials, about half
+the arenas) time passes: 24 hours take 24 minutes, with sunrise at 5:30 and
+sunset at 20:30. Maps with a mood of their own (dusk, moonlight) keep it. The
+hour comes from the server's clock (`client/src/dayCycle.ts`), so it's the
+same for everyone in every room, and nothing extra is sent. It changes only
+how things look, not the game. The colors of each hour are in
+`client/src/Sky.ts`.
+
+```sh
+node client/scripts/day-cycle.ts   # the light never jumps, and sun and moon take turns
+```
+
+- **One light is both sun and moon.** It changes over while both are at the
+  horizon and it gives no light, so there's never a second shadow map.
+- **It moves twice a second**, and the kept shadows are drawn again then.
+- **The baked light follows** every 8 seconds (14 on Low). A background thread
+  remembers what each ray hit, so only the sun's share is worked out again.
+
 ### Spell effects
 
 Fire, smoke, sparks, ice and magic are drawn by code too:

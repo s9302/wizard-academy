@@ -159,20 +159,29 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
   const waterLine = land.water ? base - (land.lies === "beside" ? 0 : land.drop) + (land.waterAt ?? 0) : -Infinity;
   const heights = (x: number, z: number): number => base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift);
 
-  // The daylight on a surface that faces n, as the lit materials work it out.
+  // The sky's light on it all, as the lit materials work it out (it changes
+  // where time passes, so the sky's own colors are handed on, not copies).
   // (Ultra's film look brings out bright things: a little less there.)
-  const p = sky.preset;
-  const [above, below, sun] = [new THREE.Color(p.hemiSky), new THREE.Color(p.hemiGround), sky.sunColor];
   const bright = q === "ultra" ? 0.72 : 1;
-  const light = (n: THREE.Vector3, k: "r" | "g" | "b"): number =>
-    (bright * ((below[k] + (above[k] - below[k]) * (n.y * 0.5 + 0.5)) * p.hemi + sun[k] * p.sunIntensity * Math.max(0, n.dot(sky.sunDirection)))) / Math.PI;
+  const [above, below, sun] = [new THREE.Color(), new THREE.Color(), new THREE.Color()];
+  const relight = (): void => {
+    const l = sky.light;
+    above.copy(l.hemi).multiplyScalar((bright * l.hemiIntensity) / Math.PI);
+    below.copy(l.ground).multiplyScalar((bright * l.hemiIntensity) / Math.PI);
+    sun.copy(l.sun).multiplyScalar((bright * l.sunIntensity) / Math.PI);
+  };
+  relight();
 
   const uniforms = {
     uHorizon: { value: sky.horizon },
-    uTop: { value: new THREE.Color(p.top) },
-    uSun: { value: new THREE.Color(p.sun) },
-    uSunDir: { value: sky.sunDirection },
-    uFar: { value: p.stars && p.sunElevation > 20 ? 230 : 300 },
+    uTop: { value: sky.mood.top },
+    uSun: { value: sky.glow },
+    uSunDir: { value: sky.glowDirection },
+    uToLight: { value: sky.sunDirection },
+    uAbove: { value: above },
+    uBelow: { value: below },
+    uLight: { value: sun },
+    uFar: sky.haze,
     uDeep: { value: new THREE.Color(land.water ?? "#000") },
     uNoise: { value: noiseTexture() },
     time: waterTime,
@@ -236,7 +245,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
     if (land.water) c.lerp(sand, (1 - ramp(0.3, 1.8, deep[i])) * ramp(0.8, 0.95, v.y));
     if (trees > 0 && !land.clouds) c.lerp(wood, trees * 0.82);
     woods[i] = trees;
-    for (const [k, key] of (["r", "g", "b"] as const).entries()) col[i * 3 + k] = c[key] * light(v, key);
+    for (const [k, key] of (["r", "g", "b"] as const).entries()) col[i * 3 + k] = c[key];
   }
   g.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
   g.setAttribute("aMore", new THREE.BufferAttribute(new Float32Array([...deep].flatMap((h, i) => [Math.max(-9, Math.min(9, h)), woods[i]])), 2));
@@ -250,8 +259,9 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
         attribute vec2 aMore;
         varying vec3 vColor, vPos;
         varying vec2 vMore; // meters above the water, and how wooded it is
+        uniform vec3 uAbove, uBelow, uLight, uToLight;
         void main() {
-          vColor = aColor;
+          vColor = aColor * (mix(uBelow, uAbove, normal.y * 0.5 + 0.5) + uLight * max(0.0, dot(normal, uToLight)));
           vMore = aMore;
           vPos = position;
           gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
@@ -308,6 +318,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
     }),
   );
   ground.name = "outskirts";
+  if (sky.moves) ground.onBeforeRender = relight;
   ground.frustumCulled = false; // it's all around you
   ground.matrixAutoUpdate = false;
   ground.renderOrder = 80; // after everything that may stand in front of it, before the sky
@@ -339,7 +350,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
       attribute vec4 aAt; // where it stands, and how tall it is
       attribute vec4 aLook; // its color, and its turn
       uniform float time, uFar;
-      uniform vec3 uAbove, uBelow, uLight;
+      uniform vec3 uAbove, uBelow, uLight, uToLight;
       varying vec3 vColor;
       ${HAZE}
       void main() {
@@ -351,7 +362,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
         p.xz += vec2(0.05, 0.03) * position.y * sin(time * 0.9 + aAt.x * 0.2);
         // Dark inside and underneath, bright at the tips.
         float open = clamp(0.42 + 0.5 * position.y + 0.6 * length(position.xz), 0.0, 1.0);
-        vec3 lit = mix(uBelow, uAbove, n.y * 0.5 + 0.5) * open + uLight * max(0.0, dot(n, uSunDir) * 0.8 + 0.2) * open;
+        vec3 lit = mix(uBelow, uAbove, n.y * 0.5 + 0.5) * open + uLight * max(0.0, dot(n, uToLight) * 0.8 + 0.2) * open;
         vColor = hazed(aLook.rgb * lit, p - cameraPosition);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
@@ -363,12 +374,6 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
         #include <colorspace_fragment>
       }`,
   });
-  trees.uniforms = {
-    ...uniforms,
-    uAbove: { value: above.clone().multiplyScalar((bright * p.hemi) / Math.PI) },
-    uBelow: { value: below.clone().multiplyScalar((bright * p.hemi) / Math.PI) },
-    uLight: { value: sun.clone().multiplyScalar((bright * p.sunIntensity) / Math.PI) },
-  };
   const shapes = { pine: pineShape(q === "low" ? 3 : 6), round: roundShape() };
   // In four quarters, so those behind you aren't drawn.
   for (const kind of ["pine", "round"] as const) {

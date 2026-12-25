@@ -15,24 +15,35 @@
 // - how much of the sky it can see (rooms are dim, corners darken);
 // - the main direction that light comes from, and whether the sun shines there.
 //
+// Where the sun moves (Sky.ts), its part is worked out again every few
+// seconds. That's cheap: what each ray hits doesn't change, so it's remembered
+// (prepareLight), and only the adding up is redone (lightFrom).
+//
 // It runs in a background thread (bakeLight.worker.ts), so the game doesn't
 // stutter while it works. No three.js in here: just arrays and math.
 
-export type BakeJob = {
+export type SunLight = {
+  toSun: [number, number, number];
+  sunLight: [number, number, number];
+  skyLight: [number, number, number];
+};
+
+export type BakeJob = SunLight & {
   id: number;
+  keep?: boolean; // the sun moves here: SunJobs will follow
   // Per box: center xyz, half size xyz, rotation quaternion xyzw, palette index.
   boxes: Float32Array;
   palette: Float32Array; // r g b (linear) per color
   // Per light: position xyz, color x intensity rgb, reach in meters.
   lights: Float32Array;
-  toSun: [number, number, number];
-  sunLight: [number, number, number];
-  skyLight: [number, number, number];
   min: [number, number, number];
   max: [number, number, number];
   cells: number; // about how many grid cells to use
   blocks: number; // ...and how many little solid-or-empty blocks to run rays through
 };
+
+// The level of the last BakeJob, with the sun somewhere else.
+export type SunJob = SunLight & { id: number; of: number };
 
 export type BakeResult = {
   id: number;
@@ -47,7 +58,11 @@ export const BOX_STRIDE = 11;
 export const LIGHT_STRIDE = 7;
 const RAYS = 44; // looked along from each cell
 
-export function bakeLight(job: BakeJob): BakeResult {
+export const bakeLight = (job: BakeJob): BakeResult => ({ ...prepareLight(job)(job), id: job.id });
+
+// Everything that doesn't depend on where the sun is. Returns what works out
+// the rest.
+export function prepareLight(job: BakeJob): (light: SunLight) => Omit<BakeResult, "id"> {
   const span = [0, 1, 2].map((a) => job.max[a] - job.min[a]);
   const volume = span[0] * span[1] * span[2];
   const cell = Math.min(2.2, Math.max(0.8, Math.cbrt(volume / job.cells)));
@@ -60,16 +75,15 @@ export function bakeLight(job: BakeJob): BakeResult {
   // cell to the next: far from anything solid only one cell in eight is worked
   // out, and the ones between are filled in from those.
   const between = new Uint8Array(N);
-  const sun = new Float32Array(N);
-  const direct = new Float32Array(N * 3);
-  const dir = new Float32Array(N * 3); // sum of (brightness x direction)
-  const weight = new Float32Array(N); // sum of brightness
+  const lamps = new Float32Array(N * 3);
+  const lampDir = new Float32Array(N * 3); // sum of (brightness x direction)
+  const lampWeight = new Float32Array(N); // sum of brightness
   const [ox, oy, oz] = job.min;
   const luminance = (r: number, g: number, b: number) => r * 0.2126 + g * 0.7152 + b * 0.0722;
   const at = (i: number, j: number, k: number) => i + NX * (j + NY * k);
+  let open = 0; // how many cells are worked out
 
-  // First: which cells see the sun, and what each lamp gives them.
-  const [sx, sy, sz] = job.toSun;
+  // First: which cells matter, and what each lamp gives them.
   for (let k = 0; k < NZ; k++) {
     for (let j = 0; j < NY; j++) {
       for (let i = 0; i < NX; i++) {
@@ -84,15 +98,7 @@ export function bakeLight(job: BakeJob): BakeResult {
           continue;
         }
         valid[c] = 1;
-        // Four spots across the cell, so the edge of a shadow is soft.
-        let lit = 0;
-        for (let q = 0; q < 4; q++) {
-          const qx = x + (q & 1 ? 0.25 : -0.25) * cell;
-          const qz = z + (q & 2 ? 0.25 : -0.25) * cell;
-          if (solid.inside(qx, y, qz)) lit += 0.12;
-          else if (march(qx, y, qz, sx, sy, sz, 1e9) < 0) lit += 0.25;
-        }
-        sun[c] = Math.min(1, lit);
+        open++;
       }
     }
   }
@@ -126,15 +132,15 @@ export function bakeLight(job: BakeJob): BakeResult {
           if (e * lum < 0.004) continue;
           // Lamps sit on or in things: don't count the last bit of the way.
           if (d > 1.1 && march(x, y, z, dx / d, dy / d, dz / d, d - 0.9) >= 0) continue;
-          direct[c * 3] += r * e;
-          direct[c * 3 + 1] += g * e;
-          direct[c * 3 + 2] += b * e;
+          lamps[c * 3] += r * e;
+          lamps[c * 3 + 1] += g * e;
+          lamps[c * 3 + 2] += b * e;
           const w = lum * e;
           const inv = d > 0.01 ? w / d : 0;
-          dir[c * 3] += dx * inv;
-          dir[c * 3 + 1] += dy * inv;
-          dir[c * 3 + 2] += dz * inv;
-          weight[c] += w;
+          lampDir[c * 3] += dx * inv;
+          lampDir[c * 3 + 1] += dy * inv;
+          lampDir[c * 3 + 2] += dz * inv;
+          lampWeight[c] += w;
         }
       }
     }
@@ -147,7 +153,8 @@ export function bakeLight(job: BakeJob): BakeResult {
   const looks = Array.from({ length: 16 }, (_, q) => sphere(RAYS, q * 2.4));
   const skyTotal = looks[0].reduce((t, r) => t + skyWeight(r[1]), 0);
   const sky = new Float32Array(N);
-  const bounce = new Float32Array(N * 3);
+  const hits = new Int32Array(open * RAYS); // per ray: the cell it lands in x 256 + the color there; -1: nothing
+  let ray = 0;
   const perRay = (2 * Math.PI) / RAYS;
   for (let k = 0; k < NZ; k++) {
     for (let j = 0; j < NY; j++) {
@@ -161,6 +168,7 @@ export function bakeLight(job: BakeJob): BakeResult {
         const rays = looks[(i * 7 + j * 11 + k * 5) & 15];
         for (let q = 0; q < RAYS; q++) {
           const [rx, ry, rz] = rays[q];
+          hits[ray++] = -1;
           const hit = march(x, y, z, rx, ry, rz, 140);
           if (hit < 0) {
             if (hit === -1) seen += skyWeight(ry); // out of the level: open sky
@@ -173,103 +181,100 @@ export function bakeLight(job: BakeJob): BakeResult {
           const hi = Math.min(NX - 1, Math.max(0, Math.floor((x + rx * t) / cell)));
           const hj = Math.min(NY - 1, Math.max(0, Math.floor((y + ry * t) / cell)));
           const hk = Math.min(NZ - 1, Math.max(0, Math.floor((z + rz * t) / cell)));
-          const h = at(hi, hj, hk);
-          const lit = sun[h] * 0.6;
-          let sum = 0;
-          for (let a = 0; a < 3; a++) {
-            const arriving = job.sunLight[a] * lit + direct[h * 3 + a] * 0.5 + job.skyLight[a] * 0.12 * (lit > 0 ? 1 : 0);
-            const v = (arriving * job.palette[color * 3 + a] * perRay) / Math.PI;
-            bounce[c * 3 + a] += v;
-            sum += v * (a === 1 ? 0.7152 : a === 0 ? 0.2126 : 0.0722);
-          }
-          dir[c * 3] += rx * sum;
-          dir[c * 3 + 1] += ry * sum;
-          dir[c * 3 + 2] += rz * sum;
-          weight[c] += sum;
+          hits[ray - 1] = at(hi, hj, hk) * 256 + color;
         }
         sky[c] = seen / skyTotal;
       }
     }
   }
 
-  // The cells between: from the worked-out ones around them.
-  for (let k = 0, c = 0; k < NZ; k++) {
-    for (let j = 0; j < NY; j++) {
-      for (let i = 0; i < NX; i++, c++) {
-        if (!between[c]) continue;
-        let n = 0;
-        for (let q = 0; q < 8; q++) {
-          if ((q & 1 && !(i & 1)) || (q & 2 && !(j & 1)) || (q & 4 && !(k & 1))) continue;
-          const o = at((i & ~1) + (q & 1 ? 2 : 0), (j & ~1) + (q & 2 ? 2 : 0), (k & ~1) + (q & 4 ? 2 : 0));
-          if (!valid[o] || between[o]) continue;
-          n++;
-          sun[c] += sun[o];
-          sky[c] += sky[o];
-          weight[c] += weight[o];
-          for (let a = 0; a < 3; a++) {
-            direct[c * 3 + a] += direct[o * 3 + a];
-            bounce[c * 3 + a] += bounce[o * 3 + a];
-            dir[c * 3 + a] += dir[o * 3 + a];
+  const worked = valid.slice();
+  const openSky = sky.slice();
+  let sun: Float32Array | null = null;
+  let last = job.toSun;
+
+  // Then, for wherever the sun is: which cells it reaches, and the light that
+  // bounces around.
+  return (now) => {
+    const [sx, sy, sz] = now.toSun;
+    const fresh = new Float32Array(N);
+    valid.set(worked);
+    sky.set(openSky);
+    const direct = lamps.slice();
+    const dir = lampDir.slice();
+    const weight = lampWeight.slice();
+    const bounce = new Float32Array(N * 3);
+    for (let k = 0, c = 0; k < NZ; k++) {
+      for (let j = 0; j < NY; j++) {
+        for (let i = 0; i < NX; i++, c++) {
+          if (!worked[c]) continue;
+          const x = (i + 0.5) * cell;
+          const y = (j + 0.5) * cell;
+          const z = (k + 0.5) * cell;
+          // Four spots across the cell, so the edge of a shadow is soft.
+          let lit = 0;
+          for (let q = 0; q < 4; q++) {
+            const qx = x + (q & 1 ? 0.25 : -0.25) * cell;
+            const qz = z + (q & 2 ? 0.25 : -0.25) * cell;
+            if (solid.inside(qx, y, qz)) lit += 0.12;
+            else if (march(qx, y, qz, sx, sy, sz, 1e9) < 0) lit += 0.25;
           }
+          fresh[c] = Math.min(1, lit);
         }
-        if (!n) continue;
-        sun[c] /= n;
-        sky[c] /= n;
-        weight[c] /= n;
-        for (let a = 0; a < 3; a++) {
-          direct[c * 3 + a] /= n;
-          bounce[c * 3 + a] /= n;
-          dir[c * 3 + a] /= n;
+      }
+    }
+    // A sun that crept along: its light creeps too, instead of jumping from
+    // cell to cell. (The moon taking over from the sun is no creeping.)
+    if (sun && sx * last[0] + sy * last[1] + sz * last[2] > 0.985) for (let c = 0; c < N; c++) fresh[c] = sun[c] + (fresh[c] - sun[c]) * 0.4;
+    sun = fresh.slice();
+    last = now.toSun;
+    shine(now, fresh, direct, dir, weight, bounce);
+    return finish(fresh, direct, dir, weight, bounce);
+  };
+
+  // One bounce: what each ray hit sends back the light that falls on it.
+  function shine(now: SunLight, sun: Float32Array, direct: Float32Array, dir: Float32Array, weight: Float32Array, bounce: Float32Array): void {
+    let ray = 0;
+    for (let k = 0, c = 0; k < NZ; k++) {
+      for (let j = 0; j < NY; j++) {
+        for (let i = 0; i < NX; i++, c++) {
+          if (!worked[c]) continue;
+          const rays = looks[(i * 7 + j * 11 + k * 5) & 15];
+          for (let q = 0; q < RAYS; q++) {
+            const hit = hits[ray++];
+            if (hit < 0) continue;
+            const h = hit >> 8;
+            const color = hit & 255;
+            const lit = sun[h] * 0.6;
+            let sum = 0;
+            for (let a = 0; a < 3; a++) {
+              const arriving = now.sunLight[a] * lit + direct[h * 3 + a] * 0.5 + now.skyLight[a] * 0.12 * (lit > 0 ? 1 : 0);
+              const v = (arriving * job.palette[color * 3 + a] * perRay) / Math.PI;
+              bounce[c * 3 + a] += v;
+              sum += v * (a === 1 ? 0.7152 : a === 0 ? 0.2126 : 0.0722);
+            }
+            const [rx, ry, rz] = rays[q];
+            dir[c * 3] += rx * sum;
+            dir[c * 3 + 1] += ry * sum;
+            dir[c * 3 + 2] += rz * sum;
+            weight[c] += sum;
+          }
         }
       }
     }
   }
-  for (let c = 0; c < N; c++) if (between[c]) valid[c] = 1;
 
-  // Smooth out the graininess of looking in only so many directions. Walls
-  // aren't crossed: cells inside them don't count.
-  smooth(sky, 1);
-  smooth(bounce, 3);
-  function smooth(values: Float32Array, n: number): void {
-    const was = values.slice();
-    for (let k = 0; k < NZ; k++) {
+  function finish(sun: Float32Array, direct: Float32Array, dir: Float32Array, weight: Float32Array, bounce: Float32Array): Omit<BakeResult, "id"> {
+    // The cells between: from the worked-out ones around them.
+    for (let k = 0, c = 0; k < NZ; k++) {
       for (let j = 0; j < NY; j++) {
-        for (let i = 0; i < NX; i++) {
-          const c = at(i, j, k);
-          if (!valid[c]) continue;
-          for (let a = 0; a < n; a++) {
-            let sum = was[c * n + a] * 3;
-            let of = 3;
-            const add = (o: number, inside: boolean) => {
-              if (!inside || !valid[o]) return;
-              sum += was[o * n + a];
-              of++;
-            };
-            add(c - 1, i > 0);
-            add(c + 1, i < NX - 1);
-            add(c - NX, j > 0);
-            add(c + NX, j < NY - 1);
-            add(c - NX * NY, k > 0);
-            add(c + NX * NY, k < NZ - 1);
-            values[c * n + a] = sum / of;
-          }
-        }
-      }
-    }
-  }
-
-  // Cells inside walls get their neighbors' values, so surfaces next to them
-  // don't blend toward black.
-  for (let pass = 0; pass < 2; pass++) {
-    const was = valid.slice();
-    for (let k = 0; k < NZ; k++) {
-      for (let j = 0; j < NY; j++) {
-        for (let i = 0; i < NX; i++) {
-          const c = at(i, j, k);
-          if (was[c]) continue;
+        for (let i = 0; i < NX; i++, c++) {
+          if (!between[c]) continue;
           let n = 0;
-          const add = (o: number) => {
-            if (!was[o]) return;
+          for (let q = 0; q < 8; q++) {
+            if ((q & 1 && !(i & 1)) || (q & 2 && !(j & 1)) || (q & 4 && !(k & 1))) continue;
+            const o = at((i & ~1) + (q & 1 ? 2 : 0), (j & ~1) + (q & 2 ? 2 : 0), (k & ~1) + (q & 4 ? 2 : 0));
+            if (!valid[o] || between[o]) continue;
             n++;
             sun[c] += sun[o];
             sky[c] += sky[o];
@@ -279,15 +284,8 @@ export function bakeLight(job: BakeJob): BakeResult {
               bounce[c * 3 + a] += bounce[o * 3 + a];
               dir[c * 3 + a] += dir[o * 3 + a];
             }
-          };
-          if (i > 0) add(c - 1);
-          if (i < NX - 1) add(c + 1);
-          if (j > 0) add(c - NX);
-          if (j < NY - 1) add(c + NX);
-          if (k > 0) add(c - NX * NY);
-          if (k < NZ - 1) add(c + NX * NY);
+          }
           if (!n) continue;
-          valid[c] = 1;
           sun[c] /= n;
           sky[c] /= n;
           weight[c] /= n;
@@ -299,19 +297,95 @@ export function bakeLight(job: BakeJob): BakeResult {
         }
       }
     }
-  }
+    for (let c = 0; c < N; c++) if (between[c]) valid[c] = 1;
 
-  const light = new Uint16Array(N * 4);
-  const from = new Uint8Array(N * 4);
-  for (let c = 0; c < N; c++) {
-    for (let a = 0; a < 3; a++) {
-      light[c * 4 + a] = toHalf(direct[c * 3 + a] + bounce[c * 3 + a]);
-      from[c * 4 + a] = Math.round(((weight[c] > 0 ? dir[c * 3 + a] / weight[c] : 0) * 0.5 + 0.5) * 255);
+    // Smooth out the graininess of looking in only so many directions. Walls
+    // aren't crossed: cells inside them don't count.
+    smooth(sky, 1);
+    smooth(bounce, 3);
+    function smooth(values: Float32Array, n: number): void {
+      const was = values.slice();
+      for (let k = 0; k < NZ; k++) {
+        for (let j = 0; j < NY; j++) {
+          for (let i = 0; i < NX; i++) {
+            const c = at(i, j, k);
+            if (!valid[c]) continue;
+            for (let a = 0; a < n; a++) {
+              let sum = was[c * n + a] * 3;
+              let of = 3;
+              const add = (o: number, inside: boolean) => {
+                if (!inside || !valid[o]) return;
+                sum += was[o * n + a];
+                of++;
+              };
+              add(c - 1, i > 0);
+              add(c + 1, i < NX - 1);
+              add(c - NX, j > 0);
+              add(c + NX, j < NY - 1);
+              add(c - NX * NY, k > 0);
+              add(c + NX * NY, k < NZ - 1);
+              values[c * n + a] = sum / of;
+            }
+          }
+        }
+      }
     }
-    light[c * 4 + 3] = toHalf(sky[c]);
-    from[c * 4 + 3] = Math.round(sun[c] * 255);
+
+    // Cells inside walls get their neighbors' values, so surfaces next to them
+    // don't blend toward black.
+    for (let pass = 0; pass < 2; pass++) {
+      const was = valid.slice();
+      for (let k = 0; k < NZ; k++) {
+        for (let j = 0; j < NY; j++) {
+          for (let i = 0; i < NX; i++) {
+            const c = at(i, j, k);
+            if (was[c]) continue;
+            let n = 0;
+            const add = (o: number) => {
+              if (!was[o]) return;
+              n++;
+              sun[c] += sun[o];
+              sky[c] += sky[o];
+              weight[c] += weight[o];
+              for (let a = 0; a < 3; a++) {
+                direct[c * 3 + a] += direct[o * 3 + a];
+                bounce[c * 3 + a] += bounce[o * 3 + a];
+                dir[c * 3 + a] += dir[o * 3 + a];
+              }
+            };
+            if (i > 0) add(c - 1);
+            if (i < NX - 1) add(c + 1);
+            if (j > 0) add(c - NX);
+            if (j < NY - 1) add(c + NX);
+            if (k > 0) add(c - NX * NY);
+            if (k < NZ - 1) add(c + NX * NY);
+            if (!n) continue;
+            valid[c] = 1;
+            sun[c] /= n;
+            sky[c] /= n;
+            weight[c] /= n;
+            for (let a = 0; a < 3; a++) {
+              direct[c * 3 + a] /= n;
+              bounce[c * 3 + a] /= n;
+              dir[c * 3 + a] /= n;
+            }
+          }
+        }
+      }
+    }
+
+    const light = new Uint16Array(N * 4);
+    const from = new Uint8Array(N * 4);
+    for (let c = 0; c < N; c++) {
+      for (let a = 0; a < 3; a++) {
+        light[c * 4 + a] = toHalf(direct[c * 3 + a] + bounce[c * 3 + a]);
+        from[c * 4 + a] = Math.round(((weight[c] > 0 ? dir[c * 3 + a] / weight[c] : 0) * 0.5 + 0.5) * 255);
+      }
+      light[c * 4 + 3] = toHalf(sky[c]);
+      from[c * 4 + 3] = Math.round(sun[c] * 255);
+    }
+    return { size: [NX, NY, NZ], min: [ox, oy, oz], cell, light, from };
   }
-  return { id: job.id, size: [NX, NY, NZ], min: [ox, oy, oz], cell, light, from };
 }
 
 const skyWeight = (up: number) => (up > 0 ? 0.35 + 0.65 * up : 0);

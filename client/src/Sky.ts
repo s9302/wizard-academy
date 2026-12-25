@@ -7,11 +7,17 @@
 // camera, so you can never reach its edge. Its color is worked out per pixel
 // by a small shader from the direction you're looking. The clouds are part of
 // it: layers of noise on a flat ceiling high above, lit from the sun's side.
+//
+// Some maps have one hour of the day forever; on the others time passes
+// (dayCycle.ts). The colors and directions in here then change a little every
+// frame. Whoever needs them keeps the object itself, not a copy.
 
 import * as THREE from "three";
+import { hasDays, hourAt, isMoonlit, lightFrom, momentAt, moonPath, skyDirection, type SkyMoment, strength, sunPath } from "./dayCycle.ts";
 import { SKY_LAST } from "./graphics/drawOrder.ts";
 import { noiseTexture } from "./graphics/noiseTexture.ts";
 import { swapLook } from "./graphics/textures.ts";
+import type { Level } from "../../shared/src/levels/types.ts";
 
 export type SkyStyle = "day" | "dusk" | "golden" | "night";
 
@@ -32,7 +38,7 @@ type Preset = {
   fog: [number, number]; // near and far, meters
 };
 
-const PRESETS: Record<SkyStyle, Preset> = {
+const PRESETS: Record<SkyStyle | "dawn", Preset> = {
   day: {
     top: "#2f6fd6",
     horizon: "#cfe4f7",
@@ -80,6 +86,23 @@ const PRESETS: Record<SkyStyle, Preset> = {
     sunIntensity: 2.6,
     fog: [70, 280],
   },
+  // Just before the sun is up: pink and cool. (Only passed through.)
+  dawn: {
+    top: "#37508f",
+    horizon: "#f3b7a4",
+    ground: "#7a6478",
+    sun: "#ffc890",
+    sunElevation: 6,
+    sunAzimuth: 100,
+    sunLight: "#ffc7a0",
+    cloud: "#f9cdc8",
+    hemiSky: "#c3c4ec",
+    hemiGround: "#4a4a5c",
+    hemi: 1.2,
+    sunIntensity: 2.2,
+    stars: true,
+    fog: [55, 240],
+  },
   // Moonlit: deep blue, stars, cool light.
   night: {
     top: "#060a24",
@@ -100,25 +123,105 @@ const PRESETS: Record<SkyStyle, Preset> = {
 };
 
 const DOME_RADIUS = 450;
+const TURN_MS = 500; // the light moves this often (each time, all shadows are drawn anew)
+const MOON = "#e4ebff";
+
+type Mood = {
+  top: THREE.Color;
+  horizon: THREE.Color;
+  ground: THREE.Color;
+  cloud: THREE.Color;
+  sun: THREE.Color; // its disc
+  sunLight: THREE.Color;
+  hemiSky: THREE.Color;
+  hemiGround: THREE.Color;
+  hemi: number;
+  sunIntensity: number;
+  cover: number; // how thin a cloud may be (lower: more clouds)
+  stars: number;
+  near: number; // the fog's
+  far: number;
+  haze: number; // how far off the land outside fades
+  pictures: THREE.Vector3; // which of the OpenGameArt skies: day, morning, night
+};
+
+const COLORS = ["top", "horizon", "ground", "cloud", "sun", "sunLight", "hemiSky", "hemiGround"] as const;
+const NUMBERS = ["hemi", "sunIntensity", "cover", "stars", "near", "far", "haze"] as const;
+
+function moodOf(style: SkyStyle | "dawn"): Mood {
+  const p = PRESETS[style];
+  const low = p.sunElevation < 20;
+  return {
+    ...(Object.fromEntries(COLORS.map((k) => [k, new THREE.Color(p[k])])) as Record<(typeof COLORS)[number], THREE.Color>),
+    hemi: p.hemi,
+    sunIntensity: p.sunIntensity,
+    cover: p.stars ? 0.5 : 0.56,
+    stars: p.stars ? (low ? 0.45 : 1) : 0,
+    near: p.fog[0],
+    far: p.fog[1],
+    haze: p.stars && !low ? 230 : 300,
+    pictures: new THREE.Vector3(+(style === "day"), +(style !== "day" && style !== "night"), +(style === "night")),
+  };
+}
 
 export class Sky {
-  readonly sunDirection: THREE.Vector3;
-  readonly sunColor: THREE.Color;
+  // Where the light with the shadows comes from (the sun, or the moon), and
+  // what it is.
+  readonly sunDirection = new THREE.Vector3();
+  readonly light = { toSun: this.sunDirection, sun: new THREE.Color(), sunIntensity: 0, hemi: new THREE.Color(), ground: new THREE.Color(), hemiIntensity: 0 };
+  readonly mood: Mood; // right now
   readonly horizon: THREE.Color;
-  readonly preset: Preset;
-  private dome: THREE.Mesh;
+  // The glow in the sky, for what fades into it: where it is, and its color.
+  readonly glowDirection = new THREE.Vector3();
+  readonly glow = new THREE.Color();
+  readonly daylight = { value: 1 }; // 1 by day, less in the dark: for things that light themselves (water)
+  readonly haze = { value: 300 };
+  readonly moves: boolean; // does time pass here?
+  turned = true; // did the light move this frame?
+  jumped = false; // ...from the sun to the moon, or back?
+  hour = 12;
+  pinned: number | null = null; // for tests and pictures: always this hour
+  private moments: Record<SkyMoment, Mood> | null = null;
+  private moonlit = false;
+  private step = NaN;
+  private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
+  private fog: THREE.Fog;
   private time = { value: Math.random() * 500 };
+  private toSun = new THREE.Vector3();
+  private toMoon = new THREE.Vector3(0, -1, 0);
+  private sunGlow = new THREE.Color();
+  private moonGlow = new THREE.Color(0, 0, 0);
+  private moonUp = { value: 0 };
+  private cloudLit = new THREE.Vector2();
+  private cover = { value: 0 };
+  private starlight = { value: 0 };
+  private clouds: boolean;
 
   // The dome and clouds go into `parent` (the level's group, so they go when
-  // the level does); the fog is set on the scene.
-  constructor(parent: THREE.Object3D, scene: THREE.Scene, style: SkyStyle, clouds: boolean) {
+  // the level does); the fog is set on the scene. now: the server's clock.
+  constructor(parent: THREE.Object3D, scene: THREE.Scene, level: Level, clouds: boolean, now: number) {
+    const style = level.skyStyle ?? "day";
+    this.moves = hasDays(level);
+    this.clouds = clouds;
     const p = PRESETS[style];
-    const el = THREE.MathUtils.degToRad(p.sunElevation);
-    const az = THREE.MathUtils.degToRad(p.sunAzimuth);
-    this.sunDirection = new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el)).normalize();
-    this.sunColor = new THREE.Color(p.sunLight);
-    this.horizon = new THREE.Color(p.horizon);
-    this.preset = p;
+    const mood = (this.mood = moodOf(style));
+    this.horizon = mood.horizon;
+    if (this.moves) {
+      // (At night the "sun" in the list is the moon: the real one goes down
+      // the color it was at dusk.)
+      const dusk = moodOf("dusk");
+      const night = { ...moodOf("night"), sun: dusk.sun, sunLight: dusk.sunLight, sunIntensity: dusk.sunIntensity };
+      this.moments = { night, dawn: moodOf("dawn"), golden: moodOf("golden"), day: moodOf("day"), dusk };
+    } else {
+      skyDirection(this.sunDirection, p.sunElevation, p.sunAzimuth);
+      this.toSun.copy(this.sunDirection);
+      this.glowDirection.copy(this.sunDirection);
+      this.sunGlow.copy(mood.sun);
+      this.glow.copy(mood.sun);
+      this.light.sun.copy(mood.sunLight);
+      this.light.sunIntensity = mood.sunIntensity;
+      this.cloudLit.set(this.toSun.x, this.toSun.z).setLength(0.22);
+    }
 
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(DOME_RADIUS, 32, 16),
@@ -127,14 +230,20 @@ export class Sky {
         depthWrite: false,
         fog: false,
         uniforms: {
-          top: { value: new THREE.Color(p.top) },
-          horizon: { value: new THREE.Color(p.horizon) },
-          ground: { value: new THREE.Color(p.ground) },
-          sunColor: { value: new THREE.Color(p.sun) },
-          sunDir: { value: this.sunDirection },
-          cloudColor: { value: new THREE.Color(p.cloud) },
-          cloudCover: { value: clouds ? (p.stars ? 0.5 : 0.56) : 0 },
-          starlight: { value: clouds && p.stars ? (p.sunElevation < 20 ? 0.45 : 1) : 0 },
+          top: { value: mood.top },
+          horizon: { value: mood.horizon },
+          ground: { value: mood.ground },
+          sunColor: { value: mood.sun },
+          sunDir: { value: this.toSun },
+          sunGlow: { value: this.sunGlow },
+          moonColor: { value: new THREE.Color(MOON) },
+          moonDir: { value: this.toMoon },
+          moonGlow: { value: this.moonGlow },
+          moonUp: this.moonUp,
+          cloudColor: { value: mood.cloud },
+          cloudLit: { value: this.cloudLit },
+          cloudCover: this.cover,
+          starlight: this.starlight,
           time: this.time,
           uNoise: { value: noiseTexture() },
         },
@@ -145,8 +254,10 @@ export class Sky {
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 top, horizon, ground, sunColor, sunDir, cloudColor;
-          uniform float cloudCover, starlight, time;
+          uniform vec3 top, horizon, ground, sunColor, sunDir, moonColor, moonDir, cloudColor;
+          uniform vec2 cloudLit;
+          uniform vec3 sunGlow, moonGlow;
+          uniform float cloudCover, starlight, moonUp, time;
           uniform sampler2D uNoise;
           varying vec3 vDir;
           // Stars: space cut into cells, a few of which hold one.
@@ -175,20 +286,29 @@ export class Sky {
             float h = d.y;
             // Pale near the horizon, deep blue overhead; a soft band below.
             vec3 sky = h > 0.0 ? mix(horizon, top, pow(h, 0.55)) : mix(horizon, ground, pow(min(-h * 4.0, 1.0), 0.7));
-            float s = max(dot(d, normalize(sunDir)), 0.0);
-            sky += sunColor * (pow(s, 6.0) * 0.18 + pow(s, 64.0) * 0.35); // glow around the sun
-            sky = mix(sky, sunColor * 1.15, smoothstep(0.9993, 0.9997, s)); // the sun's disc
-            if (starlight > 0.0 && h > 0.0) sky += vec3(0.95, 0.93, 1.0) * stars(d) * starlight * min(1.0, h * 3.0);
+            float s = max(dot(d, sunDir), 0.0);
+            float m = max(dot(d, moonDir), 0.0);
+            // The glow around the sun and the moon, and their discs.
+            sky += sunGlow * (pow(s, 6.0) * 0.18 + pow(s, 64.0) * 0.35) + moonGlow * (pow(m, 6.0) * 0.12 + pow(m, 90.0) * 0.3);
+            sky = mix(sky, sunColor * 1.15, smoothstep(0.9993, 0.9997, s) * smoothstep(-0.02, 0.0, h));
+            float moon = smoothstep(0.99925, 0.9994, m) * smoothstep(-0.02, 0.01, h) * moonUp;
+            if (starlight > 0.0 && h > 0.0) sky += vec3(0.95, 0.93, 1.0) * stars(d) * starlight * min(1.0, h * 3.0) * (1.0 - moon);
+            if (moon > 0.0) {
+              // Its gray seas.
+              vec3 off = (d - moonDir) * 26.0;
+              float seas = smoothstep(0.42, 0.68, texture2D(uNoise, vec2(dot(off, normalize(vec3(moonDir.z, 0.0, -moonDir.x))), off.y) * 0.35 + 0.37).g);
+              sky = mix(sky, moonColor * (1.12 - 0.34 * seas), moon);
+            }
             if (cloudCover > 0.0 && h > 0.015) {
               vec2 p = d.xz / (h + 0.12);
               float thick = clouds(p);
               float cover = smoothstep(cloudCover - 0.08, cloudCover + 0.14, thick);
               if (cover > 0.0) {
                 // Less cloud toward the sun means this side is lit.
-                float toward = clouds(p + normalize(sunDir.xz + 1e-4) * 0.22);
+                float toward = clouds(p + cloudLit);
                 float lit = clamp(0.62 + (thick - toward) * 3.2 - smoothstep(cloudCover, cloudCover + 0.3, thick) * 0.3, 0.0, 1.0);
                 vec3 shade = mix(mix(top, horizon, 0.62) * 0.8, cloudColor * 1.04, lit);
-                shade += sunColor * pow(s, 12.0) * (1.0 - cover * 0.6) * 0.5; // glowing edges by the sun
+                shade += (sunGlow * pow(s, 12.0) + moonGlow * pow(m, 16.0) * 0.6) * (1.0 - cover * 0.6) * 0.5; // glowing edges by the sun
                 sky = mix(sky, shade, cover * smoothstep(0.015, 0.16, h) * 0.94);
               }
             }
@@ -201,57 +321,137 @@ export class Sky {
     this.dome.frustumCulled = false;
     parent.add(this.dome);
     scene.background = null;
-    scene.fog = new THREE.Fog(this.horizon, p.fog[0], p.fog[1]);
+    scene.fog = this.fog = new THREE.Fog(this.horizon, mood.near, mood.far);
+    this.pass(now);
 
-    // The OpenGameArt look: Kenney's sky panorama (with its own clouds), and
-    // a sun flare, or the moon at night, where the light comes from.
+    // The OpenGameArt look: Kenney's sky panoramas (with their own clouds),
+    // and a sun flare and a moon.
     swapLook([this.dome], (a) => {
-      const kind = style === "night" ? "night" : style === "day" ? "day" : "morning";
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(DOME_RADIUS, 48, 24),
-        new THREE.MeshBasicMaterial({ map: a.sky[kind], side: THREE.BackSide, depthWrite: false, fog: false }),
+        new THREE.ShaderMaterial({
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+          uniforms: { day: { value: a.sky.day }, morning: { value: a.sky.morning }, night: { value: a.sky.night }, share: { value: mood.pictures } },
+          vertexShader: /* glsl */ `
+            varying vec2 vUv;
+            void main() {
+              vUv = uv;
+              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            }`,
+          fragmentShader: /* glsl */ `
+            uniform sampler2D day, morning, night;
+            uniform vec3 share;
+            varying vec2 vUv;
+            void main() {
+              gl_FragColor = vec4(texture2D(day, vUv).rgb * share.x + texture2D(morning, vUv).rgb * share.y + texture2D(night, vUv).rgb * share.z, 1.0);
+              #include <tonemapping_fragment>
+              #include <colorspace_fragment>
+            }`,
+        }),
       );
       sphere.renderOrder = SKY_LAST;
       sphere.frustumCulled = false;
-      const night = style === "night";
-      const orb = new THREE.Sprite(
-        new THREE.SpriteMaterial({
-          map: night ? a.moon : a.sun,
-          blending: night ? THREE.NormalBlending : THREE.AdditiveBlending,
-          color: night ? "#ffffff" : p.sun,
-          depthWrite: false,
-          fog: false,
-          toneMapped: false,
-        }),
-      );
-      orb.scale.setScalar(DOME_RADIUS * (night ? 0.13 : 0.3));
-      orb.renderOrder = -1;
-      orb.frustumCulled = false;
-      parent.add(sphere, orb);
-      this.oga = { sphere, orb };
-      return [sphere, orb];
+      const orb = (map: THREE.Texture, blending: THREE.Blending, size: number): THREE.Sprite => {
+        const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map, blending, depthWrite: false, fog: false, toneMapped: false }));
+        sprite.scale.setScalar(DOME_RADIUS * size);
+        sprite.renderOrder = -1;
+        sprite.frustumCulled = false;
+        return sprite;
+      };
+      const sun = orb(a.sun, THREE.AdditiveBlending, 0.3);
+      const moon = orb(a.moon, THREE.NormalBlending, 0.13);
+      parent.add(sphere, sun, moon);
+      this.oga = { sphere, sun, moon };
+      return [sphere, sun, moon];
     });
   }
 
-  private oga: { sphere: THREE.Mesh; orb: THREE.Sprite } | null = null;
+  private oga: { sphere: THREE.Mesh; sun: THREE.Sprite; moon: THREE.Sprite } | null = null;
+
+  // The sky at this moment (ms on the server's clock).
+  private pass(now: number): void {
+    const { mood, light } = this;
+    this.turned = this.jumped = false;
+    if (this.moments) {
+      const hour = (this.hour = this.pinned ?? hourAt(now));
+      const { from, to, k } = momentAt(hour);
+      const [a, b] = [this.moments[from], this.moments[to]];
+      for (const c of COLORS) mood[c].copy(a[c]).lerp(b[c], k);
+      for (const n of NUMBERS) mood[n] = a[n] + (b[n] - a[n]) * k;
+      mood.pictures.copy(a.pictures).lerp(b.pictures, k);
+
+      const [sun, moon] = [sunPath(hour), moonPath(hour)];
+      skyDirection(this.toSun, sun.elevation, sun.azimuth);
+      skyDirection(this.toMoon, moon.elevation, moon.azimuth);
+      // The sky still glows for a while where the sun went down.
+      const [sunGlow, moonGlow] = [THREE.MathUtils.smoothstep(sun.elevation, -14, 0), THREE.MathUtils.smoothstep(moon.elevation, 14, 26)];
+      this.sunGlow.copy(mood.sun).multiplyScalar(sunGlow);
+      this.moonGlow.set(PRESETS.night.sun).multiplyScalar(moonGlow);
+      this.moonUp.value = THREE.MathUtils.smoothstep(moon.elevation, 0, 9);
+      this.glowDirection.copy(sunGlow > 0 ? this.toSun : this.toMoon);
+      this.glow.copy(sunGlow > 0 ? this.sunGlow : this.moonGlow);
+      // Clouds are lit from the sun's side, then from nowhere, then the moon's.
+      const [s, m] = [THREE.MathUtils.smoothstep(sun.elevation, -14, 4), THREE.MathUtils.smoothstep(moon.elevation, 14, 26)];
+      const [sl, ml] = [Math.hypot(this.toSun.x, this.toSun.z), Math.hypot(this.toMoon.x, this.toMoon.z)];
+      this.cloudLit.set((this.toSun.x / sl) * s + (this.toMoon.x / ml) * m, (this.toSun.z / sl) * s + (this.toMoon.z / ml) * m).multiplyScalar(0.22);
+
+      // The light itself moves in small steps.
+      const step = this.pinned ?? Math.floor(now / TURN_MS);
+      if (step !== this.step) {
+        this.step = step;
+        const at = this.pinned ?? hourAt(step * TURN_MS);
+        const moonlit = isMoonlit(at);
+        this.turned = true;
+        this.jumped = moonlit !== this.moonlit;
+        this.moonlit = moonlit;
+        lightFrom(this.sunDirection, moonlit ? moonPath(at) : sunPath(at));
+      }
+      light.sun.copy(mood.sunLight);
+      light.sunIntensity = mood.sunIntensity * strength(sun.elevation);
+      if (this.moonlit) {
+        light.sun.set(PRESETS.night.sunLight);
+        light.sunIntensity = PRESETS.night.sunIntensity * strength(moon.elevation);
+      }
+      this.daylight.value = Math.min(1, 0.3 + 0.7 * Math.max(0, (mood.hemi - PRESETS.night.hemi) / (PRESETS.dusk.hemi - PRESETS.night.hemi)));
+    }
+    light.hemi.copy(mood.hemiSky);
+    light.ground.copy(mood.hemiGround);
+    light.hemiIntensity = mood.hemi;
+    this.haze.value = mood.haze;
+    this.cover.value = this.clouds ? mood.cover : 0;
+    this.starlight.value = this.clouds ? mood.stars : 0;
+    this.fog.color.copy(mood.horizon);
+    this.fog.near = mood.near;
+    this.fog.far = mood.far;
+  }
 
   // The sky as a reflection map (Ultra): what shiny surfaces mirror. The
   // caller disposes it.
-  reflection(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
+  reflection(generator: THREE.PMREMGenerator): THREE.WebGLRenderTarget {
     const scene = new THREE.Scene();
     scene.add(new THREE.Mesh(this.dome.geometry, this.dome.material));
-    const generator = new THREE.PMREMGenerator(renderer);
-    const target = generator.fromScene(scene, 0, 1, DOME_RADIUS * 2);
-    generator.dispose();
-    return target;
+    return generator.fromScene(scene, 0, 1, DOME_RADIUS * 2);
   }
 
-  update(camera: THREE.Camera, dt: number): void {
+  // now: the server's clock.
+  update(camera: THREE.Camera, dt: number, now: number): void {
+    if (this.moves) this.pass(now);
     this.dome.position.copy(camera.position);
     if (this.oga) {
-      this.oga.sphere.position.copy(camera.position);
-      this.oga.orb.position.copy(camera.position).addScaledVector(this.sunDirection, DOME_RADIUS * 0.85);
+      const { sphere, sun, moon } = this.oga;
+      sphere.position.copy(camera.position);
+      // (On a map where it's always night, the light is the moon.)
+      const night = !this.moves && this.mood.pictures.z > 0;
+      const [toSun, toMoon] = [this.toSun, night ? this.toSun : this.toMoon];
+      sun.position.copy(camera.position).addScaledVector(toSun, DOME_RADIUS * 0.85);
+      moon.position.copy(camera.position).addScaledVector(toMoon, DOME_RADIUS * 0.85);
+      sun.material.color.copy(night ? BLACK : this.sunGlow);
+      moon.material.opacity = night ? 1 : this.moonUp.value;
     }
     this.time.value += dt;
   }
 }
+
+const BLACK = new THREE.Color(0, 0, 0);
