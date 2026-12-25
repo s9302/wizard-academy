@@ -1,23 +1,20 @@
-// The battle royale's storm: a tall glowing wall around the safe circle, and
+// The battle royale's storm: a tall wall of clouds around the safe circle, and
 // a white ring on the ground showing where the next circle will be.
 
 import * as THREE from "three";
 import { stormCircle } from "../../../shared/src/combat.ts";
 import type { ZoneState } from "../../../shared/src/protocol.ts";
+import { magic, type MagicMesh, place } from "../graphics/magic.ts";
 
 const WALL_HEIGHT = 40;
 
 export class Storm {
   private zone: ZoneState | null = null;
-  private wall: THREE.Mesh<THREE.CylinderGeometry, THREE.MeshBasicMaterial>;
+  private wall: MagicMesh;
   private next: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
 
   constructor(scene: THREE.Scene) {
-    this.wall = new THREE.Mesh(
-      new THREE.CylinderGeometry(1, 1, WALL_HEIGHT, 64, 1, true),
-      new THREE.MeshBasicMaterial({ color: "#b04dff", transparent: true, opacity: 0.28, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
-    );
-    this.wall.position.y = WALL_HEIGHT / 2 - 2;
+    this.wall = magic("storm", { color: "#8a4bff", size: 1, height: WALL_HEIGHT });
     this.next = new THREE.Mesh(
       new THREE.RingGeometry(0.985, 1, 96),
       new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.7, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
@@ -57,10 +54,9 @@ export class Storm {
     this.next.visible = !!c && !!this.zone && this.zone.to[2] > 0 && this.zone.to[2] < c[2] - 0.1;
     if (!c || !this.zone) return;
     const r = Math.max(c[2], 0.05);
-    this.wall.position.x = c[0];
-    this.wall.position.z = c[1];
-    this.wall.scale.set(r, 1, r);
-    this.wall.material.opacity = 0.22 + 0.06 * Math.sin(now / 300);
+    this.wall.position.set(c[0], -2, c[1]);
+    this.wall.scale.set(r, WALL_HEIGHT, r);
+    place(this.wall);
     const [nx, nz, nr] = this.zone.to;
     this.next.position.x = nx;
     this.next.position.z = nz;

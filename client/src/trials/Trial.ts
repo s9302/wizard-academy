@@ -12,7 +12,7 @@ import type { Level, Task } from "../../../shared/src/levels/types.ts";
 import type { ClientMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import { BossView, glowMat } from "../bosses/BossView.ts";
-import { particles } from "../graphics/Particles.ts";
+import { blink, celebrate } from "../graphics/effects.ts";
 import { Spells } from "../royale/Spells.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { quality } from "../quality.ts";
@@ -225,7 +225,7 @@ export class Trial {
           this.orbMeshes.get(task.id)!.forEach((m, i) => {
             const take = got.has(i) && m.visible;
             if (take) {
-              particles.emit({ at: m.position, count: 40, color: task.color ?? "#ffe58a", color2: "#ffffff", speed: 4, life: 0.8, size: 0.2 });
+              celebrate(m.position.toArray(), task.color ?? "#ffe58a");
               sound.fx("ward");
             }
             m.visible = !got.has(i);
@@ -235,7 +235,7 @@ export class Trial {
           meshes.forEach((m, i) => {
             if (got.has(i) && !m.userData.lit) {
               sound.fx("checkpoint");
-              particles.emit({ at: m.position, count: 20, color: "#b48cff", color2: "#ffffff", up: 2, speed: 1, life: 0.8, size: 0.15 });
+              celebrate(m.position.toArray(), "#b48cff", "#ffffff", 0.6);
             }
             this.lightRune(m, got.has(i));
           });
@@ -248,7 +248,8 @@ export class Trial {
           this.done.add(task.id);
           sound.fx("levelUp");
           if (this.tasks.every((t) => this.done.has(t.id)) && this.seal) {
-            particles.emit({ at: this.seal.position, count: 80, color: "#b48cff", color2: "#ffffff", speed: 5, life: 1.2, size: 0.25 });
+            blink(this.seal.position.toArray(), "#e2ccff", "#7a35ff");
+            celebrate(this.seal.position.toArray(), "#b48cff", "#ffffff", 2.5);
             sound.fx("portal");
           }
         }
@@ -296,7 +297,7 @@ export class Trial {
   }
 
   dispose(): void {
-    this.spells.clear();
+    this.spells.dispose();
     this.taskEl.remove();
     this.heartsEl.remove();
     this.boss?.dispose();

@@ -782,6 +782,29 @@ plain boxes in `shared/src/levels/`. Colors and patterns (stone, wood, cloth)
 are drawn by the graphics card (`graphics/surface.ts`), so there are almost no
 picture files to download.
 
+### Spell effects
+
+Fire, smoke, sparks, ice and magic are drawn by code too:
+
+- **Particles** (`graphics/Particles.ts`) are small pictures, painted once
+  when you arrive (`graphics/effectAtlas.ts`). The game only says how each one
+  starts: where, how fast, what pulls on it. The graphics card works out where
+  it has got to since, so an explosion costs nothing after the moment it goes
+  off, and thousands of particles are drawn in two calls.
+- **Recipes** (`graphics/effects.ts`) stack them in layers. An explosion is a
+  flash, a blast ring, rolling fire, smoke, sparks, stones and a scorch mark,
+  each at its own speed.
+- **Spells in flight** are all drawn in one call (`graphics/Comets.ts`);
+  arrows, knives, thorns and ice are solid (`royale/darts.ts`).
+- **Magic that stays a while** (`graphics/magic.ts`): rune circles, the
+  Tornado, the Null Zone's dome, the storm's wall, barriers. The Black Hole
+  follows each line of sight as gravity bends it, so you see the glowing disc
+  behind it, too.
+
+With the dev server running, open `/dev/effects.html` and call, say,
+`show({ play: ["hit fireball", "field tornado 4 5"] })` in the browser's
+console to see effects frame by frame.
+
 ### What keeps it running smoothly
 
 A browser game is held back by the number of separate things it asks the

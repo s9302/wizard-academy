@@ -39,6 +39,10 @@ const uniforms = {
   // How far it has faded in (0..1), a grid cell's size, and how much of the
   // sky's light even the darkest corner gets (so nothing is pitch black).
   uWorldOn: { value: new THREE.Vector3(0, 1, 0.34) },
+  // For what floats in the air (AIR_LIGHT): the open sky's light, and the sun's.
+  uAirSky: { value: new THREE.Color(1, 1, 1) },
+  uAirSun: { value: new THREE.Color(1, 1, 1) },
+  uToSun: { value: new THREE.Vector3(0, 1, 0) },
 };
 
 const DECLARE = /* glsl */ `
@@ -68,6 +72,30 @@ WorldSpot worldSpotAt( vec3 viewPos, vec3 viewNormal ) {
 	s.sky = mix( 1.0, mix( uWorldOn.z, 1.0, a.a ), uWorldOn.x );
 	s.sun = mix( 1.0, b.a, uWorldOn.x );
 	return s;
+}
+`;
+
+// The same for smoke, dust and other things without a surface of their own, to
+// use in a hand-written shader's vertex part: how much light reaches a spot
+// from all around it, and how much from the sun. (Divide by pi, as for a wall.)
+export const AIR_LIGHT = /* glsl */ `
+uniform highp sampler3D uWorldLight;
+uniform highp sampler3D uWorldFrom;
+uniform vec3 uWorldMin;
+uniform vec3 uWorldInv;
+uniform vec3 uWorldOn;
+uniform vec3 uAirSky;
+uniform vec3 uAirSun;
+uniform vec3 uToSun;
+void airLight( vec3 p, out vec3 around, out vec3 sun ) {
+  around = uAirSky;
+  sun = uAirSun;
+  vec3 t = ( p - uWorldMin ) * uWorldInv;
+  if ( uWorldOn.x <= 0.0 || any( lessThan( t, vec3( 0.0 ) ) ) || any( greaterThan( t, vec3( 1.0 ) ) ) ) return;
+  vec4 a = textureLod( uWorldLight, t, 0.0 );
+  float sky = mix( 1.0, mix( uWorldOn.z, 1.0, a.a ), uWorldOn.x );
+  around = mix( vec3( dot( uAirSky, vec3( 0.3, 0.59, 0.11 ) ) ), uAirSky, sky ) * sky + a.rgb * 0.6 * uWorldOn.x;
+  sun *= mix( 1.0, textureLod( uWorldFrom, t, 0.0 ).a, uWorldOn.x );
 }
 `;
 
@@ -122,7 +150,7 @@ export function withWorldLight(shader: { uniforms: Record<string, { value: unkno
 // really indoors, they have more to do.
 const LAMPS = 1.7;
 
-type Sky = { toSun: THREE.Vector3; sun: THREE.Color; sunIntensity: number; hemi: THREE.Color; hemiIntensity: number };
+type Sky = { toSun: THREE.Vector3; sun: THREE.Color; sunIntensity: number; hemi: THREE.Color; hemiIntensity: number; ground?: THREE.Color };
 
 class WorldLight {
   private lights: FixedLight[] = [];
@@ -148,6 +176,9 @@ class WorldLight {
   // Everything's been added: work it out. `gone` says which boxes aren't
   // there for this player (barriers they've opened).
   bake(level: Level, sky: Sky, gone: (box: Box) => boolean): void {
+    uniforms.uAirSky.value.copy(sky.hemi).lerp(sky.ground ?? sky.hemi, 0.35).multiplyScalar(sky.hemiIntensity);
+    uniforms.uAirSun.value.copy(sky.sun).multiplyScalar(sky.sunIntensity);
+    uniforms.uToSun.value.copy(sky.toSun).normalize();
     const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves");
     const key = `${level.id}:${quality()}:${boxes.length}:${this.lights.length}`;
     const ready = this.done.get(key);

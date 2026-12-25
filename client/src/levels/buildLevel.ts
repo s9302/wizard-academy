@@ -9,6 +9,7 @@ import * as THREE from "three";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { requirementText, UNLOCKS } from "../../../shared/src/unlocks.ts";
 import { Sign } from "./Sign.ts";
+import { magic, place } from "../graphics/magic.ts";
 import { worldLight } from "../graphics/worldLight.ts";
 import type { LevelParts } from "./parts.ts";
 import { plant } from "./plants.ts";
@@ -30,14 +31,10 @@ function addCollider(world: RAPIER.World, box: Box): void {
 
 // A magic barrier: see-through, its own mesh.
 function addBarrier(parent: THREE.Object3D, box: Box): void {
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(...box.size),
-    // forceSinglePass: three.js would otherwise draw see-through two-sided
-    // things twice, and check their shader again both times.
-    new THREE.MeshBasicMaterial({ color: box.color, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
-  );
+  const mesh = magic("barrier", { color: box.color, size: 1 }, new THREE.BoxGeometry(...box.size));
   mesh.applyMatrix4(boxMatrix(box));
   parent.add(mesh);
+  place(mesh);
 }
 
 // The light a glowing block sheds: one lamp for something small, a row of

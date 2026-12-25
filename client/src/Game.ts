@@ -30,7 +30,9 @@ import { StoryCard } from "./StoryCard.ts";
 import { addDecor, type Decor, onGrass } from "./levels/Decor.ts";
 import { levelParts } from "./levels/parts.ts";
 import { Governor } from "./graphics/Governor.ts";
+import { blessing, blink, launch } from "./graphics/effects.ts";
 import { LightPool, lights } from "./graphics/lightPool.ts";
+import { magicTime } from "./graphics/magic.ts";
 import { Crowd, hideMeshes, Occlusion } from "./graphics/occlusion.ts";
 import { discard, keepShaders, openScreen } from "./graphics/screen.ts";
 import { setStill, shadowsMoved } from "./graphics/shadowCache.ts";
@@ -405,7 +407,7 @@ export class Game {
     this.still = parts.still;
     worldLight.bake(
       level,
-      { toSun: this.sky.sunDirection, sun: this.sun.color, sunIntensity: this.sun.intensity, hemi: this.hemi.color, hemiIntensity: this.hemi.intensity },
+      { toSun: this.sky.sunDirection, sun: this.sun.color, sunIntensity: this.sun.intensity, hemi: this.hemi.color, ground: this.hemi.groundColor, hemiIntensity: this.hemi.intensity },
       (box) => !!box.gate && unlocked.has(box.gate),
     );
     this.sunAt = null;
@@ -534,7 +536,6 @@ export class Game {
     this.camera.updateProjectionMatrix();
     this.postfx?.setPixelRatio(ratio);
     this.postfx?.setSize(w, h);
-    this.particleSystem.resize(h * ratio, this.camera.fov);
   }
 
   // The frames-per-second counter, when it's on.
@@ -594,7 +595,7 @@ export class Game {
       case "warp":
         // A teleporter: a flash where they left and where they arrive.
         for (const at of [msg.from, msg.to]) {
-          particles.emit({ at, count: 40, color: "#5ac8ff", color2: "#ffffff", speed: 3, up: 1, spread: 0.6, life: 0.7, size: 0.2 });
+          blink(at, "#c8ecff", "#1f8fff", "#142a3c");
           sound.fx("portal", { at: msg.id === this.myId ? null : at, volume: 0.6 });
         }
         break;
@@ -729,7 +730,7 @@ export class Game {
       return;
     }
     sound.fx("blink", { at, rate: kind === "haste" ? 1.5 : 1.1 });
-    if (at) particles.emit({ at, count: 35, color, color2: "#ffffff", speed: 3, up: 2, life: 0.7, size: 0.18 });
+    if (at) blessing(at, "#ffffff", color);
     if (!mine) {
       this.remotes.glow(id, color, ms);
       return;
@@ -1057,7 +1058,7 @@ export class Game {
     if (e.padded) {
       sound.fx("charge", { volume: 0.6, rate: 1.4 });
       const p = this.player.position;
-      particles.emit({ at: [p.x, p.y - 0.8, p.z], count: 30, color: "#7dffb0", color2: "#ffffff", speed: 3, up: 2, life: 0.6, size: 0.18 });
+      launch([p.x, p.y - 0.85, p.z], "#7dffb0");
     }
     if (e.climbing && Math.random() < dt * 3) sound.play("wood0", { volume: 0.25, rate: 1.3 });
     this.player.events = { jumped: false, dashed: false, landed: 0, walked: 0, padded: false, climbing: false };
@@ -1175,6 +1176,7 @@ export class Game {
     this.updateSelf(pos, dt);
     this.moveSun(pos);
     worldLight.update(dt);
+    magicTime.value = (performance.now() / 1000) % 3600;
     this.sky.update(this.camera, dt);
     this.movementSounds(dt);
 
