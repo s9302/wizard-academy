@@ -1,12 +1,14 @@
 // Checks accounts: registration rules, login, generic errors, cookie
 // tampering, CSRF protections, that the game needs an account, logout, the
 // login rate limit, and (if DATABASE_URL is set) that only argon2id hashes
-// are stored. Uses a fresh random username each run.
+// are stored, each with its own random salt. Uses fresh random usernames each
+// run.
 //
 //   GAME_PIN=... [DATABASE_URL=...] node server/scripts/accounts-check.ts http://localhost:3000
 //
 // Run it last against a test server: the rate-limit check locks your IP out
-// of logging in for 15 minutes.
+// of logging in for 15 minutes. With PGlite as the test database, start it with
+// --max-connections=8 (its default of 1 is taken by the server).
 
 import pg from "pg";
 import WebSocket from "ws";
@@ -42,6 +44,7 @@ async function api(path: string, body?: object, extra: Record<string, string> = 
 }
 
 const user = `acct_${Math.random().toString(36).slice(2, 8)}`;
+const twin = `twin_${Math.random().toString(36).slice(2, 8)}`; // same password as user
 const password = "a fine long password";
 
 check("bad username rejected", (await api("/api/register", { username: "a b<c>", password })).status === 400);
@@ -104,12 +107,22 @@ const out = await api("/api/logout", {}, {}, both);
 check("logout clears the account cookie", out.status === 200 && /wa_account=;/.test(out.setCookie) && /Max-Age=0/.test(out.setCookie));
 
 if (process.env.DATABASE_URL) {
+  const twinReg = await api("/api/register", { username: twin, password });
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
   await db.connect();
-  const { rows } = await db.query("SELECT password_hash FROM accounts WHERE username = $1", [user]);
+  const hashOf = async (username: string): Promise<string> =>
+    (await db.query("SELECT password_hash FROM accounts WHERE username = $1", [username])).rows[0]?.password_hash ?? "";
+  const hash = await hashOf(user);
+  const twinHash = await hashOf(twin);
   await db.end();
-  const hash: string = rows[0]?.password_hash ?? "";
   check("only an argon2id hash is stored", hash.startsWith("$argon2id$") && !hash.includes(password), hash.slice(0, 30) + "...");
+  // Stored as "$argon2id$v=19$m=...,p=...,t=...$<salt>$<hash>".
+  const [salt, twinSalt] = [hash, twinHash].map((h) => Buffer.from(h.split("$")[4] ?? "", "base64"));
+  check(
+    "each password gets its own random salt (same password, different hash)",
+    twinReg.status === 201 && salt.length >= 16 && twinSalt.length >= 16 && !salt.equals(twinSalt) && hash !== twinHash,
+    `${salt.length}-byte salts`,
+  );
 }
 
 let limited = false;
