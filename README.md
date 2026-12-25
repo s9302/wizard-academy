@@ -795,6 +795,14 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   that watch you go by. Where a flight stands follows from the server's clock,
   so everybody sees the same (`shared/src/levels/movingStairs.ts`).
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
+- **The Schoolroom Wing**, along the east side of both, three rooms to a floor.
+  Ground floor: Defence Against the Dark Arts, **the teachers' lounge** and
+  Transfiguration. First: History of Magic, Music and Ancient Runes. Second:
+  Arithmancy, Muggle Studies, and a room nobody uses, with a mirror in it. On
+  the roof: Divination, in a tower of its own, and the astronomers' telescopes.
+  Come in from the Grand Staircase (any landing), the East Range or the lawn.
+  The stair at its north end goes all the way up and, unlike the others, stays
+  where it is.
 - **Ravenhand's tower**, across the High Bridge from the top of the stairs (or
   by the pad in the courtyard, which takes you as far as the bridge). Its door
   has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
@@ -830,7 +838,9 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 
 How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
-  `academy*.ts` files next to it each build one part.
+  `academy*.ts` files next to it each build one part. (`academySchool.ts` is
+  the Schoolroom Wing's walls and stair, `academySchoolRooms.ts` what's in its
+  rooms, and `client/src/levels/blackboards.ts` what's on their blackboards.)
 - **The test of courage**: its rules are in `shared/src/levels/courage.ts`,
   among them the path the fire carries you along. The client moves you
   (`client/src/levels/Courage.ts`, drawn by `courageLooks.ts`). The server
@@ -866,17 +876,18 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-43 people live in the castle, all by names you may know, and each has a day of
-their own: breakfast in the Great Hall, Potions with Professor Snape or Charms
-with Professor Flitwick, practice on the broom pitch, the library, dinner, an
-evening by the fire in their common room, and bed. At night Mr. Filch does his
+50 people live in the castle, all by names you may know, and each has a day of
+their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
+with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
+evening by the fire in their common room, and bed. The teachers have their
+lounge, and Astronomy is after dark, up on the roof. At night Mr. Filch does his
 rounds, and two Weasleys do theirs. A day takes 24 minutes (see [Day and
 night](#day-and-night)), so an hour of it is a minute. Walk up and press **E**:
 what they say depends on what they're doing.
 
 - **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
   this seat in Potions, to learn". Names, looks and lines are in
-  `shared/src/npcs.ts`.
+  `shared/src/npcs.ts` (`at`: what they say in a certain place).
 - **Where someone is follows from the server's clock alone**
   (`npcs/routines.ts`), so everyone sees the same castle, and the server
   doesn't know they exist. `npcs/Residents.ts` draws them: they stop when you

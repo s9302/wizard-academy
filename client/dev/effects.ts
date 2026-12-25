@@ -30,6 +30,7 @@ import { Fields } from "../src/royale/Fields.ts";
 import { Pickups } from "../src/royale/Pickups.ts";
 import { Spells } from "../src/royale/Spells.ts";
 import type { ServerClock } from "../src/ServerClock.ts";
+import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
 export type Sheet = {
@@ -77,13 +78,13 @@ async function build(o: Sheet): Promise<void> {
   camera = new THREE.PerspectiveCamera(50, 1, 0.1, 900);
   pool = new LightPool(scene);
   lights.set(pool);
-  sky = new Sky(scene, scene, o.sky ?? "golden", true);
-  const sun = new THREE.DirectionalLight(sky.sunColor, sky.preset.sunIntensity);
+  sky = devSky(scene, o.sky ?? "golden");
+  const sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
   sun.position.copy(sky.sunDirection).multiplyScalar(60);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 140 });
-  const hemi = new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi);
+  const hemi = new THREE.HemisphereLight(sky.light.hemi, sky.light.ground, sky.light.hemiIntensity);
   scene.add(sun, sun.target, hemi);
   const level = { id: `stage ${o.sky}`, boxes: [...BOXES, PERSON] } as unknown as Level;
   const still = new StaticBatch("preview");
@@ -299,7 +300,7 @@ async function show(o: Sheet): Promise<string> {
   camera.position.set(...(o.eye ?? [0.8, 2.3, 6.5]));
   camera.lookAt(...(o.look ?? [0, 1.1, 0]));
   camera.updateMatrixWorld();
-  sky.update(camera, 0.016);
+  sky.update(camera, 0.016, 0);
   const step = 1 / 60;
   const spent: number[] = [];
   for (const [row, name] of o.play.entries()) {

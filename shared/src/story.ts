@@ -143,6 +143,39 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
       "Fourth: Mr. Filch, our caretaker, has asked me to say that the fruit in the larder corridor is not to be tickled. Fifth: tuck in!",
     ],
   },
+  staffroom: {
+    title: "The teachers' notices",
+    lines: [
+      "WHOEVER is borrowing my good cauldron: I know who you are, I know what you made in it, and it was adequate. (S.S.)",
+      "Biscuit rota. Monday: Filius. Tuesday: Pomona. Wednesday: NOT Hagrid. We have only just had the table mended.",
+      "Would Professor Binns kindly use the door. It isn't that we mind the wall. It's that he comes through it while people are eating.",
+      "The wardrobe stays SHUT until Thursday's lesson. It has already been Minerva's exam results, and nobody enjoyed it. (R.L.)",
+    ],
+  },
+  boggart: {
+    title: "The rattling wardrobe",
+    lines: [
+      "Something inside goes quiet when you come near. Then it knocks. Twice, politely.",
+      "You're nearly sure that it's only trying to work out what you're most afraid of. The door bulges. It has had an idea.",
+      "A note is pinned to it: \"Third-years only, one at a time, and think of something FUNNY. Prof. R. J. Lupin.\"",
+    ],
+  },
+  mirror: {
+    title: "The tall old mirror",
+    lines: [
+      "Words run round the frame: \"wonk uoy tahw ton, tnaw uoy tahw wohs I\". It takes you a moment.",
+      "It's you in there, all right. But you've finished all nine trials, everyone you like is standing behind you, and your hat fits.",
+      "Someone has scratched into the wood, low down, about where you'd sit: \"Go to dinner. It will still be here tomorrow. That's the trouble with it. (A.D.)\"",
+    ],
+  },
+  crystal: {
+    title: "The crystal ball",
+    lines: [
+      "Fog. More fog. A shape, in the fog! It's your own nose, upside down.",
+      "Wait. There is something after all: a tall door, a long fall, and somebody running very fast with something following. It may be Trial VII. It may be a Tuesday.",
+      "It clears for a moment, and you see it quite plainly: you, walking down a great many stairs.",
+    ],
+  },
   garden: {
     title: "A note in the Spell Garden",
     lines: [

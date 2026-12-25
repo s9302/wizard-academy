@@ -45,6 +45,8 @@ export type View = {
   time?: number; // s, for what swims in the lake
   vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
   test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Liondor's test: as it looks at that moment (rides, roars: for how many seconds so far)
+  hour?: number; // the time of day (0 to 24)
+  now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
 };
 
@@ -92,25 +94,29 @@ function build(o: View): void {
   parts = levelParts(level.id);
   buildLevel(root, { createCollider: () => {} } as never, level, parts, unlocked);
   decor = fancy() ? addDecor(root, level) : null;
-  sky = new Sky(root, scene, level.skyStyle ?? "day", fancy());
+  sky = new Sky(root, scene, level, fancy(), o.now ?? 0);
+  if (o.hour !== undefined) {
+    sky.pinned = o.hour;
+    sky.update(camera, 0, o.now ?? 0);
+  }
   addOutskirts(root, level, sky);
-  sun.color.copy(sky.sunColor);
-  sun.intensity = sky.preset.sunIntensity;
+  sun.color.copy(sky.light.sun);
+  sun.intensity = sky.light.sunIntensity;
   sun.castShadow = o.sun ?? true;
   const r = o.range ?? 40;
   Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 200 });
   sun.shadow.mapSize.setScalar(o.shadow ?? 2048);
   if (ultra()) {
     softenShadow(sun.shadow);
-    scene.environment = sky.reflection(renderer).texture;
+    scene.environment = sky.reflection(new THREE.PMREMGenerator(renderer)).texture;
     scene.environmentIntensity = 0.6;
     post = new PostFX(renderer, scene, camera);
   }
-  hemi.color.set(sky.preset.hemiSky);
-  hemi.groundColor.set(sky.preset.hemiGround);
-  hemi.intensity = sky.preset.hemi;
+  hemi.color.copy(sky.light.hemi);
+  hemi.groundColor.copy(sky.light.ground);
+  hemi.intensity = sky.light.hemiIntensity;
   addFeatures(root, level, parts);
-  props = addProps(root, level, parts, { sunDir: sky.sunDirection, sky: sky.horizon });
+  props = addProps(root, level, parts, { sunDir: sky.sunDirection, sky: sky.horizon, daylight: sky.daylight });
   if (level.courage) {
     const nothing = () => {};
     courage = new Courage({ createCollider: () => ({ setEnabled: nothing }) } as never, level.courage, { caught: nothing, landed: nothing, blown: nothing, grounded: nothing }, false);
@@ -125,12 +131,12 @@ function build(o: View): void {
   parts.glow.build(root);
   parts.clear.build(root, sky.sunDirection, sky.horizon);
   parts.flames.build(root);
-  worldLight.bake(level, { toSun: sky.sunDirection, sun: sun.color, sunIntensity: sun.intensity, hemi: hemi.color, hemiIntensity: hemi.intensity }, (b) => !!b.gate && unlocked.has(b.gate));
+  worldLight.bake(level, sky.light, (b) => !!b.gate && unlocked.has(b.gate));
   if (o.people) npcs = new Npcs(scene, level);
 }
 
 async function view(o: View): Promise<string> {
-  const key = `${o.level}|${o.quality}|${o.people}|${o.unlocked}|${o.range}`;
+  const key = `${o.level}|${o.quality}|${o.people}|${o.unlocked}|${o.range}|${o.hour}`;
   const t0 = performance.now();
   if (made && made !== key) throw new Error("reload the page to see another level");
   if (!made) {
@@ -160,7 +166,7 @@ async function view(o: View): Promise<string> {
   const feet = new THREE.Vector3(x, y + 0.9, z);
   for (let i = 0; i < 60; i++) decor?.update(1, camera, feet);
   for (let i = 0; i < 4; i++) worldLight.update(1);
-  sky.update(camera, 0.016);
+  sky.update(camera, 0.016, o.now ?? 0);
   for (let i = 0; i < 60; i++) props.update(1 + i * 0.05, 0.05, camera); // (the portraits are painted one a frame)
   parts.flames.update(1.3);
   parts.still.update(camera.position);
@@ -172,7 +178,10 @@ async function view(o: View): Promise<string> {
     if (v) serpent.hear({ t: "vigil", by: 1, p: v.p, from: t, until: t + (v.of ?? 13) * 1000 }, t);
     for (let s = 0; s < (v?.s ?? 0); s += 1 / 60) serpent.update(t + s * 1000, 1 / 60, false);
   }
-  npcs?.update(1.3, 0.016, feet);
+  if (npcs) {
+    if (npcs.residents) npcs.residents.pinned = o.now ?? 0;
+    for (let i = 0; i < 40; i++) npcs.update(1.3 + i * 0.03, 0.03, feet, o.now ?? 0);
+  }
   if (courage && looks) {
     const t = o.test ?? {};
     courage.brave = !!t.brave;

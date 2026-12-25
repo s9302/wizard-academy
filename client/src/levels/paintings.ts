@@ -3,6 +3,7 @@
 // Classroom's blackboard, house crests and common-room notice boards. Each
 // is drawn once, from a seeded random, so it looks the same for everyone.
 
+import { chalkBoard } from "./blackboards.ts";
 import { HOUSES } from "../../../shared/src/houses.ts";
 
 const HOUSE_BY_NAME = Object.fromEntries(Object.values(HOUSES).map((h) => [h.name, h]));
@@ -147,7 +148,7 @@ export function painting(subject: string, caption: string, accent: string | unde
   const key = `${subject}|${caption}|${accent}|${aspect.toFixed(2)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const H = 256;
+  const H = subject.startsWith("blackboard:") ? 416 : 256; // (to be read)
   const W = Math.round(H * aspect);
   const c = document.createElement("canvas");
   c.width = W;
@@ -200,6 +201,11 @@ export function painting(subject: string, caption: string, accent: string | unde
     }
   };
 
+  if (subject.startsWith("blackboard:")) {
+    chalkBoard(g, subject.slice("blackboard:".length), W, H, rand);
+    cache.set(key, c);
+    return c;
+  }
   switch (subject) {
     case "portrait": {
       // Someone in a wizard's hat, half-length, against a dark drape.
@@ -406,13 +412,21 @@ export function painting(subject: string, caption: string, accent: string | unde
       // The name goes on the plaque below (the caption).
       break;
     }
+    case "staffnotices":
     case "notices": {
       // A cork board with notes pinned up (the caption is the house's name).
       g.fillStyle = "#a8794a";
       g.fillRect(0, 0, W, H);
       g.fillStyle = "rgba(0,0,0,0.12)";
       for (let i = 0; i < 300; i++) g.fillRect(rand() * W, rand() * H, 2, 2);
-      const notes = [
+      const notes = subject === "staffnotices" ? [
+        "The wardrobe is NOT to be opened. R.L.",
+        "Who is feeding the willow? Stop.",
+        "Rota for the Astronomy cocoa: S., S., S. and S.",
+        "Marking swap: 40 on goblins for 40 on ANYTHING. C.B.",
+        "Whoever moved my crystal: I knew you would.",
+        "Biscuits are for everyone, Filius.",
+      ] : [
         `${caption} common room rules: 1. No hexing the furniture.`,
         "Ditchquid tryouts! Bring your own broom.",
         "LOST: one toad. Answers to 'Gerald'.",

@@ -8,7 +8,7 @@
 // the other, so you can always go on; you just may come out somewhere else.
 // What's in the rooms and on the walls is in academyStairRooms.ts.
 
-import { BRIDGE, L1, L2, L3, RANGE, STAIRS } from "./academyPlan.ts";
+import { BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
 import { stairRooms } from "./academyStairRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -47,7 +47,7 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
     [S.z - 2.1, S.z + 2.1, 0, 5.2],
     [-31.4, -29, L1, L1 + 3.2],
   ]);
-  m.wallZ(x1 - W, x1, z0 + W, z1 - W, 0, S.top, WALL, [[S.z - 1.5, S.z + 1.5, 0, 3.8]]);
+  m.wallZ(x1 - W, x1, z0 + W, z1 - W, 0, S.top, WALL, [0, L1, L2].map((y): Rect => [S.z - 1.5, S.z + 1.5, y, y + 3.8])); // (to the Schoolroom Wing)
   m.slab(0, 0.04, x0 - 0.6, x1, z0, z1, STONE); // (on through the doorways)
   m.box(x0, x1, S.top - 0.8, S.top, z0, z1, WALL);
 
@@ -114,7 +114,7 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
 
   // ---- The East Range ----
   const R = RANGE;
-  m.wallZ(R.x1 - 0.8, R.x1, R.z0, R.z1, 0, L3, WALL);
+  m.wallZ(R.x1 - 0.8, R.x1, R.z0, R.z1, 0, L3, WALL, [L1, L2].map((y): Rect => [SCHOOL.ways.range - 1.2, SCHOOL.ways.range + 1.2, y, y + 3.2]));
   m.wallX(R.z0, R.z0 + 0.8, R.x0, R.x1, 0, L3, WALL, [[doorN - 1.3, doorN + 1.3, 0, 3.4]]);
   m.wallZ(R.x0, R.x0 + 0.6, R.z0 + 0.8, R.z1, 0, L3, WALL, [[-54.3, -51.3, L1, L1 + 3.4]]);
   m.slab(0, 0.04, R.x0, R.x1, R.z0, R.z1, STONE);
@@ -139,7 +139,8 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
     sound: "stone",
   }];
   // The roof walk on top.
-  for (const x of [R.x0 + 0.25, R.x1 - 0.25]) m.box(x - 0.25, x + 0.25, L3, L3 + 1.1, R.z0, R.z1, WALL);
+  m.box(R.x0, R.x0 + 0.5, L3, L3 + 1.1, R.z0, R.z1, WALL);
+  m.wallZ(R.x1 - 0.5, R.x1, R.z0, R.z1, L3, L3 + 1.1, WALL, [[SCHOOL.ways.range - 1.6, SCHOOL.ways.range + 1.6, L3, L3 + 2]]); // (on to the astronomers' roof)
   m.wallX(R.z0, R.z0 + 0.5, R.x0, R.x1, L3, L3 + 1.1, WALL, [[BRIDGE.x - BRIDGE.half, BRIDGE.x + BRIDGE.half, L3, L3 + 2]]);
 
   // ---- The bridge ----

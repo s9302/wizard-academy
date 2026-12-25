@@ -12,6 +12,7 @@ import { loadModels } from "../src/graphics/models.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
+import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
 type One = {
@@ -65,14 +66,14 @@ async function build(o: Sheet): Promise<void> {
   document.body.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(o.fov ?? 30, 1, 0.1, 600);
-  sky = new Sky(scene, scene, o.sky ?? "day", true);
-  sun = new THREE.DirectionalLight(sky.sunColor, sky.preset.sunIntensity);
+  sky = devSky(scene, o.sky ?? "day");
+  sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   const s = sun.shadow.camera;
   [s.left, s.right, s.top, s.bottom, s.near, s.far] = [-1.6, 1.6, 1.6, -1.6, 1, 30];
   sun.shadow.normalBias = 0.02;
-  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi));
+  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.light.hemi, sky.light.ground, sky.light.hemiIntensity));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2).translate(0, -0.905, 0), new THREE.MeshLambertMaterial({ color: "#7d8a72" }));
   floor.receiveShadow = true;
   scene.add(floor);
@@ -98,7 +99,7 @@ async function people(o: Sheet): Promise<string> {
   const high = o.high ?? 0.35;
   camera.position.set(0, high, o.dist ?? 4.3);
   camera.lookAt(0, o.aim ?? 0.05, 0);
-  sky.update(camera, 0.016);
+  sky.update(camera, 0.016, 0);
   const a = o.sun ?? -0.7;
   sun.position.set(Math.sin(a) * 9, 11, Math.cos(a) * 9);
   const each: string[] = [];

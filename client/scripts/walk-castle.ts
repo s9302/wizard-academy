@@ -8,7 +8,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
-import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, STAIRS } from "../../shared/src/levels/academyPlan.ts";
 import { COMMON, DEEP, DOOR_Z, HOLLOW, PAD, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
 import { atDoor } from "../../shared/src/levels/types.ts";
@@ -288,6 +288,39 @@ if (!only || "pushed".includes(only)) {
     highest = Math.max(highest, feet());
   }
   check(highest < 0.4, `pushed along by a flight's foot, not thrown up (${highest.toFixed(2)} m)`);
+}
+
+// ---- The Schoolroom Wing ----
+{
+  const [d0, d1, d2] = SCHOOL.doors;
+  const hall = 55.6; // the middle of its corridor
+  const T = SCHOOL_STAIR;
+  const far = T.half - T.wide / 2 - T.wall; // from the stair's middle to its corners'
+  const foot: Spot = [T.x - far, T.z + far];
+  // Round and round the steady stair: `sides` sides up from a height.
+  const climb = (y: number, sides: number): Spot[] => {
+    const rise = (L3 - 0.04) / 12;
+    return Array.from({ length: sides }, (_, i): Spot => {
+      const [cx, cz] = [[-1, -1], [1, -1], [1, 1], [-1, 1]][i % 4];
+      return [T.x + cx * far, T.z + cz * far, y + rise * (i + 1)];
+    });
+  };
+  go("from the Grand Staircase into the Schoolroom Wing", [S.x, 0, -39], [[50, SCHOOL.ways.stairs], [hall, SCHOOL.ways.stairs, 0.04]]);
+  go("in from the lawn", [hall, 0, -23], [[hall, -30, 0.04]]);
+  go("in at the stair tower's door", [65, 0, foot[1] as number], [[T.x + far, foot[1] as number, 0.04], foot, [hall, -64, 0.04]]);
+  for (const [n, y] of [0, L1, L2].entries()) {
+    const f = y || 0.04;
+    go(`floor ${n}: the south room, round its desks`, [hall, y, d0], [[59.3, d0, f], [59.3, n ? -38.4 : -29.5], [63.3, n ? -38.4 : -29.5], [63.3, n ? -29.5 : -38.4, f]]);
+    if (n !== 1) go(`floor ${n}: the middle room`, [hall, y, d1], [[59.3, d1, f], n ? [59.3, -43, f] : [60, -48.8, f]]);
+    go(`floor ${n}: the north room`, [hall, y, d2], [[59.3, d2, f], [59.3, -55.5, f]]);
+    go(`floor ${n}: up to the next`, [hall, y, -64], [foot, ...climb(f, 4), [hall, -64, [L1, L2, L3][n]]]);
+    if (n) go(`floor ${n}: from the East Range`, [48, y, SCHOOL.ways.range], [[hall, SCHOOL.ways.range, y]]);
+  }
+  go("into the teachers' lounge, round the fire and to the tea", [hall, 0, d1], [[59.3, d1, 0.04], [60.5, -44.6], [62.9, -45.4], [66.7, -46.5], [66.9, -43.5], [66.9, -41.6, 0.04]]);
+  go("into Music, up on the conductor's box", [hall, L1, d1], [[59.3, d1, L1], [62, -49.6, L1], [63.6, -48, L1 + 0.3]]);
+  go("up the choir's steps", [63.4, L1, -46.6], [[63.4, -44.9, L1 + 0.3], [63.4, -43.4, L1 + 0.6], [63.4, -42, L1 + 0.9]]);
+  go("over the roof into Divination", [hall, L3, -64], [[hall, -46, L3], [SEER.door, -42, L3], [SEER.door, SEER.z - SEER.half + 1.6, L3]]);
+  go("onto the roof from the East Range", [48, L3, SCHOOL.ways.range], [[56, SCHOOL.ways.range, L3]]);
 }
 
 // ---- Up to Ravenhand Tower ----

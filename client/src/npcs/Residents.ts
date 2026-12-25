@@ -47,6 +47,16 @@ const PLACES: [string, string][] = [
   ["high.", "the Great Hall"],
   ["potions.", "Potions"],
   ["charms.", "Charms"],
+  ["defence.", "Defence Against the Dark Arts"],
+  ["transfiguration.", "Transfiguration"],
+  ["history.", "History of Magic"],
+  ["runes.", "Ancient Runes"],
+  ["arithmancy.", "Arithmancy"],
+  ["muggles.", "Muggle Studies"],
+  ["choir.", "choir practice"],
+  ["divination.", "Divination, all the way up on the roof"],
+  ["astronomy.", "the astronomers' roof"],
+  ["staff.", "the teachers' lounge"],
   ["library.", "the library"],
   ["greenhouse.", "the greenhouse"],
   ["pitch.", "the broom pitch"],
@@ -101,7 +111,8 @@ export class Residents {
     const p = this.people.find((r) => r === someone);
     if (!p) return null;
     const { doing, spot } = p.is;
-    const first = p.who.says?.[doing];
+    const here = Object.entries(p.who.at ?? {}).find(([start]) => doing !== "walk" && doing !== "sleep" && spot.startsWith(start));
+    const first = here?.[1] ?? p.who.says?.[doing];
     if (doing === "sleep") return [first ?? "Zzz..."];
     if (first) return [first, ...p.lines];
     if (doing === "walk" && !p.who.ghost) {
@@ -191,7 +202,8 @@ export class Residents {
       // (Now and then, and not all of them at once.)
       const beat = Math.floor(now / 5200 + p.routine.odd * 3.7) % 4;
       const chats = !is.going && ((is.doing === "teach" && beat !== 2) || (p.company && (is.doing === "rest" || is.doing === "eat") && beat === 0));
-      moves.talk = mine ? !asleep : chats;
+      const sings = !is.going && is.doing === "learn" && is.spot.startsWith("choir.");
+      moves.talk = mine ? !asleep : chats || sings;
       if (is.sit) moves.sit = is.sit;
       if (is.lie) moves.lie = true;
       if (asleep) moves.asleep = true;

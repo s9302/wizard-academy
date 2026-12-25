@@ -342,7 +342,8 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
       case "painting": {
         const [w, h] = p.size ?? [2, 1.5];
         const [subject, caption = ""] = (p.name ?? "landscape").split("|");
-        parts.still.add(frameShape(w, h, subject === "notices" || subject === "blackboard" ? 0.8 : 1.15), at(x, y, z, yaw), { color: subject === "notices" || subject === "blackboard" ? "#4e3322" : "#c39a3e", pattern: subject === "notices" || subject === "blackboard" ? 7 : 9 });
+        const plain = subject.endsWith("notices") || subject.startsWith("blackboard"); // (a wooden frame, not a gilt one)
+        parts.still.add(frameShape(w, h, plain ? 0.8 : 1.15), at(x, y, z, yaw), { color: plain ? "#4e3322" : "#c39a3e", pattern: plain ? 7 : 9 });
         add("#2a1e10", new THREE.BoxGeometry(w, h, 0.03), local(x, y, z, yaw, 0, 0, -0.02));
         canvases.add(painting(subject, caption, p.color, w / h), w, h, at(x, y, z, yaw));
         break;

@@ -140,6 +140,8 @@ check(touching() === null, "spawn is outside every portal");
 // through the Hall of Trials' inner doors.
 const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17, -30.2], [20, -30.2], [13, -33], [13, -48.4]];
 const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17, -30.2], [-20, -30.2], [-13, -33], [-13, -48.4]];
+const wing: [number, number][] = [...toHall, [0, -39], [24, -39], [42, -39], [55.6, -39]];
+const up = (sides: number): [number, number][] => [[55.6, -64], ...Array.from({ length: sides + 1 }, (_, i): [number, number] => [57.6 + (i % 4 < 2 ? -2.2 : 2.2), -69.4 + (i % 4 === 1 || i % 4 === 2 ? -2.2 : 2.2)]), [55.6, -64]];
 const stations = new Map(academy.stations!.map((st) => [st.id, st]));
 const routes: Record<string, [number, number][]> = {
   spellbook: [[0, 12]],
@@ -155,6 +157,11 @@ const routes: Record<string, [number, number][]> = {
   // gallery and through the inner wall's upper doorways.
   office: [...upEast, [20, -48.4], [20, -53], [19, -57], [19, -66.8]],
   champions: [...upEast, [13, -48.4], [0, -48.4], [0, -53], [0, -57], [3.6, -67], [3.6, -73]],
+  // The Schoolroom Wing: through the Grand Staircase, along the corridor, and up the stair at its end.
+  staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],
+  boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
+  mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.4, -56]],
+  crystal: [...wing, ...up(12), [55.6, -46], [60.4, -42], [60.4, -37.3]],
   library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17, -64.5], [-10, -64.5], [-10, -69.4]],
 };
 const AREAS: Record<string, string> = { garden: "area:garden", observatory: "area:observatory", sanctum: "area:sanctum" };

@@ -6,8 +6,8 @@
 //
 //                          Ravenhand Tower <- bridge
 //        Great     Owlery      Library ...    |bridge|
-//        Hall   <  antechamber  main building  East Range
-//                  Liondor     (Hall of      Grand Staircase
+//        Hall   <  antechamber  main building  East Range      | Schoolroom
+//                  Liondor     (Hall of      Grand Staircase | Wing
 //                               Trials)
 //    west ward  |          plaza court         |   east ward
 
@@ -41,6 +41,21 @@ export const STAIRS = { x: 42, z: -39, half: 12, wall: 1, ring: 3.3, top: 43 };
 export const RANGE = { x0: 30, x1: 54, z0: -66, z1: -51 };
 // The bridge from its roof to Ravenhand Tower.
 export const BRIDGE = { x: 48.2, half: 2, z0: -94.8, z1: -66 };
+
+// The Schoolroom Wing, against the east side of both: on every floor a corridor
+// along its west side (up to x = hall) and three rooms behind that, [z from, z
+// to], south to north. doors: the z of each one's door. ways: where you come in
+// from the Grand Staircase and from the East Range (z).
+export const SCHOOL = {
+  x0: 54, x1: 69, z0: -66, z1: -27, hall: 57.2,
+  rooms: [[-40, -27.8], [-52.6, -40.4], [-65.2, -53]] as [number, number][],
+  doors: [-33.9, -46.5, -59.1],
+  ways: { stairs: -39, range: -52.8 },
+};
+// Its own stairs, in a square tower at its north end. half: outside.
+export const SCHOOL_STAIR = { x: 57.6, z: -69.4, half: 3.4, wall: 0.5, wide: 1.4, top: L3 + 4.6 };
+// The Divination tower on its roof, over the south room. half: outside.
+export const SEER = { x: 62.9, z: -33.1, half: 6.1, wall: 0.6, door: 60.4, top: L3 + 5.8 };
 
 // Ravenhand Tower, the tallest. r: outside; the turret with its stairs stands
 // against its east side.

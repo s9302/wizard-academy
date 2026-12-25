@@ -589,9 +589,10 @@ def stair_roof(name="stairRoof", half=12.0, y0=43.0, h=21.0):
     loop = [(half, 0, half), (half, 0, -half), (-half, 0, -half), (-half, 0, half)]
     for y, prof in ((y0 - 0.7, [(0, 0), (0.42, 0.3), (0.42, 0.55), (0, 0.6)]), (y0 - 8.6, [(0, 0), (0.18, 0.12), (0.18, 0.3), (0, 0.5)]), (15.0, [(0, 0), (0.18, 0.12), (0.18, 0.3), (0, 0.5)]), (7.4, [(0, 0), (0.18, 0.12), (0.18, 0.3), (0, 0.5)])):
         p.add(sweep(prof + [prof[0]], [(x, y, z) for x, _, z in loop], closed=True, up=(0, 1, 0)), TRIM)
-    # Its foot: only on the two sides you can see, and open at their doors.
+    # Its foot: only on the side you can see (the Schoolroom Wing's against the
+    # east one), and open at its door.
     foot = [(0, 0), (0.42, 0), (0.42, 1.3), (0, 1.75), (0, 0)]
-    for path in ([(-half, 0, half), (-9.75, 0, half)], [(-6.25, 0, half), (half, 0, half), (half, 0, 1.85)], [(half, 0, -1.85), (half, 0, -half)]):
+    for path in ([(-half, 0, half), (-9.75, 0, half)], [(-6.25, 0, half), (half, 0, half)]):
         p.add(sweep(foot, path, up=(0, 1, 0)), WALL)
     b = arch.parapet(w=2.0)
     n = 10

@@ -16,6 +16,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
 | `monsters.py` | `monsters.pack` | Monsters and bosses |
 | `snakerins.py` | `snakerins.pack` | The dungeons, Snakerins' common room, the stone serpent, the owls |
+| `school.py` | `school.pack` | The Schoolroom Wing: desks, a dragon's bones, the organ, rune stones, the teachers' lounge |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh

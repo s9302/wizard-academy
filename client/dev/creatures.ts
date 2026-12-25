@@ -17,6 +17,7 @@ import type { Creature } from "../src/motion/creature.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
 import { moverFor } from "../src/royale/Monsters.ts";
 import { buildMonster } from "../src/royale/monsterModels.ts";
+import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
 type One = {
@@ -75,12 +76,12 @@ async function build(o: Sheet): Promise<void> {
   document.body.appendChild(renderer.domElement);
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(o.fov ?? 30, 1, 0.1, 600);
-  sky = new Sky(scene, scene, o.sky ?? "day", true);
-  sun = new THREE.DirectionalLight(sky.sunColor, sky.preset.sunIntensity);
+  sky = devSky(scene, o.sky ?? "day");
+  sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.normalBias = 0.02;
-  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi));
+  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.light.hemi, sky.light.ground, sky.light.hemiIntensity));
   floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: "#7d8a72" }));
   floor.receiveShadow = true;
   scene.add(floor);
@@ -120,7 +121,7 @@ async function creatures(o: Sheet): Promise<string> {
     const dist = one.dist ?? o.dist ?? 5;
     camera.position.set(one.side ?? 0, one.high ?? o.high ?? 0.6, dist);
     camera.lookAt(one.side ?? 0, one.aim ?? o.aim ?? 0, 0);
-    sky.update(camera, 0.016);
+    sky.update(camera, 0.016, 0);
     const a = o.sun ?? -0.7;
     sun.position.set(Math.sin(a) * 18, 22, Math.cos(a) * 18);
     const s = sun.shadow.camera;

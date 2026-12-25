@@ -5,7 +5,7 @@
 // watch you go by. The East Range has the infirmary, the Charms classroom,
 // and a room that isn't there.
 
-import { BRIDGE, L1, L2, L3, RANGE, STAIRS } from "./academyPlan.ts";
+import { BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
 import { NOWHERE } from "./academySecrets.ts";
 import type { Vec3 } from "../protocol.ts";
 import { Furnisher } from "./furnish.ts";
@@ -70,9 +70,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
     kit.put(name, x, y, z, wall.yaw);
   };
   const SOUTH: [number, number][] = [[44, 0], [49.4, 0], [36.4, L1], [42, L1], [47.6, L1], [36.4, L2], [42, L2], [47.6, L2]];
-  const EAST: [number, number][] = [[-33.4, L1], [-44.6, L1], [-33.4, L2], [-44.6, L2]];
   for (const [x, y] of SOUTH) outer(south, "window3", x, y + 1.5);
-  for (const [z, y] of [...EAST, [-33.4, 0], [-44.6, 0]] as [number, number][]) outer(east, "window3", z, y + 1.5);
   const HIGH: [Wall, Wall, number[]][] = [
     [south, facing(N, z1 - T.wall), [34.6, 49.4]],
     [north, facing(S, z0 + T.wall), [34.6, 42]],
@@ -93,7 +91,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
   // ---- Its walls inside: doorways, portraits everywhere else ----
   const walls: { wall: Wall; from: number; to: number; doors: Rect[]; glass: [number, number][] }[] = [
     { wall: facing(N, z1 - T.wall), from: x0 + 1, to: x1 - 1, doors: [[32.6, 35.4, 0, 3.8]], glass: SOUTH },
-    { wall: facing(W, x1 - T.wall), from: z0 + 1, to: z1 - 1, doors: [[T.z - 1.5, T.z + 1.5, 0, 3.8]], glass: EAST },
+    { wall: facing(W, x1 - T.wall), from: z0 + 1, to: z1 - 1, doors: [0, L1, L2].map((y): Rect => [T.z - 1.5, T.z + 1.5, y, y + 3.8]), glass: [] },
     { wall: facing(S, z0 + T.wall), from: x0 + 1, to: x1 - 1, doors: [[doorN - 1.4, doorN + 1.4, 0, 3.6], [T.x - 1.4, T.x + 1.4, L1, L1 + 3.6], [T.x - 1.4, T.x + 1.4, L2, L2 + 3.6], [doorN - 1.4, doorN + 1.4, L3, L3 + 3.8]], glass: [] },
     { wall: facing(E, x0 + T.wall), from: z0 + 1, to: z1 - 1, doors: [[T.z - 2.1, T.z + 2.1, 0, 5.2], [-31.4, -29, L1, L1 + 3.2]], glass: [] },
   ];
@@ -166,33 +164,27 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
     { pos: [x0 + 2.4, 6.4, T.z], title: "The Grand Staircase", subtitle: "The stairs like to change", color: "#ffd25a", near: 22 },
     { pos: [doorN, L3 + 4.9, z0 + 1.7], title: "The High Bridge", subtitle: "To Ravenhand Tower", color: "#5a8fe0", near: 16 },
     { pos: [doorN, 4.7, z0 + 1.7], title: "The Infirmary", subtitle: "Quiet, please", color: "#e8e4dc", near: 13 },
-    { pos: [T.x, L1 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Charms", color: "#ff8fb8", near: 13 },
+    { pos: [T.x, L1 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Charms · Classrooms", color: "#ff8fb8", near: 13 },
     { pos: [T.x, L2 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Nothing to see here", color: "#9a93b0", near: 13 },
   );
 
   // ---- The East Range, outside ----
   const R = RANGE;
   const back = facing(N, R.z0);
-  const side = facing(E, R.x1);
   for (const y of [0, L1, L2]) {
     for (const x of [42.8, ...(y ? [48.2] : [])]) outer(back, "window3", x, y + 1.5); // (Simpletonpuff's tower hides the rest)
-    for (const z of [-54, -58.5, -63]) outer(side, "window3", z, y + 1.5);
   }
   kit.row("plinth", 4, R.x1, R.z0, 49.6, R.z0, 0);
   kit.row("plinth", 4, 46.8, R.z0, R.x0, R.z0, 0);
-  kit.row("plinth", 4, R.x1, R.z1, R.x1, R.z0, 0);
   for (const y of [L1, L2, L3]) {
     kit.row("string", 4, R.x1, R.z0, R.x0, R.z0, y - 0.3);
-    kit.row("string", 4, R.x1, R.z1, R.x1, R.z0, y - 0.3);
   }
-  for (const [x, z, yaw] of [[45.5, R.z0, N], [R.x1, -56.25, E], [R.x1, -60.75, E]]) {
-    kit.put("buttress", x, 0, z, yaw);
-    kit.solid([x + (yaw === E ? 0.8 : 0), 7, z - (yaw === N ? 0.8 : 0)], yaw === E ? [1.6, 14, 1.24] : [1.24, 14, 1.6]);
-  }
+  kit.put("buttress", 45.5, 0, R.z0, N);
+  kit.solid([45.5, 7, R.z0 - 0.8], [1.24, 14, 1.6]);
   kit.put("doorway3", doorN, 0, R.z0 + 0.4, N, { stretch: [2.6 / 3, 1, 1.4], color: PLUM });
   // The roof walk: a coping on its walls, somewhere to sit, plants.
   kit.row("coping", 2.5, R.x0 + 0.25, R.z0, R.x0 + 0.25, R.z1, L3 + 1.1, [0.6, 0.6]);
-  kit.row("coping", 2.5, R.x1 - 0.25, R.z0, R.x1 - 0.25, R.z1, L3 + 1.1, [0.6, 0.6]);
+  for (const [a, b] of [[R.z0, SCHOOL.ways.range - 1.6], [SCHOOL.ways.range + 1.6, R.z1]]) kit.row("coping", 2.5, R.x1 - 0.25, a, R.x1 - 0.25, b, L3 + 1.1, [0.6, 0.6]);
   kit.row("coping", 2.5, R.x0, R.z0 + 0.25, BRIDGE.x - BRIDGE.half, R.z0 + 0.25, L3 + 1.1, [0.6, 0.6]);
   kit.row("coping", 2.5, BRIDGE.x + BRIDGE.half, R.z0 + 0.25, R.x1, R.z0 + 0.25, L3 + 1.1, [0.6, 0.6]);
   for (const x of [34, 41]) {
@@ -201,7 +193,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
   }
   kit.put("telescope", 33, L3, -63.4, 2.4);
   kit.solid([33, L3 + 0.8, -63.4], [0.6, 1.6, 0.6]);
-  for (const [x, z] of [[31.6, -52.2], [44.6, -52.2], [44.8, -64.4], [52.4, -64.4], [52.4, -52.2]]) kit.potted(x, L3, z, 0.95);
+  for (const [x, z] of [[31.6, -52.2], [44.6, -52.2], [44.8, -64.4], [52.4, -64.4], [52.4, -56]]) kit.potted(x, L3, z, 0.95);
   for (const x of [doorN - 2.6, doorN + 2.6]) props.push({ kind: "lamp", pos: [x, L3, -64.6] });
 
   // ---- The bridge ----
@@ -284,7 +276,7 @@ function rooms(kit: Furnisher, boxes: Box[], props: Prop[], labels: Label[]): vo
     kit.rug(42, y, -53.1, 20, 1.8, "#7a3a5a");
     for (const [x, w, name] of [[35.2, 2.4, "seascape|The lake, in one of its moods"], [47.6, 2.4, "dragon|Not to be woken"]] as [number, number, string][]) props.push({ kind: "painting", pos: [x, y + 3, -55.1], yaw: S, size: [w, 1.7], name, inside: true });
     for (const x of [38.6, 45.4]) props.push({ kind: "sconce", pos: [x, y + 2.9, -55.08], yaw: S, light: false });
-    kit.glass(x1, y + 1.5, -53.2, W, 1.9);
+    kit.in("doorway3", R.x1 - 0.4, y, SCHOOL.ways.range, W, { stretch: [2.4 / 3, 3.2 / 3.4, 1.4], color: "#ff8fb8" });
     kit.put("doorway3", 42, y, -55.4, S, { stretch: [2.6 / 3, 3.2 / 3.4, 0.8], color: "#ff8fb8", inside: true });
 
     // The classroom: desks in three rows that rise toward the back wall.
@@ -294,7 +286,7 @@ function rooms(kit: Furnisher, boxes: Box[], props: Prop[], labels: Label[]): vo
     kit.wall(x1, -55.6, x0, -55.6, y, top, plum, 1.2, [[x1 - 42 - 1.35, x1 - 42 + 1.35, 3.3]]);
     kit.wall(x0, -55.6, x0, z0, y, top, plum, 1.2);
     // (The teacher's end is to the west.)
-    props.push({ kind: "painting", pos: [x0 + 0.09, y + 2.5, -60.4], yaw: E, size: [4.4, 2.4], name: "blackboard|Swish. Then flick. NOT the other way round.", inside: true });
+    props.push({ kind: "painting", pos: [x0 + 0.09, y + 2.5, -60.4], yaw: E, size: [4.4, 2.4], name: "blackboard:charms", inside: true });
     kit.in("desk", 33.2, y, -60.4, E, { stretch: [0.7, 1, 0.7], color: "#5a3a7a" });
     kit.solid([33.2, y + 0.5, -60.4], [1.15, 1, 2.8]);
     kit.in("bellJar", 33.2, y + 1.02, -61.2, 0, { scale: 1.3 });
@@ -330,9 +322,9 @@ function rooms(kit: Furnisher, boxes: Box[], props: Prop[], labels: Label[]): vo
       kit.solid([x, y + 0.25, -51.7], [2, 0.5, 0.7]);
       props.push({ kind: "painting", pos: [x, y + 3, -51.1], yaw: N, size: [2.2, 1.6], name: x < 40 ? "night|A dance lesson for trolls" : "landscape|A view of nothing in particular", inside: true });
     }
-    props.push({ kind: "globe", pos: [51.8, y, -54.2] });
-    kit.solid([51.8, y + 0.8, -54.2], [0.9, 1.6, 0.9]);
-    kit.glass(x1, y + 1.5, -53, W, 1.9);
+    props.push({ kind: "globe", pos: [47, y, -54.6] });
+    kit.solid([47, y + 0.8, -54.6], [0.9, 1.6, 0.9]);
+    kit.in("doorway3", R.x1 - 0.4, y, SCHOOL.ways.range, W, { stretch: [2.4 / 3, 3.2 / 3.4, 1.4], color: PLUM });
   }
 
   // The room that isn't there: everything anyone ever hid, in heaps.

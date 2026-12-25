@@ -21,6 +21,7 @@ import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { lionTower } from "./academyLion.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
+import { schoolWing } from "./academySchool.ts";
 import { grandStairs } from "./academyStairs.ts";
 import { cabinets, secrets } from "./academySecrets.ts";
 import { Furnisher } from "./furnish.ts";
@@ -315,13 +316,14 @@ const raven = ravenTower(boxes, props);
 const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
+const school = schoolWing(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, below]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, below]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels);
 lights.push(...outside.lights);
 

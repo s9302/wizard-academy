@@ -13,7 +13,8 @@ import { StaticBatch } from "../src/graphics/staticBatch.ts";
 import { levelMaterial } from "../src/graphics/surface.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { PALETTE } from "../src/levels/palette.ts";
-import { Sky, type SkyStyle } from "../src/Sky.ts";
+import { devSky } from "./devSky.ts";
+import type { SkyStyle } from "../src/Sky.ts";
 
 export type Shot = {
   pack?: string;
@@ -46,10 +47,10 @@ async function show(o: Shot): Promise<string> {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   document.body.appendChild(renderer.domElement);
   const scene = new THREE.Scene();
-  const sky = new Sky(scene, scene, o.sky ?? "golden", true);
+  const sky = devSky(scene, o.sky ?? "golden");
   scene.fog = null;
-  const sun = new THREE.DirectionalLight(sky.sunColor, sky.preset.sunIntensity);
-  scene.add(sun, sun.target, new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi));
+  const sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
+  scene.add(sun, sun.target, new THREE.HemisphereLight(sky.light.hemi, sky.light.ground, sky.light.hemiIntensity));
   const still = new StaticBatch("preview");
   const glow = new GlowBatch();
   const clear = new ClearBatch();

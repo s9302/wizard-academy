@@ -48,7 +48,7 @@ export function isHidden(root: THREE.Object3D): boolean {
 export class Occlusion {
   private gl: WebGL2RenderingContext;
   private watched = new Set<Watched>();
-  private proxies = new THREE.Group();
+  readonly proxies = new THREE.Group();
   private frustum = new THREE.Frustum();
   private view = new THREE.Matrix4();
   private eye = new THREE.Vector3();
@@ -216,6 +216,7 @@ export class Crowd {
   constructor(occlusion: Occlusion, places: THREE.Object3D[]) {
     this.occlusion = occlusion;
     this.places = places;
+    this.others.add(occlusion.proxies); // (nobody: hidden, it could never ask again, and everything would be drawn)
   }
 
   // sun: the direction toward it, to keep whose shadow might show.

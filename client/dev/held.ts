@@ -13,6 +13,7 @@ import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
 import { DRAWING, POSE, Viewmodel } from "../src/royale/Viewmodel.ts";
 import { type Dress, makeWeapon, PLAIN, setBowDraw } from "../src/royale/WeaponModels.ts";
+import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
 export type Sheet = {
@@ -49,10 +50,10 @@ async function build(o: Sheet): Promise<void> {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
   camera.rotation.order = "YXZ";
-  sky = new Sky(scene, scene, o.sky ?? "day", true);
-  const sun = new THREE.DirectionalLight(sky.sunColor, sky.preset.sunIntensity);
+  sky = devSky(scene, o.sky ?? "day");
+  const sun = new THREE.DirectionalLight(sky.light.sun, sky.light.sunIntensity);
   sun.position.copy(sky.sunDirection).multiplyScalar(60);
-  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi));
+  scene.add(camera, sun, sun.target, new THREE.HemisphereLight(sky.light.hemi, sky.light.ground, sky.light.hemiIntensity));
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: "#6f8f5c" }));
   scene.add(floor);
 }
@@ -77,7 +78,7 @@ async function held(o: Sheet): Promise<string> {
   camera.position.set(0, 1.6, 0);
   camera.rotation.set(o.pitch ?? -0.05, o.yaw ?? 0.6, 0);
   camera.updateMatrixWorld();
-  sky.update(camera, 0.016);
+  sky.update(camera, 0.016, 0);
   Object.assign(POSE, o.pose);
   if (o.drawing) for (const i of [0, 1, 2]) DRAWING[i] = o.drawing[i];
   const own = new Viewmodel(camera);

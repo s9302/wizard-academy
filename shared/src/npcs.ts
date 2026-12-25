@@ -10,7 +10,8 @@ export type Doing = "eat" | "learn" | "teach" | "read" | "work" | "sleep" | "fly
 
 // ghost: see-through, and drifts about instead of walking. size: next to a
 // grown-up. says: the first thing you hear while they're busy with that.
-export type Npc = { name: string; look: Look; lines: string[]; ghost?: boolean; size?: number; says?: Partial<Record<Doing, string>> };
+// at: the same, but for a place (the start of a spot's name in castleLife.ts); it goes before says.
+export type Npc = { name: string; look: Look; lines: string[]; ghost?: boolean; size?: number; says?: Partial<Record<Doing, string>>; at?: Record<string, string> };
 
 const L = (l: Partial<Look>): Look => ({ hat: "classic", robe: "midnight", skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", ...l });
 // A student, in the uniform and their house's color.
@@ -21,6 +22,11 @@ export const NPCS: Record<string, Npc> = {
   mcgonagall: {
     name: "Professor McGonagall",
     look: L({ hat: "tall", robe: "emerald", skin: "fair", hair: "bun", hairColor: "silver", face: "calm", acc: "spectacles", outfit: "scholar" }),
+    at: {
+      transfiguration: "Transfiguration is some of the most dangerous magic you will learn here. Sit down, and do not touch the teapots. They are nervous.",
+      "staff.table": "This is the TEACHERS' lounge. The sign is quite clear. Oh, have a biscuit.",
+      "staff.letters": "Eleven letters from parents, and nine of them are about the willow.",
+    },
     says: {
       eat: "Do sit down. And use a fork.",
       sleep: "Hm? I was resting my eyes. Why are you not in bed?",
@@ -67,6 +73,9 @@ export const NPCS: Record<string, Npc> = {
     name: "Professor Flitwick",
     look: L({ hat: "tall", robe: "storm", skin: "fair", hair: "curly", hairColor: "white", face: "grin", features: ["mustache"], acc: "spectacles", outfit: "scholar" }),
     size: 0.7,
+    at: {
+      choir: "And from the top! Toads, a little less feeling this time, please.",
+    },
     says: {
       teach: "Wands out, everyone! Ah, a visitor. Find a seat, and mind the feathers.",
       eat: "Would you pass the potatoes? I can't quite see where they are.",
@@ -107,9 +116,102 @@ export const NPCS: Record<string, Npc> = {
       "Bored of wizards? Press Esc in the arena and add monsters. Slimes, wolves, golems, and fire imps that throw fire from a distance. They hunt everyone, bots included.",
     ],
   },
+  lupin: {
+    name: "Professor Lupin",
+    look: L({ hat: "none", robe: "ember", skin: "fair", hair: "short", hairColor: "sandy", face: "smile", features: ["mustache", "scar"], outfit: "traveler" }),
+    says: {
+      teach: "Come in, come in. Wands out, books away. You'll want both hands.",
+      work: "I'm only checking the locks. Something in the lounge's wardrobe has been answering back.",
+      eat: "Chocolate? It helps. It nearly always helps.",
+      sleep: "Hm? Is it... no. No, it isn't full. Good night.",
+    },
+    lines: [
+      "What are you afraid of? You needn't tell me. But have a think about how it would look in roller skates.",
+      "There's a boggart in the wardrobe in the teachers' lounge. Nobody has seen what it really looks like. When there's nobody there to frighten, how would you?",
+      "In the arena, keep moving and keep something back. The ones who lose are the ones who throw everything at the first shadow.",
+      "The dragon? She was called Mabel. She was very old, and much nicer than she looks.",
+    ],
+  },
+  sinistra: {
+    name: "Professor Sinistra",
+    look: L({ hat: "starry", robe: "midnight", skin: "deep", hair: "bun", hairColor: "black", face: "calm", acc: "earrings", outfit: "gown" }),
+    says: {
+      teach: "Quietly, please. Find your telescope. If it's pointing at a dormitory, it's pointing the wrong way.",
+      sleep: "...wake me when it's dark...",
+      eat: "Good morning. Yes, I know what time it is.",
+      work: "If the cloud holds off, we'll have Jupiter tonight, and all her moons.",
+    },
+    lines: [
+      "The whole castle tells the time by a clock. I only have to look up.",
+      "The moon rises over the lake and goes down behind the Great Hall. Stay up for it once. You can sleep in History.",
+      "There's a steady stair at the north end of the wing. It goes all the way up here, and it stays where it is. My students keep forgetting, and arrive late by the other ones.",
+    ],
+  },
+  trelawney: {
+    name: "Professor Trelawney",
+    look: L({ hat: "none", robe: "crimson", skin: "fair", hair: "curly", hairColor: "sandy", face: "surprised", acc: "spectacles", outfit: "wrap" }),
+    says: {
+      teach: "Broaden your minds, my dears! Look beyond! And do mind the blue cups, I'm rather attached to the blue ones.",
+      rest: "I knew you would come. I didn't know when. But I knew.",
+      eat: "I don't often come down among you all. It clouds the Inner Eye. Is that sherry?",
+      sleep: "...the one with the power... approaches the biscuits...",
+    },
+    lines: [
+      "You have an aura of... stairs. A great many stairs. Both behind you, and before.",
+      "Give me your cup. Oh. Oh, my dear. You have... a hat. Beware of a man with a pumpkin.",
+      "The crystal by my chair is a very old one. Look into it if you must. It has never been wrong, only early.",
+    ],
+  },
+  vector: {
+    name: "Professor Vector",
+    look: L({ hat: "tall", robe: "crimson", skin: "olive", hair: "slick", hairColor: "black", face: "calm", outfit: "scholar" }),
+    says: {
+      teach: "Show your working. The universe always does.",
+      eat: "Four sandwiches, three teachers. This is precisely how it starts.",
+      work: "Sit, if you're quiet. I'm in the middle of a seven.",
+      sleep: "...carry the one...",
+    },
+    lines: [
+      "Nine trials, six portals, eight secrets, one of you. I make that twenty-four. Which is a day. Do get on.",
+      "Sixty-four riddles on Ravenhand's door. If you meet one a day, you'll have seen them all by the spring. If you're unlucky, by Tuesday.",
+      "The Grand Staircase keeps strict time, you know. Everybody blames the stairs, and nobody counts.",
+    ],
+  },
+  babbling: {
+    name: "Professor Babbling",
+    look: L({ hat: "classic", robe: "frost", skin: "bronze", hair: "braids", hairColor: "silver", face: "grin", acc: "spectacles", outfit: "scholar" }),
+    says: {
+      teach: "Translate the second line, somebody. SILENTLY. We all remember last week.",
+      eat: "Is it Thursday? I had it as Tuesday, but I was reading it upside down.",
+      work: "This one's new. Well. It's three thousand years old. New to me.",
+      sleep: "...ehwaz... no... eihwaz...",
+    },
+    lines: [
+      "These stones came out of the ground when they dug the dungeons. They were facing down. We did wonder about that afterwards.",
+      "One says \"beware\". One says \"soup\". The big one says the same as the door to Ravenhand's tower, only more rudely.",
+      "The four runes in the Spiral Spire have an order. Listen to the Archivist, and don't tell him I said he was right.",
+    ],
+  },
+  burbage: {
+    name: "Professor Burbage",
+    look: L({ hat: "none", robe: "gold", skin: "light", hair: "bob", hairColor: "blonde", face: "smile", features: ["blush"], acc: "earrings", outfit: "tunic" }),
+    says: {
+      teach: "And THIS, everyone, is a plug. No, dear, we don't know what it's plugging.",
+      eat: "I brought a toaster in once. It's in the infirmary now. It's making a good recovery.",
+      work: "Would you hold this? If it hums, let go.",
+    },
+    lines: [
+      "Muggles manage without any of it, you know. No wands, no owls, no moving stairs. They go up a whole building in a cupboard.",
+      "The telephone's quite safe. Nobody has ever answered. I leave a message every Friday.",
+      "Arthur Weasley sent me the bicycle. He's asked if I've got it to fly yet. I hadn't liked to tell him.",
+    ],
+  },
   hooch: {
     name: "Madam Hooch",
     look: L({ hat: "none", robe: "ivory", skin: "light", hair: "spiky", hairColor: "silver", face: "fierce", acc: "goggles", outfit: "duelist" }),
+    at: {
+      staff: "I'm off duty. If somebody's fallen off something, tell Poppy.",
+    },
     says: {
       teach: "Eyes on the players, not on me! That's how you get a Bludger in the ear.",
       sleep: "...foul... that was a foul...",
@@ -230,6 +332,20 @@ export const NPCS: Record<string, Npc> = {
     ],
   },
   // ---- The ghosts ----
+  binns: {
+    name: "Professor Binns",
+    look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "bald", hairColor: "white", face: "sleepy", features: ["mustache"], acc: "round", outfit: "scholar" }),
+    ghost: true,
+    says: {
+      teach: "...which brings us to the autumn of 1612, in which, once again, there was a riot...",
+      rest: "I nodded off in front of this fire one evening, and got up the next morning to teach. I forgot to bring my body. Nobody has mentioned it.",
+    },
+    lines: [
+      "Questions? In all my years nobody has ever had a question. Goodness. No. No, I'm afraid I don't take them.",
+      "The goblin riots have sixty-seven parts. We are on the forty-first. We have been on the forty-first since the roof was mended.",
+      "Is there anybody in the room? I never look up. It only encourages them.",
+    ],
+  },
   nick: {
     name: "Nearly Headless Nick",
     look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "ponytail", hairColor: "white", face: "calm", features: ["mustache"], outfit: "archmage" }),
@@ -278,6 +394,9 @@ export const NPCS: Record<string, Npc> = {
   harry: {
     name: "Harry Potter",
     look: S("crimson", { hair: "spiky", hairColor: "black", acc: "round", features: ["scar"] }),
+    at: {
+      defence: "This is the best lesson we've ever had. We get to hit things. Well. Laugh at things.",
+    },
     says: {
       eat: "Treacle tart. Don't tell anyone where you found it.",
       learn: "Shh. Snape's looking for a reason.",
@@ -293,6 +412,9 @@ export const NPCS: Record<string, Npc> = {
   ron: {
     name: "Ron Weasley",
     look: S("crimson", { hair: "short", hairColor: "ginger", face: "grin", features: ["freckles"] }),
+    at: {
+      defence: "Mine's going to be a spider. I know it's going to be a spider. Can I go last?",
+    },
     says: {
       eat: "Mmf. Thish ish brilliant. Have you tried the chicken?",
       learn: "What did he say? Did you write it down? Did Hermione?",
@@ -308,6 +430,10 @@ export const NPCS: Record<string, Npc> = {
   hermione: {
     name: "Hermione Granger",
     look: S("crimson", { hair: "wavy", hairColor: "chestnut", face: "calm" }),
+    at: {
+      arithmancy: "Arithmancy's wonderful. It's like Divination, except that it works.",
+      runes: "I came straight from Arithmancy. Don't ask how I fit everything in. No, really. Don't ask.",
+    },
     says: {
       learn: "It's swish AND flick. Oh, do pay attention.",
       read: "I'm just checking something. I've been just checking something since lunch.",
@@ -323,6 +449,9 @@ export const NPCS: Record<string, Npc> = {
   neville: {
     name: "Neville Longbottom",
     look: S("crimson", { hair: "short", hairColor: "brown", face: "surprised", features: ["blush"] }),
+    at: {
+      defence: "Professor Lupin asked what I'm most afraid of. I looked at Professor Snape's door for quite a while.",
+    },
     says: {
       learn: "I think mine's meant to be a different color.",
       work: "Look at this one! It's got teeth! Isn't it lovely?",
@@ -338,6 +467,9 @@ export const NPCS: Record<string, Npc> = {
   ginny: {
     name: "Ginny Weasley",
     look: S("crimson", { hair: "long", hairColor: "ginger", face: "smirk", features: ["freckles"] }),
+    at: {
+      history: "Poke me if I start snoring. Poke Michael now.",
+    },
     says: {
       fly: "Catch me if you can!",
       eat: "Pass the pumpkin juice before Ron sees it.",
@@ -352,6 +484,9 @@ export const NPCS: Record<string, Npc> = {
   seamus: {
     name: "Seamus Finnigan",
     look: S("crimson", { hair: "buzz", hairColor: "sandy", face: "grin", features: ["freckles"] }),
+    at: {
+      defence: "He said nothing in here can be blown up. I'd say that's a challenge.",
+    },
     says: {
       learn: "Stand back a bit. No, a bit more.",
       eat: "I'm going to turn this water into rum. Watch.",
@@ -395,6 +530,10 @@ export const NPCS: Record<string, Npc> = {
   luna: {
     name: "Luna Lovegood",
     look: S("frost", { hair: "long", hairColor: "platinum", face: "surprised", acc: "earrings" }),
+    at: {
+      divination: "I saw a very long corridor in mine, with a door at the end. Then it was only my nose.",
+      astronomy: "That one's waving. No, the one next to it.",
+    },
     says: {
       eat: "I was hoping there'd be pudding.",
       work: "The pumpkins are listening. You can tell by how quiet they are.",
@@ -410,6 +549,9 @@ export const NPCS: Record<string, Npc> = {
   cho: {
     name: "Cho Chang",
     look: S("frost", { hair: "long", hairColor: "black", skin: "ivory" }),
+    at: {
+      astronomy: "You can see our tower's windows from up here. Somebody's left a candle on.",
+    },
     says: {
       fly: "Keep up!",
       eat: "Early practice today. Well. Every day.",
@@ -424,6 +566,9 @@ export const NPCS: Record<string, Npc> = {
   padma: {
     name: "Padma Patil",
     look: S("frost", { hair: "sidebraid", hairColor: "black", skin: "bronze", face: "calm" }),
+    at: {
+      divination: "It's either a dog or a sheep. Parvati always gets a dog.",
+    },
     says: {
       read: "Shh. Madam Pince can hear a page being dog-eared.",
       learn: "Three stirs left, one right. I think. It's gone a bit solid.",
@@ -438,6 +583,10 @@ export const NPCS: Record<string, Npc> = {
   terry: {
     name: "Terry Boot",
     look: S("frost", { hair: "curly", hairColor: "brown", acc: "spectacles" }),
+    at: {
+      arithmancy: "I've added up my name four times. It keeps coming out as Michael.",
+      astronomy: "I've been drawing Jupiter for ten minutes. It was a lamp on the wall.",
+    },
     says: {
       read: "Did you know this book was written by its own bookmark?",
       learn: "Mine's bubbling. Is yours bubbling? Is it meant to be?",
@@ -452,6 +601,10 @@ export const NPCS: Record<string, Npc> = {
   michael: {
     name: "Michael Corner",
     look: S("frost", { hair: "slick", hairColor: "black", face: "smirk" }),
+    at: {
+      history: "...zz... what? 1612. The answer's 1612.",
+      astronomy: "It's freezing, it's past bedtime, and it's homework. Lovely stars, though.",
+    },
     says: {
       learn: "I've got mine to hover. I can't get it to stop.",
       sleep: "Zzz...",
@@ -466,6 +619,9 @@ export const NPCS: Record<string, Npc> = {
   cedric: {
     name: "Cedric Diggory",
     look: S("gold", { hair: "wavy", hairColor: "brown", face: "smile" }),
+    at: {
+      transfiguration: "Mine's nearly a teapot. It's asked me to stop a couple of times.",
+    },
     says: {
       fly: "Nice flying weather!",
       eat: "There's room here, if you're looking for a seat.",
@@ -480,6 +636,10 @@ export const NPCS: Record<string, Npc> = {
   hannah: {
     name: "Hannah Abbott",
     look: S("gold", { hair: "pigtails", hairColor: "blonde", features: ["blush"] }),
+    at: {
+      transfiguration: "It just looked at me. Teapots shouldn't look at you.",
+      choir: "Aaaah... sorry, I'm holding a note. The toad's holding it better.",
+    },
     says: {
       rest: "Sit down, the fire's lovely.",
       learn: "I'm allergic to this one. I'm allergic to most of them.",
@@ -494,6 +654,10 @@ export const NPCS: Record<string, Npc> = {
   susan: {
     name: "Susan Bones",
     look: S("gold", { hair: "braids", hairColor: "auburn", face: "calm" }),
+    at: {
+      transfiguration: "Mine pours! It pours pond water, but it pours.",
+      choir: "We're the altos. The toads are the basses. Nobody's allowed to say who's better.",
+    },
     says: {
       rest: "We were just talking about you. Nicely!",
       learn: "Has anyone got a spare eyebrow?",
@@ -508,6 +672,10 @@ export const NPCS: Record<string, Npc> = {
   justin: {
     name: "Justin Finch-Fletchley",
     look: S("gold", { hair: "curly", hairColor: "sandy", face: "surprised" }),
+    at: {
+      transfiguration: "Mine's walked off. With the lid on.",
+      muggles: "I grew up with all of this. I'm getting a D.",
+    },
     says: {
       work: "It bit me. Is it supposed to bite me?",
       sleep: "Zzz...",
@@ -521,6 +689,10 @@ export const NPCS: Record<string, Npc> = {
   ernie: {
     name: "Ernie Macmillan",
     look: S("gold", { hair: "short", hairColor: "blonde", face: "calm", features: ["blush"] }),
+    at: {
+      transfiguration: "A teapot is a serious responsibility.",
+      muggles: "Fascinating. They put their pictures in a box, and then nobody's allowed to leave the room.",
+    },
     says: {
       work: "Firm hand, that's the thing with ferns. Ow.",
       sleep: "Zzz...",
@@ -580,6 +752,9 @@ export const NPCS: Record<string, Npc> = {
   pansy: {
     name: "Pansy Parkinson, Prefect",
     look: S("emerald", { hair: "bob", hairColor: "black", face: "smirk", acc: "earrings" }),
+    at: {
+      history: "I'm not asleep. I'm not listening, either.",
+    },
     says: {
       eat: "This seat's taken. They all are.",
       sleep: "If you're not Draco, get out.",
@@ -595,6 +770,9 @@ export const NPCS: Record<string, Npc> = {
   blaise: {
     name: "Blaise Zabini",
     look: S("emerald", { hair: "buzz", hairColor: "black", skin: "deep", face: "calm" }),
+    at: {
+      history: "Best bed in the castle, this desk.",
+    },
     says: {
       read: "I'm only holding the book so that nobody talks to me.",
       learn: "Wake me if it explodes.",
@@ -609,6 +787,9 @@ export const NPCS: Record<string, Npc> = {
   millicent: {
     name: "Millicent Bulstrode",
     look: S("emerald", { hair: "bob", hairColor: "brown", face: "fierce" }),
+    at: {
+      muggles: "I'm only here for the bit about cats.",
+    },
     says: {
       read: "It's about cats. So what?",
       learn: "I turned mine to stone. It counts.",
