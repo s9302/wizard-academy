@@ -266,7 +266,7 @@ export class RemotePlayers {
       a.scale.setScalar(s);
       a.position.y += (s - 1) * 0.9;
       setAvatarBroom(a, doing.broom);
-      animateAvatar(a, now, doing.broom ? 0 : Math.hypot(pose.vx, pose.vz), doing.crouch ? 1 : 0);
+      animateAvatar(a, now, { ...doing, vx: pose.vx, vy: pose.vy, vz: pose.vz });
     }
   }
 }

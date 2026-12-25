@@ -2,20 +2,25 @@
 // who made it, name tag and all, running where the server says it is.
 
 import * as THREE from "three";
+import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import type { DecoyState } from "../../../shared/src/protocol.ts";
 import { animateAvatar, disposeAvatar, setAvatarHealth } from "../Avatar.ts";
 import { particles } from "../graphics/Particles.ts";
+import { Track } from "../motion/Track.ts";
+import type { ServerClock } from "../ServerClock.ts";
 
-type View = { owner: number; avatar: THREE.Group; from: THREE.Vector3; to: THREE.Vector3; at: number; ry: number };
+type View = { owner: number; avatar: THREE.Group; track: Track<null> };
 
 export class Decoys {
   private scene: THREE.Scene;
+  private clock: ServerClock;
   private makeAvatar: (owner: number) => THREE.Group | null;
   private healthOf: (owner: number) => { hp: number; shield: number }; // fractions 0..1
   private views = new Map<number, View>();
 
-  constructor(scene: THREE.Scene, makeAvatar: (owner: number) => THREE.Group | null, healthOf: (owner: number) => { hp: number; shield: number }) {
+  constructor(scene: THREE.Scene, clock: ServerClock, makeAvatar: (owner: number) => THREE.Group | null, healthOf: (owner: number) => { hp: number; shield: number }) {
     this.scene = scene;
+    this.clock = clock;
     this.makeAvatar = makeAvatar;
     this.healthOf = healthOf;
   }
@@ -25,8 +30,8 @@ export class Decoys {
     for (const v of this.views.values()) if (v.owner === owner) setAvatarHealth(v.avatar, hp, shield);
   }
 
-  set(list: DecoyState[]): void {
-    const now = performance.now();
+  // time: when they were there (server clock).
+  set(list: DecoyState[], time: number): void {
     const seen = new Set<number>();
     for (const d of list) {
       seen.add(d.id);
@@ -38,13 +43,10 @@ export class Decoys {
         const h = this.healthOf(d.owner);
         setAvatarHealth(avatar, h.hp, h.shield);
         this.scene.add(avatar);
-        v = { owner: d.owner, avatar, from: new THREE.Vector3(...d.p), to: new THREE.Vector3(...d.p), at: now, ry: d.ry };
+        v = { owner: d.owner, avatar, track: new Track() };
         this.views.set(d.id, v);
       }
-      v.from.copy(v.avatar.position);
-      v.to.set(...d.p);
-      v.at = now;
-      v.ry = d.ry;
+      v.track.push(time, d.p, d.ry, null);
     }
     for (const [id, v] of this.views) {
       if (seen.has(id)) continue;
@@ -57,15 +59,17 @@ export class Decoys {
 
   update(): void {
     const now = performance.now();
+    const time = this.clock.now() - CREATURE_DELAY_MS;
     for (const v of this.views.values()) {
-      const k = Math.min(1, (now - v.at) / 110);
-      v.avatar.position.lerpVectors(v.from, v.to, k);
-      v.avatar.rotation.y = v.ry;
-      animateAvatar(v.avatar, now, 6.5);
+      const pose = v.track.pose(time);
+      if (!pose) continue;
+      v.avatar.position.set(pose.x, pose.y, pose.z);
+      v.avatar.rotation.y = pose.yaw;
+      animateAvatar(v.avatar, now, { vx: pose.vx, vy: pose.vy, vz: pose.vz });
     }
   }
 
   clear(): void {
-    this.set([]);
+    this.set([], 0);
   }
 }

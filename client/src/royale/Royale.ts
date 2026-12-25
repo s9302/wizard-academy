@@ -131,6 +131,7 @@ export class Royale {
     this.fields = new Fields(scene, clock);
     this.decoys = new Decoys(
       scene,
+      clock,
       (owner) => {
         // A copy holds what its owner holds, too.
         const clone = owner === hooks.myId() ? hooks.selfClone() : remotes.cloneOf(owner);
@@ -325,7 +326,7 @@ export class Royale {
         this.hooks.onKnock(msg.v, msg.s);
         return true;
       case "decoys":
-        this.decoys.set(msg.list);
+        this.decoys.set(msg.list, msg.time);
         return true;
       case "abilitySet":
         this.chosen = [msg.e, msg.r];

@@ -19,6 +19,8 @@ const ANIMATE_RANGE = 45;
 const DRAW_RANGE = 80;
 const WANDER_RADIUS = 7;
 const STUDENT_SPEED = 1.3;
+const STUDENT_ACCEL = 2.2; // m/s²: they set off and pull up over a step or so
+const NOTICE = 5; // how close you come before they look at you
 
 type Person = {
   name: string;
@@ -30,8 +32,12 @@ type Person = {
   target: THREE.Vector3 | null;
   waitUntil: number;
   speed: number;
-  yaw: number;
+  yaw: number; // the way they'd like to face
+  turning: number; // how fast they're turning, rad/s
+  glance: number; // how far the head is turned to look at you
 };
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -74,6 +80,8 @@ export class Npcs {
         waitUntil: rand() * 4000,
         speed: 0,
         yaw: prop.yaw ?? 0,
+        turning: 0,
+        glance: 0,
       });
     }
     this.box = document.getElementById("dialogue")!;
@@ -151,7 +159,8 @@ export class Npcs {
       a.visible = d < DRAW_RANGE;
       if (d > ANIMATE_RANGE) continue;
       const talkingToMe = this.talking?.person === person;
-      let moving = false;
+      const toYou = Math.atan2(-(player.x - a.position.x), -(player.z - a.position.z));
+      let pace = 0;
       if (person.student && !talkingToMe) {
         if (!person.target && now >= person.waitUntil) {
           const ang = rand() * Math.PI * 2;
@@ -162,25 +171,40 @@ export class Npcs {
           const dx = person.target.x - a.position.x;
           const dz = person.target.z - a.position.z;
           const dist = Math.hypot(dx, dz);
-          if (dist < 0.2) {
+          if (dist < 0.15) {
             person.target = null;
             person.waitUntil = now + 2000 + rand() * 6000;
           } else {
-            const step = Math.min(dist, STUDENT_SPEED * dt);
-            a.position.x += (dx / dist) * step;
-            a.position.z += (dz / dist) * step;
+            // They walk the way they face, so they turn around first and
+            // curve onto their way instead of sliding, and slow down to stop.
             person.yaw = Math.atan2(-dx, -dz);
-            moving = true;
+            const off = Math.abs(wrap(person.yaw - a.rotation.y));
+            pace = off > 1.2 ? 0 : Math.min(STUDENT_SPEED * Math.cos(Math.min(1.4, off)), Math.sqrt(2 * STUDENT_ACCEL * Math.max(0, dist - 0.1)) + 0.12);
           }
         }
       }
-      // Turn to face you when you're close (or talking).
-      if (!moving && (d < 5 || talkingToMe)) person.yaw = Math.atan2(-(player.x - a.position.x), -(player.z - a.position.z));
-      let diff = person.yaw - a.rotation.y;
-      diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-      a.rotation.y += diff * Math.min(1, dt * 6);
-      person.speed += ((moving ? STUDENT_SPEED : 0) - person.speed) * Math.min(1, dt * 8);
-      animateAvatar(a, now, person.speed);
+      const most = STUDENT_ACCEL * dt;
+      person.speed += Math.max(-most, Math.min(most, pace - person.speed));
+      const [vx, vz] = [-Math.sin(a.rotation.y) * person.speed, -Math.cos(a.rotation.y) * person.speed];
+      a.position.x += vx * dt;
+      a.position.z += vz * dt;
+      // When you come close they look at you, and turn if that's too far for
+      // a neck (or if you're talking).
+      const noticing = talkingToMe || d < NOTICE;
+      const walking = person.speed > 0.1 || pace > 0;
+      if (!walking && noticing) {
+        const away = wrap(toYou - person.yaw);
+        if (talkingToMe) person.yaw = toYou;
+        else if (Math.abs(away) > 0.9) person.yaw = toYou - Math.sign(away) * 0.45;
+      }
+      // Turning speeds up and slows down too (a spring that doesn't swing past).
+      const k = 1 - Math.exp(-dt * 9);
+      person.turning += (Math.max(-3.4, Math.min(3.4, wrap(person.yaw - a.rotation.y) * 4.5)) - person.turning) * k;
+      a.rotation.y = wrap(a.rotation.y + person.turning * dt);
+      const look = wrap(toYou - a.rotation.y);
+      const glance = noticing && Math.abs(look) < 1.7 ? Math.max(-1.1, Math.min(1.1, look)) : 0;
+      person.glance += (glance - person.glance) * (1 - Math.exp(-dt * 5));
+      animateAvatar(a, now, { vx, vy: 0, vz, glance: person.glance, talk: talkingToMe });
     }
   }
 

@@ -67,7 +67,7 @@ export class WardrobePreview {
     requestAnimationFrame((n) => this.frame(n));
     if (!this.dragging && t - this.idleSince > 1500) this.spin += 0.006;
     this.avatar.rotation.y = this.spin;
-    animateAvatar(this.avatar, t, 0);
+    animateAvatar(this.avatar, t, { still: true });
     this.renderer.render(this.scene, this.camera);
   }
 

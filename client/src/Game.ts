@@ -914,7 +914,8 @@ export class Game {
     const speed = dt > 0 && moved / dt < 30 ? moved / dt : 0;
     this.selfSpeed += (speed - this.selfSpeed) * Math.min(1, dt * 10);
     setAvatarBroom(a, this.player.broom);
-    animateAvatar(a, performance.now(), this.player.broom ? 0 : this.selfSpeed, this.player.crouched ? 1 : 0);
+    const v = this.player.velocity;
+    animateAvatar(a, performance.now(), { vx: v.x, vy: v.y, vz: v.z, pitch: this.input.pitch, crouch: this.player.crouched, air: this.player.airborne, ladder: this.player.ladder !== null, broom: this.player.broom });
     const scale = performance.now() < this.giantUntil ? GIANT.scale : 1;
     a.scale.setScalar(a.scale.x + (scale - a.scale.x) * 0.15);
     a.position.y += (a.scale.x - 1) * 0.9;
