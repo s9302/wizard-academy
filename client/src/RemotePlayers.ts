@@ -8,7 +8,7 @@
 
 import * as THREE from "three";
 import { VIEW_DELAY_MS } from "../../shared/src/constants.ts";
-import type { PlayerInfo, Vec3 } from "../../shared/src/protocol.ts";
+import { MANEUVER_MS, type ManeuverKind, type PlayerInfo, type Vec3 } from "../../shared/src/protocol.ts";
 import { segmentHitsPlayer } from "../../shared/src/levels/geometry.ts";
 import { type Ladder, onLadder } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
@@ -38,7 +38,7 @@ import type { ServerClock } from "./ServerClock.ts";
 import { clamp, wrap } from "./motion/ease.ts";
 
 // What a player is doing, sent along with where they are.
-export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number };
+export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number; maneuver?: { kind: ManeuverKind; start: number } };
 const STANDING: Doing = { crouch: false, broom: false, air: false, ladder: false, pitch: 0 };
 
 type Remote = {
@@ -296,7 +296,10 @@ export class RemotePlayers {
       const far = a.position.distanceTo(eye);
       const every = dead || far < FAR ? 1 : far < VERY_FAR ? 2 : 4;
       if (!a.visible || (this.frame + id) % every) continue;
-      animateAvatar(a, now, { ...doing, vx: pose.vx, vy: pose.vy, vz: pose.vz, glance: Math.max(-1.1, Math.min(1.1, -remote.turn)), floor: dead || far < FEET_RANGE ? ground : undefined });
+      const { maneuver } = doing;
+      const ms = maneuver ? time - maneuver.start : 0;
+      const poseAction = maneuver && ms >= 0 && ms < MANEUVER_MS[maneuver.kind] ? { kind: maneuver.kind, ms } : undefined;
+      animateAvatar(a, now, { ...doing, maneuver: poseAction, vx: pose.vx, vy: pose.vy, vz: pose.vz, glance: Math.max(-1.1, Math.min(1.1, -remote.turn)), floor: dead || far < FEET_RANGE ? ground : undefined });
     }
   }
 }

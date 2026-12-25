@@ -43,6 +43,7 @@ import {
   TERMINAL_FALL_SPEED,
   WALK_SPEED,
 } from "../../shared/src/constants.ts";
+import { MANEUVER_MS, type Maneuver, type ManeuverKind } from "../../shared/src/protocol.ts";
 import type { Input } from "./Input.ts";
 
 const COYOTE_TIME = 0.12; // seconds
@@ -112,6 +113,7 @@ export class PlayerController {
   speedMul = 1; // battle royale class (and the Knight's raised shield)
   private airJumpsUsed = 0;
   private quadLeft = 0; // seconds of Cloud Boots (a powerup) remaining
+  private pose: { kind: ManeuverKind; start: number } | null = null;
   private dashLeft = 0; // seconds of dash (or charge) remaining
   private burstSpeed = DASH_SPEED;
   private glideLeft = 0;
@@ -192,6 +194,7 @@ export class PlayerController {
     this.velocity.set(0, 0, 0);
     this.carried.x = this.carried.z = 0;
     this.keepUp = true;
+    this.pose = null;
     this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
     this.floor = null;
     this.ladder = null;
@@ -214,8 +217,21 @@ export class PlayerController {
     this.world.propagateModifiedBodyPositionsToColliders();
   }
 
-  // A Knight's charge: rush flat along (x, z) at `speed` for `seconds`.
-  burst(x: number, z: number, speed: number, seconds: number): void {
+  maneuver(now: number): Maneuver | undefined {
+    if (!this.pose || this.flying || this.ladder) return;
+    const { kind, start } = this.pose;
+    const ms = Math.max(0, now - start);
+    const compatible = kind === "dash" ? !this.broom : this.broom;
+    if (compatible && ms < MANEUVER_MS[kind]) return { kind, ms };
+  }
+
+  // Charge or Flurry Dash: use the same burst movement with a lunge pose.
+  dash(x: number, z: number, speed: number, seconds: number): void {
+    this.burst(x, z, speed, seconds);
+    this.pose = { kind: "dash", start: performance.now() };
+  }
+
+  private burst(x: number, z: number, speed: number, seconds: number): void {
     const len = Math.hypot(x, z) || 1;
     this.dashDir = { x: x / len, z: z / len };
     this.burstSpeed = speed;
@@ -225,6 +241,7 @@ export class PlayerController {
   // Thrown by an ability (a shockwave, a tornado, a chain): flat (vx, vz)
   // for `seconds`, and launched up at vy.
   knock(vx: number, vy: number, vz: number, seconds: number): void {
+    this.pose = null;
     const speed = Math.hypot(vx, vz);
     if (speed > 0.1 && seconds > 0) this.burst(vx, vz, speed, seconds);
     if (vy > 0) this.velocityY = Math.max(this.velocityY, vy);
@@ -238,6 +255,7 @@ export class PlayerController {
     this.frozenLeft = Math.max(this.frozenLeft, seconds);
     this.vel.x = this.vel.z = 0;
     this.dashLeft = 0;
+    this.pose = null;
   }
 
   soar(seconds: number, climb: number, speedMul: number): void {
@@ -314,6 +332,10 @@ export class PlayerController {
   // straight up and down, and the broom eases into speed and drifts to a stop.
   private ride(dt: number, input: Input): void {
     input.consumeJump();
+    if (input.consumeManeuver()) {
+      const now = performance.now();
+      if (!this.maneuver(now)) this.pose = { kind: input.strafe < 0 ? "rollLeft" : "rollRight", start: now };
+    }
     this.velocityY = 0;
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     this.setCrouch(false);
@@ -349,6 +371,7 @@ export class PlayerController {
   setBroom(on: boolean): void {
     if (on === this.broom) return;
     this.broom = on;
+    this.pose = null;
     if (on) this.broomVel.set(this.vel.x, 0, this.vel.z);
     else {
       const k = Math.min(1, RUN_SPEED / (Math.hypot(this.broomVel.x, this.broomVel.z) || 1));
@@ -441,7 +464,11 @@ export class PlayerController {
   step(dt: number, input: Input): void {
     this.previous.copy(this.current);
     this.goAlong();
-    if (this.flying) return this.fly(dt, input);
+    if (this.flying) {
+      input.consumeManeuver();
+      this.pose = null;
+      return this.fly(dt, input);
+    }
     if (this.broom) return this.ride(dt, input);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     this.glideLeft = Math.max(0, this.glideLeft - dt);
@@ -485,12 +512,9 @@ export class PlayerController {
     }
 
     // Dash: a short burst the way you're moving (or looking, if standing still).
-    if (this.perks.dash && input.consumeDash() && this.dashCooldown === 0 && !frozen) {
+    if (input.consumeManeuver() && this.perks.dash && this.dashCooldown === 0 && !frozen) {
       const moving = dx !== 0 || dz !== 0;
-      const len = moving ? Math.hypot(dx, dz) : 1;
-      this.dashDir = moving ? { x: dx / len, z: dz / len } : { x: -sin, z: -cos };
-      this.dashLeft = DASH_TIME;
-      this.burstSpeed = DASH_SPEED;
+      this.dash(moving ? dx : -sin, moving ? dz : -cos, DASH_SPEED, DASH_TIME);
       this.dashCooldown = DASH_COOLDOWN;
       this.events.dashed = true;
     }

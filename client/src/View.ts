@@ -16,11 +16,12 @@ import * as THREE from "three";
 import { GIANT } from "../../shared/src/abilities.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
+import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
 import type { Input } from "./Input.ts";
-import { cadence, type Ground } from "./motion/avatarMotion.ts";
+import { cadence, dashLean, type Ground } from "./motion/avatarMotion.ts";
 import { clamp, easing, mix, smooth, wrap } from "./motion/ease.ts";
 import { DEATH_SHOW_MS } from "./motion/fall.ts";
 import type { PlayerController } from "./PlayerController.ts";
@@ -220,6 +221,18 @@ export class View {
     const out = smooth(this.third);
     const calm = controls.motion ? 1 : 0;
     this.rhythm(dt, s, speed);
+    const maneuver = this.diedAt === null ? player.maneuver(now) : undefined;
+    const dash = maneuver?.kind === "dash" ? dashLean(maneuver.ms) : 0;
+    let bank = 0;
+    if (maneuver && maneuver.kind !== "dash") {
+      const progress = maneuver.ms / MANEUVER_MS[maneuver.kind];
+      const sign = maneuver.kind === "rollLeft" ? 1 : -1;
+      bank = sign * 0.11 * Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI);
+    }
+    if (dash > 0) this.stepped = false;
+    this.hands.y -= 0.095 * dash * calm;
+    this.hands.z += 0.08 * dash * calm;
+    this.hands.tilt += 0.14 * dash * calm;
     const down = this.diedAt !== null && !gone ? 1 : 0;
     this.down += (down - this.down) * easing(down ? 2.5 : 8, dt);
     const pitch = input.pitch - this.down * out * 0.8 * clamp(input.pitch + 0.6, 0, 0.6);
@@ -232,7 +245,7 @@ export class View {
     camera.position.x += Math.cos(input.yaw) * waver * own;
     camera.position.y += (bob + this.dip) * own;
     camera.position.z -= Math.sin(input.yaw) * waver * own;
-    camera.rotation.set(pitch, input.yaw, this.roll + this.lean * calm * mix(1, 0.6 * this.broom, out));
+    camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + bank * (1 - out)));
     // Just knocked out: for a moment the view sinks toward the ground and
     // rolls, like falling over; then it's back for spectating.
     if (since < DEATH_VIEW_MS) {
@@ -253,13 +266,13 @@ export class View {
     // Speed widens the view a little.
     const rush = calm * (this.broom > 0.5 ? 8 * smooth((speed - 11.5) / 4) : 5 * smooth((speed - 5.2) / 2.6) + 5 * smooth((speed - 10) / 8));
     this.kick += (rush - this.kick) * easing(rush > this.kick ? 7 : 4.5, dt);
-    const fov = mix(FOV, FOV_THIRD, out) + this.kick;
+    const fov = mix(FOV, FOV_THIRD, out) + this.kick + 4 * dash * calm;
     if (Math.abs(fov - camera.fov) > 0.02) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
 
-    if (this.body) this.moveBody(this.body, dt, s, now, out, gone);
+    if (this.body) this.moveBody(this.body, dt, s, now, out, gone, maneuver);
   }
 
   // Room to be a giant in, under this ceiling (m).
@@ -319,7 +332,7 @@ export class View {
 
   // ---- Your body, in third person ----
 
-  private moveBody(body: THREE.Group, dt: number, s: Situation, now: number, out: number, gone: boolean): void {
+  private moveBody(body: THREE.Group, dt: number, s: Situation, now: number, out: number, gone: boolean, maneuver?: Maneuver): void {
     const { player, input } = s;
     const { third } = controls;
     // Too close to the camera (backed into a corner), it would only be in the way.
@@ -363,6 +376,7 @@ export class View {
       air: player.airborne,
       ladder: player.ladder !== null,
       broom: player.broom,
+      maneuver,
       floor: s.ground,
     });
   }

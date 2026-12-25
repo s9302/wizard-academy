@@ -20,6 +20,12 @@ export type Vec3 = [number, number, number];
 // from = the room you just left, if any: the hub puts you in front of that
 // room's portal.
 export type HelloMsg = { t: "hello"; room: string; from?: string };
+
+// Cosmetic movement poses, sampled alongside position.
+export const MANEUVER_MS = { dash: 380, rollLeft: 650, rollRight: 650 } as const;
+export type ManeuverKind = keyof typeof MANEUVER_MS;
+export type Maneuver = { kind: ManeuverKind; ms: number }; // elapsed since it started
+
 // p = capsule center position, ry = yaw (facing direction) in radians.
 // tp = the number of the last server teleport the client has applied. The
 // server ignores moves sent before the client saw its latest teleport.
@@ -28,7 +34,7 @@ export type HelloMsg = { t: "hello"; room: string; from?: string };
 // (or down) you're looking, in radians.
 // ct: what your own clock read (ms) when you were there; the server uses it to
 // even out the network's unsteady timing.
-export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true; a?: true; l?: true; rx?: number; ct?: number };
+export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true; a?: true; l?: true; rx?: number; ct?: number; maneuver?: Maneuver };
 // "I fell off the level, put me somewhere safe."
 export type RespawnMsg = { t: "respawn" };
 
@@ -105,8 +111,8 @@ export type JoinMsg = { t: "join"; player: PlayerInfo; time: number };
 export type LeaveMsg = { t: "leave"; id: number };
 // Another player's position, relayed by the server. "time" is when they were
 // there by the server's clock (ms), which clients use for interpolation.
-// (c, b, a, l and rx: as in MoveMsg.)
-export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true; a?: true; l?: true; rx?: number };
+// (c, b, a, l, rx and maneuver: as in MoveMsg.)
+export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true; a?: true; l?: true; rx?: number; maneuver?: Maneuver };
 // The server moves your player: a respawn, or a snap back after a rejected move.
 export type TeleportMsg = { t: "teleport"; p: Vec3; tp: number; yaw?: number };
 export type ErrorMsg = { t: "error"; message: string };

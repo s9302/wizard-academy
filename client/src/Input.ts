@@ -23,7 +23,7 @@ export class Input {
   private restartQueued = false;
   private clickQueued = false;
   private rightClickQueued = false;
-  private dashQueued = false;
+  private maneuverQueued = false;
   private interactQueued = false;
   private flyQueued = false;
   private handQueued: "main" | "backup" | "toggle" | null = null;
@@ -41,7 +41,7 @@ export class Input {
       if (inField(e)) return;
       if (e.code === "Space" && !e.repeat) this.jumpQueued = true;
       if (e.code === "KeyR" && !e.repeat && this.locked) this.restartQueued = true;
-      if (e.code === "KeyQ" && !e.repeat && this.locked) this.dashQueued = true;
+      if (e.code === "KeyQ" && !e.repeat && this.locked) this.maneuverQueued = true;
       if (e.code === "KeyE" && !e.repeat && this.locked) this.interactQueued = true;
       if (e.code === "KeyF" && !e.repeat && this.locked) this.flyQueued = true;
       if (e.code === "KeyV" && !e.repeat && this.locked) this.viewQueued = true;
@@ -159,10 +159,10 @@ export class Input {
     return queued;
   }
 
-  // Returns true once per Q press (Blink Dash perk).
-  consumeDash(): boolean {
-    const queued = this.dashQueued;
-    this.dashQueued = false;
+  // Returns true once per Q press (Blink Dash or broom roll).
+  consumeManeuver(): boolean {
+    const queued = this.maneuverQueued;
+    this.maneuverQueued = false;
     return queued;
   }
 

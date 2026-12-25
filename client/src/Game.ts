@@ -275,7 +275,7 @@ export class Game {
         feed: (text) => this.addFeed(text),
         onConjure: (id, box) => this.addConjured(id, box),
         onUnconjure: (id) => this.removeConjured(id),
-        onCharge: (dir, speed, seconds) => this.player.burst(dir.x, dir.z, speed, seconds),
+        onCharge: (dir, speed, seconds) => this.player.dash(dir.x, dir.z, speed, seconds),
         onKnock: (v, seconds) => this.player.knock(v[0], v[1], v[2], seconds),
         onGlide: (seconds) => this.player.glide(seconds, GLIDE.lift, GLIDE.fall, GLIDE.speed),
         onSoar: (seconds) => this.player.soar(seconds, DRAGON.climb, DRAGON.speed),
@@ -590,7 +590,10 @@ export class Game {
         break;
       case "moved":
         this.clock.note(msg.time);
-        this.remotes.push(msg.id, msg.p, msg.ry, msg.time, { crouch: !!msg.c, broom: !!msg.b, air: !!msg.a, ladder: !!msg.l, pitch: msg.rx ?? 0 });
+        this.remotes.push(msg.id, msg.p, msg.ry, msg.time, {
+          crouch: !!msg.c, broom: !!msg.b, air: !!msg.a, ladder: !!msg.l, pitch: msg.rx ?? 0,
+          maneuver: msg.maneuver && { kind: msg.maneuver.kind, start: msg.time - msg.maneuver.ms },
+        });
         break;
       case "leave":
         this.remotes.remove(msg.id);
@@ -822,7 +825,13 @@ export class Game {
     const unlocked = unlocksFor(this.profile);
     const allowed = this.room.mode !== "parkour";
     this.player.perks = { doubleJump: allowed && unlocked.has("perk:doubleJump"), dash: allowed && unlocked.has("perk:dash") };
-    const extra = [HELP[this.room.mode], this.brooms ? "B broom" : "", this.player.perks.dash ? "Q dash" : "", this.profile.isAdmin ? "F fly" : ""].filter(Boolean);
+    const extra = [
+      HELP[this.room.mode],
+      this.brooms ? "B broom" : "",
+      this.brooms || this.room.mode === "ditchquid" ? "Q roll on broom" : "",
+      this.player.perks.dash ? "Q dash" : "",
+      this.profile.isAdmin ? "F fly" : "",
+    ].filter(Boolean);
     const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "Esc pause"].join(" \u00b7 ");
     document.getElementById("help")!.textContent = help;
     // (The pause panel has room for the rest.)
@@ -1139,7 +1148,7 @@ export class Game {
     if (this.input.consumeBroom() && this.brooms && !this.player.flying) {
       this.player.setBroom(!this.player.broom);
       sound.fx("blink", { rate: this.player.broom ? 1.3 : 0.8, volume: 0.6 });
-      this.addFeed(this.player.broom ? "On your broom: look where you want to go, Space climbs, C dives, Shift for speed. B to get off." : "Off your broom.");
+      this.addFeed(this.player.broom ? "On your broom: look where you want to go, Space climbs, C dives, Shift for speed, Q rolls. B to get off." : "Off your broom.");
     }
     // F uses the powerup you're carrying. Admins with empty pockets: F
     // toggles flying (Space up, C down, passes through walls).
@@ -1229,6 +1238,8 @@ export class Game {
       if (this.player.ladder) move.l = true;
       const pitch = Math.round(this.input.pitch * 100) / 100;
       if (pitch) move.rx = pitch;
+      const maneuver = this.player.maneuver(now);
+      if (maneuver) move.maneuver = maneuver;
       this.net.send(move);
     }
 

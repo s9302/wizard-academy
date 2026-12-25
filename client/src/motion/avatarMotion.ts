@@ -19,6 +19,7 @@
 //   at 144 frames a second.
 
 import * as THREE from "three";
+import { MANEUVER_MS, type Maneuver } from "../../../shared/src/protocol.ts";
 import type { WeaponId } from "../../../shared/src/classes.ts";
 import { CHANNELS, type Channel, type Clip, CLIPS, type Hold, HOLDS, sample } from "./clips.ts";
 import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
@@ -42,6 +43,7 @@ export type Moves = {
   still?: boolean; // being turned on a turntable: the feet stay under it
   talk?: boolean; // in conversation: hands move
   glance?: number; // turn just the head this far (radians, + left)
+  maneuver?: Maneuver; // short dash or broom roll
   floor?: Ground; // to put the feet on stairs and slopes
 };
 
@@ -65,6 +67,11 @@ export type Dangle = { o: THREE.Object3D; rest: number; back: number; most: numb
 const FLOOR = -0.91; // the ground, from the middle of a standing person
 const LEG = THIGH + SHIN;
 const TAU = Math.PI * 2;
+
+// Hit the lunge quickly, then give the body time to recover.
+export function dashLean(ms: number): number {
+  return smooth(ms / 65) * (1 - smooth((ms - 115) / (MANEUVER_MS.dash - 115)));
+}
 
 // The gait, by speed (m/s).
 export const cadence = table([[0.3, 0.8], [1.3, 1.08], [2.25, 1.35], [4.5, 1.75], [8, 2.25], [11, 2.55]]); // full cycles (two steps) a second
@@ -394,9 +401,48 @@ export class Motion {
       -(j.body.rotation.z + j.chest.rotation.z) * 0.85,
     );
 
+    if (m.maneuver?.kind === "dash" && !climbing && !flying) {
+      const w = dashLean(m.maneuver.ms);
+      const direction = Math.hypot(goF, goR);
+      const forward = direction > 0.4 ? goF / direction : 1;
+      const right = direction > 0.4 ? goR / direction : 0;
+      this.dashPose(j, w, forward, right, onFoot);
+    }
     this.legs(j);
     this.poseArms(j, extras, weapon, pitch, now);
+
+    if (flying && m.maneuver && m.maneuver.kind !== "dash") {
+      const progress = m.maneuver.ms / MANEUVER_MS[m.maneuver.kind];
+      const sign = m.maneuver.kind === "rollLeft" ? 1 : -1;
+      const arc = Math.sin(Math.PI * progress);
+      // Rotate the entire riding pose after placing hands and feet so their
+      // grip follows the broom all the way through the roll.
+      j.body.rotateZ(sign * TAU * smooth(progress));
+      j.body.position.x -= sign * 0.23 * arc;
+      j.body.position.y += 0.16 * arc;
+    }
     this.trail(j, extras, goF, goR, dt);
+  }
+
+  private dashPose(j: Joints, w: number, forward: number, right: number, onFoot: boolean): void {
+    j.body.position.y -= 0.14 * w;
+    j.body.rotation.x = mix(j.body.rotation.x, -0.52 * forward, w);
+    j.body.rotation.z = mix(j.body.rotation.z, -0.46 * right, w);
+    j.chest.rotation.x -= 0.16 * forward * w;
+    j.head.rotation.x += 0.32 * forward * w;
+    j.body.updateMatrix();
+    for (const f of this.feet) {
+      const lead = f.side < 0;
+      v1.set(f.side * 0.13, lead ? -0.47 : -0.61, lead ? -0.15 : 0.35).applyMatrix4(j.body.matrix);
+      if (onFoot) v1.y = Math.max(v1.y, FLOOR + SOLE);
+      f.ankle.lerp(v1, w);
+      f.pitch = mix(f.pitch, lead ? -0.15 : -0.65, w);
+    }
+    const c = this.now;
+    c.lx = mix(c.lx, -0.72, w);
+    c.rx = mix(c.rx, 0.8, w);
+    c.le = mix(c.le, 0.65, w);
+    c.re = mix(c.re, 1.35, w);
   }
 
   // ---- Feet ----
