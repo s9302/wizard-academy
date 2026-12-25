@@ -165,7 +165,10 @@ created from the same screen). Your username is your in-game name. There's
 no guest play: XP and best times need an owner.
 
 - **Passwords** are hashed with **argon2id** (19 MiB memory, 2 passes; OWASP's
-  recommended minimum) and never stored or logged in plain text.
+  recommended minimum) and never stored or logged in plain text. Every hash
+  has its own random 16-byte **salt**, stored inside the hash string, so two
+  players with the same password get different hashes and precomputed tables
+  don't work.
 - **Login cookie** `wa_account`: 30 days, HttpOnly, SameSite=Lax, Secure in
   production, signed with `SESSION_SECRET`. It carries a session version, so
   bumping `accounts.session_version` logs that account out everywhere.
@@ -971,6 +974,41 @@ would block those anyway, but this keeps the page free of third parties.
 
 **To take the game offline** without touching anything else:
 `sudo systemctl stop cloudflared` (tailnet access keeps working).
+
+### Post-quantum encryption
+
+Traffic recorded today could be decrypted by a future quantum computer. Both
+internet hops can use **X25519MLKEM768** against that, a key exchange that
+combines classical X25519 with post-quantum ML-KEM-768:
+
+- **Cloudflare to this VM: always.** `post-quantum: true` in `config.yml` makes
+  cloudflared refuse a classical key exchange, and check Cloudflare's end by an
+  ML-DSA-44 certificate (a Cloudflare beta; needs cloudflared 2026.12.2+ and
+  outbound HTTPS to `api.cftunnel.com` at startup). If the beta ever breaks the
+  tunnel, remove that line and restart cloudflared.
+- **Browser to Cloudflare: when the browser supports it** (Chrome and Edge
+  131+, Firefox 132+, Safari 26+). Older ones still connect with a classical
+  exchange. To block them, add a custom rule in the Cloudflare dashboard with
+  the action Block:
+
+  ```
+  (http.host eq "wizardgame.spencersmith.win" and cf.tls_client_key_exchange_group ne "X25519MLKEM768")
+  ```
+
+Password hashes (argon2id) and cookie signatures (HMAC-SHA256 with a 256-bit
+secret) don't depend on the math a quantum computer breaks.
+
+To check:
+
+```sh
+# on game: each line should name X25519MLKEM768 and ML-DSA-44
+sudo journalctl -u cloudflared | grep 'Registered tunnel connection' | tail -4
+# anywhere with OpenSSL 3.5+: should print "Negotiated TLS1.3 group: X25519MLKEM768"
+openssl s_client -connect wizardgame.spencersmith.win:443 -groups X25519MLKEM768 </dev/null 2>/dev/null | grep group
+```
+
+For one browser, open <https://wizardgame.spencersmith.win/cdn-cgi/trace> in it
+and look for `kex=X25519MLKEM768`.
 
 ## Host firewall
 
