@@ -136,6 +136,7 @@ halves your walking speed; you stand back up when there's room.
 - **The third-person camera** (`client/src/View.ts`, `client/src/ShoulderCam.ts`)
   never goes through a wall. Next to one it moves in behind you or looks over
   your other shoulder, and it sees a wall coming a moment before it gets there.
+  With a corner between the two of you, it steps out to look round it.
   What's under the crosshair is what you hit, in both views. In a fight your
   body faces where you aim; anywhere else it faces the way it walks.
 - **Everyone else** is drawn a little in the past (120 ms for people, 160 ms
