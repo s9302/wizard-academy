@@ -1,6 +1,6 @@
 # Models
 
-The castle, its furniture and the plants are modeled in
+The castle, furniture, plants, crates and weapons are modeled in
 [Blender](https://www.blender.org) by the Python scripts here, not by hand:
 change a number, run the script, and the whole castle is rebuilt.
 
@@ -10,6 +10,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `furniture.py` | `furniture.pack` | Tables, chairs, bookcases, beds, lamps, armor, cauldrons |
 | `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
+| `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 
 ```sh
 ./build.sh            # every pack (about a minute)
@@ -45,6 +46,11 @@ model faces +z.
 Models are only what you see. What you bump into is still the plain boxes in
 `shared/src/levels/`, which the server and the bots know too: mark a box
 `invisible` where a model stands in its place.
+
+The hands are the one shape that doesn't come from a script. `data/hand.json`
+is "Hand - Stylized" from Blender Studio's
+[Human Base Meshes](https://www.blender.org/download/demo-files/), which are in
+the public domain (CC0). `lib/hand.py` bends its fingers around a grip.
 
 ## Looking at models
 

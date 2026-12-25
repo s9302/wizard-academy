@@ -929,7 +929,7 @@ function cone(mat: THREE.MeshLambertMaterial, g: THREE.Group, height: number): T
   return [brimMat, mat];
 }
 
-function robeColor(id: number, look: Look): THREE.Color {
+export function robeColor(id: number, look: Look): THREE.Color {
   return look.robe === "auto" ? playerColor(id) : new THREE.Color(ROBE_COLORS[look.robe]);
 }
 

@@ -786,7 +786,8 @@ export class Motion {
     const k = this.clip ? (now - this.clipAt) / this.clip.ms : 1;
     const draw = bowDraw(k);
     // Lowered while sprinting, with the string half let down.
-    const string = 0.07 + draw * (1 - 0.65 * this.lowered) * 0.42;
+    // (Where setBowDraw puts it, in WeaponModels.ts.)
+    const string = 0.094 + draw * (1 - 0.65 * this.lowered) * 0.4;
     const loose = k < 0.42 ? smooth(k / 0.06) * (1 - smooth((k - 0.2) / 0.22)) : 0;
     v1.set(0, 0.075, string).multiplyScalar(0.8);
     if (loose > 0) v1.add(v2.set(-0.1 * loose, 0.02 * loose, 0.2 * loose));

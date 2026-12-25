@@ -878,6 +878,25 @@ With the dev server running, open `/dev/effects.html` and call, say,
 `show({ play: ["hit fireball", "field tornado 4 5"] })` in the browser's
 console to see effects frame by frame.
 
+### Hands and weapons
+
+The weapons, and the hands you see holding yours, are models too
+(`models/weapons.py`). The hands start from a public domain model by Blender
+Studio (see [models/README.md](models/README.md)).
+
+- `royale/WeaponModels.ts` puts a weapon together for others to see,
+  `royale/Viewmodel.ts` does it for your own view, with your skin, your robe's
+  color and your outfit's sleeves. It also animates the attacks. A forearm is
+  laid from the wrist to an elbow just out of sight, so it follows wherever
+  the hand goes.
+- `graphics/held.ts` draws them: fine leather, wood grain and brushed steel,
+  and metal that mirrors a simple sky. Your own hands are drawn as if they were
+  nearer than anything else, so they never poke into a wall.
+
+With the dev server running, open `/dev/held.html` and call, say,
+`held({ weapons: ["sword"], ms: [0, 80, 160, 240] })` to see an attack moment
+by moment.
+
 ### What keeps it running smoothly
 
 A browser game is held back by the number of separate things it asks the
@@ -1118,7 +1137,7 @@ client/src/levels/    turns level data into what you see
 client/src/models/    model packs, built by models/
 client/src/      game client (Game.ts is the main loop)
 client/dev/      viewers for models and levels (dev server only)
-models/          Blender scripts for the castle, furniture, plants and crates
+models/          Blender scripts for the castle, furniture, plants, crates and weapons
 Caddyfile        static files, /ws proxy, security headers
 ```
 

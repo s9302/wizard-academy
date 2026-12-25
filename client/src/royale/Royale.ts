@@ -26,13 +26,14 @@ import { type ClassId, type Hand, moveSpeed, SWAP_MS, WEAPONS, type WeaponId, we
 import { castDirections, MAX_SHIELD, POWERUPS, type PowerupKind, type SpellId, type SpellSlot, SPELLS } from "../../../shared/src/combat.ts";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import type { ClientMsg, RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
+import type { Look } from "../../../shared/src/unlocks.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { Pickups } from "./Pickups.ts";
 import { RoyaleHud } from "./RoyaleHud.ts";
 import { Spells } from "./Spells.ts";
 import { Storm } from "./Storm.ts";
-import { Viewmodel } from "./Viewmodel.ts";
+import { dressFor, Viewmodel } from "./Viewmodel.ts";
 import { DragonForm } from "./DragonForm.ts";
 import { MonsterViews } from "./Monsters.ts";
 import { Fields } from "./Fields.ts";
@@ -186,6 +187,11 @@ export class Royale {
   // Your hands in front of you: not in third person, nor when you're out.
   private showHands(): void {
     this.viewmodel.setVisible(!this.thirdPerson && (this.state !== "playing" || this.alive.has(this.hooks.myId())));
+  }
+
+  // How you look (your own hands and sleeves are in view).
+  setLook(id: number, look: Look): void {
+    this.viewmodel.setDress(dressFor(id, look));
   }
 
   private get weapon(): WeaponId {

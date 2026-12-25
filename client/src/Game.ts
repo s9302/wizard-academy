@@ -549,6 +549,7 @@ export class Game {
     switch (msg.t) {
       case "welcome":
         this.myId = msg.id;
+        this.royale?.setLook(msg.id, lookOf(this.profile.loadout));
         this.clock.note(msg.time);
         this.teleportCount = 0;
         this.player.teleport(...msg.spawn);

@@ -7,6 +7,7 @@ import arena from "../models/arena.pack?url";
 import castle from "../models/castle.pack?url";
 import furniture from "../models/furniture.pack?url";
 import nature from "../models/nature.pack?url";
+import weapons from "../models/weapons.pack?url";
 import { Pattern, type PatternId } from "./surface.ts";
 
 // One material of a model: a color by its role ("trim", "roof": each level
@@ -92,7 +93,7 @@ export async function loadPack(url: string): Promise<void> {
 // Everything the game needs, once. (Asking again after a failure tries again.)
 let loading: Promise<void> | null = null;
 export function loadModels(): Promise<void> {
-  loading ??= Promise.all([castle, nature, furniture, arena].map(loadPack)).then(
+  loading ??= Promise.all([castle, nature, furniture, arena, weapons].map(loadPack)).then(
     () => {},
     (error) => {
       loading = null;
