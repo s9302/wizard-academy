@@ -364,6 +364,63 @@ def toadstool(name, seed):
     return p
 
 
+def ivy(name, seed, w=2.2, h=2.8, stems=7):
+    """Ivy up a wall (z = 0): stems that fork as they climb, leaves lying
+    flat over each other, thinning toward the edges."""
+    r = Rand(seed)
+    p = Piece(name, on="wall", smooth=60)
+    bm, extra = new(), new()
+    out = Vector((0, 0, 1))
+    size = 0.13 * (1.9 if is_far() else 1)
+
+    def climb(x, y, a, long, thick):
+        path, rad = [Vector((x, y, 0.012))], [thick]
+        n = max(3, round(long / 0.16))
+        for i in range(n):
+            t = i / n
+            a += r(-0.42, 0.42) - (a - math.pi / 2) * 0.12
+            x += math.cos(a) * long / n
+            y += math.sin(a) * long / n
+            path.append(Vector((x, y, 0.012 + 0.01 * math.sin(i * 1.7))))
+            rad.append(thick * (1 - 0.8 * (i + 1) / n))
+            lush = (1 - 0.55 * t) * (1 - 0.35 * min(1, abs(x) / (w / 2)))
+            for q in range(round((2 if is_far() else 7) * lush + r(0, 0.6))):
+                at = Vector((x + r(-0.17, 0.17), y + r(-0.14, 0.14), r(0.025, 0.085)))
+                if at.y < 0.03:
+                    continue
+                face = (out + Vector((r(-0.5, 0.5), r(-0.1, 0.6), 0))).normalized()
+                way = Vector((r(-0.8, 0.8), -1 + r(-0.2, 0.6), r(-0.1, 0.2)))
+                leaf_shape(extra if q % 2 and not is_far() else bm, at, face, way, size * r(0.75, 1.3), 0.42, -0.2 + 1.6 * (at.z - 0.03) + 0.06 * at.y / h + r(-0.12, 0.12), sway=0.12)
+            if i > 1 and r() < 0.16 and long > 0.7:
+                climb(x, y, a + r(0.5, 0.95) * (1 if r() < 0.5 else -1), long * (1 - t) * 0.7, thick * 0.7)
+        if not is_far():
+            p.add(turn_uv(tube(path, rad, 4, caps=False)), BARK + "+fine")
+
+    for i in range(stems):
+        x = ((i + 0.5) / stems - 0.5) * w * 0.8 + r(-0.12, 0.12)
+        climb(x, 0, math.pi / 2 + r(-0.3, 0.3), h * r(0.5, 1.0) * (1 - 0.3 * abs(x) / (w / 2)), 0.02)
+    p.add(bm, LEAF)
+    p.add(extra, LEAF + "+fine")
+    p.round[LEAF] = p.round[LEAF + "+fine"] = lambda co: Vector((0, 0.25, 1))
+    return p
+
+
+def rubble(name, seed, n=9, w=1.5):
+    """Bits fallen off a wall (z = 0), at its foot."""
+    r = Rand(seed)
+    p = Piece(name, on=["ground", "wall"], smooth=30)
+    p.small = 0.12
+    for i in range(n):
+        k = 0.05 + 0.13 * r() ** 2
+        x, z = r(-w / 2, w / 2) * (1 - k), k * 0.8 + r(0, 0.3) * (1 - 3 * k)
+        bm = new()
+        bmesh_ico(bm, 1)
+        displace(bm, lambda co, nn: 0.5 * noise.noise(co * 1.3 + Vector((i * 3.1 + seed, 0, 0))))
+        transform(bm, move(x, k * 0.42, z) @ rot("Y", r(0, 360)) @ rot("X", r(-20, 20)) @ scale(k * r(0.9, 1.5), k * r(0.6, 0.95), k))
+        p.add(tint(bm, r(-0.16, 0.1)), "accent:rock")
+    return p
+
+
 def build():
     out = []
     for i, (h, spread, clumps) in enumerate(((6.4, 2.5, 8), (7.4, 2.7, 9), (5.6, 2.35, 7))):
@@ -375,6 +432,8 @@ def build():
     out += [(rock(f"rock{i + 1}", 71 + i * 9), 0.7, 24) for i in range(3)]
     out += [(flowers(f"flowers{i + 1}", 91 + i * 5), 0.3, 14) for i in range(2)]
     out += [(fern("fern", 101), 0.3, 14), (toadstool("toadstool", 107), 0.25, 24)]
+    out += [(ivy("ivy1", 131), 0.25, 14), (ivy("ivy2", 139, 1.5, 3.6, 5), 0.25, 14)]
+    out += [(rubble("rubble1", 151), 0.25, 20), (rubble("rubble2", 157, 6, 1.1), 0.25, 20)]
     return out
 
 

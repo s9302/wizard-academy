@@ -28,6 +28,7 @@ import { HubPanel, type PanelProfile } from "./hub/HubPanel.ts";
 import { Portals } from "./levels/Portals.ts";
 import { StoryCard } from "./StoryCard.ts";
 import { addDecor, type Decor, onGrass } from "./levels/Decor.ts";
+import { addOutskirts } from "./levels/outskirts.ts";
 import { levelParts } from "./levels/parts.ts";
 import { Governor } from "./graphics/Governor.ts";
 import { blessing, blink, launch } from "./graphics/effects.ts";
@@ -374,6 +375,7 @@ export class Game {
     this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
     const style = level.skyStyle ?? "day";
     this.sky = new Sky(this.levelRoot, this.scene, style, fancy());
+    addOutskirts(this.levelRoot, level, this.sky);
     this.sun.color.copy(this.sky.sunColor);
     this.sun.intensity = this.sky.preset.sunIntensity;
     if (ultra()) {

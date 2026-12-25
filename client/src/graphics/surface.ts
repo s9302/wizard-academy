@@ -48,12 +48,19 @@ const KNOWN: Record<string, Family> = {
   "#6fae5c": "grass", "#6f8f4f": "grass", "#7c9a5a": "grass",
   "#4f7d45": "hedge", "#3f8a4a": "hedge",
   "#a8744f": "wood", "#7a5236": "wood", "#6b4a30": "wood", "#5a3e28": "wood", "#4e3322": "wood",
-  "#b9a27a": "sand", "#c98f5f": "sand", "#d9c79a": "sand",
+  "#b9a27a": "sand", "#c98f5f": "sand", "#d9c79a": "sand", "#c9a46a": "sand", "#dfe8f0": "sand", // (the last is snow)
   "#a4573c": "rock", "#7f4330": "rock",
   "#8d8aa6": "stone", "#6c6889": "stone", "#57536f": "stone", "#a5a2bb": "stone", "#857f99": "stone", "#9c9384": "stone",
   "#9c8f7a": "stone", "#8f8a7a": "stone", "#9a7b6a": "stone",
   "#3b2a6b": "roof", "#8a6f8f": "roof",
   "#e8c547": "metal", "#c9ccd8": "metal", "#b0723a": "metal", "#2e2b38": "metal", "#b8923a": "metal",
+  // Town roofs, basalt, graves, whitewash, the trials' enchanted stone, the
+  // two teams' gates.
+  "#a8483b": "roof", "#a87a3b": "roof", "#7a8fa8": "roof", "#6f8a6f": "roof",
+  "#3a3548": "stone", "#3d3640": "stone", "#e8ecf5": "stone", "#e8e4dc": "stone",
+  "#7b68b5": "stone", "#4fa3a5": "stone", "#5b3f8f": "stone", "#3d2f5c": "stone", "#7d3fbf": "stone",
+  "#b8505a": "stone", "#4f6fb8": "stone",
+  "#5b8f5a": "grass", "#3d5a32": "hedge",
 };
 
 // Which family a color belongs to: known palette colors, else a guess from

@@ -103,6 +103,8 @@ export type Paint = {
   color: THREE.ColorRepresentation;
   pattern?: PatternId; // default: guessed from the color
   flat?: boolean; // hard facets instead of smooth curves
+  grain?: 0 | 1 | 2; // the way wood grain runs: along x, y or z (default: up)
+  only?: "near" | "far"; // just for the version drawn up close, or from afar
 };
 
 export class StaticBatch {
@@ -149,7 +151,8 @@ export class StaticBatch {
     const nor = g.getAttribute("normal");
     const index = g.index;
     const n = index ? index.count : pos.count;
-    const upright = pattern === Pattern.Grain || pattern === Pattern.Bark; // grain runs up
+    const grainy = pattern === Pattern.Grain || pattern === Pattern.Bark;
+    const run = paint.grain ?? 1;
     const nm = new THREE.Matrix3().getNormalMatrix(m);
     const p = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
     const q = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
@@ -157,6 +160,7 @@ export class StaticBatch {
     const e2 = new THREE.Vector3();
     const face = new THREE.Vector3();
     const { near, far } = this.cell(m.elements[12], m.elements[13], m.elements[14], 0);
+    const [toNear, toFar] = [paint.only !== "far", paint.only !== "near"];
     // Corners put already (per direction the pattern is laid on from), so
     // triangles share them. Flat facets don't share.
     const seen = paint.flat ? null : new Int32Array(pos.count * 3).fill(-1);
@@ -177,6 +181,7 @@ export class StaticBatch {
       const ay = Math.abs(face.y);
       const az = Math.abs(face.z);
       const side = ay > ax && ay > az ? 1 : ax > az ? 0 : 2;
+      const upright = grainy && (side === 1 ? run !== 0 : run === 1);
       const out: number[] = [];
       for (let k = 0; k < 3; k++) {
         const v = p[k];
@@ -188,14 +193,14 @@ export class StaticBatch {
         if (id < 0) {
           // (The same in both versions; near and far number their corners apart.)
           id = ids.length;
-          for (const c of [near, far]) ids[id + (c === far ? 1 : 0)] = c.vertex(v.x, v.y, v.z, w.x, w.y, w.z, r, green, b, upright ? along : across, upright ? across : along, material);
+          for (const c of [near, far]) ids[id + (c === far ? 1 : 0)] = (c === far ? toFar : toNear) ? c.vertex(v.x, v.y, v.z, w.x, w.y, w.z, r, green, b, upright ? along : across, upright ? across : along, material) : 0;
           if (seen) seen[slot] = id;
         }
         out.push(id);
       }
       const [a, bb, c] = mirrored ? [out[0], out[2], out[1]] : out;
-      near.tri(ids[a], ids[bb], ids[c]);
-      far.tri(ids[a + 1], ids[bb + 1], ids[c + 1]);
+      if (toNear) near.tri(ids[a], ids[bb], ids[c]);
+      if (toFar) far.tri(ids[a + 1], ids[bb + 1], ids[c + 1]);
     }
     g.dispose();
   }

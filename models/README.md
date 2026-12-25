@@ -8,7 +8,8 @@ change a number, run the script, and the whole castle is rebuilt.
 |---|---|---|
 | `architecture.py` | `castle.pack` | Facade, towers, windows, vaults, arches, stairs, the bridge |
 | `furniture.py` | `furniture.pack` | Tables, chairs, bookcases, beds, lamps, armor, cauldrons |
-| `nature.py` | `nature.pack` | Trees, pines, bushes, rocks |
+| `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
+| `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
 
 ```sh
 ./build.sh            # every pack (about a minute)

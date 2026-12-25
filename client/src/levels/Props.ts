@@ -176,7 +176,7 @@ export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color };
 const NEAR = 32; // meters: small moving things farther off than this aren't drawn
 
 export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts, opts: PropOptions): Animated {
-  const props = level.props ?? [];
+  const props = [...(level.props ?? []), ...parts.props];
   seed = 4242;
   const q = quality();
   const cloths = new PictureBatch();
