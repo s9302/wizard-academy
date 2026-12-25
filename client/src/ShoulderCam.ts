@@ -10,25 +10,35 @@
 // - With a wall beside you it moves in behind you instead of coming closer, or
 //   looks over your other shoulder for a while if that's where the room is.
 // - It also looks a moment ahead: where will it be if you go on moving and
-//   turning like this? If a wall is in the way there, it starts coming closer
-//   now, just fast enough to be in time, instead of jumping when it gets there.
+//   turning like this? If a wall is in the way there, it sets off now, to the
+//   side or closer, just fast enough to be in time, instead of jumping when it
+//   gets there.
 // - A pillar may come between you and the camera for a moment, and thin things
 //   (a post, a railing) don't count at all: a camera that jumps in and out for
 //   them is worse than what it hides.
+// - The same goes for a wall's corner: there can be room for the camera all the
+//   way back, but with the corner between the two of you. When that lasts, it
+//   steps further out to look round it, as you would, and comes closer only if
+//   that isn't enough.
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { controls } from "./controls.ts";
-import { clamp, easing, smooth, wrap } from "./motion/ease.ts";
+import { clamp, easing, glide, smooth, wrap } from "./motion/ease.ts";
 
 const BALL = 0.2; // the camera's elbow room (m)
 const THIN = 0.18; // a post or a rail: half its width (m)
 const NARROW = 0.55; // a pillar
 const PASS_S = 0.4; // how long a pillar may hide you
 const KEEP = 0.85; // it moves in behind you to keep this much of the distance
-const AHEAD = [0.1, 0.22]; // how far it looks ahead (s)
+const AHEAD = [0.05, 0.12, 0.25]; // how far it looks ahead (s)
+const SOON = 0.12; // ...and to choose a shoulder. (Any longer, and it often moves for a wall that never comes.)
 const TIGHT = 0.5; // less than this much of the distance: try the other shoulder
-const BACK_S = 0.35; // your own side has had room again for this long: back to it
+const BACK_S = 0.8; // your own side has had room again for this long: back to it
+const HEAD = 0.18; // to see your head, this much around the line to it has to be free (m)
+const STEP_S = 0.15; // a corner has hidden you for this long: a step out to look round it
+const WIDER = [1, 1.25, 1.5, 1.75, 2]; // ...of one of these (times how far out it is)
+const CLOSE = 1.5; // it doesn't come closer than this to see you: then you'd see yourself even less (m)
 
 export type Follow = {
   world: RAPIER.World;
@@ -50,14 +60,20 @@ export class ShoulderCam {
   private readonly speed = new THREE.Vector3(); // m/s, and radians/s
   private turn = 0;
   private lagY = 0.06;
-  private side: number = controls.shoulder; // which shoulder: 1 right .. -1 left, eased
+  // (A name with a V: how fast that changes.)
+  private side: number = controls.shoulder; // which shoulder: 1 right .. -1 left
+  private sideV = 0;
   private shoulderSet: number = controls.shoulder;
   private other = false; // over your other shoulder for now: there's a wall on this side
   private roomy = 0; // seconds since there wasn't
   private aside = 1; // how much of the way out to the side it is (-1: over the other shoulder)
+  private asideV = 0;
   private back = 0; // how far back you'd like it
   private reach = 0; // and how far back it is
+  private reachV = 0;
   private hidden = 0; // seconds a pillar has been in the way
+  private lost = 0; // seconds a wall's corner has
+  private wide = 1; // how much further out it is to look round one
   // This frame's: how far out and up beside your head, and which way is back.
   private out = 0;
   private up = 0;
@@ -65,14 +81,16 @@ export class ShoulderCam {
   // Moved somewhere else at once, or just switched to: start right behind you.
   reset(): void {
     this.placed = false;
-    this.reach = this.back = 0;
+    this.reach = this.back = this.lost = 0;
+    this.reachV = this.asideV = 0;
+    this.wide = 1;
   }
 
   // Where the camera goes this frame.
   update(dt: number, f: Follow): THREE.Vector3 {
     this.follow(dt, f);
     const { world, eye, yaw, pitch } = f;
-    this.side += (controls.shoulder - this.side) * easing(9, dt);
+    [this.side, this.sideV] = glide(this.side, this.sideV, controls.shoulder, 14, dt);
     this.out = (f.fighting ? 0.6 : 0.38) * Math.sqrt(controls.distance / 3.4) * (1 + 0.4 * f.big) * this.side;
     this.up = (f.fighting ? 0.3 : 0.48) + 0.3 * f.broom;
     // Looking up from below, or straight down: closer, so your body doesn't
@@ -81,49 +99,76 @@ export class ShoulderCam {
     const back = (controls.distance + 1.4 * f.broom + 2 * f.big) * tilt;
     this.back += (back - this.back) * (this.back ? easing(12, dt) : 1);
 
-    // Which shoulder there's room over.
+    // Where you'll be in a moment, if you go on like this.
+    const pace = this.speed.length();
+    const free = pace > 0.5 ? this.room(world, eye, along.copy(this.speed).divideScalar(pace), pace * AHEAD[AHEAD.length - 1], THIN) : 0;
+    const later = (t: number) => (pace > 0.5 ? spot.copy(eye).addScaledVector(this.speed, Math.min(t, free / pace)) : spot.copy(eye));
+
+    // Over your own shoulder, unless there's no room on that side (or won't be
+    // in a moment) and there is on the other.
     if (controls.shoulder !== this.shoulderSet) this.other = false;
     this.shoulderSet = controls.shoulder;
-    let most = this.fit(world, eye, yaw, pitch, 1);
-    const mine = this.room(world, start, dir, this.back, NARROW);
+    const now = (way: number) => this.over(world, eye, yaw, pitch, way);
+    const soon = (way: number) => this.over(world, later(SOON), yaw + this.turn * SOON, pitch, way);
+    const change = (over: (way: number) => number, from: number) => {
+      const here = over(from);
+      return here < this.back * TIGHT && over(-from) > here * 1.5 + 0.3;
+    };
     if (this.other) {
-      this.roomy = mine > this.back * 0.8 ? this.roomy + dt : 0;
-      if (this.roomy > BACK_S) this.other = false;
-      else most = this.fit(world, eye, yaw, pitch, -1);
-    } else if (mine < this.back * TIGHT) {
-      const k = this.fit(world, eye, yaw, pitch, -1);
-      if (this.room(world, start, dir, this.back, NARROW) > mine * 1.5 + 0.3) [this.other, this.roomy, most] = [true, 0, k];
+      this.roomy = now(1) > this.back * 0.8 ? this.roomy + dt : 0;
+      this.other = this.roomy < BACK_S && !change(now, -1);
+    } else {
+      this.roomy = 0;
+      this.other = change(now, 1) || (change(soon, 1) && now(-1) > this.back * 0.8);
     }
     const way = this.other ? -1 : 1;
+    const most = this.fit(world, eye, yaw, pitch, way);
 
     // A moment ahead.
     let aside = most;
     let near = this.back;
     let closing = 0; // m/s
-    const pace = this.speed.length();
-    const free = pace > 0.5 ? this.room(world, eye, along.copy(this.speed).divideScalar(pace), pace * AHEAD[AHEAD.length - 1], THIN) : 0;
+    let slide = 0; // and to the side
     for (const t of AHEAD) {
-      const then = pace > 0.5 ? spot.copy(eye).addScaledVector(this.speed, Math.min(t, free / pace)) : spot.copy(eye);
-      aside = Math.min(aside, this.fit(world, then, yaw + this.turn * t, pitch, way));
+      const k = this.fit(world, later(t), yaw + this.turn * t, pitch, way);
       const room = this.room(world, start, dir, this.back, NARROW);
+      aside = Math.min(aside, k);
       near = Math.min(near, room);
       closing = Math.max(closing, (this.reach - room) / t);
+      slide = Math.max(slide, (this.aside * way - k) / t, Math.abs(this.sidestep(world, spot, yaw + this.turn * t, k * way) - this.aside) / t);
     }
 
-    // Now. (Changing shoulders takes a moment; a wall on this side doesn't wait.)
-    const inward = this.aside * way > aside;
-    this.aside += (aside * way - this.aside) * easing(this.aside * way < -0.05 ? 7 : inward ? 14 : 4, dt);
-    if (this.aside * way > most) this.aside = most * way;
+    // To the side: gently, or as fast as it has to. (And if there turns out to
+    // be a wall right behind it after all: there at once. A step to the side
+    // is much less of a jolt than one closer.)
+    const was = this.aside;
+    const goal = aside * way;
+    const left = goal - was;
+    [this.aside, this.asideV] = glide(was, this.asideV, goal, 10, dt);
+    if (dt > 0 && Math.abs(this.aside - was) < Math.min(slide * dt, Math.abs(left))) {
+      this.asideV = Math.sign(left) * Math.min(slide, Math.abs(left) / dt);
+      this.aside = was + this.asideV * dt;
+    }
+    if (this.aside * way > most) [this.aside, this.asideV] = [most * way, 0];
     dir.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
-    this.shoulder(world, eye, yaw, this.aside);
+    this.aside = this.sidestep(world, eye, yaw, most * way);
+    // Further out, round a corner that has been in the way for a while.
+    const wide = this.lost > STEP_S || this.wide > 1.01 ? this.around(world, eye, yaw) : 1;
+    this.wide += (wide - this.wide) * easing(4, dt);
+
+    // And back.
+    this.shoulder(world, eye, yaw, this.aside * this.wide);
     const solid = this.room(world, start, dir, this.back, NARROW); // up to a wall or the floor
     const clear = Math.min(solid, this.room(world, start, dir, this.back, THIN)); // ...or a pillar
     this.hidden = clear < solid - 0.05 ? this.hidden + dt : 0;
     const hard = this.hidden > PASS_S ? clear : solid;
+    const seen = this.sight(world, eye, solid); // where a corner doesn't hide you
+    this.lost = seen < solid - 0.05 ? this.lost + dt : 0;
+    if (this.lost > PASS_S) near = Math.min(near, Math.max(seen, CLOSE * (1 + f.big)));
     if (!this.reach) this.reach = Math.min(hard, 0.4);
-    if (closing > 0) this.reach -= closing * dt;
-    else this.reach += (Math.min(near, hard) - this.reach) * easing(5, dt);
-    this.reach = Math.min(this.reach, hard);
+    if (closing > 0) [this.reach, this.reachV] = [this.reach - closing * dt, 0];
+    else [this.reach, this.reachV] = glide(this.reach, this.reachV, Math.min(near, hard), 9, dt);
+    if (this.reach > hard) [this.reach, this.reachV] = [hard, 0];
     this.position.copy(start).addScaledVector(dir, this.reach);
     // Not inside the pillar itself, though.
     if (this.reach > clear && world.intersectionWithShape(this.position, NO_TURN, inside, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, undefined, (c) => girth(c) >= THIN)) {
@@ -170,12 +215,13 @@ export class ShoulderCam {
   // and `dir` pointing back.
   private fit(world: RAPIER.World, eye: THREE.Vector3, yaw: number, pitch: number, way: number): number {
     dir.set(Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch));
+    let part = 1; // (of the way out: there may be something right beside your head)
     const behind = (k: number) => {
-      this.shoulder(world, eye, yaw, k * way);
+      part = this.shoulder(world, eye, yaw, k * way);
       return this.room(world, start, dir, this.back, THIN);
     };
     const all = behind(1);
-    if (all > this.back * 0.98) return 1;
+    if (all > this.back * 0.98) return part;
     const half = behind(0.5);
     const none = behind(0);
     const enough = Math.max(all, half, none) * KEEP;
@@ -185,31 +231,89 @@ export class ShoulderCam {
       if (behind(k) >= enough) good = k;
       else bad = k;
     }
-    this.shoulder(world, eye, yaw, good * way);
+    return good * this.shoulder(world, eye, yaw, good * way);
+  }
+
+  // How far back it can be over that shoulder.
+  private over(world: RAPIER.World, eye: THREE.Vector3, yaw: number, pitch: number, way: number): number {
+    this.fit(world, eye, yaw, pitch, way);
+    return this.room(world, start, dir, this.back, NARROW);
+  }
+
+  // How far out to the side it has to be to stay as far back as it is: where
+  // it is now if there's room behind that, or else the first such place on the
+  // way to `goal`.
+  private sidestep(world: RAPIER.World, eye: THREE.Vector3, yaw: number, goal: number): number {
+    const room = (k: number) => {
+      this.shoulder(world, eye, yaw, k * this.wide);
+      return this.room(world, start, dir, this.back, NARROW);
+    };
+    const here = room(this.aside);
+    if (here > this.reach - 0.05) return this.aside;
+    const enough = Math.min(this.reach, room(goal)) - 0.05;
+    if (enough < here + 0.3) return this.aside;
+    let [bad, good] = [this.aside, goal];
+    for (let i = 0; i < 5; i++) {
+      const k = (bad + good) / 2;
+      if (room(k) >= enough) good = k;
+      else bad = k;
+    }
     return good;
   }
 
-  // `start`: beside your head, k (-1..1) of the way out, as far as there's room.
-  private shoulder(world: RAPIER.World, eye: THREE.Vector3, yaw: number, k: number): void {
+  // `start`: beside your head, k (-1..1) of the way out, as far as there's
+  // room. How much of the way that was.
+  private shoulder(world: RAPIER.World, eye: THREE.Vector3, yaw: number, k: number): number {
     start.copy(eye).add(this.lag);
     start.x += Math.cos(yaw) * this.out * k;
     start.y += this.up * Math.min(1, Math.abs(k) * 2);
     start.z -= Math.sin(yaw) * this.out * k;
     along.copy(start).sub(eye);
     const len = along.length();
-    if (len > 1e-3) start.copy(eye).addScaledVector(along.divideScalar(len), this.room(world, eye, along, len, THIN));
+    if (len < 1e-3) return 1;
+    const got = this.room(world, eye, along.divideScalar(len), len, THIN);
+    start.copy(eye).addScaledVector(along, got);
+    return got / len;
+  }
+
+  // How much further out it would have to be to look round a wall's corner.
+  private around(world: RAPIER.World, eye: THREE.Vector3, yaw: number): number {
+    const far = WIDER.map((k) => {
+      this.shoulder(world, eye, yaw, this.aside * k);
+      return this.sight(world, eye, this.room(world, start, dir, this.back, NARROW));
+    });
+    const enough = Math.max(...far) * KEEP;
+    return WIDER[far.findIndex((d) => d >= enough)];
+  }
+
+  // How far back from `start`, up to `far`, it still sees your head.
+  private sight(world: RAPIER.World, eye: THREE.Vector3, far: number): number {
+    const sees = (d: number) => {
+      along.copy(start).addScaledVector(dir, d).sub(eye);
+      const len = along.length();
+      return len < 0.01 || this.room(world, eye, along.divideScalar(len), len, NARROW, head) > len - 0.02;
+    };
+    if (sees(far)) return far;
+    let [good, bad] = [0, far];
+    for (let i = 0; i < 6; i++) {
+      const d = (good + bad) / 2;
+      if (sees(d)) good = d;
+      else bad = d;
+    }
+    return good;
   }
 
   // How far the camera's ball can go from `from` along `along` (m), up to
   // `far`, past anything slimmer than `slim`.
-  private room(world: RAPIER.World, from: THREE.Vector3, along: THREE.Vector3, far: number, slim: number): number {
-    const hit = world.castShape(from, NO_TURN, along, ball, 0, far, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, undefined, (c) => girth(c) >= slim);
+  private room(world: RAPIER.World, from: THREE.Vector3, along: THREE.Vector3, far: number, slim: number, size = ball): number {
+    const hit = world.castShape(from, NO_TURN, along, size, 0, far, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC, undefined, undefined, undefined, (c) => girth(c) >= slim);
     return hit ? clamp(hit.time_of_impact - 0.01, 0, far) : far;
   }
 }
 
 const NO_TURN = { x: 0, y: 0, z: 0, w: 1 };
 const ball = new RAPIER.Ball(BALL);
+const head = new RAPIER.Ball(HEAD);
 const inside = new RAPIER.Ball(0.14);
 const start = new THREE.Vector3();
 const spot = new THREE.Vector3();

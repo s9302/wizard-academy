@@ -16,6 +16,15 @@ export const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 // at `rate`: the same whether frames are long or short.
 export const easing = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 
+// One frame of a move that sets off gently and arrives gently, however long
+// the frame was: where it is then, and how fast it goes.
+export const glide = (x: number, v: number, goal: number, rate: number, dt: number): [number, number] => {
+  const off = x - goal;
+  const push = v + off * rate;
+  const k = Math.exp(-rate * dt);
+  return [goal + (off + push * dt) * k, (v - push * rate * dt) * k];
+};
+
 // A value read off a line drawn through points.
 export const table = (points: [number, number][]) => (at: number): number => {
   if (at <= points[0][0]) return points[0][1];
