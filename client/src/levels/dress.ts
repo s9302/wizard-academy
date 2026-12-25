@@ -30,7 +30,7 @@ type Run = [from: number, to: number]; // a stretch of a side, meters from its a
 type Paint = { color: string; pattern: PatternId; grain?: 0 | 1 | 2; only?: "near" | "far" };
 
 // What some colors stand for, where their looks alone wouldn't tell.
-const MADE_OF: Record<string, Family | "ice" | "iron" | "bone"> = {
+const MADE_OF: Record<string, Family | "ice" | "iron" | "bone" | "water"> = {
   "#9fd4ef": "ice", "#dfe8f0": "stone", // the frozen summit
   "#2e2a36": "iron", "#cfc7b0": "bone", "#3a3548": "stone", // graves
   [BASALT.box]: "rock",
@@ -40,11 +40,14 @@ const MADE_OF: Record<string, Family | "ice" | "iron" | "bone"> = {
   "#a8483b": "roof", "#a87a3b": "roof", "#7a8fa8": "roof", "#6f8a6f": "roof",
   "#5b8f5a": "grass",
   "#3d5a32": "hedge",
+  "#4f8fbf": "water",
 };
 
 const mix = (a: string, b: string, k: number): string => `#${new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString()}`;
 const lighter = (c: string, k = 0.22): string => mix(c, "#f3eee6", k);
 const darker = (c: string, k = 0.3): string => mix(c, "#1a1622", k);
+
+const tilted = (b: Box): boolean => !!b.rot && (b.rot[0] !== 0 || b.rot[2] !== 0);
 
 // drawn: the blocks to be drawn. all: everything there is to bump into.
 // Returns the blocks still to be drawn as they are, and the ones that hide
@@ -52,7 +55,13 @@ const darker = (c: string, k = 0.3): string => mix(c, "#1a1622", k);
 export function dress(level: Level, drawn: Box[], all: Box[], parts: LevelParts): { plain: Box[]; solid: Box[] } {
   const d = new Dresser(level, all, parts);
   const plain = drawn.filter((b) => !d.dress(b));
-  return { plain, solid: all.filter((b) => !d.loose.has(b)) };
+  const solid = all.filter((b) => !d.loose.has(b));
+  // A floor of dark basalt would swallow all light at night: it's the paler kind.
+  const { floor } = d;
+  if (floor?.color !== BASALT.box) return { plain, solid };
+  const paler = { ...floor, color: BASALT.rock };
+  const lay = (boxes: Box[]) => boxes.map((b) => (b === floor ? paler : b));
+  return { plain: lay(plain), solid: lay(solid) };
 }
 
 export class Dresser {
@@ -64,7 +73,7 @@ export class Dresser {
   private low = quality() === "low";
   private lo = [Infinity, Infinity];
   private hi = [-Infinity, -Infinity];
-  private floor: Box | null = null;
+  floor: Box | null = null;
   private woods: boolean; // a village in the trees: its tall posts are trunks
 
   constructor(level: Level, all: Box[], parts: LevelParts) {
@@ -93,7 +102,7 @@ export class Dresser {
 
   // True: the block has been replaced, don't draw it.
   dress(b: Box): boolean {
-    if (b === this.floor || b.glow || b.part || Math.max(...b.size) < 0.35) return false;
+    if ((b === this.floor && Math.min(b.size[0], b.size[2]) > 30) || b.glow || b.part || Math.max(...b.size) < 0.35) return false;
     const gone = this.pick(this.showing(b));
     if (gone) this.loose.add(b);
     return gone;
@@ -126,7 +135,7 @@ export class Dresser {
   private pick(b: Box): boolean {
     const [w, h, d] = b.size;
     const kind = MADE_OF[b.color.toLowerCase()] ?? family(b.color);
-    if (b.rot && (b.rot[0] || b.rot[2])) return this.ramp(b, kind);
+    if (tilted(b) && !(kind === "metal" && Math.max(w, h, d) < 1.6)) return this.ramp(b, kind);
     switch (kind) {
       case "wood":
         return this.isRim(b) ? this.stockade(b) : this.wood(b);
@@ -137,10 +146,11 @@ export class Dresser {
       case "hedge":
         return this.isRim(b) ? this.thicket(b) : this.hedge(b);
       case "grass":
-        // A mound: earth, with the lawn on top.
-        if (h >= 0.9) return Math.min(w, d) >= 1.5 ? this.rock(b, "#7d6248", b.color) : this.hedge(b);
-        if (h >= 0.4) this.hangs(b);
-        return false;
+        // A mound, or an island in the sky: earth, with the lawn on top.
+        if (h < 0.5) return false;
+        if (Math.min(w, d) < 1.5) return h >= 0.9 && this.hedge(b);
+        this.hangs(b, "#6b5a50");
+        return this.rock(b, "#7d6248", b.color);
       case "roof":
         return this.eaves(b);
       case "metal":
@@ -149,6 +159,8 @@ export class Dresser {
         return this.ice(b);
       case "iron":
         return this.railing(b);
+      case "water":
+        return this.pool(b);
       case "bone":
         return h <= 2.2 && Math.min(w, d) <= 0.6 && Math.max(w, d) <= 1.8 ? this.headstone(b) : this.stone(b);
       case "stone":
@@ -350,7 +362,7 @@ export class Dresser {
 
   // Rock under a slab with nothing below it: a piece of ground that floats.
   // False: it doesn't, something carries it.
-  private hangs(b: Box): boolean {
+  private hangs(b: Box, color = darker(mix(b.color, "#7d7486", 0.45), 0.12)): boolean {
     const [w, h, d] = b.size;
     if (b.overhead || b.rot) return false;
     let room = Infinity;
@@ -377,7 +389,7 @@ export class Dresser {
       const drop = deep * (1 - t ** 1.7) * (0.8 + 0.25 * Math.sin(a * 2 + phase[1]));
       return [c * r, -h / 2 - (t > 0.99 ? -0.02 : drop), n * r];
     });
-    this.put(b, s, { color: darker(mix(b.color, "#7d7486", 0.45), 0.12), pattern: Pattern.Rock });
+    this.put(b, s, { color, pattern: Pattern.Rock });
     return true;
   }
 
@@ -452,7 +464,7 @@ export class Dresser {
     const r = Math.min(x, z);
     if (Math.max(long, h) < 1.3 * Math.min(w, h, d) && long < 1.6) {
       const under = this.ground(b, b.pos[0], b.pos[1] - y + 0.05, b.pos[2]);
-      const n = under === null || under < b.pos[1] - y - 0.1 ? 8 : 16;
+      const n = tilted(b) || under === null || under < b.pos[1] - y - 0.1 ? 8 : 16;
       const o = Array.from({ length: n }, (_, i): P2 => [Math.cos((i / n) * -2 * Math.PI) * r, Math.sin((i / n) * -2 * Math.PI) * r]);
       // In the air: a cut stone. Standing on something: a ball on a foot.
       if (n === 8) s.column(o, -y, [[-0.97 * r, -0.12 * h], [-0.05 * r, 0.42 * h], [0, 0.47 * h], [0, 0.53 * h], [-0.05 * r, 0.58 * h], [-0.97 * r, 1.12 * h]]);
@@ -464,6 +476,15 @@ export class Dresser {
       this.put(b, s, metal);
       return true;
     }
+    // A low one on top of something: a cap with a knob.
+    if (h < 0.75 * Math.min(w, d) && long < 1.6) {
+      const o = Array.from({ length: 16 }, (_, i): P2 => [Math.cos((i / 16) * -2 * Math.PI) * r, Math.sin((i / 16) * -2 * Math.PI) * r]);
+      const dome = Array.from({ length: 7 }, (_, i): P2 => [-0.15 * r - 0.72 * r * (1 - Math.cos((i / 6) * 1.57)), h * (0.34 + 0.5 * Math.sin((i / 6) * 1.57))]);
+      const knob = Array.from({ length: 7 }, (_, i): P2 => [Math.cos(-1.1 + (i / 6) * 2.66) * 0.2 * r - r, h + Math.sin(-1.1 + (i / 6) * 2.66) * 0.2 * r]);
+      s.column(o, -y, [[-0.04 * r, 0], [0, 0.04 * h], [0, 0.16 * h], [-0.1 * r, 0.24 * h], [-0.1 * r, 0.32 * h], ...dome, ...knob]);
+      this.put(b, s, metal);
+      return true;
+    }
     if (h < 0.3 * Math.min(w, d) && Math.min(w, d) > 2 && Math.max(w, d) < 6) {
       const o: P2[] = [[-x, z], [x, z], [x, -z], [-x, -z]];
       s.column(o, -y, [[-0.25, 0], [0, 0.12], [0, 0.3], [-0.12, 0.42], [-0.12, 0.5], [-0.3, 0.6], [-0.34 * r, 0.6 + 0.16 * r], [-0.62 * r, 0.6 + 0.55 * r], [-0.86 * r, 0.6 + 1.25 * r], [-0.99 * r, 0.6 + 2.2 * r]]);
@@ -471,6 +492,34 @@ export class Dresser {
       return true;
     }
     this.put(b, new Solid().block([-x, -y, -z], [x, y, z], Math.min(0.05, Math.min(x, y, z) * 0.35)), metal);
+    return true;
+  }
+
+  // Water in a basin: it ripples (Props.ts), inside a curb of stone. With a
+  // pillar standing in it, it's a fountain: water arcs out of all four sides.
+  private pool(b: Box): boolean {
+    const [w, h, d] = b.size;
+    const [x, y, z] = [b.pos[0], b.pos[1] + h / 2, b.pos[2]];
+    const middle = [...this.grid.at(x, z)].filter((o) => o !== b && !o.rot && Math.abs(o.pos[0] - x) < 0.1 && Math.abs(o.pos[2] - z) < 0.1 && family(o.color) === "stone");
+    const basin = middle.find((o) => o.size[0] > w && o.size[2] > d);
+    const curb = new Solid();
+    this.ring(b, curb, h / 2, [[0.17, -h / 2 - 0.02], [0.17, 0.035], [0.13, 0.07], [0.02, 0.07], [-0.03, 0.035], [-0.03, -0.1]], { at: h / 2 - 0.005 });
+    this.put(b, curb, { color: lighter(basin?.color ?? "#8d8aa6"), pattern: Pattern.Rock });
+    this.props.push({ kind: "water", pos: [x, y, z], size: [w, d], color: "#2a6fa0" });
+    const pillar = middle.find((o) => o.size[0] < w / 2 && o.pos[1] + o.size[1] / 2 > y + 2);
+    if (pillar) {
+      const high = pillar.pos[1] + pillar.size[1] / 2 - 0.9;
+      const side = pillar.size[0] / 2 - 0.13; // (its shaft is thinner than its foot)
+      const spouts = new Solid();
+      const [t, up] = [0.085, high - pillar.pos[1]];
+      for (const s of [-1, 1]) {
+        const [near, far] = [s * (side - 0.05), s * (side + 0.24)];
+        const [lo, hi] = [Math.min(near, far), Math.max(near, far)];
+        spouts.block([lo, up - 0.11, -t], [hi, up, t], 0.025).block([-t, up - 0.11, lo], [t, up, hi], 0.025);
+      }
+      this.put(pillar, spouts, { color: "#c9a13c", pattern: Pattern.Metal });
+      this.props.push({ kind: "water", name: "spouts", pos: [x, y, z], size: [side + 0.2, high - y - 0.02] });
+    }
     return true;
   }
 

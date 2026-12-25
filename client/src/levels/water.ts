@@ -89,6 +89,49 @@ function fallMaterial(): THREE.ShaderMaterial {
   });
 }
 
+// Water arcing out of all four sides of a pillar into the pool it stands in.
+// (x, y, z): the pillar's middle, at the water. from: how far out the spouts
+// end. high: how far above the water.
+export function spouts(parent: THREE.Object3D, x: number, y: number, z: number, from: number, high: number): (tick: boolean) => void {
+  const reach = 0.42 * Math.sqrt(high);
+  const [LONG, ROUND] = [9, 6];
+  const pos: number[] = [];
+  const uv: number[] = [];
+  const idx: number[] = [];
+  for (let side = 0; side < 4; side++) {
+    const [dx, dz] = [Math.sin((side * Math.PI) / 2), Math.cos((side * Math.PI) / 2)];
+    for (let i = 0; i <= LONG; i++) {
+      const t = i / LONG; // 0: at the spout, 1: in the pool
+      const steep = Math.hypot(reach, 2 * high * t);
+      const r = 0.045 + 0.05 * t;
+      for (let k = 0; k <= ROUND; k++) {
+        const a = (k / ROUND) * Math.PI * 2;
+        const [across, along] = [Math.cos(a) * r, Math.sin(a) * r];
+        const out = from + reach * t + (2 * high * t * along) / steep;
+        pos.push(x + dx * out + dz * across, y + high * (1 - t * t) + (reach * along) / steep, z + dz * out - dx * across);
+        uv.push(k / ROUND, 1 - t);
+        const at = pos.length / 3 - 1;
+        if (i < LONG && k < ROUND) idx.push(at, at + 1, at + ROUND + 1, at + 1, at + ROUND + 2, at + ROUND + 1);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  const mesh = new THREE.Mesh(g, fallMaterial());
+  mesh.renderOrder = 1;
+  parent.add(mesh);
+  const splash = new THREE.Vector3();
+  return (tick) => {
+    if (!tick) return;
+    const side = Math.floor(Math.random() * 4);
+    const out = from + reach;
+    splash.set(x + [0, 1, 0, -1][side] * out, y + 0.03, z + [1, 0, -1, 0][side] * out);
+    particles.emit({ at: splash, count: 1, color: "#e6f6ff", color2: "#9fd0ee", up: 0.9, speed: 0.4, spread: 0.12, life: 0.4, size: 0.1, gravity: 3 });
+  };
+}
+
 // The water in the stone fountain (models/furniture.py) standing at (x, y,
 // z): its pool, two bowls, and what runs over their edges.
 export function fountainWater(parent: THREE.Object3D, x: number, y: number, z: number, sunDir: THREE.Vector3, sky: THREE.Color): (tick: boolean) => void {

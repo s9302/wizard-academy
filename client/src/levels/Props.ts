@@ -29,7 +29,7 @@ import type { LevelParts } from "./parts.ts";
 import { drawEmblem, painting } from "./paintings.ts";
 import { plant } from "./plants.ts";
 import { quality } from "../quality.ts";
-import { fountainWater, waterMaterial, waterTime } from "./water.ts";
+import { fountainWater, spouts, waterMaterial, waterTime } from "./water.ts";
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -290,6 +290,10 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
       }
       case "water": {
         const [w, d] = p.size ?? [4, 4];
+        if (p.name === "spouts") {
+          fountains.push(spouts(parent, x, y, z, w, d));
+          break;
+        }
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(x, y, z);

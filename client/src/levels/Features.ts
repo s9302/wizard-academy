@@ -7,7 +7,7 @@
 import * as THREE from "three";
 import type { Box, JumpPad, Ladder, Level, Pit, Teleporter } from "../../../shared/src/levels/types.ts";
 import { PAD_RADIUS, TELEPORT_RADIUS } from "../../../shared/src/levels/types.ts";
-import { model } from "../graphics/models.ts";
+import { model, type Model } from "../graphics/models.ts";
 import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { Solid } from "../graphics/solid.ts";
 import { Pattern } from "../graphics/surface.ts";
@@ -190,6 +190,52 @@ function fireBed(parent: THREE.Object3D, { still, flames }: LevelParts, box: Box
   return { at: [cx, top, cz], wide: Math.min(iw, id), crater };
 }
 
+// A rock without what's under the ground: nobody sees that.
+const halfRocks = new Map<Model, Model>();
+function halfRock(m: Model): Model {
+  let half = halfRocks.get(m);
+  if (!half) {
+    const idx = m.idx.filter((_, i) => { const t = i - (i % 3); return [0, 1, 2].some((k) => m.pos[m.idx[t + k] * 3 + 1] > 0); });
+    halfRocks.set(m, (half = { ...m, idx, far: m.far && halfRock(m.far) }));
+  }
+  return half;
+}
+
+// Rough rocks along a pit's edge, big and small, half sunk in the ground, and
+// a few that rolled off. They stay low: you judge your jump by this edge.
+function lip({ still }: LevelParts, { pos, size: [w, d], kind }: Pit, boxes: Box[]): void {
+  const colors = kind === "lava" ? ["#54474a", "#65575a", "#463b3e"] : ["#4d4563", "#5d5476", "#3f3853"];
+  let seed = Math.round(pos[0] * 7 + pos[2] * 13 + 9001);
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const biggest = Math.min(1.25, Math.min(w, d) * 0.4);
+  // Some pits end at a wall, or have a bridge across: no rocks inside those.
+  const solid = boxes.filter((b) => !b.rot && !b.invisible && Math.abs(b.pos[1] - pos[1] - 0.1) < b.size[1] / 2);
+  const hidden = (x: number, z: number) => solid.some((b) => Math.abs(b.pos[0] - x) < b.size[0] / 2 && Math.abs(b.pos[2] - z) < b.size[2] / 2);
+  // t: along the edge. out: away from the pit.
+  const rock = (side: THREE.Matrix4, t: number, out: number, [long, high, wide]: [number, number, number], simple: boolean) => {
+    const m = halfRock(model(`rock${1 + Math.floor(rand() * 3)}`));
+    // (A rock is about 1.4 m across and 0.8 m high. Squashed after it's turned, so it lies along the edge.)
+    const at = side.clone().multiply(new THREE.Matrix4().makeTranslation(t, 0, out)).multiply(new THREE.Matrix4().makeScale(long / 1.4, high / 0.8, wide / 1.4));
+    at.multiply(new THREE.Matrix4().makeRotationY(rand() * Math.PI * 2));
+    still.model(simple && m.far ? { ...m.far, far: m.far } : m, at, { ...PALETTE, "#8f8a96": colors[Math.floor(rand() * 3)] });
+  };
+  for (let i = 0; i < 4; i++) {
+    const [long, across] = i % 2 ? [d, w] : [w, d];
+    const side = new THREE.Matrix4().makeTranslation(...pos).multiply(new THREE.Matrix4().makeRotationY((i * Math.PI) / 2)).multiply(new THREE.Matrix4().makeTranslation(0, 0, across / 2));
+    const end = long / 2 + 0.15;
+    for (let t = -end, l = 0; t < end - 0.1; t += l * 0.92) {
+      l = Math.min(biggest, 0.5 + rand() * rand() * 0.75);
+      if (end - t - l < 0.3) l = end - t; // (the last one ends at the corner)
+      const at = new THREE.Vector3(t + l / 2, 0, 0).applyMatrix4(side);
+      if (hidden(at.x, at.z)) continue;
+      rock(side, t + l / 2, 0.04 + (rand() - 0.5) * 0.08, [l * 1.15, 0.1 + l * 0.08 + rand() * 0.06, 0.4 + rand() * 0.14], false);
+      if (rand() > 0.35) continue;
+      const s = 0.13 + rand() * 0.14;
+      rock(side, t + rand() * l, 0.36 + rand() * 0.3, [s, s * 0.6, s], true);
+    }
+  }
+}
+
 export type Features = { update(time: number, dt: number): void };
 
 export function addFeatures(parent: THREE.Object3D, level: Level, parts: LevelParts): Features {
@@ -211,30 +257,17 @@ export function addFeatures(parent: THREE.Object3D, level: Level, parts: LevelPa
     mesh.position.set(...pit.pos);
     parent.add(mesh);
     const [w, d] = pit.size;
-    // A lip of rough stones around it.
-    const lip = pit.kind === "lava" ? "#3a2a26" : "#2a2238";
-    let seed = Math.round(pit.pos[0] * 7 + pit.pos[2] * 13 + 9001);
-    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (const [x, z, long, along] of [[0, -d / 2, w + 0.4, 0], [0, d / 2, w + 0.4, 0], [-w / 2, 0, d, 1], [w / 2, 0, d, 1]]) {
-      const n = Math.max(2, Math.round(long / 0.75));
-      for (let i = 0; i < n; i++) {
-        const t = ((i + 0.5) / n - 0.5) * long;
-        const m = new THREE.Matrix4().compose(
-          new THREE.Vector3(pit.pos[0] + x + (along ? 0 : t), pit.pos[1], pit.pos[2] + z + (along ? t : 0)),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(rand() * 0.2, (along ? Math.PI / 2 : 0) + (rand() - 0.5) * 0.3, rand() * 0.2)),
-          new THREE.Vector3((long / n) * 0.56, 0.1 + rand() * 0.05, 0.16 + rand() * 0.07),
-        );
-        parts.still.add(new THREE.IcosahedronGeometry(1, 1), m, { color: lip, pattern: Pattern.Rock });
-      }
-    }
-    // It lights up what's around it.
-    const nx = Math.min(6, Math.ceil(w / 4));
-    const nz = Math.min(6, Math.ceil(d / 4));
+    lip(parts, pit, level.boxes);
+    // It lights up what's around it: a lamp every few meters, higher up where they're far apart.
+    const lamps = (long: number) => Math.max(Math.min(6, Math.ceil(long / 4)), Math.ceil(long / 8));
+    const spread = (i: number, n: number, long: number) => (n > 1 ? (i / (n - 1) - 0.5) * (long - 3) : 0);
+    const [nx, nz] = [lamps(w), lamps(d)];
+    const high = 0.7 + Math.max(0, Math.max(w / nx, d / nz) - 4.5) * 0.5;
     const lava = pit.kind === "lava";
     for (let i = 0; i < nx; i++) {
       for (let k = 0; k < nz; k++) {
         worldLight.add({
-          pos: [pit.pos[0] + ((i + 0.5) / nx - 0.5) * w, pit.pos[1] + 0.7, pit.pos[2] + ((k + 0.5) / nz - 0.5) * d],
+          pos: [pit.pos[0] + spread(i, nx, w), pit.pos[1] + high, pit.pos[2] + spread(k, nz, d)],
           color: lava ? "#ff6a1a" : "#8a4aff",
           intensity: lava ? 7 : 2.5,
           distance: lava ? 11 : 7,

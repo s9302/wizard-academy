@@ -832,18 +832,22 @@ picture files to download.
 ### Maps
 
 The arenas, trials and chase maps are still lists of plain boxes, and those are
-what you bump into, stand on and hide behind. Two things turn them into places:
+what you bump into, stand on and hide behind. Three things turn them into places:
 
 - **Dressing** (`levels/dress.ts`) looks at each box's material (its color) and
   shape, and draws something fitting in its place. A stone block gets a
   footing, corner stones, a coping and maybe windows and ivy. A thin wooden one
   becomes a deck of boards on beams, a cube a stack of crates, a tall one a
   scaffold. The wall round a map gets battlements, buttresses, torches and
-  banners. Rock is worn round, ice grows into crystals, tilted boxes become
+  banners. Rock is worn round, ice grows into crystals, water ripples in a
+  basin, islands in the sky get earth and rock underneath, tilted boxes become
   ramps with cleats and posts. New maps get all of this without doing anything;
   a color that isn't recognized goes into `KNOWN` in `graphics/surface.ts` (or
   `MADE_OF` in `dress.ts`). Nothing may stick out more than a hand's width from its box, or
   it would look like cover that isn't there.
+- **Features** (`levels/Features.ts`) draws what does something: ladders,
+  teleporters, jump pads, and pits of lava or void with a rim of rocks. The rim
+  stays low and right on the edge, because that's how you judge a jump.
 - **Scenery** (`levels/outskirts.ts`) is the country past the walls: woods and
   mountains, desert mesas, a sea with islands, snow, lava fields, a floor of
   clouds, the lake below the academy. `WHERE` says which map gets which.
