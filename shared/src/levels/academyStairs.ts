@@ -10,7 +10,7 @@
 import { BRIDGE, L1, L2, L3, RANGE, STAIRS } from "./academyPlan.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
-import type { Box, Label, MovingStair, PointLightDef, Prop, Station } from "./types.ts";
+import type { Box, Door, Label, MovingStair, PointLightDef, Prop, Station } from "./types.ts";
 
 const WALL = "#857f99";
 const STONE = "#8d8aa6";
@@ -19,7 +19,7 @@ const STONE_LIGHT = "#a5a2bb";
 const FLOOR = 0.5; // how thick the floors are
 const PIVOT = 1.7; // from the edge of the gallery to a flight's pivot
 
-export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; movingStairs: MovingStair[] } {
+export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; movingStairs: MovingStair[]; doors: Door[] } {
   const m = new Mason(boxes);
   const kit = new Furnisher(boxes, props);
   const stations: Station[] = [];
@@ -120,6 +120,22 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
   // Upstairs a corridor runs along the south side; the rooms are behind it.
   m.wallX(-55.6, -55.2, R.x0 + 0.6, R.x1 - 0.8, L1, L2 - FLOOR, WALL, [[S.x - 1.3, S.x + 1.3, L1, L1 + 3.2]]);
   m.wallX(-55.6, -55.2, R.x0 + 0.6, R.x1 - 0.8, L2, L3 - FLOOR, WALL, [[S.x - 1.3, S.x + 1.3, L2, L2 + 3.2]]);
+  // On the second floor there's nothing in that wall at all. Unless you walk
+  // past it three times, needing something badly.
+  const doors: Door[] = [{
+    id: "nowhere",
+    pos: [S.x, L2, -55.4],
+    yaw: 0,
+    size: [2.6, 3.2, 0.36],
+    look: { wall: WALL },
+    move: { slide: [0, -3.25, 0] },
+    how: "pace",
+    front: [S.x, L2, -54.2],
+    back: [S.x, L2, -56.8],
+    ask: { back: "Ask the wall to let you out" },
+    seconds: 20,
+    sound: "stone",
+  }];
   // The roof walk on top.
   for (const x of [R.x0 + 0.25, R.x1 - 0.25]) m.box(x - 0.25, x + 0.25, L3, L3 + 1.1, R.z0, R.z1, WALL);
   m.wallX(R.z0, R.z0 + 0.5, R.x0, R.x1, L3, L3 + 1.1, WALL, [[BRIDGE.x - BRIDGE.half, BRIDGE.x + BRIDGE.half, L3, L3 + 2]]);
@@ -133,5 +149,5 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
   for (const [y, k] of [[0, 1], [L1, 1], [L2, 1], [L3, 1.4]] as const) lights.push({ pos: [S.x, y + 5, S.z], color: "#ffd7a0", intensity: 60 * k, distance: 26 });
   for (const y of [0, L1, L2]) lights.push({ pos: [S.x, y + 4, -60], color: "#ffd7a0", intensity: 40, distance: 20 });
   for (const y of [L1, L2]) lights.push({ pos: [S.x, y + 4, -53.2], color: "#ffd7a0", intensity: 24, distance: 18 });
-  return { stations, labels, lights, movingStairs };
+  return { stations, labels, lights, movingStairs, doors };
 }

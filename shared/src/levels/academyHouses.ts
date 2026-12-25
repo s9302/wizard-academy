@@ -11,7 +11,10 @@
 import { HOUSES, type HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import { houseTower } from "./academyCastle.ts";
+import { LIBRARY_DOOR, LIBRARY_SHAFT } from "./academyCellars.ts";
+import { L1 } from "./academyPlan.ts";
 import { Furnisher, type Gap } from "./furnish.ts";
+import { Mason, type Rect } from "./mason.ts";
 import type { Box, Label, Prop, Station, Teleporter } from "./types.ts";
 
 export const TOWER_FLOOR = 15; // the common room's floor (above the academy's roof)
@@ -80,7 +83,16 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     };
 
     // ---- The tower ----
-    box(xi, xo, 0, F1, zf, zb, STONE); // solid stone up to the rooms
+    // Solid stone up to the rooms. (Snakerins' has a hidden stair in it, up to
+    // the library: academyCellars.ts.)
+    if (house === "snakerins") {
+      const way: Rect = [LIBRARY_SHAFT[1] - 0.1, INNER_EDGE * sx, LIBRARY_DOOR.z - 0.9, LIBRARY_DOOR.z + 0.9];
+      const at = [Math.min(xi, xo), Math.max(xi, xo), Math.min(zf, zb), Math.max(zf, zb)] as const;
+      const mason = new Mason(boxes);
+      mason.slab(0, L1 - 0.4, ...at, STONE, [LIBRARY_SHAFT]);
+      mason.slab(L1 - 0.4, L1 + 2.6, ...at, STONE, [LIBRARY_SHAFT, way]);
+      mason.slab(L1 + 2.6, F1, ...at, STONE);
+    } else box(xi, xo, 0, F1, zf, zb, STONE);
     box(xi, xo, F1, ROOM_TOP, zb, zb + d * WALL, STONE); // back wall
     box(xi, xi + sx * WALL, F1, ROOM_TOP, zf, zb, STONE); // academy side
     box(xo - sx * WALL, xo, F1, ROOM_TOP, zf, zb, STONE); // outer side

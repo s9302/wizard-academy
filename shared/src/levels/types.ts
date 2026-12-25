@@ -44,7 +44,8 @@ export type PropKind =
   | "torch" // a standing torch (pos = its foot); light: also a real light on Ultra
   | "sconce" // a torch on a wall (pos = the flame), facing yaw
   | "lamp" // a lantern on a post (pos = its foot)
-  | "banner" // hangs from pos (its top middle), facing yaw; size = [width, height]
+  | "banner" // hangs from pos (its top middle), facing yaw; size = [width, height]; name = a house's emblem, or "tapestry"
+  | "portrait" // a painted witch or wizard who watches you, at pos facing yaw, size = [width, height] (name = which one)
   | "cone" // a pointed slate roof: pos = its base center, size = [radius, height]
   | "water" // animated water surface at pos, size = [width, depth]
   | "fountain" // the stone fountain, water and all (pos = the middle of its foot)
@@ -84,7 +85,7 @@ export type Prop = {
 // Something to walk up to and press E at (hub only).
 export type Station = {
   id: string;
-  kind: "spellbook" | "wardrobe" | "chronicle" | "tablet" | "leaderboard" | "house";
+  kind: "spellbook" | "wardrobe" | "chronicle" | "tablet" | "leaderboard" | "house" | "riddle" | "secrets";
   pos: Vec3; // on the floor in front of it
   label: string;
   tablet?: string; // which lore text (shared/src/story.ts TABLETS)
@@ -111,7 +112,8 @@ export type Zone = { min: Vec3; max: Vec3 };
 export type Ladder = { pos: Vec3; height: number; yaw: number; width?: number };
 // A teleporter pad on the floor at pos; stepping on it sends you to `to`
 // (capsule center), facing yaw. Each pad goes one way: pair them up.
-export type Teleporter = { pos: Vec3; to: Vec3; yaw?: number; color?: string };
+// hidden: there's no pad to see (a cabinet that isn't what it seems).
+export type Teleporter = { pos: Vec3; to: Vec3; yaw?: number; color?: string; hidden?: boolean };
 // A pool of lava or a void on the floor: pos is the middle of its surface.
 // Touch it and you're out (or back to the start, outside the arena).
 export type Pit = { pos: Vec3; size: [number, number]; kind: "lava" | "void" };
@@ -125,6 +127,43 @@ export type JumpPad = { pos: Vec3; power: number };
 // (`shift`: how far ahead of the others it is). Where it is follows from the
 // server's clock alone, so everyone sees the same.
 export type MovingStair = { id: string; pos: Vec3; rise: number; reach: number; yaws: [number, number]; period: number; shift: number };
+
+// A door that doesn't open for just anyone (the academy's secret passages, and
+// Ravenhand's common room). The server keeps track of which are open, so
+// everyone sees the same; the client moves them (client/src/levels/Doors.ts).
+export type Door = {
+  id: string;
+  pos: Vec3; // the middle of its foot
+  yaw: number; // its front, the side the secret is kept from, faces (sin yaw, cos yaw)
+  size: Vec3; // what's solid about it: width, height, thickness
+  // What you see: a model (its foot at pos), a painting ("subject|caption"), or
+  // a stretch of plain wall in this color.
+  look: { model: string; color?: string; stretch?: Vec3 } | { painting: string; color?: string } | { wall: string };
+  // It swings round its left or right edge (seen from the front), by this many
+  // radians (more than 0: toward you), or slides (across, up, out).
+  move: { hinge: "left" | "right"; turn: number } | { slide: Vec3 };
+  // How you open it from the front: answer its riddle, know where to push (E),
+  // or walk past it three times. From the back, E always does.
+  how: "riddle" | "use" | "pace";
+  front: Vec3; // where to stand to use it, on the floor
+  back: Vec3;
+  ask: { front?: string; back: string }; // what E does, from either side
+  seconds: number; // how long it stays open
+  sound: "stone" | "wood";
+};
+export const DOOR_REACH = 1.9; // m, to use one
+
+// Which side of a door you're on, if you're near enough to use it.
+export function atDoor(p: Vec3, d: Door, reach = DOOR_REACH): "front" | "back" | null {
+  const away = (at: Vec3) => (Math.abs(p[1] - 0.9 - at[1]) < 1.4 ? Math.hypot(p[0] - at[0], p[2] - at[2]) : Infinity);
+  const [front, back] = [away(d.front), away(d.back)];
+  if (Math.min(front, back) > reach) return null;
+  return front < back ? "front" : "back";
+}
+
+// One of the castle's secrets, for the Prowler's Map: you've found it once you've
+// been in one of its zones. hint: what the map says until then.
+export type Secret = { id: string; name: string; hint: string; zones: Zone[] };
 
 export const TELEPORT_RADIUS = 0.9;
 export const PAD_RADIUS = 1.0;
@@ -221,6 +260,8 @@ export type Level = {
   pits?: Pit[];
   jumpPads?: JumpPad[];
   movingStairs?: MovingStair[];
+  doors?: Door[];
+  secrets?: Secret[];
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).
   arena?: { size: "small" | "medium" | "large"; stormRadius: number; stormScale: number };

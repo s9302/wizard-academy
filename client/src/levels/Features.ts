@@ -240,7 +240,7 @@ export type Features = { update(time: number, dt: number): void };
 
 export function addFeatures(parent: THREE.Object3D, level: Level, parts: LevelParts): Features {
   for (const l of level.ladders ?? []) ladder(parts, l);
-  const teleporters: Teleporter[] = level.teleporters ?? [];
+  const teleporters: Teleporter[] = (level.teleporters ?? []).filter((t) => !t.hidden);
   const pads: JumpPad[] = level.jumpPads ?? [];
   const pits: Pit[] = level.pits ?? [];
   for (const t of teleporters) {

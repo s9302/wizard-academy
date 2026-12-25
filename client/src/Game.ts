@@ -49,6 +49,10 @@ import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
 import { addProps } from "./levels/Props.ts";
 import { addFeatures, type Features } from "./levels/Features.ts";
+import { Doors } from "./levels/Doors.ts";
+import { MovingParts } from "./levels/doorLooks.ts";
+import { MovingStairs } from "./levels/MovingStairs.ts";
+import { SecretsFound } from "./hub/secrets.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
 import { Sky } from "./Sky.ts";
@@ -132,6 +136,10 @@ export class Game {
   private crowd: Crowd;
   private decor: Decor | null = null;
   private features: Features | null = null;
+  // The academy's: flights of stairs that swing round, doors with a secret.
+  private stairs: MovingStairs | null = null;
+  private doors: Doors | null = null;
+  private secrets: SecretsFound | null = null;
   private trial: Trial | null = null;
   private bossView: BossView | null = null; // Trial VII
   private ctfView: CtfView | null = null; // capture the flag
@@ -310,6 +318,7 @@ export class Game {
         () => this.input.lock(),
         () => this.myId,
         () => this.name,
+        () => this.secrets,
       );
       this.stationHint = document.createElement("div");
       this.stationHint.id = "station-hint";
@@ -379,6 +388,12 @@ export class Game {
     this.hemi.intensity = this.sky.preset.hemi;
     this.features = addFeatures(this.levelRoot, level, parts);
     this.props = addProps(this.levelRoot, level, parts, { sunDir: this.sky.sunDirection, sky: this.sky.horizon });
+    const moving = new MovingParts(this.levelRoot, level.id);
+    this.stairs = level.movingStairs ? new MovingStairs(this.world, level.movingStairs, this.clock.now(), moving.flight) : null;
+    if (this.stairs) this.stairs.onStart = (at) => sound.fx("rumble", { at, volume: 0.5, rate: 0.7 });
+    this.doors = level.doors ? new Doors(this.world, level.doors, moving.door) : null;
+    if (this.doors) this.doors.onMove = (d) => (d.sound === "stone" ? sound.fx("rumble", { at: d.pos, volume: 0.7 }) : sound.play("wood0", { at: d.pos, volume: 0.7, rate: 0.55 }));
+    this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
     // Everything's been added: turn it into meshes, and work out its light.
     parts.still.build(this.levelRoot, levelMaterial());
@@ -688,6 +703,17 @@ export class Game {
       case "look":
         this.remotes.setLook(msg.id, msg.look);
         break;
+      case "door": {
+        const door = this.doors?.set(msg.id, msg.until);
+        // (Whoever is still thinking about its riddle needn't any more.)
+        if (door) this.hubPanel?.solved(msg.id, msg.by === this.myId);
+        break;
+      }
+      case "riddle":
+        this.hubPanel?.riddle(msg, (answer) => this.net.send({ t: "useDoor", id: msg.id, answer }));
+        sound.play(msg.wrong ? "bell" : "bookOpen", { volume: msg.wrong ? 0.35 : 0.7 });
+        document.exitPointerLock(); // free the mouse, to type
+        break;
       case "bounce":
         sound.play("softHeavy");
         sound.play("punchHeavy0", { volume: 0.7 });
@@ -846,6 +872,14 @@ export class Game {
     }
     if (!this.hubPanel || !this.stationHint) return;
     const p = this.player.position;
+    // A door with a secret: its eagle, its loose book, its pear.
+    const at = this.hubPanel.isOpen ? null : this.doors?.near(p.toArray());
+    if (at) {
+      this.stationHint.textContent = `E \u00b7 ${at.door.ask[at.side]}`;
+      this.stationHint.classList.add("show");
+      if (this.input.consumeInteract()) this.net.send({ t: "useDoor", id: at.door.id });
+      return;
+    }
     const near = this.level.stations?.find((s) => Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) < STATION_REACH && Math.abs(p.y - 0.9 - s.pos[1]) < 1.5);
     this.stationHint.textContent = near && !this.hubPanel.isOpen ? `E \u00b7 ${near.label}` : "";
     this.stationHint.classList.toggle("show", !!near && !this.hubPanel.isOpen);
@@ -854,6 +888,16 @@ export class Game {
       sound.play("bookOpen");
       document.exitPointerLock(); // free the mouse to click in the window
     }
+  }
+
+  // Somewhere you're not supposed to know about? It goes on your map.
+  private lookForSecrets(): void {
+    const found = this.secrets?.look(this.player.position.toArray());
+    if (!this.secrets || !found) return;
+    const { have, all } = this.secrets.count;
+    sound.fx("checkpoint", { volume: 0.8 });
+    this.addFeed(`Secret found: ${found.name} (${have} of ${all})`);
+    if (have === all) this.addFeed("You know every secret this castle has. Probably.");
   }
 
   private makeHint(): HTMLElement {
@@ -1149,7 +1193,10 @@ export class Game {
     } else {
       // Fixed-step physics.
       this.accumulator += dt;
+      let time = this.clock.now() - this.accumulator * 1000;
       while (this.accumulator >= FIXED_DT) {
+        time += FIXED_DT * 1000;
+        this.stairs?.step(time, this.player);
         this.player.step(FIXED_DT, this.input);
         this.accumulator -= FIXED_DT;
       }
@@ -1158,6 +1205,7 @@ export class Game {
     // Camera follows the interpolated player position.
     const alpha = this.accumulator / FIXED_DT;
     const pos = this.player.interpolate(alpha);
+    if (this.stairs) this.input.yaw += this.stairs.frame(alpha); // (you turn with the flight you're on)
     if (performance.now() < this.spinUntil) this.input.yaw += 9 * dt;
     this.changeView();
     this.updateSelf(dt);
@@ -1225,6 +1273,8 @@ export class Game {
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);
+    this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
+    this.lookForSecrets();
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();
     this.crowd.update(this.sky.sunDirection);

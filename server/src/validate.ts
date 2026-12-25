@@ -4,7 +4,7 @@
 import { isHouse } from "../../shared/src/houses.ts";
 import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.ts";
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
-import type { ClientMsg, MoveMsg, Vec3 } from "../../shared/src/protocol.ts";
+import { type ClientMsg, MAX_ANSWER_LENGTH, type MoveMsg, type Vec3 } from "../../shared/src/protocol.ts";
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
@@ -175,6 +175,11 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.action !== "add" && msg.action !== "remove") return null;
       if (msg.kind !== undefined && msg.kind !== "mixed" && !MONSTER_KINDS.includes(msg.kind as MonsterKind)) return null;
       return { t: "monsters", action: msg.action, kind: (msg.kind as MonsterKind | "mixed" | undefined) ?? "mixed" };
+    case "useDoor":
+      if (typeof msg.id !== "string" || !ROOM_PATTERN.test(msg.id)) return null;
+      if (msg.answer === undefined) return { t: "useDoor", id: msg.id };
+      if (typeof msg.answer !== "string" || msg.answer.length > MAX_ANSWER_LENGTH) return null;
+      return { t: "useDoor", id: msg.id, answer: msg.answer };
     case "tag":
       if (!Number.isSafeInteger(msg.target) || (msg.target as number) < 1) return null;
       return { t: "tag", target: msg.target as number };

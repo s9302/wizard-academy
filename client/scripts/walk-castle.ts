@@ -7,9 +7,11 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
-import { ANTE, BRIDGE, HALL, L1, L2, L3, RANGE, RAVEN, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
+import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, STAIRS } from "../../shared/src/levels/academyPlan.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
 import type { Input } from "../src/Input.ts";
+import { Doors } from "../src/levels/Doors.ts";
 import { MovingStairs } from "../src/levels/MovingStairs.ts";
 import { PlayerController } from "../src/PlayerController.ts";
 
@@ -24,6 +26,7 @@ for (const box of academy.boxes) {
 const stairs = academy.movingStairs!;
 let clock = 0; // the server's, ms
 const moving = new MovingStairs(world, stairs, clock);
+const doors = new Doors(world, academy.doors!);
 world.step();
 const player = new PlayerController(world, academy.killY);
 player.ladders = academy.ladders ?? [];
@@ -40,13 +43,33 @@ function tick(): void {
   moving.step(clock, player);
   player.step(DT, input as unknown as Input);
   input.yaw += moving.frame(1);
+  doors.update(DT, clock, player.position.toArray());
 }
 const feet = () => player.position.y - FEET;
+// Puts you somewhere, with every door shut again.
+function start(at: [number, number, number]): void {
+  player.teleport(at[0], at[1] + FEET + 0.05, at[2]);
+  input.forward = 0;
+  const wait = academy.doors!.some((d) => doors.isOpen(d.id)) ? 110 : 20;
+  for (const d of academy.doors!) doors.set(d.id, 0);
+  for (let i = 0; i < wait; i++) tick();
+}
 
-type Spot = [x: number, z: number, y?: number]; // y: the floor you should be on there
+// Somewhere to walk to (y: the floor you should be on there), or a door to
+// open from where you stand.
+type Spot = [x: number, z: number, y?: number] | string;
 // Walks from spot to spot. Returns where it got stuck, or null.
 function walk(route: Spot[], seconds = 25): string | null {
-  for (const [x, z, y] of route) {
+  for (const spot of route) {
+    if (typeof spot === "string") {
+      if (doors.isOpen(spot)) continue;
+      const at = doors.near(player.position.toArray());
+      if (at?.door.id !== spot) return `not at the door "${spot}" (${at?.door.id ?? "no door in reach"})`;
+      doors.set(spot, clock + at.door.seconds * 1000);
+      for (let t = 0; t < 1.5; t += DT) tick();
+      continue;
+    }
+    const [x, z, y] = spot;
     let stuck = 0;
     let last = Infinity;
     for (let t = 0; t < seconds; t += DT) {
@@ -70,12 +93,10 @@ function walk(route: Spot[], seconds = 25): string | null {
 }
 function go(name: string, from: [number, number, number], route: Spot[]): void {
   if (!name.includes(only)) return;
-  player.teleport(from[0], from[1] + FEET + 0.05, from[2]);
-  input.forward = 0;
-  for (let i = 0; i < 20; i++) tick();
+  start(from);
   const wrong = Math.abs(feet() - from[1]) > 0.3 ? `starts off at y ${feet().toFixed(2)}, not ${from[1]}` : walk(route);
   check(!wrong, `${name}${wrong ? `: ${wrong}` : ""}`);
-  // And back again.
+  // And back again. (A door may have shut behind you.)
   if (!wrong) {
     const back = walk([...route.slice(0, -1).reverse(), [from[0], from[2], from[1]]]);
     check(!back, `${name}, back${back ? `: ${back}` : ""}`);
@@ -91,8 +112,71 @@ go("from the Portrait Gallery onto the bridge", [-25, L1, -52.8], [[-33, -52.8, 
 go("out onto the terrace", [-45, 0, -48], [[-45.1, -38, 0]]);
 
 // ---- The cellars ----
-go("down to the cellars", [-31.6, 0, -54], [[-31.6, -65.5, -6.6], [-43, -66, -6.6], [-43.4, -51.5, -6.6], [-52, -51.5, -6.6]]);
-go("into the cider cellar and along the tunnel", [-43.4, -6.6, -52], [[-38, -52, -6.6], [-37.6, -43, -6.6], [-37.6, -19, -6.6], [-70, -19, -6.6], [-70, 4.5, -6.6]]);
+go("down to the cellars", [-31.6, 0, -54], [[-31.6, -65.5, -6.6], [-43, -66, -6.6], [-43.4, -51.5, -6.6], "pear", [-52, -51.5, -6.6]]);
+go("into the cider cellar and along the tunnel", [-43.4, -6.6, -52], [[-38, -52, -6.6], [-37.6, -44.5, -6.6], "barrel", [-37.6, -41.7, -6.6], [-37.6, -19, -6.6], [-70, -19, -6.6], [-70, 4.5, -6.6]]);
+
+// ---- Secret passages: shut unless you know how ----
+const F = CELLAR;
+const shut = (name: string, from: [number, number, number], to: [number, number]) => {
+  if (!name.includes(only)) return;
+  start(from);
+  const got = walk([to], 4);
+  check(got !== null, `${name} is shut until you open it`);
+};
+const lz = LIBRARY_DOOR.z;
+shut("the library's bookcase", [-26, L1, lz], [-31, lz]);
+go("behind the bookcase, down to the cellars", [-26, L1, lz], [[-28, lz], "library", [-31, lz, L1], [-33.3, lz, L1]]);
+{
+  // Down the winding stair, corner by corner.
+  const [cx, cz, m] = [-35, -71.5, 1.7];
+  const corner = (i: number): Spot => [[cx - m, cz + m], [cx - m, cz - m], [cx + m, cz - m], [cx + m, cz + m]][((i % 4) + 4) % 4] as Spot;
+  const down: Spot[] = [];
+  for (let i = 10; i >= 0; i--) down.push(corner(i));
+  go("down the library's winding stair", [cx + m, L1, lz], [...down, [-35.2, cz + m, F], [-35.2, -66.5, F]]);
+}
+shut("the fruit painting", [-43.4, F, -51.5], [-46.5, -51.5]);
+go("past the pear into the kitchens", [-43.4, F, -51.5], [[CORRIDOR[0] + 1, -51.5], "pear", [KITCHEN[1] - 3, -51.5, F]]);
+go("back out of the kitchens", [KITCHEN[1] - 3, F, -51.5], [[KITCHEN[1] - 0.6, -51.5], "pear", [-43.4, -51.5, F]]);
+shut("the great barrel", [-37.6, F, CIDER[3] - 3], [-37.6, -40]);
+go("through the barrel into the tunnel", [-37.6, F, -46], [[-37.6, CIDER[3] - 2.1], "barrel", [-37.6, -38, F]]);
+go("out of the tunnel through the barrel", [-37.6, F, -38], [[-37.6, CIDER[3] + 0.3], "barrel", [-37.6, -46, F]]);
+{
+  const c = [-94.6, -60.5];
+  const m = 1.7;
+  const corner = (i: number): Spot => [[c[0] - m, c[1] + m], [c[0] - m, c[1] - m], [c[0] + m, c[1] - m], [c[0] + m, c[1] + m]][((i % 4) + 4) % 4] as Spot;
+  const down: Spot[] = [];
+  for (let i = 10; i >= 3; i--) down.push(corner(i));
+  go("behind the tapestry, down to the kitchens", [-88.5, HALL.daisHigh, -60.5], [[-92, -60.5, HALL.daisHigh], [c[0] + m, -60.5, HALL.daisHigh], ...down, [c[0] + m, -60.5, F], [-86, -60.5, F], [-78, -58, F]]);
+}
+if ("up the willow".includes(only)) {
+  // Up the ladder, into the hollow tree, and out onto the lawn.
+  start([WILLOW.x, F, 3]);
+  input.yaw = Math.PI;
+  input.forward = 1;
+  for (let t = 0; t < 8 && feet() < 0.05; t += DT) tick();
+  for (let t = 0; t < 0.15; t += DT) tick();
+  input.forward = 0;
+  for (let t = 0; t < 0.5; t += DT) tick();
+  const up = feet();
+  const wrong = walk([[WILLOW.x, WILLOW.z + 0.6, 0], "willow", [WILLOW.x, WILLOW.z + 5, 0]]);
+  check(up > -0.05 && !wrong, `up the ladder and out of the willow (y ${up.toFixed(2)})${wrong ? `: ${wrong}` : ""}`);
+  shut("the willow", [WILLOW.x, 0, WILLOW.z + 5], [WILLOW.x, WILLOW.z]);
+  const back = (start([WILLOW.x, 0, WILLOW.z + 5]), walk([[WILLOW.x, WILLOW.z + 3.7], "willow", [WILLOW.x, WILLOW.z + 0.5, 0]]));
+  check(!back, `into the willow again${back ? `: ${back}` : ""}`);
+  // Down the ladder: over the edge, then backwards.
+  walk([[WILLOW.x, 5.1]], 3);
+  input.forward = -1;
+  input.yaw = Math.PI;
+  for (let t = 0; t < 5 && feet() > F + 0.1; t += DT) tick();
+  input.forward = 0;
+  const down = walk([[WILLOW.x, 2, F]]);
+  check(!down, `down the willow's shaft${down ? `: ${down}` : ""}`);
+}
+{
+  const S = STAIRS;
+  shut("the wall with nothing behind it", [S.x, L2, -54], [S.x, -58]);
+  go("into the room that isn't there", [S.x, L2, -58], [[S.x, -56.9], "nowhere", [S.x, -53.5, L2]]);
+}
 
 // ---- The Grand Staircase ----
 const S = STAIRS;
@@ -106,7 +190,7 @@ for (const [name, y] of [["first", L1], ["second", L2], ["third", L3]] as const)
 }
 go("from the upper floor onto the first gallery", [26, L1, -30.2], [[33, -30.2, L1]]);
 go("into the wing upstairs", [S.x, L1, S.z - ring], [[S.x, -53, L1], [S.x, -60, L1]]);
-go("into the wing on the second floor", [S.x, L2, S.z - ring], [[S.x, -53, L2], [S.x, -60, L2]]);
+go("into the wing on the second floor", [S.x, L2, S.z - ring], [[S.x, -53, L2], [35, -53, L2], [50, -53, L2]]);
 go("from the Portrait Gallery into the wing", [26, L1, -52.8], [[36, -53.2, L1]]);
 
 // Up every flight, whichever way it lies: wait for it to rest, climb it.
@@ -182,8 +266,11 @@ go("over the roof and the bridge", [BRIDGE.x, L3, S.z - ring], [[BRIDGE.x, -60, 
   const route: Spot[] = [[T.x, RAVEN.z + 3, L3]];
   const end = 1.5 * Math.PI + 6 * Math.PI;
   for (let a = 0.45; a < end; a += 0.35) route.push([T.x + Math.sin(a) * 2, RAVEN.z + Math.cos(a) * 2]);
-  route.push([T.x - 2, RAVEN.z, RAVEN.floor], [RAVEN.x + 6, RAVEN.z, RAVEN.floor], [RAVEN.x, RAVEN.z, RAVEN.floor]);
-  go("up the winding stair into the common room", [T.x, L3, RAVEN.z + 4.5], route);
+  route.push([T.x - 1.6, RAVEN.z, RAVEN.floor]);
+  shut("the eagle's door", [T.x - 1.6, RAVEN.floor, RAVEN.z], [RAVEN.x + 5, RAVEN.z]);
+  go("past the eagle into the common room", [T.x - 1.6, RAVEN.floor, RAVEN.z], ["raven", [RAVEN.x + 6, RAVEN.z, RAVEN.floor], [RAVEN.x, RAVEN.z, RAVEN.floor], [RAVEN.x + 7, RAVEN.z]]);
+  go("out onto the balcony", [RAVEN.x - 3.5, RAVEN.floor, RAVEN.z + 3.5], [[RAVEN.x - 4.7, RAVEN.z + 4.7], "raven-balcony", [RAVEN.x - 7, RAVEN.z + 7, RAVEN.floor]]);
+  go("up the winding stair to the eagle's door", [T.x, L3, RAVEN.z + 4.5], route);
 }
 
 console.log(failures ? `${failures} failed` : "all passed");

@@ -91,36 +91,32 @@ export class Mason {
 
   // Stairs winding round the inside of a square shaft, up from y0 to y1.
   // (cx, cz): its middle; half: from there to its walls; wide: the stairs.
-  // They start at corner `from` (0: south-west, then round the way a clock
-  // runs seen from above: north-west, north-east, south-east) and climb
-  // toward the next. Corners are flat. Returns the corner they end at.
-  spiral(cx: number, cz: number, half: number, wide: number, y0: number, y1: number, from: number, color: string, step = 0.28, dir: 1 | -1 = 1): number {
+  // They start at corner `from` (0: south-west, 1: north-west, 2: north-east,
+  // 3: south-east) and go on to the next one, `sides` times, with `per` steps
+  // on each side and a flat corner after it. Returns the corner they end at.
+  // (A stone core fills the middle.)
+  spiral(cx: number, cz: number, half: number, wide: number, y0: number, y1: number, from: number, sides: number, per: number, color: string, core = color): number {
     const CORNER = [[-1, 1], [-1, -1], [1, -1], [1, 1]];
-    const n = Math.round((y1 - y0) / step);
-    const rise = (y1 - y0) / n;
-    const per = Math.floor((2 * (half - wide)) / 0.29); // steps along one side
+    const rise = (y1 - y0) / (sides * per);
+    const run = 2 * (half - wide);
+    const tread = run / per;
     const mid = half - wide / 2;
-    let y = y0;
     let c = from;
-    for (let i = 0; i < n; ) {
-      const next = (c + dir + 4) % 4;
+    let y = y0;
+    for (let side = 0; side < sides; side++) {
       const [ax, az] = CORNER[c];
-      const [bx, bz] = CORNER[next];
-      const k = Math.min(per, n - i);
-      const run = 2 * (half - wide);
-      for (let j = 0; j < k; j++) {
+      c = (c + 1) % 4;
+      const [bx, bz] = CORNER[c];
+      const [dx, dz] = [Math.sign(bx - ax), Math.sign(bz - az)];
+      for (let i = 0; i < per; i++) {
         y += rise;
-        const t = -run / 2 + ((j + 0.5) * run) / per;
-        const [dx, dz] = [Math.sign(bx - ax), Math.sign(bz - az)];
-        const x = cx + (dx ? dx * t : ax * mid);
-        const z = cz + (dz ? dz * t : az * mid);
-        this.boxes.push({ pos: [x, y - 0.25, z], size: [dx ? run / per : wide, 0.5, dz ? run / per : wide], color });
+        const t = (i + 0.5) * tread - run / 2;
+        this.boxes.push({ pos: [cx + (dx ? dx * t : ax * mid), y - 0.2, cz + (dz ? dz * t : az * mid)], size: [dx ? tread : wide, 0.4, dz ? tread : wide], color });
       }
-      i += k;
-      c = next;
-      // The corner it comes out on.
       this.boxes.push({ pos: [cx + bx * mid, y - 0.2, cz + bz * mid], size: [wide, 0.4, wide], color });
     }
+    const inner = half - wide;
+    this.box(cx - inner, cx + inner, y0, y1 + 2.6, cz - inner, cz + inner, core);
     return c;
   }
 }

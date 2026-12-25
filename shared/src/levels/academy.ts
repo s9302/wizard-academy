@@ -13,12 +13,13 @@
 import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
 import { castle } from "./academyCastle.ts";
-import { cellars, OPEN, UNDER } from "./academyCellars.ts";
+import { cellars, LIBRARY_DOOR, OPEN, UNDER } from "./academyCellars.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { grandStairs } from "./academyStairs.ts";
+import { cabinets, secrets } from "./academySecrets.ts";
 import { Furnisher } from "./furnish.ts";
 import { houseTowers } from "./academyHouses.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -60,9 +61,9 @@ const INNER = AW - 0.6; // inside face of the side walls
 boxes.push({ pos: [0, 7, BACK + 0.3], size: [AW * 2, 14, 0.6], color: WALL });
 // Its side walls lead on into the rest of the castle: to the Hourglass Hall
 // on the west side, to the Grand Staircase on the east, and upstairs from both
-// ends of the Portrait Gallery.
+// ends of the Portrait Gallery. (And one more, behind a bookcase.)
 const GALLERY_ENDS: Rect = [-54.3, -51.3, L1, L1 + 3.4];
-mason.wallZ(-AW, -INNER, BACK, FRONT, 0, 14, WALL, [[ANTE.door - 2, ANTE.door + 2, 0, 5.4], GALLERY_ENDS]);
+mason.wallZ(-AW, -INNER, BACK, FRONT, 0, 14, WALL, [[ANTE.door - 2, ANTE.door + 2, 0, 5.4], GALLERY_ENDS, [LIBRARY_DOOR.z - 0.9, LIBRARY_DOOR.z + 0.9, L1, L1 + 2.6]]);
 mason.wallZ(INNER, AW, BACK, FRONT, 0, 14, WALL, [[STAIRS.z - 2.1, STAIRS.z + 2.1, 0, 5.2], [-31.4, -29, L1, L1 + 3.2], GALLERY_ENDS]);
 for (const s of [-1, 1]) boxes.push({ pos: [s * (3 + (AW - 3) / 2), 7, FRONT - 0.3], size: [AW - 3, 14, 0.6], color: WALL });
 boxes.push({ pos: [0, 11, FRONT - 0.3], size: [6, 6, 0.6], color: WALL });
@@ -248,6 +249,9 @@ const wardrobe = around(60);
 kit.put("wardrobe", wardrobe.x, 0, wardrobe.z, wardrobe.yaw + Math.PI);
 kit.solid([wardrobe.x, 1.3, wardrobe.z], [1.7, 2.6, 0.6], wardrobe.yaw);
 const chronicle = around(240);
+const map = around(300);
+kit.put("lectern", map.x, 0, map.z, map.yaw, { color: "#7a4a2a", scale: 1.05 });
+kit.solid([map.x, 0.65, map.z], [1, 1.3, 0.8], map.yaw);
 kit.put("noticeBoard", chronicle.x, 0, chronicle.z, chronicle.yaw + Math.PI);
 kit.solid([chronicle.x, 1.3, chronicle.z], [3, 2.6, 0.3], chronicle.yaw);
 
@@ -257,6 +261,7 @@ const stations: Station[] = [
   { id: "spellbook", kind: "spellbook", pos: front(spellbook), label: "Spellbook" },
   { id: "wardrobe", kind: "wardrobe", pos: front(wardrobe), label: "Wardrobe" },
   { id: "chronicle", kind: "chronicle", pos: front(chronicle), label: "The Chronicle" },
+  { id: "map", kind: "secrets", pos: front(map), label: "The Prowler's Map" },
   { id: "garden", kind: "tablet", pos: [-27, 0, 23.6], label: "A note", tablet: "garden" },
   { id: "observatory", kind: "tablet", pos: [30.8, OBS_TOP, 31.4], label: "Star chart", tablet: "observatory" },
   { id: "sanctum", kind: "tablet", pos: [DESK[0], 0, DESK[1] - 1.1], label: "The Headmaster's letter", tablet: "sanctum" },
@@ -266,6 +271,7 @@ const labels: Label[] = [
   { pos: [spellbook.x, 3, spellbook.z], title: "Spellbook", subtitle: "Choose your spell", color: "#b48cff" },
   { pos: [wardrobe.x, 3.6, wardrobe.z], title: "Wardrobe", subtitle: "Hats and robes", color: "#5ac8ff" },
   { pos: [chronicle.x, 3.4, chronicle.z], title: "The Chronicle", subtitle: "The story so far", color: "#e8c547" },
+  { pos: [map.x, 3, map.z], title: "The Prowler's Map", subtitle: "What this castle is hiding", color: "#d9a05a" },
   { pos: [-22.8, 4, 27.5], title: "The Spell Garden", color: "#8fe3ff", unlock: "area:garden" },
   { pos: [22.8, 4, 27.5], title: "The Observatory", color: "#ffe066", unlock: "area:observatory" },
   { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
@@ -304,6 +310,7 @@ const raven = ravenTower(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const below = cellars(boxes, props);
+const vanishing = cabinets(mason, kit);
 for (const part of [houses, raven, hall, stairs, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
@@ -488,6 +495,9 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...raven.teleporters],
+  teleporters: [...houses.teleporters, ...raven.teleporters, ...vanishing],
+  ladders: below.ladders,
   movingStairs: stairs.movingStairs,
+  doors: [...raven.doors, ...stairs.doors, ...below.doors],
+  secrets,
 };

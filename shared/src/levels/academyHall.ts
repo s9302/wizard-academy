@@ -62,6 +62,7 @@ export function greatHall(boxes: Box[], props: Prop[]): { stations: Station[]; l
   m.wallX(n - H.wall, n, west, A.x0, 0, H.eaves, WALL);
   // The west end, behind the high table: a little door in it, behind a tapestry.
   m.wallZ(west, H.x0, n, s, 0, H.eaves, WALL, [[H.z - 9.8, H.z - 8.2, H.daisHigh, H.daisHigh + 2.4]]);
+  props.push({ kind: "banner", name: "tapestry", pos: [H.x0 + 0.07, H.daisHigh + 3.55, H.z - 9], yaw: Math.PI / 2, size: [2.8, 3.5] });
   // The dais: three steps up to where the teachers sit.
   for (let i = 0; i < 3; i++) m.box(H.x0, H.dais + (2 - i) * 0.4, 0, (H.daisHigh * (i + 1)) / 3, n, s, i === 2 ? STONE_LIGHT : STONE);
   // The gallery over the doors.

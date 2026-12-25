@@ -268,6 +268,9 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // gallery wall either side of the door).
   for (const cx of [-26, -20.5]) kit.books(cx, LIB.z0 + 0.3, 5.2, 0, F, 5.2, 0.6, { inside: true });
   for (const cz of [-61.2, -66.4]) kit.books(LIB.x0 + 0.3, cz, 5, Math.PI / 2, F, 5.2, 0.6, { inside: true });
+  // (And two on the outer wall with a gap between them. What fills the gap looks
+  // just like them: academyCellars.ts.)
+  for (const [a, b] of [[LIB.z0 + 0.6, -72.62], [-70.58, -68.95]]) kit.books(LIB.x0 + 0.3, (a + b) / 2, b - a, Math.PI / 2, F, 5.2, 0.6, { inside: true });
   kit.books(-24.5, LIB.z1 - 0.3, 8, Math.PI, F, 4.4, 0.6, { inside: true });
   kit.books(-11.5, LIB.z1 - 0.3, 6, Math.PI, F, 4.4, 0.6, { inside: true });
   kit.glass(LIB.x0, F + 1.5, -57.4, Math.PI / 2, 2.1);

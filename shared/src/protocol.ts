@@ -87,7 +87,12 @@ export type UsePowerupMsg = { t: "usePowerup" };
 // Ditchquid: throw the ball you're carrying, or cast a Slowing Jinx.
 export type DqThrowMsg = { t: "dqThrow"; d: Vec3 };
 export type DqJinxMsg = { t: "dqJinx"; o: Vec3; d: Vec3 };
-export type ClientMsg = DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
+
+// The academy's secret doors: try to open one you're standing at. If it asks a
+// riddle, that's the answer to it.
+export type UseDoorMsg = { t: "useDoor"; id: string; answer?: string };
+export const MAX_ANSWER_LENGTH = 60;
+export type ClientMsg = UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
 
 // ---- Server -> Client ----
 
@@ -240,6 +245,13 @@ export type HeartsMsg = { t: "hearts"; hearts: number; max: number };
 // a boss beaten). got: which orbs/runes so far; done: all of it.
 export type TaskMsg = { t: "task"; id: string; got: number[]; done: boolean; wrong?: boolean };
 
+// ---- The academy's secret doors ----
+// One is open until then (server clock, ms); 0: it's shut again. by: who opened it.
+export type DoorMsg = { t: "door"; id: string; until: number; by?: number };
+// To one player: the door's riddle. wrong: that's what your answer was. hint: a
+// nudge, after a wrong one.
+export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
+
 // ---- Looks and loadout ----
 // Someone changed their hat or robe.
 export type LookMsg = { t: "look"; id: number; look: Look };
@@ -319,4 +331,6 @@ export type ServerMsg =
   | BossStrikeMsg
   | HeartsMsg
   | TaskMsg
+  | DoorMsg
+  | RiddleMsg
   | XpMsg;

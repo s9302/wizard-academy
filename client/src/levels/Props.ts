@@ -26,7 +26,9 @@ import { withWorldLight, worldLight } from "../graphics/worldLight.ts";
 import { addBoard, resetBoards, tickBoards } from "../hub/hallOfFame.ts";
 import { HOUSES } from "../../../shared/src/houses.ts";
 import type { LevelParts } from "./parts.ts";
+import { tapestry } from "./oils.ts";
 import { drawEmblem, painting } from "./paintings.ts";
+import { Portraits } from "./Portraits.ts";
 import { plant } from "./plants.ts";
 import { quality } from "../quality.ts";
 import { fountainWater, spouts, waterMaterial, waterTime } from "./water.ts";
@@ -60,6 +62,7 @@ function hatAndStar(g: CanvasRenderingContext2D): void {
   g.fill();
 }
 
+let woven: HTMLCanvasElement | null = null; // the tapestry
 const banners = new Map<string, HTMLCanvasElement>();
 function bannerCanvas(color: string, emblem?: string): HTMLCanvasElement {
   const key = `${color}|${emblem}`;
@@ -114,7 +117,7 @@ function bannerCanvas(color: string, emblem?: string): HTMLCanvasElement {
 // A picture frame: a molding (how far out from the picture, how far forward)
 // run round a picture w x h.
 const MOLDING: [number, number][] = [[-0.012, 0.012], [0.012, 0.03], [0.03, 0.022], [0.055, 0.06], [0.09, 0.072], [0.12, 0.05], [0.14, -0.03]];
-function frameShape(w: number, h: number, k = 1): THREE.BufferGeometry {
+export function frameShape(w: number, h: number, k = 1): THREE.BufferGeometry {
   const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
   const pos: number[] = [];
   const at = (c: number[], [out, z]: [number, number]) => [c[0] * (w / 2 + out * k), c[1] * (h / 2 + out * k), z * k];
@@ -172,6 +175,7 @@ function bannerMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
 
 export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color };
 
+const PORTRAIT_FRAMES = ["#c39a3e", "#a87e30", "#c39a3e", "#4e3322", "#b98d3a"];
 const NEAR = 32; // meters: small moving things farther off than this aren't drawn
 
 export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts, opts: PropOptions): Animated {
@@ -180,6 +184,8 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
   const q = quality();
   const cloths = new PictureBatch();
   const canvases = new PictureBatch();
+  const portraits = new Portraits();
+  let sitter = 0;
   const sparks: { pos: THREE.Vector3; every: number; next: number; big: number }[] = [];
   const fountains: ((tick: boolean) => void)[] = [];
   const crystals: { obj: THREE.Object3D; y: number }[] = [];
@@ -278,7 +284,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         break;
       case "banner": {
         const [w, h] = p.size ?? [1.6, 4];
-        cloths.add(bannerCanvas(p.color ?? "#4a2a9e", p.name), w, h, at(x, y, z, yaw));
+        cloths.add(p.name === "tapestry" ? (woven ??= tapestry(448, Math.round((448 * h) / w))) : bannerCanvas(p.color ?? "#4a2a9e", p.name), w, h, at(x, y, z, yaw));
         add("#e8c547", new THREE.CylinderGeometry(0.04, 0.04, w + 0.4, 10).rotateZ(Math.PI / 2), at(x, y + 0.04, z, yaw));
         for (const end of [-1, 1]) add("#e8c547", new THREE.SphereGeometry(0.075, 12, 8), local(x, y + 0.04, z, yaw, (end * (w + 0.45)) / 2, 0, 0));
         break;
@@ -345,6 +351,18 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         parts.still.add(frameShape(w, h, subject === "notices" || subject === "blackboard" ? 0.8 : 1.15), at(x, y, z, yaw), { color: subject === "notices" || subject === "blackboard" ? "#4e3322" : "#c39a3e", pattern: subject === "notices" || subject === "blackboard" ? 7 : 9 });
         add("#2a1e10", new THREE.BoxGeometry(w, h, 0.03), local(x, y, z, yaw, 0, 0, -0.02));
         canvases.add(painting(subject, caption, p.color, w / h), w, h, at(x, y, z, yaw));
+        break;
+      }
+      case "portrait": {
+        // Someone who watches you go by. (Which of them, if it doesn't say: the
+        // next in line, some of them the other way round.)
+        const [w, h] = p.size ?? [0.9, 1.17];
+        const who = p.name ? Number(p.name) : (sitter * 7) % 24;
+        const wide = Math.min(1.35, Math.max(0.7, w));
+        parts.still.add(frameShape(w, h, wide), at(x, y, z, yaw), { color: PORTRAIT_FRAMES[sitter % PORTRAIT_FRAMES.length], pattern: sitter % 5 === 3 ? 7 : 9 });
+        add("#1c130c", new THREE.PlaneGeometry(w, h), local(x, y, z, yaw, 0, 0, -0.012));
+        portraits.add(new THREE.Vector3(x, y, z), yaw, w, h, who, sitter % 3 === 1);
+        sitter++;
         break;
       }
       case "armor":
@@ -491,6 +509,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
     mesh.castShadow = true;
     parent.add(mesh);
   }
+  portraits.build(parent);
   const hung = canvases.build();
   if (hung) {
     const mesh = new THREE.Mesh(hung.geometry, new THREE.MeshLambertMaterial({ map: hung.texture }));
@@ -506,6 +525,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
     update(t: number, dt: number, camera: THREE.Camera) {
       time.value = wind.value = t;
       eye.copy(camera.position);
+      portraits.update();
       cullClock -= dt;
       if (cullClock <= 0) {
         cullClock = 0.2;

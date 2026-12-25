@@ -1,6 +1,7 @@
 // The window that opens when you press E at a hub station: the Spellbook
 // (pick your left-click spell, see your perks), the Wardrobe (hat and robe),
-// the Chronicle (the story so far) and the lore tablets.
+// the Chronicle (the story so far), the lore tablets, the riddles of
+// Ravenhand's bronze eagle, and the Prowler's Map (the secrets you've found).
 //
 // Choices go to the server ("loadout"), which checks they're unlocked and
 // saves them; the panel redraws when the server confirms.
@@ -30,6 +31,8 @@ import { WardrobePreview } from "./WardrobePreview.ts";
 import { formatTime } from "../ParkourHud.ts";
 import { levelInfo } from "../../../shared/src/progression.ts";
 import type { Station } from "../../../shared/src/levels/types.ts";
+import { MAX_ANSWER_LENGTH, type RiddleMsg } from "../../../shared/src/protocol.ts";
+import type { SecretsFound } from "./secrets.ts";
 import { CHAPTERS, chaptersDone, TABLETS } from "../../../shared/src/story.ts";
 import {
   type Hat,
@@ -81,9 +84,12 @@ export class HubPanel {
   private pendingSave = false;
   private preview: WardrobePreview | null = null;
   private tab = "outfit";
+  private asked: { msg: RiddleMsg; send: (answer?: string) => void } | null = null;
+  private secrets: () => SecretsFound | null;
 
-  constructor(profile: PanelProfile, save: (loadout: Loadout) => void, onClose: () => void, myId: () => number = () => 1, myName: () => string = () => "") {
+  constructor(profile: PanelProfile, save: (loadout: Loadout) => void, onClose: () => void, myId: () => number = () => 1, myName: () => string = () => "", secrets: () => SecretsFound | null = () => null) {
     this.myName = myName;
+    this.secrets = secrets;
     this.profile = profile;
     this.sendLoadout = save;
     this.onClose = onClose;
@@ -107,6 +113,19 @@ export class HubPanel {
   // The Wardrobe from anywhere in the hub (the pause panel's button).
   openWardrobe(): void {
     this.open({ id: "wardrobe", kind: "wardrobe", pos: [0, 0, 0], label: "Wardrobe" });
+  }
+
+  // The bronze eagle asks you something. send: your answer (nothing: another
+  // riddle, please).
+  riddle(msg: RiddleMsg, send: (answer?: string) => void): void {
+    this.asked = { msg, send };
+    this.open({ id: msg.id, kind: "riddle", pos: [0, 0, 0], label: "The bronze eagle" });
+  }
+
+  // A door opened: whoever was thinking about its riddle can go in. (yours: you
+  // typed the answer a moment ago, so the mouse can be captured again.)
+  solved(door: string, yours: boolean): void {
+    if (this.station?.kind === "riddle" && this.station.id === door) this.close(yours);
   }
 
   // relock: closed with the button (a click, so the mouse can be captured again).
@@ -165,6 +184,8 @@ export class HubPanel {
     else if (s.kind === "chronicle") this.chronicle();
     else if (s.kind === "leaderboard") this.champions();
     else if (s.kind === "house" && s.house) this.houseRoll(s.house);
+    else if (s.kind === "riddle") this.eagle();
+    else if (s.kind === "secrets") this.prowlersMap();
     else this.tablet(s.tablet ?? "");
   }
 
@@ -352,6 +373,54 @@ export class HubPanel {
     const join = el("button", b, mine ? `Switch to ${h.name}` : `Join ${h.name}`);
     join.type = "button";
     join.onclick = () => this.save({ ...this.current, house: id });
+  }
+
+  // Ravenhand's door: no handle, no keyhole, only a knocker that asks riddles.
+  // (server/src/riddles.ts has them, and says who's right.)
+  private eagle(): void {
+    if (!this.asked) return;
+    const { msg, send } = this.asked;
+    const b = this.body;
+    el("h2", b, "The bronze eagle").style.color = HOUSES.ravenhand.trim;
+    el("p", b, msg.wrong ? (msg.hint ? "The eagle tilts its head. \u201cThat is not it.\u201d" : "\u201cNo. Let us try another.\u201d") : "The eagle on the door opens its beak. \u201cAnswer me this, and you may come in.\u201d", "panel-hint");
+    el("p", b, msg.text, "riddle");
+    if (msg.hint) el("p", b, `\u201c${msg.hint}\u201d`, "riddle-hint");
+    const form = el("form", b, "", "riddle-form");
+    const input = el("input", form);
+    input.maxLength = MAX_ANSWER_LENGTH;
+    input.placeholder = "Your answer";
+    input.autocomplete = "off";
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "Your answer");
+    el("button", form, "Answer").type = "submit";
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const answer = input.value.trim();
+      if (answer) send(answer);
+      else input.focus();
+    };
+    const other = el("button", b, "Ask me another one", "secondary");
+    other.type = "button";
+    other.onclick = () => send();
+    input.focus();
+  }
+
+  // The Prowler's Map: the castle's secrets, found or still to find.
+  private prowlersMap(): void {
+    const b = this.body;
+    const secrets = this.secrets();
+    if (!secrets) return;
+    const { have, all } = secrets.count;
+    el("h2", b, "The Prowler's Map");
+    el("p", b, `An old, much folded map. Ink creeps across it as you read. Secrets found: ${have} of ${all}.`, "panel-hint");
+    for (const s of secrets.list) {
+      const found = secrets.has(s.id);
+      const card = el("div", b, "", found ? "choice" : "choice locked");
+      const text = el("div", card, "", "choice-text");
+      el("div", text, found ? s.name : "Something is here\u2026", "choice-name");
+      el("div", text, s.hint, "choice-detail");
+      if (found) el("div", card, "Found", "choice-on");
+    }
   }
 
   // The Hall of Champions' lectern: the full leaderboards.

@@ -7,9 +7,10 @@
 // beds round it, and a dome painted with stars.
 
 import type { HouseId } from "../houses.ts";
-import { L3, RAVEN } from "./academyPlan.ts";
+import { BRIDGE, L3, RAVEN } from "./academyPlan.ts";
+import type { Vec3 } from "../protocol.ts";
 import { Furnisher } from "./furnish.ts";
-import type { Box, Label, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
+import type { Box, Door, Label, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
 
 const WALL = "#857f99";
 const STONE = "#8d8aa6";
@@ -19,12 +20,13 @@ export const SIDES = 16; // the tower's walls: this many flat ones
 export const DOOR_SIDE = 4; // to the east, into the turret (they count from the south, by way of the east)
 export const BALCONY_SIDE = 14; // south-west: what you see from the plaza
 
-export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[] } {
+export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; doors: Door[] } {
   const kit = new Furnisher(boxes, props);
   const stations: Station[] = [];
   const labels: Label[] = [];
   const lights: PointLightDef[] = [];
   const teleporters: Teleporter[] = [];
+  const doors: Door[] = [];
   const R = RAVEN;
   const T = R.turret;
   const F = R.floor;
@@ -107,9 +109,42 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
     around(R.x, R.z, a, R.r + 2.3, F, F + 1, 3.6, 0.2, STONE_LIGHT);
   }
 
+  // ---- The doors: no handle, no keyhole, a bronze eagle ----
+  // The balcony's has one too, for whoever comes by broom.
+  for (const [id, side, reach] of [["raven", DOOR_SIDE, 1.5], ["raven-balcony", BALCONY_SIDE, 1.1]] as const) {
+    const a = (side * 2 * Math.PI) / SIDES;
+    const at = (r: number): Vec3 => [R.x + Math.sin(a) * r, F, R.z + Math.cos(a) * r];
+    doors.push({
+      id,
+      pos: at(R.r - R.wall / 2),
+      yaw: a,
+      size: [1.7, 2.9, 0.16],
+      look: { model: "ravenDoor", color: "#1f4f9e" },
+      move: { hinge: "right", turn: -1.75 },
+      how: "riddle",
+      front: at(R.r + reach),
+      back: at(R.r - R.wall - 1.2),
+      ask: { front: "Knock with the bronze eagle", back: "Open the door" },
+      seconds: 9,
+      sound: "wood",
+    });
+  }
+
+  // ---- Up and down on foot ----
+  // A pad on the front lawn saves you the Grand Staircase, but not the riddle:
+  // it leads to the bridge. One inside takes you back down.
+  const lawn: Vec3 = [29.7, 0.05, -23];
+  teleporters.push(
+    { pos: lawn, to: [BRIDGE.x, L3 + 1, -88], yaw: 0, color: "#1f4f9e" },
+    { pos: [R.x + 4.5, F + 0.05, R.z - 4.5], to: [lawn[0], 1, lawn[2] + 3], yaw: Math.PI, color: "#1f4f9e" },
+  );
+  props.push({ kind: "model", name: "gateArch", pos: [lawn[0], 0, lawn[2]], yaw: 0, color: "#1f4f9e" });
+  for (const s of [-1, 1]) kit.solid([lawn[0] + s * 1.82, 2.2, lawn[2]], [0.84, 4.4, 0.8]);
+  labels.push({ pos: [lawn[0], 7.2, lawn[2]], title: "To Ravenhand Tower", subtitle: "The pad takes you to the bridge. The door is up to you.", color: "#1f4f9e" });
+
   lights.push({ pos: [R.x, F + 4, R.z], color: "#cfe0ff", intensity: 60, distance: 20 }, { pos: [R.x, R.gallery + 3, R.z], color: "#ffd7a0", intensity: 40, distance: 18 });
   for (const y of [L3 + 3, L3 + 8, L3 + 14, F + 3]) lights.push({ pos: [T.x + 1.5, y, R.z + 1], color: "#ffb36a", intensity: 14, distance: 9 });
   const house: HouseId = "ravenhand";
   stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenhand house roll", house });
-  return { stations, labels, lights, teleporters };
+  return { stations, labels, lights, teleporters, doors };
 }
