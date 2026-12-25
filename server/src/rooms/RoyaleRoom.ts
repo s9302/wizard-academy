@@ -259,6 +259,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // Teams or free-for-all: voted between rounds (ROYALE_TEAMS=1 pins teams, tests only).
   protected teamsMode = FORCE_TEAMS;
   private teams = new Map<number, 0 | 1>();
+  private damageDealt = new Map<number, number>(); // to other players this round, by player id
   private nextTeams = FORCE_TEAMS; // the mode for the next round (the toggle)
   private teamPick = new Map<number, 0 | 1>(); // the team each person (or bot) wants
   protected voting = true;
@@ -330,6 +331,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected onPlayStart(now: number): void {
     if (this.teamsMode) this.makeTeams();
     this.outOrder = [];
+    this.damageDealt.clear();
     this.inRound = new Set(this.players.keys());
     this.alive = new Set(this.players.keys());
     for (const player of this.players.values()) this.resetFighter(player);
@@ -410,10 +412,20 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       const n = this.fighters.get(id)?.eliminations ?? 0;
       return `${i + 1}. ${this.nameOf(id)} — ${n} elimination${n === 1 ? "" : "s"}`;
     });
+    lines.push(...this.mostDamage());
     let title = "Nobody survived the storm!";
     if (survivors.length === 1) title = `${this.nameOf(survivors[0])} is the last wizard standing!`;
     else if (survivors.length > 1) title = `Time! ${this.nameOf(survivors[0])} wins with the most health.`;
     return { title, lines };
+  }
+
+  // Who hurt the others most this round (everyone who tied; no line if nobody did any).
+  private mostDamage(): string[] {
+    const dealt = [...this.damageDealt].filter(([id]) => this.players.has(id));
+    if (!dealt.length) return [];
+    const most = Math.max(...dealt.map(([, n]) => n));
+    const names = dealt.filter(([, n]) => n === most).map(([id]) => this.nameOf(id));
+    return [`Most damage: ${names.join(" and ")} — ${Math.round(most)}`];
   }
 
   private winningTeam(): 0 | 1 | null {
@@ -437,6 +449,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         lines.push(`  ${this.nameOf(id)}${this.alive.has(id) ? "" : " (out)"} \u2014 ${n} elimination${n === 1 ? "" : "s"}`);
       }
     }
+    lines.push(...this.mostDamage());
     return { title: win === null ? "A draw!" : `${TEAM_NAMES[win]} team wins!`, lines };
   }
 
@@ -1189,7 +1202,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     amount = Math.max(1, Math.round(amount));
     const absorbed = Math.min(f.shield, amount);
     f.shield -= absorbed;
-    f.hp = Math.max(0, f.hp - (amount - absorbed));
+    const lost = Math.min(f.hp, amount - absorbed);
+    f.hp -= lost;
+    // Only what was really taken off counts (a pit's 9999 doesn't).
+    if (attacker && attacker !== target) this.damageDealt.set(attacker.conn.id, (this.damageDealt.get(attacker.conn.id) ?? 0) + absorbed + lost);
     this.broadcast({ t: "health", id, hp: f.hp, max: f.maxHp, shield: f.shield });
     if (attacker || source) this.breakRock(target); // a rock that says "ouch" isn't a rock (the storm doesn't give you away)
     if (f.hp > 0) return blocked;

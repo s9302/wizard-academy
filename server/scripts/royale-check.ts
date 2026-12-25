@@ -266,7 +266,10 @@ for (let i = 0; i < 12 && a.alive.includes(c.id); i++) {
 const result = await waitFor(() => a.msgs.some((m) => m.t === "roundResult"), 5000);
 const res = a.msgs.find((m) => m.t === "roundResult");
 check("the last wizard standing wins", result && res?.t === "roundResult" && res.title.includes("last wizard standing"), res?.t === "roundResult" ? res.title : "");
-check("results list everyone with eliminations", res?.t === "roundResult" && res.lines.length === 3 && res.lines[0].includes("2 eliminations"), res?.t === "roundResult" ? res.lines.join(" | ") : "");
+check("results list everyone with eliminations", res?.t === "roundResult" && res.lines.length === 4 && res.lines[0].includes("2 eliminations"), res?.t === "roundResult" ? res.lines.join(" | ") : "");
+// A did all the damage: at least B's whole 100 health.
+const most = res?.t === "roundResult" ? /^Most damage: (.+) — (\d+)$/.exec(res.lines.at(-1)!) : null;
+check("...and who did the most damage", !!most && res?.t === "roundResult" && res.lines[0].includes(most[1]) && Number(most[2]) >= 100 && Number(most[2]) <= 300, most?.[0] ?? "no line");
 await waitFor(() => a.msgs.some((m) => m.t === "xp"), 3000);
 const xp = a.msgs.find((m) => m.t === "xp");
 check("the winner gets XP: played + win + 2 eliminations", xp?.t === "xp" && xp.amount === 20 + 75 + 2 * 15, xp?.t === "xp" ? `${xp.amount} (${xp.reason})` : "none");
