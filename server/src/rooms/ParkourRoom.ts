@@ -260,6 +260,9 @@ export class ParkourRoom extends Room {
   // The time is the server's, so it's final. Saving it and working out XP
   // need the database, so the player hears about it a moment later.
   private finishRun(player: Player, run: Run, now: number): void {
+    // Once per run: a last rune on the finish platform (Trials II and V) ends
+    // it as a task, and the same step then touches the finish line as well.
+    if (run.state !== "running") return;
     run.state = "finished";
     const time = now - run.startedAt;
     const account = player.conn.account;

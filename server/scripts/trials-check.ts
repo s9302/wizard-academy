@@ -80,6 +80,11 @@ async function enter(room: string) {
   await t.walkTo(center);
   await waitFor(() => t.msgs.some((m) => m.t === "finish"), 3000);
   check("...in the right order they open the way, and the run finishes", t.msgs.slice(mark).some((m) => m.t === "task" && m.done) && t.msgs.some((m) => m.t === "finish"));
+  // The last rune lies on the finish: stepping on it must not end the run twice.
+  await sleep(1000);
+  const ends = t.msgs.filter((m) => m.t === "finish");
+  const paid = t.msgs.filter((m) => m.t === "xp");
+  check("...exactly once, and it pays once", ends.length === 1 && paid.length === 1, `${ends.length} finishes, ${paid.length} payments`);
   t.ws.close();
 }
 
