@@ -14,10 +14,13 @@
 
 import {
   BOSS_HEARTS,
+  type BossAct,
   type BossKind,
   type BossShot,
   bossShotAt,
   BOSSES,
+  LEAP_HIGH,
+  leapPoint,
   PLAYER_BOLT_COOLDOWN_MS,
   PLAYER_BOLT_DAMAGE,
   SHOT_RANGE,
@@ -93,6 +96,7 @@ export class Boss {
   private nextAttack = 0;
   private windupUntil = 0;
   private windupAttack: (() => void) | null = null;
+  private windupAct: BossAct = "slam";
   private shots = new Map<number, BossShot>();
   private bolts = new Map<number, Bolt>();
   private waves: Wave[] = [];
@@ -141,7 +145,20 @@ export class Boss {
 
   // The current state, for someone who just arrived.
   stateMsg(): ServerMsg {
-    return { t: "boss", kind: this.kind, p: [cm(this.p[0]), cm(this.p[1]), cm(this.p[2])], ry: cm(this.body.ry), hp: this.hp, max: this.max, state: this.state, windup: this.windupUntil > 0, time: Date.now() };
+    const now = Date.now();
+    const windup = this.windupUntil > 0;
+    return {
+      t: "boss",
+      kind: this.kind,
+      p: [cm(this.p[0]), cm(this.p[1]), cm(this.p[2])],
+      ry: cm(this.body.ry),
+      hp: this.hp,
+      max: this.max,
+      state: this.state,
+      windup,
+      ...(windup && { act: this.windupAct, ms: Math.max(0, this.windupUntil - now) }),
+      time: now,
+    };
   }
 
   // A wizard in the arena casts at it (left click).
@@ -242,11 +259,11 @@ export class Boss {
     const roll = Math.random();
     if (this.kind === "golem") {
       if (roll < 0.55) this.throwRocks(fighters, now, angry ? 4 : 3);
-      else this.windup(900, () => this.slam(now + 900));
+      else this.windup(900, "slam", () => this.slam(now + 900));
     } else {
       if (roll < 0.4) this.orbs(near, now, angry ? 7 : 5);
       else if (roll < 0.75) this.lightning(fighters, now, angry ? 2 : 1);
-      else this.windup(800, () => this.slam(now + 800));
+      else this.windup(800, "slam", () => this.slam(now + 800));
     }
   }
 
@@ -288,8 +305,9 @@ export class Boss {
     ];
   }
 
-  private windup(ms: number, then: () => void): void {
+  private windup(ms: number, act: BossAct, then: () => void): void {
     this.windupUntil = Date.now() + ms;
+    this.windupAct = act;
     this.windupAttack = then;
     this.host.broadcast(this.stateMsg());
   }
@@ -312,7 +330,7 @@ export class Boss {
     if (this.leap) {
       const k = Math.min(1, (now - this.leap.start) / (this.leap.end - this.leap.start));
       const { from, to } = this.leap;
-      this.p = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * 9, from[2] + (to[2] - from[2]) * k];
+      this.p = leapPoint(from, to, k, LEAP_HIGH.tyrant!);
       if (k >= 1) {
         this.leap = null;
         this.body = newBody(this.body.ry);
@@ -348,22 +366,22 @@ export class Boss {
     // Summons first when it's time (phase 2+, at most 4 wolves at once).
     if (phase >= 2 && now >= this.nextSummon && (this.host.summoned?.() ?? 0) < 4) {
       this.nextSummon = now + 20_000;
-      this.windup(700, () => {
+      this.windup(700, "call", () => {
         this.host.summon?.("wolf", this.p, TYRANT.wolves);
         this.host.broadcast({ t: "announce", text: "The Tyrant calls the storm wolves!" });
       });
       return;
     }
     const options: [number, () => void][] = [
-      [close ? 4 : 0.5, () => this.windup(900, () => this.slam(now + 900))],
+      [close ? 4 : 0.5, () => this.windup(900, "slam", () => this.slam(now + 900))],
       [3, () => this.throwRocks(fighters, now, phase === 1 ? 3 : 5)],
-      [dist(far.p, this.p) > 10 ? 2.5 : 0.5, () => this.windup(500, () => this.leapAt(far.p, now + 500))],
+      [dist(far.p, this.p) > 10 ? 2.5 : 0.5, () => this.windup(500, "leap", () => this.leapAt(far.p, now + 500))],
     ];
     if (phase >= 2) {
       options.push([2, () => this.lightning(fighters, now, phase === 3 ? 2 : 1)]);
-      options.push([2, () => this.windup(700, () => this.orbRing(now + 700, phase === 3 ? 2 : 1))]);
+      options.push([2, () => this.windup(700, "cast", () => this.orbRing(now + 700, phase === 3 ? 2 : 1))]);
     }
-    if (phase === 3) options.push([2.5, () => this.windup(800, () => this.meteors(fighters, now + 800))]);
+    if (phase === 3) options.push([2.5, () => this.windup(800, "call", () => this.meteors(fighters, now + 800))]);
     let roll = Math.random() * options.reduce((s, [w]) => s + w, 0);
     for (const [w, attack] of options) {
       roll -= w;
@@ -415,7 +433,7 @@ export class Boss {
     if (this.leap) {
       const k = Math.min(1, (now - this.leap.start) / (this.leap.end - this.leap.start));
       const { from, to } = this.leap;
-      this.p = [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * 3, from[2] + (to[2] - from[2]) * k];
+      this.p = leapPoint(from, to, k, LEAP_HIGH.wyrm!);
       if (k >= 1) {
         this.leap = null;
         this.flight = [0, 0, 0];
@@ -438,12 +456,12 @@ export class Boss {
     this.nextAttack = now + [0, 2400, 1900, 1500][phase];
     const far = fighters.reduce((a, b) => (dist(b.p, this.p) > dist(a.p, this.p) ? b : a));
     const options: [number, () => void][] = [
-      [3, () => this.windup(600, () => this.breath(near.p, now + 600, phase === 1 ? 7 : 11))],
+      [3, () => this.windup(600, "breath", () => this.breath(near.p, now + 600, phase === 1 ? 7 : 11))],
       [2, () => this.iceSpikes(near.p, now)],
-      [now >= this.grounded ? 2 : 0, () => this.windup(700, () => this.leapAt(far.p, now + 700))],
+      [now >= this.grounded ? 2 : 0, () => this.windup(700, "leap", () => this.leapAt(far.p, now + 700))],
     ];
     if (phase >= 2) options.push([1.5, () => this.lightning(fighters, now, phase === 3 ? 2 : 1)]);
-    if (phase === 3) options.push([2, () => this.windup(800, () => this.meteors(fighters, now + 800))]);
+    if (phase === 3) options.push([2, () => this.windup(800, "call", () => this.meteors(fighters, now + 800))]);
     this.pick(options);
   }
 
@@ -500,7 +518,7 @@ export class Boss {
     this.nextAttack = now + [0, 1900, 1500, 1150][phase];
     if (phase >= 2 && now >= this.nextSummon && (this.host.summoned?.() ?? 0) < LICH_WARD.maxDead) {
       this.nextSummon = now + LICH_WARD.summonMs;
-      this.windup(700, () => {
+      this.windup(700, "call", () => {
         this.host.summon?.("wolf", this.p, phase === 3 ? 4 : 3);
         this.host.broadcast({ t: "announce", text: "The dead rise and shield the Lich! Kill them!" });
       });
@@ -508,10 +526,10 @@ export class Boss {
     }
     const options: [number, () => void][] = [
       [3, () => this.orbs(near, now, phase === 1 ? 4 : 6)],
-      [2, () => this.windup(650, () => this.orbRing(now + 650, phase))],
+      [2, () => this.windup(650, "cast", () => this.orbRing(now + 650, phase))],
       [2, () => this.lightning(fighters, now, phase === 1 ? 2 : 3)],
     ];
-    if (phase >= 2) options.push([phase === 3 ? 3 : 1, () => this.windup(800, () => this.meteors(fighters, now + 800))]);
+    if (phase >= 2) options.push([phase === 3 ? 3 : 1, () => this.windup(800, "call", () => this.meteors(fighters, now + 800))]);
     this.pick(options);
   }
 

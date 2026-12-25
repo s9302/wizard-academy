@@ -13,6 +13,7 @@ import type { ClientMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts
 import { sound } from "../audio/Sound.ts";
 import { BossView, glowMat } from "../bosses/BossView.ts";
 import { particles } from "../graphics/Particles.ts";
+import type { Ground } from "../motion/avatarMotion.ts";
 import { Spells } from "../royale/Spells.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { quality } from "../quality.ts";
@@ -284,7 +285,8 @@ export class Trial {
     }
   }
 
-  update(time: number): void {
+  // ground: the floor's height under a point.
+  update(time: number, ground: Ground): void {
     const now = performance.now();
     for (const list of this.orbMeshes.values()) {
       list.forEach((m, i) => {
@@ -298,7 +300,7 @@ export class Trial {
     }
     if (this.seal?.visible) (this.seal.material as THREE.MeshBasicMaterial).opacity = 0.08 + 0.05 * Math.sin(time * 2.5);
     this.heartsEl.hidden = !this.boss?.fighting;
-    this.boss?.update(time);
+    this.boss?.update(ground);
     this.spells.update();
   }
 

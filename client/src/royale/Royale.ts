@@ -33,10 +33,13 @@ import { RoyaleHud } from "./RoyaleHud.ts";
 import { Spells } from "./Spells.ts";
 import { Storm } from "./Storm.ts";
 import { Viewmodel } from "./Viewmodel.ts";
-import { MonsterViews, monsterModel } from "./Monsters.ts";
+import { DragonForm } from "./DragonForm.ts";
+import { MonsterViews } from "./Monsters.ts";
 import { Fields } from "./Fields.ts";
 import { Decoys } from "./Decoys.ts";
-import { DEATH_SHOW_MS, setAvatarWeapon } from "../Avatar.ts";
+import { setAvatarWeapon } from "../Avatar.ts";
+import type { Ground } from "../motion/avatarMotion.ts";
+import { DEATH_SHOW_MS } from "../motion/fall.ts";
 import { particles } from "../graphics/Particles.ts";
 import { glowMat } from "../bosses/BossView.ts";
 import { isMonsterId } from "../../../shared/src/monsters.ts";
@@ -225,7 +228,7 @@ export class Royale {
         this.hud.monsterCount(msg.count, msg.max);
         return true;
       case "monsters":
-        this.monsters.set(msg.list);
+        this.monsters.set(msg.list, msg.time);
         return true;
       case "monsterDied":
         this.monsters.died(msg.id);
@@ -380,6 +383,7 @@ export class Royale {
         else if (msg.k === 0) sound.fx(CAST_SOUND[msg.spell], { at: msg.o, volume: 0.8 });
         this.spells.started(msg.id, msg.spell, msg.o, msg.d, msg.time, mine ? `${msg.seq}:${msg.k}` : null);
         if (!mine) this.remotes.swing(msg.caster);
+        if (!mine) this.dragons.get(msg.caster)?.breathe();
         return true;
       }
       case "slowed":
@@ -588,7 +592,7 @@ export class Royale {
 
   // Dragon Form: until when you're one, and everyone's dragon bodies.
   private dragonUntil = 0;
-  private dragons = new Map<number, { wings: THREE.Object3D[]; until: number }>();
+  private dragons = new Map<number, DragonForm>();
 
   // A ring blasting outward from a spot, `radius` wide in the end.
   private ringBurst(from: Vec3, radius: number, color: string, ms = 380, y = -0.6): void {
@@ -688,10 +692,9 @@ export class Royale {
             if (performance.now() >= this.dragonUntil - 50) this.viewmodel.setHidden(false);
           }, ms + 20);
         }
-        const { body, wings } = monsterModel("dragon");
-        body.scale.setScalar(0.85);
-        this.disguise(id, body);
-        this.dragons.set(id, { wings, until: performance.now() + ms });
+        const dragon = new DragonForm(ms);
+        this.disguise(id, dragon.model);
+        this.dragons.set(id, dragon);
         return true;
       }
     }
@@ -837,7 +840,7 @@ export class Royale {
       this.readyAt.primary = now + DRAGON.fireMs;
       this.seq += 1;
       sound.fx("fireball", { rate: 0.8 });
-      this.hooks.self.swing();
+      this.dragons.get(this.hooks.myId())?.breathe();
       this.spells.castLocal(this.seq, "flame", o, [d]);
       this.hooks.send({ t: "attack", o, d, seq: this.seq });
       return;
@@ -877,28 +880,28 @@ export class Royale {
     return near === Infinity ? null : near;
   }
 
-  // hands: how what you hold moves in view (see View).
-  update(time: number, me: THREE.Vector3, serverNow: number, hands: Hands): void {
+  // hands: how what you hold moves in view (see View). ground: the floor's
+  // height under a point.
+  update(time: number, me: THREE.Vector3, serverNow: number, hands: Hands, ground: Ground): void {
     this.storm.update(serverNow);
     this.spells.update();
     this.pickups.update(time);
     this.viewmodel.update(hands);
-    this.monsters.update();
-    // Anyone in Dragon Form: beat their wings; change them back after.
+    this.monsters.update(serverNow, ground);
     const nowMs = performance.now();
     for (const [id, until] of this.rocks) {
       if (nowMs < until) continue;
       this.disguise(id, null);
       this.rocks.delete(id);
     }
+    // Anyone in Dragon Form: fly; and change back after.
     for (const [id, dragon] of this.dragons) {
       if (nowMs >= dragon.until) {
         this.disguise(id, null);
         this.dragons.delete(id);
         continue;
       }
-      const flap = Math.sin(nowMs / 220) * 0.55;
-      dragon.wings.forEach((w, i) => (w.rotation.z = i ? -flap : flap));
+      dragon.update();
     }
     const c = this.storm.circle(serverNow);
     const inStorm = !!c && Math.hypot(me.x - c[0], me.z - c[1]) > c[2];

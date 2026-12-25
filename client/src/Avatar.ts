@@ -19,6 +19,7 @@ import type { WeaponId } from "../../shared/src/classes.ts";
 import { type Accessory, type Face, type Feature, HAIR_COLOR_VALUES, type Hair, type Outfit, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
+import { fallDown, poseOf } from "./motion/fall.ts";
 import { FOREARM, HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
 import { disposeWeapon, makeWeapon, setBowDraw } from "./royale/WeaponModels.ts";
@@ -1119,11 +1120,6 @@ export function disguiseAvatar(group: THREE.Group, model: THREE.Object3D | null,
 
 // ---- Dying ----
 
-const BUCKLE_MS = 260; // the knees give,
-const DIE_MS = 760; // then over they go
-const SINK_START_MS = 1500; // lying there, then sinking away
-const SINK_MS = 900;
-
 // Eliminated: crumple and fall, lie there a moment, then sink into the
 // ground (Royale hides them after DEATH_SHOW_MS). Someone running forward
 // goes down on their face, anyone else onto their back.
@@ -1133,8 +1129,7 @@ export function dieAvatar(group: THREE.Group): void {
   if (!parts) return;
   group.userData.fallsForward = parts.motion.forward > 3;
   // The pose they were in: the fall starts from there.
-  parts.fellFrom = Object.values(parts.rig).map((o) => o.quaternion.clone());
-  parts.fellFrom.push(new THREE.Quaternion(...parts.rig.body.position.toArray()));
+  parts.fellFrom = poseOf(parts.rig);
   parts.fell = { at: group.position.clone(), yaw: group.rotation.y, speed: 0, last: group.userData.diedAt as number };
 }
 
@@ -1162,48 +1157,6 @@ export function reviveAvatar(group: THREE.Group): void {
   parts?.motion.reset();
 }
 
-export const DEATH_SHOW_MS = SINK_START_MS + SINK_MS;
-
-// The fall: the knees buckle, the body tips over about the feet, bounces a
-// little, and goes limp.
-function animateDeath(rig: Joints, ms: number, forward: boolean, from: THREE.Quaternion[]): void {
-  const buckle = ease(Math.min(1, ms / BUCKLE_MS));
-  const over = Math.max(0, Math.min(1, (ms - BUCKLE_MS * 0.55) / (DIE_MS - BUCKLE_MS * 0.55)));
-  let tip = over * over; // speeds up as it goes
-  if (over >= 1) tip = 1 - 0.05 * Math.sin(Math.min(1, (ms - DIE_MS) / 220) * Math.PI);
-  const sink = Math.max(0, Math.min(1, (ms - SINK_START_MS) / SINK_MS));
-  const way = forward ? -1 : 1;
-  const angle = tip * (Math.PI / 2) * 0.97;
-  const tall = 0.9 - 0.36 * buckle * (1 - tip); // the middle, above the feet
-  rig.body.rotation.set(way * angle, 0, 0.1 * buckle);
-  rig.body.position.set(0, Math.max(-0.9 + 0.14, tall * Math.cos(angle) - 0.9 + 0.12 * tip) - sink * 0.6, way * tall * Math.sin(angle));
-  const limp = buckle * (1 - 0.7 * tip);
-  rig.hips.rotation.set(0, 0, 0);
-  rig.chest.rotation.set(-0.5 * limp + 0.1 * tip * way, 0.15 * tip, 0.08 * buckle);
-  rig.head.rotation.set(-0.4 * limp + 0.25 * way * tip, 0.35 * tip, 0.12 * tip);
-  // Thighs forward and shins back while they fold, straightening out on the
-  // ground (nothing may bend down into it).
-  const flat = tip * tip * tip;
-  for (const [hip, knee, foot, more] of [[rig.legL, rig.kneeL, rig.footL, 1], [rig.legR, rig.kneeR, rig.footR, 0.7]] as const) {
-    hip.rotation.set((0.95 * limp * more) * (1 - flat) + (forward ? 0 : 0.16 * more) * flat, 0, (more === 1 ? -0.14 : 0.1) * tip);
-    knee.rotation.set(-1.75 * limp * more * (1 - flat) - (forward ? 0.12 : 0.34) * more * flat, 0, 0);
-    foot.rotation.set(0.8 * limp * more * (1 - flat) - (forward ? 1.2 : 0.35) * flat, 0, 0);
-  }
-  // Arms flung out (or reaching to break the fall), then limp at the sides.
-  const fling = Math.sin(Math.min(1, over) * Math.PI) * (forward ? 1.3 : 0.8);
-  rig.armL.rotation.set(0.25 * limp * (1 - flat) - way * fling, 0, -0.2 * buckle - 0.7 * tip);
-  rig.armR.rotation.set(0.15 * limp * (1 - flat) - way * fling, 0, 0.2 * buckle + 1 * tip);
-  rig.elbowL.rotation.set(0.6 * limp * (1 - flat) + 0.12 * flat, 0, 0);
-  rig.elbowR.rotation.set(0.7 * limp * (1 - flat) + 0.08 * flat, 0, 0);
-  const mixed = ease(Math.min(1, ms / 220));
-  if (mixed >= 1) return;
-  for (const [i, o] of Object.values(rig).entries()) o.quaternion.slerpQuaternions(from[i], tmpQ.copy(o.quaternion), mixed);
-  const at = from[from.length - 1];
-  rig.body.position.lerp(tmpV.set(at.x, at.y, at.z), 1 - mixed);
-}
-const tmpQ = new THREE.Quaternion();
-const tmpV = new THREE.Vector3();
-
 // How many times a foot has come down (for the sound of it).
 export function avatarSteps(group: THREE.Group): number {
   return (group.userData.parts as AvatarParts).motion.steps;
@@ -1214,7 +1167,6 @@ export function swingAvatar(group: THREE.Group): void {
   (group.userData.parts as AvatarParts).motion.attack((group.userData.weapon as WeaponId | null | undefined) ?? null, performance.now());
 }
 
-const ease = (t: number) => t * t * (3 - 2 * t);
 
 // A broom under someone (made the first time they get on one).
 export function setAvatarBroom(group: THREE.Group, on: boolean): void {
@@ -1249,7 +1201,7 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
   if (group.userData.diedAt !== undefined) {
     if (broom) broom.visible = false;
     if (parts.fell) settle(group, parts.fell, now, moves.floor);
-    animateDeath(parts.rig, now - group.userData.diedAt, !!group.userData.fallsForward, parts.fellFrom);
+    fallDown(parts.rig, now - group.userData.diedAt, !!group.userData.fallsForward, parts.fellFrom);
     parts.motion.limp(parts.rig, parts.extras, now);
     return;
   }

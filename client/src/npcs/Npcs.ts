@@ -13,6 +13,7 @@ import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
 import { animateAvatar, createAvatar, disposeAvatar } from "../Avatar.ts";
 import { sound } from "../audio/Sound.ts";
+import { wrap } from "../motion/ease.ts";
 
 const TALK_REACH = 2.8;
 const ANIMATE_RANGE = 45;
@@ -37,7 +38,6 @@ type Person = {
   glance: number; // how far the head is turned to look at you
 };
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

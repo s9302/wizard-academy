@@ -7,6 +7,11 @@ import type { Vec3 } from "./protocol.ts";
 
 export type BossKind = "golem" | "wraith" | "tyrant" | "wyrm" | "lich";
 
+// What it's drawing back for (the client shows each differently): a blow on
+// the ground, a leap, something thrown out around it, something called down
+// from the sky (or up from the ground), a blast of breath.
+export type BossAct = "slam" | "leap" | "cast" | "call" | "breath";
+
 export type BossDef = {
   name: string;
   title: string; // shown over its health bar
@@ -45,6 +50,11 @@ export const TYRANT = {
   meteorDelayMs: 1600,
   wolves: 2, // per summon, at most 4 at once
 };
+
+// Where a boss is k (0..1) of the way through a leap that goes this high (the
+// Tyrant jumps; the Wyrm swoops).
+export const LEAP_HIGH: Partial<Record<BossKind, number>> = { tyrant: 9, wyrm: 3 };
+export const leapPoint = (from: Vec3, to: Vec3, k: number, high: number): Vec3 => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * high, from[2] + (to[2] - from[2]) * k];
 
 // In the battle royale's hit tests the boss is one more body to hit; its id
 // is in the monster range, so clients treat a hit on it like a monster's.

@@ -19,6 +19,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { controls } from "./controls.ts";
+import { clamp, easing, smooth, wrap } from "./motion/ease.ts";
 
 const BALL = 0.2; // the camera's elbow room (m)
 const THIN = 0.18; // a post or a rail: half its width (m)
@@ -39,14 +40,6 @@ export type Follow = {
   broom: number; // 0..1: on a broom it sits further back
   big: number; // 0: a person, 1: a giant, more: a dragon. Further back again
 };
-
-const smooth = (k: number) => {
-  const t = Math.max(0, Math.min(1, k));
-  return t * t * (3 - 2 * t);
-};
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const easing = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class ShoulderCam {
   readonly position = new THREE.Vector3();

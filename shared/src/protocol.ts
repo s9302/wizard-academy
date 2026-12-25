@@ -8,7 +8,7 @@ import type { Box } from "./levels/types.ts";
 import type { Hat, Look, PrimarySpell, Robe } from "./unlocks.ts";
 import type { Appearance } from "./appearance.ts";
 import type { MonsterKind, MonsterState } from "./monsters.ts";
-import type { BossKind, BossShot, StrikeKind } from "./bosses.ts";
+import type { BossAct, BossKind, BossShot, StrikeKind } from "./bosses.ts";
 import type { AbilityId, FieldInfo } from "./abilities.ts";
 
 export type Vec3 = [number, number, number];
@@ -228,7 +228,7 @@ export type MonstersMsg = { t: "monsters"; list: MonsterState[]; time: number };
 export type MonsterDiedMsg = { t: "monsterDied"; id: number; kind: MonsterKind; by: number | null };
 export type MonsterCountMsg = { t: "monsterCount"; count: number; max: number };
 // A trial's boss: where it is, its health, and what it's doing.
-export type BossMsg = { t: "boss"; kind: BossKind; p: Vec3; ry: number; hp: number; max: number; state: "sleep" | "fight" | "dead"; windup: boolean; time: number };
+export type BossMsg = { t: "boss"; kind: BossKind; p: Vec3; ry: number; hp: number; max: number; state: "sleep" | "fight" | "dead"; windup: boolean; act?: BossAct; ms?: number; time: number }; // winding up: for what, and how much longer
 export type BossShotMsg = { t: "bossShot"; shot: BossShot };
 export type BossShotEndMsg = { t: "bossShotEnd"; id: number; p: Vec3 };
 export type BossWaveMsg = { t: "bossWave"; o: Vec3; time: number };

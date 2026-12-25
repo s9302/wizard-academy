@@ -35,6 +35,7 @@ import {
 import type { Ground } from "./motion/avatarMotion.ts";
 import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
+import { wrap } from "./motion/ease.ts";
 
 // What a player is doing, sent along with where they are.
 export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number };
@@ -56,7 +57,6 @@ const FEET_RANGE = 14;
 const FAR = 40;
 const VERY_FAR = 80;
 
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class RemotePlayers {
   private scene: THREE.Scene;

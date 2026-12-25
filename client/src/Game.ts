@@ -1100,7 +1100,7 @@ export class Game {
     this.remotes.update(this.camera.position, this.ground, this.player.ladders);
     this.markers.update(now / 1000);
     this.portals?.update(now / 1000);
-    this.royale?.update(now / 1000, this.player.position, this.clock.now(), this.view.hands);
+    this.royale?.update(now / 1000, this.player.position, this.clock.now(), this.view.hands, this.ground);
     this.animateConjured();
     // 1 / 2 / mouse wheel: switch hands (battle royale).
     const hand = this.input.consumeHand();
@@ -1129,8 +1129,8 @@ export class Game {
     }
 
     this.props?.update(now / 1000, dt);
-    this.trial?.update(now / 1000);
-    this.bossView?.update(now / 1000);
+    this.trial?.update(now / 1000, this.ground);
+    this.bossView?.update(this.ground);
     this.ctfView?.update(now / 1000);
     this.npcs?.update(now / 1000, dt, this.player.position);
     this.chasePickups?.update(now / 1000);

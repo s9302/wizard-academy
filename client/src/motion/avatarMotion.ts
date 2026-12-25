@@ -20,7 +20,8 @@
 
 import * as THREE from "three";
 import type { WeaponId } from "../../../shared/src/classes.ts";
-import { CHANNELS, type Channel, type Clip, CLIPS, HOLDS, sample } from "./clips.ts";
+import { CHANNELS, type Channel, type Clip, CLIPS, type Hold, HOLDS, sample } from "./clips.ts";
+import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
 import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_X, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
 import type { Leg, Skirt } from "./skirt.ts";
 
@@ -44,6 +45,11 @@ export type Moves = {
   floor?: Ground; // to put the feet on stairs and slopes
 };
 
+// Someone who isn't quite a person (a skeleton, a zombie): how they hold
+// themselves instead of by what's in their hands. limp: how much less the right
+// foot lifts (0..1). lurch: swaying over each foot (radians). stoop: bent forward.
+export type Style = { hold: Hold; limp: number; lurch: number; stoop: number };
+
 // What hangs from the skeleton and moves on its own (set by Avatar.ts).
 export type Extras = {
   gripL: THREE.Object3D; // what each hand holds
@@ -60,17 +66,6 @@ const FLOOR = -0.91; // the ground, from the middle of a standing person
 const LEG = THIGH + SHIN;
 const TAU = Math.PI * 2;
 
-// A value read off a line drawn through points.
-const table = (points: [number, number][]) => (at: number): number => {
-  if (at <= points[0][0]) return points[0][1];
-  for (let i = 1; i < points.length; i++) {
-    const [x1, y1] = points[i];
-    const [x0, y0] = points[i - 1];
-    if (at <= x1) return y0 + ((y1 - y0) * (at - x0)) / (x1 - x0);
-  }
-  return points[points.length - 1][1];
-};
-
 // The gait, by speed (m/s).
 export const cadence = table([[0.3, 0.8], [1.3, 1.08], [2.25, 1.35], [4.5, 1.75], [8, 2.25], [11, 2.55]]); // full cycles (two steps) a second
 const duty = table([[0, 0.64], [1.3, 0.6], [2.25, 0.46], [4.5, 0.28], [8, 0.22], [11, 0.2]]); // how much of it each foot is on the ground
@@ -79,15 +74,6 @@ const sit = table([[0, 0.012], [1.3, 0.03], [4.5, 0.05], [8, 0.066]]); // knees 
 const toeOff = table([[0.3, 0.2], [1.3, 0.55], [4.5, 0.85], [8, 1.05]]); // the heel comes up before the foot does (radians)
 const heel = table([[0.3, 0.1], [1.3, 0.3], [4.5, 0.12], [8, 0.02]]); // toes up as it lands
 const armSwing = table([[0, 0], [1.3, 0.34], [2.25, 0.42], [4.5, 0.58], [8, 0.8]]);
-
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-const smooth = (k: number) => {
-  const t = clamp(k, 0, 1);
-  return t * t * (3 - 2 * t);
-};
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const easing = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 // A 0..1 that eases in as well as out: it follows something that follows what's wanted.
 class Blend {
@@ -178,13 +164,18 @@ export class Motion {
   private stagger = 0;
   // Steps taken so far (for footstep sounds).
   steps = 0;
+  style: Style | null = null;
 
   // Attack with what's in hand.
   attack(weapon: WeaponId | null, now: number): void {
     const list = CLIPS[weapon ?? "none"];
     // One after the other within a moment: the next in the combo.
     this.combo = this.clip && now - this.clipAt < this.clip.ms + 500 ? this.combo + 1 : 0;
-    this.clip = list[this.combo % list.length];
+    this.play(list[this.combo % list.length], now);
+  }
+
+  play(clip: Clip, now: number): void {
+    this.clip = clip;
     this.clipAt = now;
     Object.assign(this.before, this.now);
   }
@@ -264,13 +255,14 @@ export class Motion {
     this.broom = this.blends.broom.toward(flying ? 1 : 0, 15, dt);
     this.gait += (speed - this.gait) * easing(18, dt);
     const gait = this.gait;
-    this.armed += ((weapon ? 1 : 0) - this.armed) * easing(10, dt);
+    const { style } = this;
+    this.armed += ((weapon || style ? 1 : 0) - this.armed) * easing(10, dt);
     const onFoot = !air && !climbing && !flying;
     const footing0 = onFoot ? 1 : 0;
     const crouch = this.crouch;
 
     // ---- Which way the hips face ----
-    const hold = HOLDS[weapon ?? "none"];
+    const hold = style?.hold ?? HOLDS[weapon ?? "none"];
     const walking = onFoot && speed > (this.going ? 0.25 : 0.4);
     this.side += (hold.side - this.side) * easing(8, dt);
     this.stagger += (hold.stagger - this.stagger) * easing(8, dt);
@@ -353,12 +345,12 @@ export class Motion {
     // Hips: turning with the forward leg, dipping on the lifted side.
     const swing = go * mix(0.09, 0.2, run) * (1 - 0.4 * crouch);
     j.body.position.set(sway * 0.014 - 0.018 * wave(1, dut / 2) * go * (1 - run), height - c.down * footing, 0.1 * crouch - c.go * footing);
-    j.body.rotation.set(-this.leanF, 0, -this.leanR);
+    j.body.rotation.set(-this.leanF, 0, -this.leanR + (style?.lurch ?? 0) * wave(1, dut / 2) * go);
     j.hips.rotation.set(0, wrap(this.hips - aim) - swing * wave(1), (-0.055 * wave(1, dut / 2) * go + sway * 0.02) * footing);
     const twist = wrap(this.hips - aim);
     const pitch = clamp(m.pitch ?? 0, -1.2, 1.2);
     j.chest.rotation.set(
-      pitch * 0.42 * (1 - this.ladder) * (1 - 0.6 * this.broom) - 0.42 * crouch + breath * 0.012 + c.cx + this.squash * 0.9 + f.x,
+      pitch * 0.42 * (1 - this.ladder) * (1 - 0.6 * this.broom) - 0.42 * crouch - (style?.stoop ?? 0) + breath * 0.012 + c.cx + this.squash * 0.9 + f.x,
       wrap(this.chest - aim) + twist * mix(0.28, 0.08, this.armed) + swing * 1.05 * wave(1) + c.cy,
       0.03 * wave(1, dut / 2) * go - sway * 0.02 + c.cz + f.z,
     );
@@ -499,13 +491,14 @@ export class Motion {
     for (const [i, f] of this.feet.entries()) {
       const at = (this.phase + (i ? 0.5 : 0)) % 1;
       const due = going && at >= dut ? (at - dut) / (1 - dut) : -1; // how far through a step the clock says it is
+      const high = lifts * (f.side > 0 ? 1 - (this.style?.limp ?? 0) : 1);
       const h = this.home(f, p, size, this.go);
       const yaw = this.toes(f, this.go);
       if (f.step < 0) {
         f.stood += dt;
         // Up when it's this foot's turn, or when the body has left it behind.
         const away = Math.hypot(h.x - f.x, h.z - f.z);
-        if (going && ((due >= 0 && due < 0.6 && f.stood > stance * 0.4) || away > 0.56 * size)) this.liftOff(f, lifts);
+        if (going && ((due >= 0 && due < 0.6 && f.stood > stance * 0.4) || away > 0.56 * size)) this.liftOff(f, high);
       }
       if (f.step >= 0) {
         // Swinging: from where it lifted to where it'll land, there when the clock says.
@@ -519,7 +512,7 @@ export class Motion {
         f.goal.x += (h.x + v.x * ahead - f.goal.x) * k;
         f.goal.z += (h.z + v.z * ahead - f.goal.z) * k;
         f.goal.y += (groundAt(f.goal.x, f.goal.z, yaw) - f.goal.y) * Math.max(k, easing(30, dt));
-        f.up += (lifts - f.up) * easing(14, dt);
+        f.up += (high - f.up) * easing(14, dt);
         const e = smooth(f.step);
         f.x = mix(f.from.x, f.goal.x, e);
         f.z = mix(f.from.z, f.goal.z, e);
@@ -688,7 +681,7 @@ export class Motion {
 
   // The pose's numbers: how the weapon's held, the arms' swing, the attack.
   private arms(weapon: WeaponId | null, speed: number, run: number, now: number, t: number, dt: number, m: Moves): void {
-    const h = HOLDS[weapon ?? "none"];
+    const h = this.style?.hold ?? HOLDS[weapon ?? "none"];
     const sprint = h.run ? smooth((speed - 4.6) / 3) * this.go : 0;
     const k = easing(12, dt);
     for (const ch of CHANNELS) {

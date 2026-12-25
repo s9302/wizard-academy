@@ -17,10 +17,12 @@ import { GIANT } from "../../shared/src/abilities.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
-import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, DEATH_SHOW_MS, dieAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
+import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
 import type { Input } from "./Input.ts";
 import { cadence, type Ground } from "./motion/avatarMotion.ts";
+import { clamp, easing, mix, smooth, wrap } from "./motion/ease.ts";
+import { DEATH_SHOW_MS } from "./motion/fall.ts";
 import type { PlayerController } from "./PlayerController.ts";
 import { ShoulderCam } from "./ShoulderCam.ts";
 
@@ -31,15 +33,6 @@ const DEATH_VIEW_MS = 1800; // how long your own fall takes before spectating
 const GIANT_LIFT = 1.1; // Giant Form: seeing over things (m)
 const AIM_MS = 1500; // after a click, how long your body keeps facing where you aimed
 const TALL = 0.9; // the middle of a body, above its feet (m)
-
-const smooth = (k: number) => {
-  const t = Math.max(0, Math.min(1, k));
-  return t * t * (3 - 2 * t);
-};
-const mix = (a: number, b: number, k: number) => a + (b - a) * k;
-const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const easing = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 // What's going on with you this frame.
 export type Situation = {

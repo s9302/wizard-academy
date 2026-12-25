@@ -94,6 +94,7 @@ export function elbowHinge(to: THREE.Vector3, elbow: THREE.Vector3, out: THREE.V
   return out.crossVectors(elbow, to).normalize();
 }
 
+const SOFT = 0.04;
 const X_AXIS = new THREE.Vector3(1, 0, 0);
 const x = new THREE.Vector3();
 const y = new THREE.Vector3();
@@ -107,7 +108,13 @@ const clamp1 = (n: number) => Math.max(-1, Math.min(1, n));
 // pointing right. knee: true bends forward in the middle (a leg), false
 // backward (an arm).
 export function reach(upper: THREE.Object3D, lower: THREE.Object3D, to: THREE.Vector3, hinge: THREE.Vector3, l1: number, l2: number, knee: boolean): void {
-  const d = Math.max(Math.abs(l1 - l2) + 0.03, Math.min(l1 + l2 - 0.002, to.length()));
+  const long = l1 + l2;
+  let d = Math.min(long - 0.002, to.length());
+  // A knee snaps straight in an instant at the very end of its reach. So a leg
+  // never quite gets there: the last bit goes slower and slower.
+  const soft = long * SOFT;
+  if (knee && d > long - soft) d = long - soft * Math.exp(-(to.length() - long + soft) / soft);
+  d = Math.max(Math.abs(l1 - l2) + 0.03, d);
   y.copy(to).normalize().negate();
   x.copy(hinge).addScaledVector(y, -hinge.dot(y));
   if (x.lengthSq() < 1e-6) x.set(1, 0, 0).addScaledVector(y, -y.x);
