@@ -134,7 +134,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
       title: label.title,
       subtitle: locked && requires ? requirementText(requires) : label.subtitle,
       color: locked ? "#9a93b0" : label.color,
-    }, 4.2);
+    }, label.width ?? 4.2);
     sign.sprite.position.set(...label.pos);
     parent.add(sign.sprite);
     if (label.near) parts.small.push({ obj: sign.sprite, pos: sign.sprite.position, reach: label.near, floor: 5.5 });

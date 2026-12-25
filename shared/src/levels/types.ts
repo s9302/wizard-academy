@@ -99,7 +99,8 @@ export type Station = {
 // sign says how to get it.
 // onlyLocked: show it only until the unlock (e.g. a portal that has its own sign).
 // near: a room's own sign, for people within this many meters on its floor.
-export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean; near?: number };
+// width: in meters, for places with a low ceiling (default 4.2).
+export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean; near?: number; width?: number };
 
 // A warm light (indoors, where the sun doesn't reach).
 export type PointLightDef = { pos: Vec3; color: string; intensity: number; distance: number };

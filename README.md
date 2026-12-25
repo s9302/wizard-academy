@@ -83,7 +83,7 @@ docker compose -p wizard-test --env-file .env.test down -v         # delete it a
 ```
 
 Scripts: `security-check`, `parkour-check`, `chase-check`, `bots-check`,
-`hub-check`, `royale-check`, `classes-check`, `abilities-check`, `arena-check`, `unlocks-check`, `story-check`, `admin-check`,
+`hub-check`, `doors-check`, `royale-check`, `classes-check`, `abilities-check`, `arena-check`, `unlocks-check`, `story-check`, `admin-check`,
 `trials-check`, `features-check`, `boss-check` (`BOSS_ROOM=trial8` or `trial9` for the later bosses), `teams-check`, `horde-check`, `druid-monk-check` and `nullzone-imps-check` (all need an admin account), `ready-check` (needs `ROUND_READY=on`), `mastery-check` (needs an admin account) (the boss ones want `BOSS_HP_SCALE=0.05` on the server),
 `accounts-check` (run it last:
 it trips the login rate limit for your IP). Each new test account starts with
@@ -216,10 +216,8 @@ docker compose exec postgres psql -U wizard -d wizard
 ## The Academy (hub)
 
 After logging in, **Enter the Academy** puts you in the courtyard in front of
-the academy building. Seven portal arches stand in a ring around the plaza:
-the three trials on the west side, Tag, Infection and the Playground on the
-east, and the Battle Royale at the north end, in front of the academy door.
-Walk into one to go there.
+the castle. Portal arches stand in a ring around the plaza: the games. The
+trials' portals are inside. Walk into one to go there.
 
 - Each portal has a sign with the room's name, how many people are in it
   right now (bots not counted; refreshed every 2 s), and for trials your
@@ -724,12 +722,11 @@ A chapter is complete once you have a time on its trial. The text is in
   Garden** (southwest corner), the **Observatory** (southeast, with a tower),
   and the **Headmaster's Sanctum** (its doors, at the back of the Hall of
   Trials, open). Each has a lore tablet.
-- **The academy** (`shared/src/levels/academy.ts`): 60 x 48 m, its great
-  doors always open. Inside, the **Hall of Trials** has Trials I to III on
-  its inner wall; through the Sanctum's doors (Chapter III) are Trials IV to
-  VI on the back wall, VII and VIII on the side walls and IX by the doors.
-  The plaza's portals are the games: tag, infection and capture the flag on
-  the east, the battle royale and Horde on the west.
+- **The academy** (see below). Inside its great doors, the **Hall of Trials**
+  has Trials I to III on its inner wall; through the Sanctum's doors (Chapter
+  III) are Trials IV to VI on the back wall, VII and VIII on the side walls
+  and IX by the doors. The plaza's portals are the games: tag, infection and
+  capture the flag on the east, the battle royale and Horde on the west.
 
 Walk up to a station and press **E**; Esc or Close to leave it.
 
@@ -781,6 +778,46 @@ within it.
 ```sh
 GAME_PIN=... node server/scripts/unlocks-check.ts http://localhost:3000   # clears Trial I for real, checks what unlocks
 node client/scripts/walk-hub.ts   # also: areas blocked when locked, reachable when open
+```
+
+## The castle
+
+About 130 x 115 m with its towers, inside 175 x 150 m of grounds, four floors
+and a cellar. Nothing in it is needed to play; it's there to get lost in.
+
+- **The Great Hall** (west, through the Hourglass Hall with the four houses'
+  hourglasses): four long house tables, a few hundred floating candles, and a
+  ceiling that shows a night sky.
+- **The Grand Staircase** (east, in the clock tower): flights of stairs that
+  swing round to another landing every so often, and walls full of portraits
+  that watch you go by. Where a flight stands follows from the server's clock,
+  so everybody sees the same (`shared/src/levels/movingStairs.ts`).
+- **The East Range**: the infirmary, Charms, and a floor with nothing on it.
+- **Ravenhand's tower**, across the High Bridge from the top of the stairs (or
+  by the pad in the courtyard, which takes you as far as the bridge). Its door
+  has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
+  several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
+  and another riddle after the next. The other three towers are open to all.
+- **Seven secrets.** The Prowler's Map, on a stand by the fountain, has a
+  hint for each and remembers the ones you've found (in your browser).
+- **The grounds**: a willow, a groundskeeper's hut, a greenhouse, a wood with
+  a ring of standing stones, and a broom pitch.
+
+How it works:
+- `academyPlan.ts` has the measurements everything else goes by; the
+  `academy*.ts` files next to it each build one part.
+- **Doors with a secret** (`Door` in `levels/types.ts`): the server knows
+  which are open and tells everyone (`rooms/DoorKeeper.ts`); it checks that
+  you're standing at the door, and it alone knows the answers to the riddles.
+  A closed door is solid in each player's own game, like the magic barriers,
+  so a modified client could walk through. Behind it is only scenery.
+- **It's drawn in blocks** (`graphics/staticBatch.ts`), and blocks behind a
+  wall are left out (`graphics/occlusion.ts`), so it costs about as much to
+  draw as the much smaller castle before it.
+
+```sh
+node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
+GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles and the secret doors
 ```
 
 ## Admin accounts
@@ -1170,6 +1207,7 @@ server/src/      HTTP + WebSocket server, PIN gate, rooms
   rooms/TagRoom.ts, rooms/InfectionRoom.ts  the two rule sets
   rooms/PlaygroundRoom.ts  free movement
   rooms/HubRoom.ts      the academy hub: arrival spots, portal player counts
+  rooms/DoorKeeper.ts   the castle's secret doors and the eagle's riddles
   rooms/RoyaleRoom.ts   battle royale: spells, damage, pickups, the storm
 server/migrations/ numbered SQL schema files
 shared/src/levels/  level data (boxes, zones, portals) for client and server
@@ -1181,8 +1219,8 @@ shared/src/unlocks.ts      what unlocks when, loadouts, hats and robes
 shared/src/levels/geometry.ts  line-vs-box and line-vs-player tests (spell hits)
 server/src/bots/   server-side bots: NavGrid (walking map + A*), BotWalker
                    (path following), ChaseBot and RoyaleBot (brains)
-server/scripts/  test bot, security-check, parkour-check, chase-check, bots-check, hub-check, royale-check, unlocks-check, story-check
-client/scripts/  simulate-course, walk-hub, fly-houses, walk-arena (physics bots)
+server/scripts/  test bot, security-check, parkour-check, chase-check, bots-check, hub-check, doors-check, royale-check, unlocks-check, story-check
+client/scripts/  simulate-course, walk-hub, walk-castle, fly-houses, walk-arena (physics bots)
 client/src/royale/ battle royale client: spells, storm, pickups, HUD
 client/src/motion/ how people, monsters and bosses move (skeletons, steps, attacks)
 client/src/bosses/ the bosses: bodies, health bar, attacks

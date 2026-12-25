@@ -62,7 +62,7 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
     if (i % 4 === 1) props.push({ kind: "sconce", pos: [pos[0], pos[1] + 0.3, pos[2]], yaw: inward(a), light: false });
     else props.push({ kind: "portrait", pos, yaw: inward(a), size: i % 3 ? [0.8, 1.04] : [1, 1.3], inside: true });
   }
-  labels.push({ pos: [T.x - 1.6, F + 4.1, R.z], title: "No handle, no keyhole", subtitle: "Knock, and answer the eagle", color: BRONZE, near: 7 });
+  labels.push({ pos: [T.x - 1.6, F + 4.1, R.z], title: "No handle, no keyhole", subtitle: "Knock, and answer the eagle", color: BRONZE, near: 7, width: 1.7 });
 
   // ---- Its doors ----
   for (const side of [4, 14]) {

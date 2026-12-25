@@ -66,7 +66,7 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
     sacks(x0 + 0.95, -43.4, E);
     cask(x1 - 0.85, z1 - 0.9);
     for (const z of [-45.8, -58.3]) kit.in("larderPole", x1 - 0.7, -2.6, z, E);
-    labels.push({ pos: [(x0 + x1) / 2, F + 3.2, -51.5], title: "The Larder Corridor", subtitle: "Do not touch the art", color: "#ffb36a", near: 6 });
+    labels.push({ pos: [(x0 + x1) / 2, F + 3.2, -51.5], title: "The Larder Corridor", subtitle: "Do not touch the art", color: "#ffb36a", near: 6, width: 1.7 });
     void z0;
   }
 
@@ -122,7 +122,7 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
     props.push({ kind: "npc", talk: "dumpling", pos: [-57.6, F, mid - 0.3], yaw: E });
     for (const [x, z, r] of [[-75.5, mid + 1.8, 1], [-65, mid + 1.7, 1.1], [-66, mid - 5, 0.8]]) props.push({ kind: "student", name: "Kitchen hand", pos: [x, F, z], yaw: x % 2, scale: r });
     for (const x of [-73, -62.5, -52]) lights.push({ pos: [x, F + 3.7, mid], color: "#ffc07a", intensity: 34, distance: 17 });
-    labels.push({ pos: [x1 - 2.2, F + 3.6, mid], title: "The Kitchens", subtitle: "You didn't see this", color: "#ffb36a", near: 7 });
+    labels.push({ pos: [x1 - 2.2, F + 3.6, mid], title: "The Kitchens", subtitle: "You didn't see this", color: "#ffb36a", near: 7, width: 1.7 });
   }
 
   // ---- The cider cellar ----
@@ -144,7 +144,7 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
     sconce(x0 + 0.1, -49.95, E);
     sconce(-35.1, z1 - 0.1, N, 2.9);
     props.push({ kind: "candle", pos: [x0 + 0.85, F + 1.72, z1 - 0.9], scale: 1.4 });
-    labels.push({ pos: [-37.6, F + 3.5, z1 - 1.4], title: "The Cider Cellar", subtitle: "Eighteen barrels, all full. Nearly.", color: "#c98a4a", near: 7 });
+    labels.push({ pos: [-37.6, F + 3.5, z1 - 1.4], title: "The Cider Cellar", subtitle: "Eighteen barrels, all full. Nearly.", color: "#c98a4a", near: 7, width: 1.7 });
   }
 
   // ---- The tunnel ----
