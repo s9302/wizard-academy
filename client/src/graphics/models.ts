@@ -7,6 +7,7 @@ import academy from "../models/academy.pack?url";
 import arena from "../models/arena.pack?url";
 import castle from "../models/castle.pack?url";
 import furniture from "../models/furniture.pack?url";
+import liondor from "../models/liondor.pack?url";
 import monsters from "../models/monsters.pack?url";
 import nature from "../models/nature.pack?url";
 import people from "../models/people.pack?url";
@@ -148,7 +149,7 @@ function once(...packs: string[]): () => Promise<void> {
       },
     ));
 }
-export const loadModels = once(castle, academy, snakerins, nature, furniture, arena, weapons, people);
+export const loadModels = once(castle, academy, liondor, snakerins, nature, furniture, arena, weapons, people);
 // Monsters, pickups, boulders: there are none in the academy, so nobody has to
 // wait for them at the gate.
 export const loadArenas = once(monsters, things);

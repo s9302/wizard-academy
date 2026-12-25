@@ -33,7 +33,7 @@ import { drawEmblem, painting } from "./paintings.ts";
 import { Portraits } from "./Portraits.ts";
 import { plant } from "./plants.ts";
 import { quality } from "../quality.ts";
-import { fountainWater, spouts, waterMaterial, waterTime } from "./water.ts";
+import { fountainWater, type Shine, spouts, waterMaterial, waterTime } from "./water.ts";
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -175,7 +175,7 @@ function bannerMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
 
 // ---- Building props ----
 
-export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color };
+export type PropOptions = Shine;
 
 const PORTRAIT_FRAMES = ["#c39a3e", "#a87e30", "#c39a3e", "#4e3322", "#b98d3a"];
 const UNDERFOOT = new THREE.Vector3(0, -1, 0); // where the sun is, for water in a cave
@@ -303,10 +303,10 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
       case "water": {
         const [w, d] = p.size ?? [4, 4];
         if (p.name === "spouts") {
-          fountains.push(spouts(parent, x, y, z, w, d));
+          fountains.push(spouts(parent, x, y, z, w, d, opts.daylight));
           break;
         }
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), p.name === "underground" ? waterMaterial(p.color ?? "#1f5f8f", UNDERFOOT, new THREE.Color(p.color ?? "#1f5f8f").multiplyScalar(2.2)) : waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky));
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), waterMaterial(p.color ?? "#1f5f8f", p.name === "underground" ? { sunDir: UNDERFOOT, sky: new THREE.Color(p.color ?? "#1f5f8f").multiplyScalar(2.2), daylight: { value: 1 } } : opts));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(x, y, z);
         parent.add(mesh);
@@ -314,7 +314,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
       }
       case "fountain":
         put("fountain", at(x, y, z, yaw));
-        fountains.push(fountainWater(parent, x, y, z, opts.sunDir, opts.sky));
+        fountains.push(fountainWater(parent, x, y, z, opts));
         break;
       case "crystal": {
         const color = p.color ?? "#e8c547";

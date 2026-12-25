@@ -14,7 +14,7 @@
 import * as THREE from "three";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { quality } from "../quality.ts";
-import { type BakeJob, type BakeResult, BOX_STRIDE, LIGHT_STRIDE } from "./bakeLight.ts";
+import { type BakeJob, type BakeResult, BOX_STRIDE, LIGHT_STRIDE, type SunJob } from "./bakeLight.ts";
 
 export type FixedLight = { pos: THREE.Vector3 | readonly [number, number, number]; color: THREE.ColorRepresentation; intensity: number; distance: number };
 
@@ -150,7 +150,15 @@ export function withWorldLight(shader: { uniforms: Record<string, { value: unkno
 // really indoors, they have more to do.
 const LAMPS = 1.7;
 
-type Sky = { toSun: THREE.Vector3; sun: THREE.Color; sunIntensity: number; hemi: THREE.Color; hemiIntensity: number; ground?: THREE.Color };
+// Where the sun moves: seconds between two looks at what it reaches.
+const sunEvery = () => (quality() === "low" ? 14 : 8);
+
+export type SkyLight = { toSun: THREE.Vector3; sun: THREE.Color; sunIntensity: number; hemi: THREE.Color; hemiIntensity: number; ground?: THREE.Color };
+
+const sunLight = (sky: SkyLight) => {
+  const rgb = (c: THREE.Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
+  return { toSun: sky.toSun.toArray() as [number, number, number], sunLight: rgb(sky.sun, sky.sunIntensity), skyLight: rgb(sky.hemi, sky.hemiIntensity) };
+};
 
 class WorldLight {
   private lights: FixedLight[] = [];
@@ -160,12 +168,16 @@ class WorldLight {
   private keys = new Map<number, string>();
   private fade = 0;
   private next = 1;
+  private kept = 0; // the job whose level the worker remembers (its sun moves)
+  private sunIn = 0; // seconds until the next SunJob
+  private asked = 0; // the SunJob being worked on
 
   // A new level: forget the old one's lamps.
   begin(): void {
     this.lights = [];
     this.wanted = 0;
     this.fade = 0;
+    this.kept = this.asked = 0;
     uniforms.uWorldOn.value.x = 0;
   }
 
@@ -174,16 +186,20 @@ class WorldLight {
   }
 
   // Everything's been added: work it out. `gone` says which boxes aren't
-  // there for this player (barriers they've opened).
-  bake(level: Level, sky: Sky, gone: (box: Box) => boolean): void {
-    uniforms.uAirSky.value.copy(sky.hemi).lerp(sky.ground ?? sky.hemi, 0.35).multiplyScalar(sky.hemiIntensity);
-    uniforms.uAirSun.value.copy(sky.sun).multiplyScalar(sky.sunIntensity);
-    uniforms.uToSun.value.copy(sky.toSun).normalize();
+  // there for this player (barriers they've opened). `moves`: the sun won't stay
+  // where it is (see follow).
+  bake(level: Level, sky: SkyLight, gone: (box: Box) => boolean, moves = false): void {
+    this.air(sky);
     const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves" && !b.clear);
     const key = `${level.id}:${quality()}:${boxes.length}:${this.lights.length}`;
     const ready = this.done.get(key);
-    if (ready) return this.show(ready);
+    // (With a moving sun, what we have is of another hour: good for a start.)
+    if (ready) this.show(ready);
+    if (ready && !moves) return;
     const job = this.job(level, boxes, sky);
+    job.keep = moves;
+    if (moves) this.kept = job.id;
+    this.sunIn = sunEvery();
     this.wanted = job.id;
     this.keys.set(job.id, key);
     try {
@@ -192,6 +208,25 @@ class WorldLight {
     } catch (e) {
       console.warn("no background thread for lighting:", e); // stays sun and sky only
     }
+  }
+
+  // The sky's light on what floats in the air.
+  private air(sky: SkyLight): void {
+    uniforms.uAirSky.value.copy(sky.hemi).lerp(sky.ground ?? sky.hemi, 0.35).multiplyScalar(sky.hemiIntensity);
+    uniforms.uAirSun.value.copy(sky.sun).multiplyScalar(sky.sunIntensity);
+    uniforms.uToSun.value.copy(sky.toSun).normalize();
+  }
+
+  // Every frame under a moving sun: now and then, look again at what it
+  // reaches. `jumped`: the moon took over from the sun, or the other way round.
+  follow(sky: SkyLight, dt: number, jumped: boolean): void {
+    this.air(sky);
+    this.sunIn = jumped ? 0 : this.sunIn - dt;
+    if (this.sunIn > 0 || !this.kept || !this.worker || this.wanted || this.asked) return;
+    this.sunIn = sunEvery();
+    const job: SunJob = { id: this.next++, of: this.kept, ...sunLight(sky) };
+    this.asked = job.id;
+    this.worker.postMessage(job);
   }
 
   private start(): Worker {
@@ -204,11 +239,15 @@ class WorldLight {
         if (this.done.size > 5) this.done.delete(this.done.keys().next().value!);
       }
       if (e.data.id === this.wanted) this.show(e.data);
+      else if (e.data.id === this.asked) {
+        this.asked = 0;
+        this.renew(e.data);
+      }
     };
     return worker;
   }
 
-  private job(level: Level, boxes: Box[], sky: Sky): BakeJob {
+  private job(level: Level, boxes: Box[], sky: SkyLight): BakeJob {
     const min: [number, number, number] = [Infinity, Infinity, Infinity];
     const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     const palette: number[] = [];
@@ -242,15 +281,12 @@ class WorldLight {
       const p = l.pos instanceof THREE.Vector3 ? l.pos.toArray() : l.pos;
       lights.set([p[0], p[1], p[2], c.r, c.g, c.b, l.distance], i * LIGHT_STRIDE);
     });
-    const rgb = (c: THREE.Color, k: number): [number, number, number] => [c.r * k, c.g * k, c.b * k];
     return {
       id: this.next++,
       boxes: data,
       palette: new Float32Array(palette),
       lights,
-      toSun: [sky.toSun.x, sky.toSun.y, sky.toSun.z],
-      sunLight: rgb(sky.sun, sky.sunIntensity),
-      skyLight: rgb(sky.hemi, sky.hemiIntensity),
+      ...sunLight(sky),
       min,
       max,
       // (A great castle needs more of both, or its rooms blur together and
@@ -260,7 +296,16 @@ class WorldLight {
     };
   }
 
+  // The same grid with new light in it.
+  private renew(r: BakeResult): void {
+    const [light, from] = [uniforms.uWorldLight.value, uniforms.uWorldFrom.value];
+    light.image.data = r.light as unknown as Uint8Array<ArrayBuffer>;
+    from.image.data = r.from as Uint8Array<ArrayBuffer>;
+    light.needsUpdate = from.needsUpdate = true;
+  }
+
   private show(r: BakeResult): void {
+    const again = this.fade > 0; // (a cached one was there already)
     this.free();
     uniforms.uWorldLight.value = texture3d(r.light, ...r.size);
     uniforms.uWorldFrom.value = texture3d(r.from, ...r.size);
@@ -268,7 +313,7 @@ class WorldLight {
     uniforms.uWorldInv.value.set(1 / (r.size[0] * r.cell), 1 / (r.size[1] * r.cell), 1 / (r.size[2] * r.cell));
     uniforms.uWorldOn.value.y = r.cell;
     this.wanted = 0;
-    this.fade = 0.001;
+    if (!again) this.fade = 0.001;
   }
 
   private free(): void {

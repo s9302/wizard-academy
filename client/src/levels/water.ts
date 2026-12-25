@@ -7,14 +7,14 @@ import { particles } from "../graphics/Particles.ts";
 
 export const waterTime = { value: 0 };
 
-export function waterMaterial(color: string, sunDir: THREE.Vector3, sky: THREE.Color): THREE.ShaderMaterial {
-  const m = new THREE.ShaderMaterial({
+// The sky's own direction, color and brightness (they change where time passes).
+export type Shine = { sunDir: THREE.Vector3; sky: THREE.Color; daylight: { value: number } };
+
+export function waterMaterial(color: string, { sunDir, sky, daylight }: Shine): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
     transparent: true,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      { deep: { value: new THREE.Color(color) }, sky: { value: sky.clone() }, sunDir: { value: sunDir.clone() } },
-    ]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), deep: { value: new THREE.Color(color) }, sky: { value: sky }, sunDir: { value: sunDir }, daylight, time: waterTime },
     vertexShader: /* glsl */ `
       varying vec3 vWorld;
       #include <fog_pars_vertex>
@@ -27,7 +27,7 @@ export function waterMaterial(color: string, sunDir: THREE.Vector3, sky: THREE.C
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 deep, sky, sunDir;
-      uniform float time;
+      uniform float time, daylight;
       varying vec3 vWorld;
       #include <fog_pars_fragment>
       void main() {
@@ -44,27 +44,25 @@ export function waterMaterial(color: string, sunDir: THREE.Vector3, sky: THREE.C
         vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
         vec3 v = normalize(cameraPosition - vWorld);
         float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-        vec3 col = mix(deep, sky, 0.08 + 0.55 * fres);
+        vec3 col = mix(deep * daylight, sky, 0.08 + 0.55 * fres);
         vec3 h = normalize(normalize(sunDir) + v);
-        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 120.0) * 1.6;
+        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 120.0) * 1.6 * daylight;
         gl_FragColor = vec4(col, 0.82 + 0.15 * fres);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
-  m.uniforms.time = waterTime;
-  return m;
 }
 
 // Falling water: bright streaks running down a thin sheet.
-function fallMaterial(): THREE.ShaderMaterial {
+function fallMaterial(daylight: { value: number }): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
     forceSinglePass: true,
-    uniforms: { time: waterTime, uNoise: { value: noiseTexture() } },
+    uniforms: { daylight, time: waterTime, uNoise: { value: noiseTexture() } },
     vertexShader: /* glsl */ `
       varying vec2 vUv;
       void main() {
@@ -72,7 +70,7 @@ function fallMaterial(): THREE.ShaderMaterial {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
       }`,
     fragmentShader: /* glsl */ `
-      uniform float time;
+      uniform float time, daylight;
       uniform sampler2D uNoise;
       varying vec2 vUv; // around, and 1 at the lip to 0 where it lands
       void main() {
@@ -83,7 +81,7 @@ function fallMaterial(): THREE.ShaderMaterial {
         float streak = smoothstep(0.42, 0.75, a * 0.6 + b * 0.4);
         float torn = smoothstep(0.12, 0.7, a + (1.0 - down) * 0.6); // it breaks up as it falls
         float alpha = (0.14 + 0.6 * streak) * torn * smoothstep(0.0, 0.06, vUv.y);
-        gl_FragColor = vec4(mix(vec3(0.42, 0.62, 0.8), vec3(0.95, 0.99, 1.0), streak), alpha);
+        gl_FragColor = vec4(mix(vec3(0.42, 0.62, 0.8), vec3(0.95, 0.99, 1.0), streak) * daylight, alpha);
         #include <colorspace_fragment>
       }`,
   });
@@ -92,7 +90,7 @@ function fallMaterial(): THREE.ShaderMaterial {
 // Water arcing out of all four sides of a pillar into the pool it stands in.
 // (x, y, z): the pillar's middle, at the water. from: how far out the spouts
 // end. high: how far above the water.
-export function spouts(parent: THREE.Object3D, x: number, y: number, z: number, from: number, high: number): (tick: boolean) => void {
+export function spouts(parent: THREE.Object3D, x: number, y: number, z: number, from: number, high: number, daylight: { value: number }): (tick: boolean) => void {
   const reach = 0.42 * Math.sqrt(high);
   const [LONG, ROUND] = [9, 6];
   const pos: number[] = [];
@@ -119,7 +117,7 @@ export function spouts(parent: THREE.Object3D, x: number, y: number, z: number, 
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
   g.setIndex(idx);
-  const mesh = new THREE.Mesh(g, fallMaterial());
+  const mesh = new THREE.Mesh(g, fallMaterial(daylight));
   mesh.renderOrder = 1;
   parent.add(mesh);
   const splash = new THREE.Vector3();
@@ -134,8 +132,8 @@ export function spouts(parent: THREE.Object3D, x: number, y: number, z: number, 
 
 // The water in the stone fountain (models/furniture.py) standing at (x, y,
 // z): its pool, two bowls, and what runs over their edges.
-export function fountainWater(parent: THREE.Object3D, x: number, y: number, z: number, sunDir: THREE.Vector3, sky: THREE.Color): (tick: boolean) => void {
-  const still = waterMaterial("#2a6fa0", sunDir, sky);
+export function fountainWater(parent: THREE.Object3D, x: number, y: number, z: number, shine: Shine): (tick: boolean) => void {
+  const still = waterMaterial("#2a6fa0", shine);
   const pool = (r: number, h: number, sides: number): void => {
     const g = new THREE.CircleGeometry(r / Math.cos(Math.PI / sides), sides, Math.PI / sides).rotateX(-Math.PI / 2);
     const mesh = new THREE.Mesh(g, still);
@@ -145,7 +143,7 @@ export function fountainWater(parent: THREE.Object3D, x: number, y: number, z: n
   pool(3.12, 0.5, 8);
   pool(1.47, 1.49, 24);
   pool(0.7, 2.41, 20);
-  const falling = fallMaterial();
+  const falling = fallMaterial(shine.daylight);
   const sheet = (r: number, top: number, bottom: number): void => {
     // Thrown outward a little, then dropping faster and faster.
     const pts: THREE.Vector2[] = [];

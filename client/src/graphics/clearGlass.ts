@@ -63,7 +63,7 @@ function clearMaterial(sunDir: THREE.Vector3, sky: THREE.Color): THREE.ShaderMat
     side: THREE.DoubleSide,
     forceSinglePass: true,
     fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { sky: { value: sky.clone() }, sunDir: { value: sunDir.clone().normalize() } }]),
+    uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), sky: { value: sky }, sunDir: { value: sunDir } },
     vertexShader: /* glsl */ `
       varying vec3 vWorld, vNormal;
       #include <fog_pars_vertex>

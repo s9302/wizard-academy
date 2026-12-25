@@ -20,6 +20,8 @@ import { MovingParts } from "../src/levels/doorLooks.ts";
 import { Lake } from "../src/levels/Lake.ts";
 import { Serpent } from "../src/levels/Serpent.ts";
 import { addFeatures } from "../src/levels/Features.ts";
+import { Courage } from "../src/levels/Courage.ts";
+import { CourageLooks } from "../src/levels/courageLooks.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
 import { addOutskirts } from "../src/levels/outskirts.ts";
 import { levelParts, type LevelParts } from "../src/levels/parts.ts";
@@ -42,6 +44,7 @@ export type View = {
   range?: number; // how far shadows reach
   time?: number; // s, for what swims in the lake
   vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
+  test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Liondor's test: as it looks at that moment (rides, roars: for how many seconds so far)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
 };
 
@@ -60,6 +63,9 @@ let pool: LightPool;
 let npcs: Npcs | null = null;
 let lake: Lake | null = null;
 let serpent: Serpent | null = null;
+let system: Particles;
+let courage: Courage | null = null;
+let looks: CourageLooks | null = null;
 
 function build(o: View): void {
   const level = LEVELS[o.level ?? "academy"];
@@ -74,6 +80,7 @@ function build(o: View): void {
   camera.rotation.order = "YXZ";
   const ps = new Particles(scene);
   particles.set(ps);
+  system = ps;
   pool = new LightPool(scene);
   lights.set(pool);
   const root = new THREE.Group();
@@ -104,10 +111,15 @@ function build(o: View): void {
   hemi.intensity = sky.preset.hemi;
   addFeatures(root, level, parts);
   props = addProps(root, level, parts, { sunDir: sky.sunDirection, sky: sky.horizon });
+  if (level.courage) {
+    const nothing = () => {};
+    courage = new Courage({ createCollider: () => ({ setEnabled: nothing }) } as never, level.courage, { caught: nothing, landed: nothing, blown: nothing, grounded: nothing }, false);
+    looks = new CourageLooks(root, level.id, courage);
+  }
   portals = level.portals ? new Portals(root, level.portals, {}) : null;
   const moving = new MovingParts(root, level.id);
   for (const d of level.doors ?? []) moving.door(d);
-  if (level.lake) root.add((lake = new Lake(level.lake)).root, lake.light);
+  if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
   parts.still.build(root, levelMaterial());
   parts.glow.build(root);
@@ -161,6 +173,20 @@ async function view(o: View): Promise<string> {
     for (let s = 0; s < (v?.s ?? 0); s += 1 / 60) serpent.update(t + s * 1000, 1 / 60, false);
   }
   npcs?.update(1.3, 0.016, feet);
+  if (courage && looks) {
+    const t = o.test ?? {};
+    courage.brave = !!t.brave;
+    courage.steps = courage.steps.map((_, i) => t.steps?.[i] ?? 0);
+    courage.gates = courage.gates.map((_, i) => t.gates?.[i] ?? 0);
+    const from = courage.def.up;
+    courage.riding = t.rides ? { how: "leap", from, speed: 0, t: t.rides } : null;
+    if (t.roars) looks.roar();
+    const long = t.roars ?? t.rides ?? 4;
+    for (let s = 0; s < long; s += 0.03) {
+      looks.update(1.3 + s, 0.03, camera.position, [x, y + 0.9, z]);
+      system.update(0.03);
+    }
+  }
   camera.updateMatrixWorld();
   pool.update(camera, 0.5);
   renderer.info.autoReset = false;

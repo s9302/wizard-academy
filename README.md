@@ -799,7 +799,17 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   by the pad in the courtyard, which takes you as far as the bridge). Its door
   has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
-  and another riddle after the next. The other house towers are open to all.
+  and another riddle after the next.
+- **Liondor's tower**, on the south-west corner: a keep with a lion's head the
+  size of a house roaring over the plaza, its open mouth the common room's
+  balcony. Walk in through the fangs at its foot and you're on a ledge over a
+  pit of fire, at the start of the **test of courage**: seven steps that only
+  show themselves when you're nearly on them, three walls of flame that bow to
+  whoever keeps walking (and blow back whoever stops), and a plank. Fall in and
+  the fire throws you back to the start. *Leap* from the plank, and it carries
+  you up through the common room's hearth, while the head outside breathes fire
+  and the whole academy hears it. From then on (your browser remembers) the
+  fires in the balcony and in the little door by the gate let you through.
 - **Snakerins live in the dungeons**: down the long stair at the end of the
   larder corridor (or by the pad on the front lawn), past the cells, to a blank
   wall with a stone serpent over it. It wants no password, only patience: it
@@ -807,7 +817,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   while it does its best to make you flinch (half that if you're one of its
   own), the wall opens. Behind it: a common room and a dormitory under the
   lake, with fish at the windows, and now and then something longer.
-- **The Owlery**, in the tower Snakerins used to have.
+- **Simpletonpuff's tower** is open to all, and so is **the Owlery**, in the tower
+  Snakerins used to have.
 - **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
@@ -820,6 +831,12 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
   `academy*.ts` files next to it each build one part.
+- **The test of courage**: its rules are in `shared/src/levels/courage.ts`,
+  among them the path the fire carries you along. The client moves you
+  (`client/src/levels/Courage.ts`, drawn by `courageLooks.ts`). The server
+  (`server/src/rooms/Courage.ts`) watches where you last stood: that tells a
+  leap from a fall, and for as long as the fire has you, its speed check lets
+  you by.
 - **Doors with a secret** (`Door` in `levels/types.ts`): the server knows
   which are open and tells everyone (`rooms/DoorKeeper.ts`); it checks that
   you're standing at the door, and it alone knows the answers to the riddles.
@@ -841,6 +858,8 @@ How it works:
 ```sh
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
+node client/scripts/walk-lion.ts     # the test of courage, the right way and every wrong one
+GAME_PIN=... node server/scripts/lion-check.ts http://localhost:3000    # who gets carried, who hears the lion
 node client/scripts/willow-poses.ts  # the willow's branches: they land where they should, and hit who's there
 GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its temper, and the knot that calms it
 ```
@@ -920,6 +939,26 @@ what you bump into, stand on and hide behind. Three things turn them into places
 `levels/Decor.ts` plants the grass, pebbles and dry tufts near you. To look at
 a map without playing it, run the dev server and open
 `/dev/level.html?level=canyon`.
+
+### Day and night
+
+On maps with a day sky (the academy, the pitch, the first trials, about half
+the arenas) time passes: 24 hours take 24 minutes, with sunrise at 5:30 and
+sunset at 20:30. Maps with a mood of their own (dusk, moonlight) keep it. The
+hour comes from the server's clock (`client/src/dayCycle.ts`), so it's the
+same for everyone in every room, and nothing extra is sent. It changes only
+how things look, not the game. The colors of each hour are in
+`client/src/Sky.ts`.
+
+```sh
+node client/scripts/day-cycle.ts   # the light never jumps, and sun and moon take turns
+```
+
+- **One light is both sun and moon.** It changes over while both are at the
+  horizon and it gives no light, so there's never a second shadow map.
+- **It moves twice a second**, and the kept shadows are drawn again then.
+- **The baked light follows** every 8 seconds (14 on Low). A background thread
+  remembers what each ray hit, so only the sun's share is worked out again.
 
 ### Spell effects
 
@@ -1246,7 +1285,7 @@ shared/src/levels/geometry.ts  line-vs-box and line-vs-player tests (spell hits)
 server/src/bots/   server-side bots: NavGrid (walking map + A*), BotWalker
                    (path following), ChaseBot and RoyaleBot (brains)
 server/scripts/  test bot, security-check, parkour-check, chase-check, bots-check, hub-check, doors-check, royale-check, unlocks-check, story-check
-client/scripts/  simulate-course, walk-hub, walk-castle, fly-houses, walk-arena (physics bots)
+client/scripts/  simulate-course, walk-hub, walk-castle, walk-lion, fly-houses, walk-arena (physics bots)
 client/src/royale/ battle royale client: spells, storm, pickups, HUD
 client/src/motion/ how people, monsters and bosses move (skeletons, steps, attacks)
 client/src/bosses/ the bosses: bodies, health bar, attacks

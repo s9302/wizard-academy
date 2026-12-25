@@ -18,6 +18,7 @@ import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
+import { lionTower } from "./academyLion.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { grandStairs } from "./academyStairs.ts";
@@ -309,17 +310,18 @@ for (const z of [SANC_Z + 5.6, SANC_Z - 5.6]) props.push({ kind: "chandelier", p
 // ---- The rest of the castle, each part in its own file ----
 
 const houses = houseTowers(boxes, props);
+const lion = lionTower(boxes, props);
 const raven = ravenTower(boxes, props);
 const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, raven, deep, hall, stairs, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [raven, deep, hall, stairs, below]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, below]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels);
 lights.push(...outside.lights);
 
@@ -433,7 +435,7 @@ for (const [room, gate] of [
 
 for (const [x, z, s] of [
   [-30, 30, 1.2],
-  [-31, -11, 1],
+  [-28, -10, 1],
   [31, -10.5, 1.3],
   [-12, 31, 0.9],
   [12, 31, 1],
@@ -449,7 +451,7 @@ for (const [x, z, s] of [
   tree(boxes, props, x, z, s);
 }
 // Pines along the walls.
-for (const [x, z] of [[-35.2, -20.5], [-35, -8], [35, -22.5], [35, 14], [-35, 14], [-8, 35], [8, 35]]) {
+for (const [x, z] of [[35, -22.5], [35, 14], [-35, 14], [-8, 35], [8, 35]]) {
   tree(boxes, props, x, z, 0.9 + ((x * 7 + z * 3) % 5 + 5) / 25, "pine");
 }
 // Bushes, rocks and flower beds.
@@ -508,7 +510,7 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],
@@ -516,4 +518,5 @@ export const academy: Level = {
   lake: LAKE,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   secrets,
+  courage: lion.courage,
 };

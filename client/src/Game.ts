@@ -49,6 +49,8 @@ import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
 import { addProps } from "./levels/Props.ts";
 import { addFeatures, type Features } from "./levels/Features.ts";
+import { Courage, type CourageEvents } from "./levels/Courage.ts";
+import { CourageLooks } from "./levels/courageLooks.ts";
 import { Doors } from "./levels/Doors.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
@@ -82,6 +84,7 @@ const FEED_MESSAGE_MS = 6000;
 // The sun's shadow camera covers this many meters around the player.
 const SHADOW_RANGE = 40;
 const SUN_DISTANCE = 45; // the shadow-casting light sits this far toward the sun (unless the level says)
+const MIRROR_EVERY = 20; // seconds between two looks at the sky for Ultra's reflections, where time passes
 const SUN_STEP = 3; // meters you walk before the shadow map is moved after you
 
 // The controls line at the bottom left, per mode.
@@ -99,6 +102,14 @@ const HELP: Record<string, string> = {
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
 const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
+// Liondor's test: you fell in, or stopped in front of a wall of flame.
+const FELL = [
+  "The fire throws you back. Falling isn't leaping: it knows the difference.",
+  "Singed, but whole. The steps are there: they only show themselves to someone who's nearly on them.",
+  "Back you go. Hardly anyone is brave on their first try.",
+  "The lion yawns. Try again.",
+];
+const BLOWN = ["You stopped. The fire didn't.", "The flames only bow to someone who keeps walking.", "Don't think about it. Walk."];
 const THUMPED = ["The willow thumps you.", "Thump! The willow doesn't like visitors.", "The willow sends you off its lawn."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
@@ -145,6 +156,9 @@ export class Game {
   // a tree that hits.
   private stairs: MovingStairs | null = null;
   private willow: Willow | null = null;
+  private courage: Courage | null = null; // Liondor's test
+  private courageLooks: CourageLooks | null = null;
+  private tries = { fell: 0, blown: 0 };
   private doors: Doors | null = null;
   private serpent: Serpent | null = null; // the one over Snakerins' door,
   private lake: Lake | null = null; // and what's outside their windows
@@ -377,35 +391,25 @@ export class Game {
     const parts = levelParts(level.id);
     this.markers = buildLevel(this.levelRoot, this.world, level, parts, unlocked);
     this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
-    const style = level.skyStyle ?? "day";
-    this.sky = new Sky(this.levelRoot, this.scene, style, fancy());
+    this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime());
     addOutskirts(this.levelRoot, level, this.sky);
-    this.sun.color.copy(this.sky.sunColor);
-    this.sun.intensity = this.sky.preset.sunIntensity;
-    if (ultra()) {
-      this.reflection?.dispose();
-      this.reflection = this.sky.reflection(this.renderer);
-      this.scene.environment = this.reflection.texture;
-      this.scene.environmentIntensity = 0.6;
-    }
-    this.sunOffset.copy(this.sky.sunDirection).multiplyScalar(level.shadowReach ?? SUN_DISTANCE);
+    this.mirrorSky();
     this.sun.shadow.camera.far = (level.shadowReach ?? SUN_DISTANCE) + 75;
     this.sun.shadow.camera.updateProjectionMatrix();
-    // Light from the whole sky (blue-ish from above, earthy from below).
-    this.hemi.color.set(this.sky.preset.hemiSky);
-    this.hemi.groundColor.set(this.sky.preset.hemiGround);
-    this.hemi.intensity = this.sky.preset.hemi;
+    this.skylight();
     this.features = addFeatures(this.levelRoot, level, parts);
-    this.props = addProps(this.levelRoot, level, parts, { sunDir: this.sky.sunDirection, sky: this.sky.horizon });
+    this.props = addProps(this.levelRoot, level, parts, { sunDir: this.sky.sunDirection, sky: this.sky.horizon, daylight: this.sky.daylight });
     const moving = new MovingParts(this.levelRoot, level.id);
     this.stairs = level.movingStairs ? new MovingStairs(this.world, level.movingStairs, this.clock.now(), moving.flight) : null;
     if (this.stairs) this.stairs.onStart = (at) => sound.fx("rumble", { at, volume: 0.5, rate: 0.7 });
     this.doors = level.doors ? new Doors(this.world, level.doors, moving.door) : null;
     if (this.doors) this.doors.onMove = (d) => (d.sound === "stone" ? sound.fx("rumble", { at: d.pos, volume: 0.7 }) : sound.play("wood0", { at: d.pos, volume: 0.7, rate: 0.55 }));
     this.serpent = level.vigil ? this.wakeSerpent(new Serpent(level.vigil, moving.serpent)) : null;
-    this.lake = level.lake ? new Lake(level.lake) : null;
+    this.lake = level.lake ? new Lake(level.lake, this.sky.daylight) : null;
     if (this.lake) this.levelRoot.add(this.lake.root, this.lake.light);
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
+    this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
+    this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
     // Everything's been added: turn it into meshes, and work out its light.
@@ -429,8 +433,9 @@ export class Game {
     this.still = parts.still;
     worldLight.bake(
       level,
-      { toSun: this.sky.sunDirection, sun: this.sun.color, sunIntensity: this.sun.intensity, hemi: this.hemi.color, ground: this.hemi.groundColor, hemiIntensity: this.hemi.intensity },
+      this.sky.light,
       (box) => !!box.gate && unlocked.has(box.gate),
+      this.sky.moves,
     );
     this.sunAt = null;
     this.world.step(); // builds the collision lookup structures before the first move
@@ -444,6 +449,49 @@ export class Game {
       this.player.teleport(old.position.x, old.position.y, old.position.z);
     }
     this.royale?.setLevel(level);
+  }
+
+  // What time it is for the sky: the same for everyone. (The server's clock
+  // tells the real time; until we've heard from it, ours will do.)
+  private worldTime(): number {
+    return this.clock.ready ? this.clock.now() : Date.now();
+  }
+
+  // The light from the sun (or moon), and from the whole sky (blue-ish from
+  // above, earthy from below).
+  private skylight(): void {
+    const { light, sunDirection } = this.sky;
+    this.sun.color.copy(light.sun);
+    this.sun.intensity = light.sunIntensity;
+    this.hemi.color.copy(light.hemi);
+    this.hemi.groundColor.copy(light.ground);
+    this.hemi.intensity = light.hemiIntensity;
+    this.sunOffset.copy(sunDirection).multiplyScalar(this.level.shadowReach ?? SUN_DISTANCE);
+  }
+
+  // Ultra: what shiny surfaces mirror.
+  private mirrorMaker: THREE.PMREMGenerator | null = null;
+  private mirrorIn = 0;
+  private mirrorSky(): void {
+    if (!ultra()) return;
+    this.mirrorIn = MIRROR_EVERY;
+    const old = this.reflection;
+    this.mirrorMaker ??= new THREE.PMREMGenerator(this.renderer);
+    this.reflection = this.sky.reflection(this.mirrorMaker);
+    this.scene.environment = this.reflection.texture;
+    this.scene.environmentIntensity = 0.6;
+    old?.dispose();
+  }
+
+  // Time passes: the sky changes, and all light with it.
+  private passTime(dt: number): void {
+    this.sky.update(this.camera, dt, this.worldTime());
+    if (!this.sky.moves) return;
+    this.skylight();
+    if (this.sky.turned) this.sunTurned = true;
+    worldLight.follow(this.sky.light, dt, this.sky.jumped);
+    this.mirrorIn -= dt;
+    if (this.mirrorIn <= 0) this.mirrorSky();
   }
 
   // ---- Conjured walls and pillars (battle royale) ----
@@ -516,11 +564,13 @@ export class Game {
   // itself, so shadow edges don't crawl. What stands still is only drawn into
   // it then (shadowCache.ts); what moves, every frame (every other on Low).
   private sunAt: THREE.Vector3 | null = null;
+  private sunTurned = false; // the light comes from somewhere else than last frame
   private shadowTurn = 0;
   private moveSun(pos: THREE.Vector3): void {
     const t = this.sun.target.position;
-    const moved = !this.sunAt || this.sunAt.distanceTo(pos) > SUN_STEP;
+    const moved = !this.sunAt || this.sunTurned || this.sunAt.distanceTo(pos) > SUN_STEP;
     if (moved) {
+      this.sunTurned = false;
       this.sunAt = pos.clone();
       shadowsMoved();
       t.copy(pos);
@@ -616,6 +666,7 @@ export class Game {
         break;
       case "teleport":
         this.teleportCount = msg.tp;
+        this.courage?.letGo();
         this.player.teleport(...msg.p);
         if (msg.yaw !== undefined) {
           this.input.yaw = msg.yaw;
@@ -732,6 +783,11 @@ export class Game {
       case "vigil":
         this.serpent?.hear(msg, this.clock.now());
         if (msg.by === this.myId) this.addFeed(msg.until ? "The stone serpent has noticed you. Don't move." : FLINCHED[Math.floor(Math.random() * FLINCHED.length)]);
+        break;
+      case "leap":
+        // (You hear it from inside, all round you.)
+        this.courageLooks?.roar();
+        sound.fx("roar", { at: msg.id === this.myId || !this.courage ? null : this.courage.def.up, volume: 1 });
         break;
       case "whip":
         this.willow?.strike(msg, this.clock.now());
@@ -958,6 +1014,30 @@ export class Game {
     return w;
   }
 
+  // Liondor's test of courage: what you hear and read as it goes.
+  private testEvents: CourageEvents = {
+    caught: (how) => {
+      sound.fx("flare", { volume: 1 });
+      if (how === "leap") sound.fx("charge", { volume: 0.7, rate: 0.7 });
+    },
+    landed: (how, first) => {
+      sound.play("softHeavy", { volume: 0.6 });
+      if (how === "fall") return this.addFeed(FELL[this.tries.fell++ % FELL.length]);
+      if (!first) return;
+      sound.fx("victory", { volume: 0.7 });
+      this.addFeed("You leapt, and the fire carried you up. The lion knows a brave heart: welcome to Liondor.");
+      this.addFeed("From now on, the little door beside its throat takes you straight up here.");
+    },
+    blown: () => {
+      sound.fx("flare", { volume: 0.8, rate: 1.3 });
+      this.addFeed(BLOWN[this.tries.blown++ % BLOWN.length]);
+    },
+    grounded: () => {
+      sound.fx("blink", { rate: 0.8, volume: 0.6 });
+      this.addFeed("No broom will fly over this fire.");
+    },
+  };
+
   // Somewhere you're not supposed to know about? It goes on your map.
   private lookForSecrets(): void {
     const found = this.secrets?.look(this.player.position.toArray());
@@ -1005,6 +1085,7 @@ export class Game {
     this.story?.dispose();
     this.postfx?.dispose();
     this.reflection?.dispose();
+    this.mirrorMaker?.dispose();
     this.particleSystem.dispose();
     this.crowd.clear();
     this.occlusion.dispose();
@@ -1265,7 +1346,10 @@ export class Game {
       while (this.accumulator >= FIXED_DT) {
         time += FIXED_DT * 1000;
         this.stairs?.step(time, this.player);
-        this.player.step(FIXED_DT, this.input);
+        if (this.courage?.step(FIXED_DT, this.player)) {
+          this.input.consumeJump(); // (the fire has you: no jumping, no dashing)
+          this.input.consumeManeuver();
+        } else this.player.step(FIXED_DT, this.input);
         this.accumulator -= FIXED_DT;
       }
     }
@@ -1277,10 +1361,10 @@ export class Game {
     if (performance.now() < this.spinUntil) this.input.yaw += 9 * dt;
     this.changeView();
     this.updateSelf(dt);
+    this.passTime(dt);
     this.moveSun(pos);
     worldLight.update(dt);
     magicTime.value = (performance.now() / 1000) % 3600;
-    this.sky.update(this.camera, dt);
     this.movementSounds(dt);
 
     // Send our position ~20 times a second.
@@ -1347,6 +1431,7 @@ export class Game {
     this.serpent?.update(this.clock.now(), dt, this.doors?.isOpen(this.serpent.def.door) ?? false);
     this.lake?.update(this.clock.now());
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false);
+    this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();

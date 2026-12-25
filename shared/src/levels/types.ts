@@ -7,6 +7,7 @@ import type { HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import type { BossKind } from "../bosses.ts";
 import type { Vigil } from "./vigil.ts";
+import type { Courage } from "./courage.ts";
 import type { Willow } from "./willow.ts";
 
 export type Box = {
@@ -277,6 +278,7 @@ export type Level = {
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;
   secrets?: Secret[];
+  courage?: Courage; // Liondor's test (courage.ts)
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).
   arena?: { size: "small" | "medium" | "large"; stormRadius: number; stormScale: number };

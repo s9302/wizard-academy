@@ -10,7 +10,7 @@ export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
   | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
-  | "branch" | "thump";
+  | "branch" | "thump" | "roar" | "flare";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -189,6 +189,18 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
     case "thunder": // storm damage
       hiss(ctx, out, "lowpass", 900, 120, 1, t, 0.5, 0.5, 0.01);
       return 0.6;
+    case "roar": // a lion the size of a house
+      for (const [f, peak] of [[62, 0.3], [71, 0.22], [93, 0.16]]) {
+        tone(ctx, out, "sawtooth", f * 1.25 * r, f * 0.62 * r, t, 1.7, peak, 0.22);
+        tone(ctx, out, "square", f * 1.9 * r, f * 0.9 * r, t + 0.05, 1.3, peak * 0.22, 0.25);
+      }
+      hiss(ctx, out, "bandpass", 420, 170, 1.6, t, 1.8, 1.0, 0.2);
+      hiss(ctx, out, "lowpass", 1500, 220, 0.8, t + 0.1, 1.5, 0.35, 0.25);
+      return 2.2;
+    case "flare": // fire leaps up
+      hiss(ctx, out, "lowpass", 260, 2100, 0.9, t, 0.55, 0.75, 0.12);
+      hiss(ctx, out, "bandpass", 900, 300, 1, t + 0.25, 0.7, 0.3, 0.1);
+      return 1.1;
     case "ward": // picked up a shield
       notes(ctx, out, t, [784, 1175, 1568], 0.05, 0.35, "sine", 0.22);
       return 0.5;

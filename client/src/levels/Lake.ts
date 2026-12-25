@@ -9,6 +9,7 @@
 // - Under water, light fades with every meter, red first and green last. Each
 //   shader here works out how much of the way to you is water (the rest is
 //   air, on your side of the glass) and fades what it draws by that much.
+// - At night it's nearly black (daylight: Sky.ts), but for a pair of eyes.
 // - Everything that swims is moved by the graphics card: each corner knows
 //   how far along the animal it is, and works out where that part of it has
 //   got to by now. A thousand of them cost the game itself nothing.
@@ -25,7 +26,7 @@ let seed = 1;
 const rand = (a = 0, b = 1) => a + (b - a) * ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 const COMMON = /* glsl */ `
-uniform float time;
+uniform float time, daylight;
 uniform vec4 uRoom; // the rooms: x from, x to, z from, z to
 uniform vec4 uDepth; // the lake's floor and surface; how high the rooms are
 uniform sampler2D uNoise;
@@ -35,7 +36,7 @@ vec3 water(vec3 d) {
   float up = d.y * 0.5 + 0.5;
   vec3 col = mix(vec3(0.004, 0.028, 0.026), vec3(0.012, 0.105, 0.078), smoothstep(0.18, 0.62, up));
   col = mix(col, vec3(0.10, 0.42, 0.29), smoothstep(0.6, 1.0, up));
-  return col;
+  return col * daylight;
 }
 // How much of the way from you to p is water.
 float wet(vec3 p) {
@@ -49,7 +50,7 @@ float wet(vec3 p) {
 }
 vec3 murk(vec3 col, vec3 p) {
   vec3 stays = exp(-wet(p) * vec3(0.30, 0.115, 0.16));
-  return mix(water(normalize(p - cameraPosition)), col, stays);
+  return mix(water(normalize(p - cameraPosition)), col * daylight, stays);
 }
 // Light through waves: a net of bright lines that never holds still. (Waves
 // that bend each other, four times over; where they crowd, it's bright.)
@@ -98,13 +99,14 @@ export class Lake {
   readonly box: THREE.Box3;
   private uniforms: Record<string, THREE.IUniform>;
 
-  constructor(def: Water) {
+  constructor(def: Water, daylight: { value: number }) {
     seed = 70707;
     const low = quality() === "low";
     const [rx0, rx1, rz0, rz1] = def.room;
     this.box = new THREE.Box3(new THREE.Vector3(def.x0, def.y0, def.z0), new THREE.Vector3(def.x1, def.y1, def.z1));
     this.uniforms = {
       time: { value: 0 },
+      daylight,
       uSwum: { value: 0 },
       uNoise: { value: noiseTexture() },
       uRoom: { value: new THREE.Vector4(rx0, rx1, rz0, rz1) },
@@ -159,7 +161,7 @@ export class Lake {
         // Shafts of light, slanting down from the surface.
         float a = atan(d.x, d.z) * 9.0 + d.y * 2.2;
         float ray = texture2D(uNoise, vec2(a * 0.021 + time * 0.0016, 0.31)).r * texture2D(uNoise, vec2(a * 0.052 - time * 0.0023, 0.77)).r;
-        col += vec3(0.10, 0.34, 0.22) * smoothstep(0.2, 0.55, ray) * smoothstep(-0.25, 0.7, d.y);
+        col += vec3(0.10, 0.34, 0.22) * smoothstep(0.2, 0.55, ray) * smoothstep(-0.25, 0.7, d.y) * daylight * daylight;
         // Specks that drift.
         if (vAt.y < uDepth.x + 0.05) {
           float mud = texture2D(uNoise, vAt.xz * 0.11).r;
@@ -448,7 +450,7 @@ export class Lake {
         if (vHow > 0.5 && vHow < 1.5) {
           // An eye, pale as a lamp, with a slit in it.
           float slit = smoothstep(0.018, 0.03, abs(vOwn.z - 0.72));
-          gl_FragColor = vec4(murk(vec3(1.5, 1.35, 0.55) * (0.12 + slit), vAt), 1.0);
+          gl_FragColor = vec4(murk(vec3(1.5, 1.35, 0.55) / daylight * (0.12 + slit), vAt), 1.0);
         } else {
           float up = n.y * 0.5 + 0.5;
           // Scales in rows, a pale belly, bands down its sides.
@@ -482,7 +484,7 @@ export class Lake {
       void main() {
         vec2 off = vAt.xz - uRoom.xz;
         float near = exp(-off.x * 0.3) + exp(-off.y * 0.3);
-        gl_FragColor = vec4(vec3(0.10, 0.42, 0.28) * net(vAt.xz * 0.8) * min(near, 1.2) * 0.8, 1.0);
+        gl_FragColor = vec4(vec3(0.10, 0.42, 0.28) * net(vAt.xz * 0.8) * min(near, 1.2) * 0.8 * daylight * daylight, 1.0);
       }`,
       { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending },
     ));
