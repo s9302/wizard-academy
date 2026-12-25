@@ -669,7 +669,10 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 #overlay .panel { max-height: calc(100vh - 32px); overflow-y: auto; box-sizing: border-box; }
 @media (min-width: 860px) {
   body.in-royale #overlay .panel { width: min(940px, calc(100vw - 32px)); }
-  #arena-side { float: right; width: 49%; margin-left: 24px; text-align: left; }
+  /* On top (z-index): a block in the left column stretches underneath this
+     one, and a see-through block is drawn over it. The mouse and camera
+     settings did that, and took the clicks meant for the Monk's button. */
+  #arena-side { float: right; position: relative; z-index: 1; width: 49%; margin-left: 24px; text-align: left; }
   body.in-royale #overlay .panel > #arena-match { display: flow-root; }
   #arena-side > :first-child { margin-top: 0; padding-top: 0; border-top: none; }
   /* Blocks next to a float still stretch underneath it (and would swallow
