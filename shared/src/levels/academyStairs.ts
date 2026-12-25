@@ -6,8 +6,10 @@
 // flight that won't stay put: every so often it swings round to another side
 // (client/src/levels/movingStairs.ts). It's always up against one side or
 // the other, so you can always go on; you just may come out somewhere else.
+// What's in the rooms and on the walls is in academyStairRooms.ts.
 
 import { BRIDGE, L1, L2, L3, RANGE, STAIRS } from "./academyPlan.ts";
+import { stairRooms } from "./academyStairRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
 import type { Box, Door, Label, MovingStair, PointLightDef, Prop, Station } from "./types.ts";
@@ -149,5 +151,6 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
   for (const [y, k] of [[0, 1], [L1, 1], [L2, 1], [L3, 1.4]] as const) lights.push({ pos: [S.x, y + 5, S.z], color: "#ffd7a0", intensity: 60 * k, distance: 26 });
   for (const y of [0, L1, L2]) lights.push({ pos: [S.x, y + 4, -60], color: "#ffd7a0", intensity: 40, distance: 20 });
   for (const y of [L1, L2]) lights.push({ pos: [S.x, y + 4, -53.2], color: "#ffd7a0", intensity: 24, distance: 18 });
+  labels.push(...stairRooms(boxes, props).labels);
   return { stations, labels, lights, movingStairs, doors };
 }

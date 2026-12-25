@@ -815,7 +815,10 @@ def house_tower(name="houseTower"):
                 if sx < 0 and sz < 0 and y0 < 14:
                     continue  # (inside the academy)
                 x, z = sx * (hx + o - 0.95), sz * (hz + o - 0.95)
-                p.add(box(x - 0.95, x + 0.95, y0, y1, z - 0.95, z + 0.95, 0.05), WALL)
+                if y0 < 14:
+                    p.add(box(x - 0.95, x + 0.95, y0, y1, z - 0.95, z + 0.95, 0.05), WALL)
+                else:  # (its ends are buried in other stone: rings between keep its middle from going dark with them)
+                    p.add(slope_uv(prismatic([(0.95, y0), (0.95, y0 + 0.9), (0.95, y1 - 1.3), (0.95, y1)], 4, cap=False)), WALL, move(x, 0, z))
                 p.add(transform(prismatic([(1.0, -0.02), (1.0, 0.1), (0.55, 0.75)], 4, cap=False), move(x, y1, z)), TRIM)
     # Windows: tall ones outside, a pair either side of the arch upstairs.
     tall = window("w", 1.5, 2.5, 2, frame=0.85)

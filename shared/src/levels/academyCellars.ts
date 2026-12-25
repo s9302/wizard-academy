@@ -79,6 +79,12 @@ export function cellars(boxes: Box[], _props: Prop[]): { stations: Station[]; la
     m.box(x0 - L, x1 + L, F, -1, z1, z1 + L, WALL);
     m.box(x0, x1, F - 0.4, F, z0, z1, FLOOR);
   }
+  // Where a shaft comes up through the lawn, a stone lip hides the turf.
+  // (Not in the willow: you'd bump your head on it, climbing out.)
+  for (const [x0, x1, z0, z1] of [ANTE_STAIR, LIBRARY_SHAFT, TAPESTRY_SHAFT]) {
+    const t = 0.05;
+    for (const [a, b, c, d] of [[x0, x0 + t, z0, z1], [x1 - t, x1, z0, z1], [x0 + t, x1 - t, z0, z0 + t], [x0 + t, x1 - t, z1 - t, z1]]) m.box(a, b, -1.75, 0, c, d, WALL);
+  }
   room({ at: LANDING, top: -2.2, doors: [["s", -33.2, -30, 4.4], ["w", -67.4, -64.8, 3.2], ["n", -36, -34.4, 2.3]] });
   room({ at: CORRIDOR, top: -2.6, doors: [["e", -67.4, -64.8, 3.2], ["w", -52.5, -50.5, 2.6], ["e", -53.5, -50.5, 2.9]] });
   room({ at: KITCHEN, top: -1.2, doors: [["e", -52.5, -50.5, 2.6], ["w", -61, -59.7, 2.3]] });

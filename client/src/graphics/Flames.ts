@@ -6,16 +6,27 @@ import * as THREE from "three";
 import { ultra } from "../quality.ts";
 import { noiseTexture } from "./noiseTexture.ts";
 
-export type FlameLook = { width: number; height: number; color?: THREE.ColorRepresentation; calm?: number };
+// bob: it hangs in the air, and drifts up and down (1: a hand's breadth).
+export type FlameLook = { width: number; height: number; color?: THREE.ColorRepresentation; calm?: number; bob?: number };
+
+// How far something that hangs in the air has drifted. (Used for the candles
+// under the flames too: levels/greatHall.ts.)
+export const BOB = /* glsl */ `
+float bob(float phase, float time) {
+  return 0.09 * sin(time * (0.45 + 0.4 * fract(phase * 7.0)) + phase * 6.2832);
+}
+`;
 
 const VERTEX = /* glsl */ `
 attribute vec4 aAt; // foot of the flame, and a random phase
-attribute vec3 aShape; // width, height, calmness (candles barely move)
+uniform float time;
+attribute vec4 aShape; // width, height, calmness (candles barely move), how much it bobs
 attribute vec3 aColor;
 varying vec2 vUv;
 varying vec3 vColor;
 varying vec2 vWild;
 #include <fog_pars_vertex>
+${BOB}
 void main() {
   vUv = uv;
   vColor = aColor;
@@ -23,7 +34,7 @@ void main() {
   // Turn around the upright axis to face the camera.
   vec3 to = cameraPosition - aAt.xyz;
   vec3 side = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
-  vec3 w = aAt.xyz + side * (uv.x - 0.5) * aShape.x + vec3(0.0, uv.y * aShape.y, 0.0);
+  vec3 w = aAt.xyz + side * (uv.x - 0.5) * aShape.x + vec3(0.0, uv.y * aShape.y + aShape.w * bob(aAt.w, time), 0.0);
   vec4 mvPosition = viewMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -76,14 +87,16 @@ export class Flames {
   private time = { value: 0 };
   private c = new THREE.Color();
 
-  // foot: the bottom middle of the flame.
-  add(foot: THREE.Vector3 | readonly [number, number, number], look: FlameLook): void {
+  // foot: the bottom middle of the flame. Returns its phase (0..1), which is
+  // what makes it burn and bob out of step with the others.
+  add(foot: THREE.Vector3 | readonly [number, number, number], look: FlameLook): number {
     const [x, y, z] = foot instanceof THREE.Vector3 ? foot.toArray() : foot;
     const phase = Math.abs(Math.sin(x * 12.99 + y * 7.3 + z * 78.23) * 43758.5) % 1;
     this.at.push(x, y, z, phase);
-    this.shape.push(look.width, look.height, look.calm ?? 0);
+    this.shape.push(look.width, look.height, look.calm ?? 0, look.bob ?? 0);
     this.c.set(look.color ?? "#ffa53a");
     this.color.push(this.c.r, this.c.g, this.c.b);
+    return phase;
   }
 
   build(parent: THREE.Object3D): void {
@@ -94,7 +107,7 @@ export class Flames {
     g.setAttribute("position", card.getAttribute("position"));
     g.setAttribute("uv", card.getAttribute("uv"));
     g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(this.at), 4));
-    g.setAttribute("aShape", new THREE.InstancedBufferAttribute(new Float32Array(this.shape), 3));
+    g.setAttribute("aShape", new THREE.InstancedBufferAttribute(new Float32Array(this.shape), 4));
     g.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(this.color), 3));
     g.instanceCount = this.at.length / 4;
     const material = new THREE.ShaderMaterial({

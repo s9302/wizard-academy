@@ -189,7 +189,8 @@ for (const [name, y] of [["first", L1], ["second", L2], ["third", L3]] as const)
   go(`round the ${name} gallery`, [S.x - ring, y, S.z], [[S.x - ring, S.z - ring, y], [S.x + ring, S.z - ring, y], [S.x + ring, S.z + ring, y], [S.x - ring, S.z + ring, y], [S.x - ring, S.z, y]]);
 }
 go("from the upper floor onto the first gallery", [26, L1, -30.2], [[33, -30.2, L1]]);
-go("into the wing upstairs", [S.x, L1, S.z - ring], [[S.x, -53, L1], [S.x, -60, L1]]);
+go("into the wing upstairs", [S.x, L1, S.z - ring], [[S.x, -53, L1], [S.x, -56.5, L1], [36.3, -56.6, L1], [36, -61, L1]]);
+go("to the back row in Charms", [S.x, L1, -56.5], [[44.9, -58.2, L1 + 0.3], [44.9, -61, L1 + 0.3], [44.9, -61, L1 + 0.3]]);
 go("into the wing on the second floor", [S.x, L2, S.z - ring], [[S.x, -53, L2], [35, -53, L2], [50, -53, L2]]);
 go("from the Portrait Gallery into the wing", [26, L1, -52.8], [[36, -53.2, L1]]);
 

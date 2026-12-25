@@ -4,9 +4,11 @@
 // Hall, a tall room in the gap between two house towers: the four houses'
 // great hourglasses stand there. A stair climbs to a bridge across it (the
 // Portrait Gallery on one side, the Great Hall's gallery on the other), and
-// another goes down under that one to the cellars (academyCellars.ts).
+// another goes down under that one to the cellars (academyCellars.ts). What's
+// in both halls is in academyHallRooms.ts.
 
 import { ANTE, ANTE_BRIDGE, HALL, L1 } from "./academyPlan.ts";
+import { hallRooms } from "./academyHallRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
@@ -33,7 +35,7 @@ export function greatHall(boxes: Box[], props: Prop[]): { stations: Station[]; l
 
   // ---- The Hourglass Hall ----
   m.slab(0, 0.04, A.x0 - 0.6, A.x1 + 0.6, A.z0, A.z1, STONE, [ANTE_STAIR]); // (on through the doorways)
-  for (const [z0, z1] of [[A.z1 - 0.6, A.z1], [A.z0, A.z0 + 0.6]]) m.box(A.x0 - 0.6, -40.5, 0, H.eaves, z0, z1, WALL); // either side of the towers
+  for (const [z0, z1] of [[A.z1 - 0.6, A.z1], [A.z0, A.z0 + 0.6]]) m.box(A.x0 - 0.6, A.x1, 0, H.eaves, z0, z1, WALL); // in front of the towers
   m.box(A.x0, A.x1, 14.6, H.eaves, A.z0, A.z1, WALL); // the ceiling
   // The wall it shares with the Great Hall: the great doors, and over them
   // the way from the bridge onto the gallery.
@@ -85,6 +87,11 @@ export function greatHall(boxes: Box[], props: Prop[]): { stations: Station[]; l
   m.box(H.dais + 0.8, H.x1, 0.03, 0.07, H.z - 1.3, H.z + 1.3, CARPET);
   for (const z of [-1.2, 1.2]) m.box(H.dais + 0.8, H.x1, 0.05, 0.075, H.z + z - 0.04, H.z + z + 0.04, GOLD);
 
-  lights.push({ pos: [-66, 9, H.z], color: "#ffd7a0", intensity: 60, distance: 34 }, { pos: [-36, 8, -47], color: "#ffd7a0", intensity: 40, distance: 24 });
+  // (The light of all the candles.)
+  for (const x of [-83, -70, -57]) lights.push({ pos: [x, 9, H.z], color: "#ffcf94", intensity: 46, distance: 30 });
+  lights.push({ pos: [-44.8, 5, H.z], color: "#ffcf94", intensity: 14, distance: 14 }, { pos: [-49, 17, H.z], color: "#ffcf94", intensity: 30, distance: 24 }, { pos: [-36, 8, -45], color: "#ffd7a0", intensity: 34, distance: 22 }, { pos: [-37.5, 8, -60], color: "#ffd7a0", intensity: 26, distance: 20 });
+  const rooms = hallRooms(boxes, props);
+  stations.push(...rooms.stations);
+  labels.push(...rooms.labels);
   return { stations, labels, lights };
 }

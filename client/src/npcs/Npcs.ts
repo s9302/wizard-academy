@@ -11,7 +11,7 @@ import { randomAppearance } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
-import { animateAvatar, createAvatar, disposeAvatar } from "../Avatar.ts";
+import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar } from "../Avatar.ts";
 import { sound } from "../audio/Sound.ts";
 import { wrap } from "../motion/ease.ts";
 
@@ -29,6 +29,7 @@ type Person = {
   home: THREE.Vector3; // feet height is home.y
   lines: string[];
   student: boolean;
+  ghost: boolean;
   radius: number; // how far from home a student wanders
   target: THREE.Vector3 | null;
   waitUntil: number;
@@ -68,13 +69,18 @@ export class Npcs {
       avatar.position.set(home.x, home.y + 0.9, home.z);
       avatar.rotation.y = prop.yaw ?? 0;
       scene.add(avatar);
+      if (def?.ghost) {
+        hauntAvatar(avatar);
+        fadeAvatar(avatar, 0.42);
+      }
       this.people.push({
         name,
         avatar,
         home,
         lines: def?.lines ?? [STUDENT_LINES[Math.floor(rand() * STUDENT_LINES.length)]],
         radius: prop.scale ?? WANDER_RADIUS,
-        student,
+        student: student || !!def?.ghost, // (ghosts drift about, too)
+        ghost: !!def?.ghost,
         target: null,
         waitUntil: rand() * 4000,
         speed: 0,
@@ -203,7 +209,9 @@ export class Npcs {
       const look = wrap(toYou - a.rotation.y);
       const glance = noticing && Math.abs(look) < 1.7 ? Math.max(-1.1, Math.min(1.1, look)) : 0;
       person.glance += (glance - person.glance) * (1 - Math.exp(-dt * 5));
-      animateAvatar(a, now, { vx, vy: 0, vz, glance: person.glance, talk: talkingToMe });
+      // (A ghost glides, a little off the floor.)
+      if (person.ghost) a.position.y = person.home.y + 1.15 + 0.09 * Math.sin(time * 1.1 + person.home.x);
+      animateAvatar(a, now, person.ghost ? { vx: 0, vy: 0, vz: 0, glance: person.glance, talk: talkingToMe } : { vx, vy: 0, vz, glance: person.glance, talk: talkingToMe });
     }
   }
 

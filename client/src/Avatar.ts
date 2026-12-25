@@ -488,6 +488,13 @@ export function fadeAvatar(group: THREE.Group, opacity: number): void {
   });
 }
 
+// Pale and faintly shining: a ghost.
+export function hauntAvatar(group: THREE.Group): void {
+  const parts = group.userData.parts as AvatarParts;
+  parts.figure.mesh.material.color.set("#a9c4e8");
+  setEmissive(parts, "#34507a");
+}
+
 function setEmissive(parts: AvatarParts, color: string): void {
   parts.figure.mesh.material.emissive.set(color);
 }

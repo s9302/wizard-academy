@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { loadPack, model, modelNames } from "../src/graphics/models.ts";
+import { ClearBatch } from "../src/graphics/clearGlass.ts";
 import { GlowBatch } from "../src/graphics/glowBatch.ts";
 import { setQuality, type Quality } from "../src/quality.ts";
 import { StaticBatch } from "../src/graphics/staticBatch.ts";
@@ -51,6 +52,7 @@ async function show(o: Shot): Promise<string> {
   scene.add(sun, sun.target, new THREE.HemisphereLight(sky.preset.hemiSky, sky.preset.hemiGround, sky.preset.hemi));
   const still = new StaticBatch("preview");
   const glow = new GlowBatch();
+  const clear = new ClearBatch();
   const names = o.only ?? modelNames();
   let x = 0;
   let top = 0;
@@ -61,6 +63,7 @@ async function show(o: Shot): Promise<string> {
     const at = new THREE.Matrix4().makeTranslation(x - box.min.x, 0, 0).multiply(turn);
     still.model(m, at, PALETTE);
     glow.model(m, at, PALETTE);
+    clear.model(m, at);
     x += box.max.x - box.min.x + (o.gap ?? 0.6);
     top = Math.max(top, box.max.y);
   }
@@ -69,6 +72,7 @@ async function show(o: Shot): Promise<string> {
   if (o.wall) still.add(new THREE.BoxGeometry(wide + 4, top + 2, 0.4), new THREE.Matrix4().makeTranslation(wide / 2, (top + 2) / 2, -0.2), { color: PALETTE.wall, pattern: 2 });
   still.build(scene, levelMaterial());
   glow.build(scene);
+  clear.build(scene, sky.sunDirection, sky.horizon);
   const fov = o.fov ?? 30;
   const camera = new THREE.PerspectiveCamera(fov, w / h, 0.05, 900);
   const far = (Math.max(top * 1.15, (wide * 1.1 * h) / w) / 2 / Math.tan(THREE.MathUtils.degToRad(fov / 2))) * 1.05;

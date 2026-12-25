@@ -58,12 +58,15 @@ export type PropKind =
   | "armor" // a suit of armor standing on pos, facing yaw; color = its plume
   | "chandelier" // hangs from pos (the ceiling), size = [radius, chain length]
   | "candle" // a lit candle standing on pos
+  | "floatingCandles" // a cloud of candles in the air: pos = its lowest middle, size = [along x, along z], scale = how high it reaches
+  | "starryCeiling" // a roof (its ridge along x) bewitched to look like the night sky: pos = the middle of the ridge, size = [length, half its width], scale = its slope
   | "fire" // a log fire on pos (a fireplace's)
   | "cauldron" // a bubbling cauldron standing on pos; color = the brew
   | "globe" // a spinning globe on a floor stand
   | "orrery" // a brass orrery on a table
   | "phoenix" // a phoenix on its perch
   | "hoop" // a ditchquid hoop: a ring at pos facing along x, size = [radius, thickness]
+  | "clock" // the great clock on a tower, telling the time; pos = its middle, on the wall, facing yaw
   | "board" // a live leaderboard at pos facing yaw, size = [width, height]; name = "xp" or "trials:1-5"
 
 export type Prop = {

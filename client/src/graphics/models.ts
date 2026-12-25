@@ -3,6 +3,7 @@
 // (whole numbers, zipped). This unpacks them; staticBatch.ts puts the still
 // ones in a level, figure.ts builds people from theirs, and beast.ts monsters.
 
+import academy from "../models/academy.pack?url";
 import arena from "../models/arena.pack?url";
 import castle from "../models/castle.pack?url";
 import furniture from "../models/furniture.pack?url";
@@ -41,8 +42,9 @@ const PATTERNS: Record<string, PatternId> = {
   fur: Pattern.Fur, scales: Pattern.Scales, bone: Pattern.Bone, hide: Pattern.Hide, membrane: Pattern.Membrane, ice: Pattern.Ice, slit: Pattern.Slit,
   jelly: Pattern.Jelly, shroud: Pattern.Shroud,
 };
-// Kinds of lit glass (glowBatch.ts draws their leading).
-export const GLASS: Record<string, number> = { glass: 1, stained: 2, rose: 3 };
+// Kinds of lit glass (glowBatch.ts draws their leading), and the kind you can
+// see through (clearGlass.ts).
+export const GLASS: Record<string, number> = { glass: 1, stained: 2, rose: 3, clear: 4 };
 
 // The joints that corners of a bending model hang from, by number: the names
 // in motion/rig.ts, and a few that swing by themselves (figure.ts). Numbers
@@ -145,7 +147,7 @@ function once(...packs: string[]): () => Promise<void> {
       },
     ));
 }
-export const loadModels = once(castle, nature, furniture, arena, weapons, people);
+export const loadModels = once(castle, academy, nature, furniture, arena, weapons, people);
 // Monsters, pickups, boulders: there are none in the academy, so nobody has to
 // wait for them at the gate.
 export const loadArenas = once(monsters, things);

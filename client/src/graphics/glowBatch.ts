@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 import { ultra } from "../quality.ts";
+import { CLEAR } from "./clearGlass.ts";
 import type { Model } from "./models.ts";
 
 const GLASS_SHADER = /* glsl */ `
@@ -151,7 +152,7 @@ export class GlowBatch {
     const flip = matrix.determinant() < 0;
     for (let i = 0; i < m.idx.length; i += 3) {
       const part = m.parts[m.sur[m.idx[i] * 3 + 2]];
-      if (!part.glow) continue;
+      if (!part.glow || part.glass === CLEAR) continue;
       const tri: number[] = [];
       for (let c = 0; c < 3; c++) {
         const a = m.idx[i + c];

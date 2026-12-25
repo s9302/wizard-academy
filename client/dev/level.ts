@@ -100,6 +100,7 @@ function build(o: View): void {
   portals = level.portals ? new Portals(root, level.portals, {}) : null;
   parts.still.build(root, levelMaterial());
   parts.glow.build(root);
+  parts.clear.build(root, sky.sunDirection, sky.horizon);
   parts.flames.build(root);
   worldLight.bake(level, { toSun: sky.sunDirection, sun: sun.color, sunIntensity: sun.intensity, hemi: hemi.color, hemiIntensity: hemi.intensity }, (b) => !!b.gate && unlocked.has(b.gate));
   if (o.people) npcs = new Npcs(scene, level);
@@ -137,7 +138,7 @@ async function view(o: View): Promise<string> {
   for (let i = 0; i < 60; i++) decor?.update(1, camera, feet);
   for (let i = 0; i < 4; i++) worldLight.update(1);
   sky.update(camera, 0.016);
-  for (let i = 0; i < 20; i++) props.update(1 + i * 0.05, 0.05, camera);
+  for (let i = 0; i < 60; i++) props.update(1 + i * 0.05, 0.05, camera); // (the portraits are painted one a frame)
   parts.flames.update(1.3);
   parts.still.update(camera.position);
   portals?.update(1.3);

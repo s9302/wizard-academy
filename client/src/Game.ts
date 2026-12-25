@@ -407,6 +407,7 @@ export class Game {
       });
     }
     parts.glow.build(this.levelRoot);
+    parts.clear.build(this.levelRoot, this.sky.sunDirection, this.sky.horizon);
     parts.flames.build(this.levelRoot);
     this.flames = parts.flames;
     this.still = parts.still;

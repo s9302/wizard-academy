@@ -21,10 +21,12 @@ import { PictureBatch } from "../graphics/atlas.ts";
 import { crystalMaterial, crystalShape } from "../graphics/crystal.ts";
 import { lights } from "../graphics/lightPool.ts";
 import { particles } from "../graphics/Particles.ts";
-import { wind } from "../graphics/surface.ts";
+import { StaticBatch } from "../graphics/staticBatch.ts";
+import { levelMaterial, wind } from "../graphics/surface.ts";
 import { withWorldLight, worldLight } from "../graphics/worldLight.ts";
 import { addBoard, resetBoards, tickBoards } from "../hub/hallOfFame.ts";
 import { HOUSES } from "../../../shared/src/houses.ts";
+import { floatingCandles, starryCeiling } from "./greatHall.ts";
 import type { LevelParts } from "./parts.ts";
 import { tapestry } from "./oils.ts";
 import { drawEmblem, painting } from "./paintings.ts";
@@ -192,6 +194,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
   const spinners: { obj: THREE.Object3D; speed: number }[] = [];
   const brews: { pos: THREE.Vector3; color: string }[] = [];
   const embers: THREE.Vector3[] = [];
+  const clocks: { hour: THREE.Object3D; minute: THREE.Object3D }[] = [];
   resetBoards();
   // One of the models, standing (or hanging) at a matrix. color: its accent.
   const put = (name: string, m: THREE.Matrix4, color?: string, inside = false) => {
@@ -199,6 +202,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
     const colors = color ? { ...PALETTE, accent: color, glow: color } : PALETTE;
     parts.still.model(it, m, colors, inside);
     parts.glow.model(it, m, colors);
+    parts.clear.model(it, m);
     // Lit windows light what's in front of them.
     for (const [lx, ly, lz, nx, ny, nz, area] of it.lamps) {
       const size = Math.sqrt(Math.min(9, area));
@@ -387,6 +391,12 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         candleFlame(x, y + 0.21 * s, z, s);
         lamp(x, y + 0.35 * s, z, "#ffc07a", 0.8 * s, 3.5);
         break;
+      case "floatingCandles":
+        floatingCandles(parent, parts.flames, p);
+        break;
+      case "starryCeiling":
+        starryCeiling(parent, p);
+        break;
       case "fire":
         put("logs", at(x, y, z, yaw));
         for (const [dx, dz, w, h] of [[0, 0, 0.75, 1.05], [-0.25, 0.1, 0.5, 0.7], [0.25, -0.1, 0.55, 0.75], [0.06, 0.16, 0.4, 0.5]]) parts.flames.add([x + dx, y + 0.08, z + dz], { width: w, height: h });
@@ -483,6 +493,24 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         lamp(x, y, z, p.color ?? "#ffd25a", 6, 9);
         break;
       }
+      case "clock": {
+        // Its hands are two small meshes of their own, turned to the time.
+        put("clockFace", at(x, y, z, yaw));
+        const hand = (name: string, out: number): THREE.Group => {
+          const group = new THREE.Group();
+          const batch = new StaticBatch(level.id);
+          batch.model(model(name), new THREE.Matrix4(), PALETTE);
+          batch.build(group, levelMaterial());
+          group.position.set(x + Math.sin(yaw) * out, y, z + Math.cos(yaw) * out);
+          group.rotation.y = yaw;
+          parent.add(group);
+          parts.small.push({ obj: group, pos: group.position, reach: 170 });
+          return group;
+        };
+        clocks.push({ hour: hand("hourHand", 0.12), minute: hand("minuteHand", 0.19) });
+        lamp(x + Math.sin(yaw) * 2, y, z + Math.cos(yaw) * 2, "#f0dca8", 10, 14);
+        break;
+      }
       case "board": {
         const [w, h] = p.size ?? [6, 4];
         const canvas = document.createElement("canvas");
@@ -540,6 +568,14 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         if (close(f.pos)) particles.emit({ at: f.pos, count: 1, color: "#ffc46a", color2: "#ff5a1f", up: 1.3, speed: 0.35, spread: 0.18, life: 0.9, size: f.big, gravity: -0.6 });
       }
       tickBoards(Date.now());
+      if (tick && clocks.length) {
+        const now = new Date();
+        const minutes = now.getMinutes() + now.getSeconds() / 60;
+        for (const c of clocks) {
+          c.minute.rotation.z = (-minutes / 60) * Math.PI * 2;
+          c.hour.rotation.z = (-((now.getHours() % 12) + minutes / 60) / 12) * Math.PI * 2;
+        }
+      }
       for (const sp of spinners) sp.obj.rotation.y += sp.speed * dt;
       for (const c of crystals) {
         c.obj.rotation.y = t * 0.7;

@@ -4,7 +4,8 @@
 
 import type { Look } from "./unlocks.ts";
 
-export type Npc = { name: string; look: Look; lines: string[] };
+// ghost: see-through, and drifts about instead of walking.
+export type Npc = { name: string; look: Look; lines: string[]; ghost?: boolean };
 
 const L = (l: Partial<Look>): Look => ({ hat: "classic", robe: "midnight", skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", ...l });
 
@@ -67,6 +68,66 @@ export const NPCS: Record<string, Npc> = {
       "Headmaster Vale went into the storm to find where it begins. Six trials lead after him.",
       "Two of them end in something that won't let you pass. The bridge has its golem, and the eye has its wraith.",
       "Click to cast at them. Dodge what they throw. Jump the shockwaves. You get three hearts, so don't spend them all at once.",
+    ],
+  },
+
+  // ---- The rest of the castle ----
+  grimble: {
+    name: "Mr. Grimble, Caretaker",
+    look: L({ hat: "none", robe: "auto", skin: "porcelain", hair: "long", hairColor: "silver", face: "fierce", outfit: "cloak" }),
+    lines: [
+      "Wiped your feet, did you? No. Of course you didn't.",
+      "Seven ways through this castle that aren't on any plan, and I'll find every one of 'em. Seven! Somebody even drew a map. It's by the fountain, and it's not staying there.",
+      "One's behind a book. One's behind a rug on a wall. And the fruit in the larder corridor GIGGLES, and nobody will tell me why.",
+      "The kitchens? Below. The library? Above. Students? Everywhere.",
+    ],
+  },
+  ned: {
+    name: "Nearly Punctual Ned",
+    look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "ponytail", hairColor: "white", face: "calm", features: ["mustache"], outfit: "archmage" }),
+    ghost: true,
+    lines: [
+      "Ah! A living one. Edmund, late of this castle. Very late. I missed my own funeral by three minutes.",
+      "Do help yourself to the pie. I can't, and somebody ought to.",
+      "Ever notice how the teachers get to the high table before anyone else? They don't come in by the doors. Look for the tapestry, at the back, and walk as if it weren't there. That's how I do it with all the walls.",
+    ],
+  },
+  odette: {
+    name: "The Pale Lady",
+    look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "long", hairColor: "white", face: "calm", outfit: "robe" }),
+    ghost: true,
+    lines: [
+      "You're going up to the door. Everyone pauses here, just before.",
+      "It has no keyhole, because a key can be stolen. It asks a riddle, because an answer has to be your own.",
+      "Get it wrong and it will only give you a hint. Get it wrong again and it finds you another. It isn't cruel. It likes company.",
+      "And if someone else answers, slip in after them. That's a kind of wit too.",
+    ],
+  },
+  featherby: {
+    name: "Professor Featherby",
+    look: L({ hat: "tall", robe: "storm", skin: "fair", hair: "curly", hairColor: "white", face: "grin", features: ["mustache"], acc: "spectacles", outfit: "scholar" }),
+    lines: [
+      "Charms! Swish, then flick. The other way round and you'll be scraping the desk off the ceiling. I speak from experience. So does the ceiling.",
+      "Everything in this castle has a charm on it somewhere. The stairs. The candles. My cushions.",
+      "The wall upstairs? What wall? Oh, THAT wall. I needed the lavatory very badly once, walked up and down in front of it, and, well. It provided.",
+    ],
+  },
+  poultice: {
+    name: "Matron Poultice",
+    look: L({ hat: "classic", robe: "ivory", skin: "brown", hair: "bun", hairColor: "silver", face: "calm", outfit: "robe" }),
+    lines: [
+      "Sit. Open. Say \"ah\". Now, where did you fall from?",
+      "The stairs again. It's always the stairs. When they start to swing, stand still and hold the rail. It isn't difficult.",
+      "Lie down for an hour and don't touch the screens. No, you may not have the pink one. The pink one is for Professor Vex.",
+    ],
+  },
+  dumpling: {
+    name: "Mrs. Dumpling, Head Cook",
+    look: L({ hat: "none", robe: "auto", skin: "tan", hair: "bun", hairColor: "brown", face: "grin", features: ["blush"], outfit: "tunic" }),
+    lines: [
+      "You tickled the pear! Bless you, we never get visitors. Sit, sit. Eat something. You're all elbows.",
+      "Every one of these tables stands right under one of the tables upstairs. We lay the feast down here, and up it goes. Don't ask me how. Professor Featherby did it, and he won't say either.",
+      "There's a door in the corner there that goes up behind the teachers' table. The Headmaster used to come down it at midnight for cheese.",
     ],
   },
 
@@ -137,4 +198,10 @@ export const STUDENT_LINES = [
   "If you stand on a green pad in the arena, you fly. Best day of my life.",
   "The Wardrobe has a hooded cloak now. Very mysterious. Very me.",
   "Don't tell anyone, but I'm scared of the slimes.",
+  "I was on the Grand Staircase when it moved. I've missed Charms. Again.",
+  "One of the portraits winked at me. I winked back. We're friends now.",
+  "There's a barrel in the cellar that sounds hollow. I'm only saying.",
+  "Ravenhand's door asked me a riddle, and I stood there till supper.",
+  "Don't go near the big willow. It hits.",
+  "Somebody told me there's a whole room on the second floor that isn't there.",
 ];
