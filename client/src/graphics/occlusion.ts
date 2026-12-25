@@ -174,8 +174,8 @@ export class Occlusion {
   }
 }
 
-// People and monsters are made of dozens of parts each, and most of them are
-// in some other room. They move, so their boxes go along with them.
+// People and monsters have thousands of corners each, and most of them are in
+// some other room. They move, so their boxes go along with them.
 type Member = {
   root: THREE.Object3D;
   size: THREE.Box3; // around where they stand
@@ -230,7 +230,8 @@ export class Crowd {
   private meet(root: THREE.Object3D): void {
     let parts = 0;
     root.traverse((o) => {
-      if ((o as THREE.Mesh).isMesh) parts++;
+      if ((o as THREE.SkinnedMesh).isSkinnedMesh) parts += 8; // (a whole body in one, see motion/fuse.ts)
+      else if ((o as THREE.Mesh).isMesh) parts++;
     });
     const size = new THREE.Box3().setFromObject(root);
     if (parts < 8 || size.isEmpty() || Math.max(size.max.x - size.min.x, size.max.z - size.min.z) > 6) {

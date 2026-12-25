@@ -47,6 +47,7 @@ export class Skirt {
   constructor(material: THREE.Material, top: number, length: number, flare: number) {
     this.mesh = new THREE.Mesh(new THREE.CylinderGeometry(WAIST, WAIST + flare, length, AROUND, DOWN, true), material);
     this.mesh.castShadow = true;
+    this.mesh.userData.apart = true; // (fuse.ts)
     this.mesh.position.y = top;
     this.mesh.frustumCulled = false; // (its shape changes; the check would use the old one)
     this.top = top;
@@ -63,11 +64,17 @@ export class Skirt {
   }
 
   // Something sewn on (a leaf at the hem) goes along with it. down: 0 the waist, 1 the hem.
-  pin(o: THREE.Object3D, angle: number, down: number): void {
+  pin(what: THREE.Object3D, angle: number, down: number): void {
     const i = Math.round((((angle / (Math.PI * 2)) % 1) + 1) * AROUND) % AROUND;
+    const o = new THREE.Group().add(what);
     this.pinned.push({ o, index: Math.round(down * DOWN) * COLS + i });
     this.mesh.add(o);
     this.lay(1);
+  }
+
+  // What moves with it (each holds one thing that was pinned).
+  get pins(): THREE.Object3D[] {
+    return this.pinned.map((p) => p.o);
   }
 
   private rest(t: number): number {

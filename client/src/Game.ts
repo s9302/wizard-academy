@@ -1069,7 +1069,9 @@ export class Game {
     if (!this.running) return;
     requestAnimationFrame((t) => this.frame(t));
 
-    const gap = now - this.lastFrame;
+    // (A browser's time for a frame can be a hair before the last one's. Time
+    // never runs backward here: easing things over a negative step blows up.)
+    const gap = Math.max(0, now - this.lastFrame);
     const dt = Math.min(gap / 1000, MAX_FRAME_DT);
     this.lastFrame = now;
     if (resolution() === "auto") this.governor.frame(gap);

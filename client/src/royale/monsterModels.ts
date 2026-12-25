@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import type { MonsterKind } from "../../../shared/src/monsters.ts";
-import { Builder, type Model } from "../motion/model.ts";
+import { Builder, fuseModel, type Model } from "../motion/model.ts";
 import { makeJoints } from "../motion/rig.ts";
 
 const SIDES = [["L", -1], ["R", 1]] as const;
@@ -378,7 +378,14 @@ function dragon(): Model {
   return b.done();
 }
 
-export function buildMonster(kind: MonsterKind): Model {
+// tint: a Druid's beast takes on a color.
+export function buildMonster(kind: MonsterKind, tint?: THREE.Color): Model {
+  const model = shape(kind);
+  if (tint) for (const m of model.mats) m.color.lerp(tint, 0.65);
+  return fuseModel(model);
+}
+
+function shape(kind: MonsterKind): Model {
   switch (kind) {
     case "slime":
       return slime();

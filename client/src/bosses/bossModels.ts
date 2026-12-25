@@ -8,7 +8,7 @@ import { glowMat } from "../graphics/glow.ts";
 import { type Creature, Veil } from "../motion/creature.ts";
 import { Floater, LICH, WRAITH, wyrm } from "../motion/fliers.ts";
 import { type Frame, golem, tyrant } from "../motion/giants.ts";
-import { Builder, type Model } from "../motion/model.ts";
+import { Builder, fuseModel, type Model } from "../motion/model.ts";
 import { golemModel } from "../royale/monsterModels.ts";
 
 const SIDES = [["L", -1], ["R", 1]] as const;
@@ -49,7 +49,7 @@ function wraith(): { model: Model; mover: Creature } {
     for (const f of [-1, 0, 1]) b.cone(`hand${n}`, dark, 0.045, 0.36, 4, [f * 0.08, -0.22, 0], [Math.PI, 0, f * 0.18]);
     b.add(`hand${n}`, new THREE.OctahedronGeometry(0.16), glowMat("#c58fff", 3), [0, -0.12, -0.16]);
   }
-  const model = b.done();
+  const model = fuseModel(b.done());
   return { model, mover: new Floater(b.joints, { ...WRAITH, veil, hem }) };
 }
 
@@ -103,7 +103,7 @@ function lich(): { model: Model; mover: Creature } {
   for (const s of [-1, 1]) b.cone("grip", bone, 0.07, 0.5, 4, [s * 0.2, 1.88, 0], [0, 0, s * 0.35]);
   b.add("grip", new THREE.OctahedronGeometry(0.28), glowMat("#b48cff", 4), [0, 2.02, 0]);
   b.add("handL", new THREE.IcosahedronGeometry(0.2, 0), glowMat("#9a7bff", 3), [0, -0.45, -0.05]);
-  const model = b.done();
+  const model = fuseModel(b.done());
   return { model, mover: new Floater(b.joints, { ...LICH, veil, hem, wrist: b.joints.grip }) };
 }
 
@@ -176,7 +176,7 @@ function frostWyrm(): { model: Model; mover: Creature } {
     b.add(`sail${n}`, membrane(2.75, 3, 3.2), sail).castShadow = false;
     b.add(`fan${n}`, membrane(2.85, 3.2, 1.5), sail).castShadow = false;
   }
-  const model = b.done();
+  const model = fuseModel(b.done());
   return { model, mover: wyrm(b.joints) };
 }
 
@@ -241,7 +241,7 @@ function stormTyrant(thud: Frame["thud"]): { model: Model; mover: Creature } {
   b.add("grip", new THREE.CylinderGeometry(0.12, 0.12, 3.5, 6), b.lambert("#6b4a30"), [0, 0.7, 0]);
   b.box("grip", armor, [1.3, 1.1, 1.1], [0, 2.4, 0]);
   b.box("grip", gold, [1.36, 0.25, 1.16], [0, 2.4, 0]);
-  const model = b.done();
+  const model = fuseModel(b.done());
   return { model, mover: tyrant(b.joints, thud) };
 }
 
@@ -253,6 +253,6 @@ export function bossBody(kind: BossKind, thud: Frame["thud"]): { model: Model; m
   if (kind === "lich") return lich();
   if (kind === "wyrm") return frostWyrm();
   if (kind === "tyrant") return stormTyrant(thud);
-  const model = golemModel(new Builder(), 1.5, 1.15, { stone: "#8a8698", dark: "#5f5a70", moss: "#5a7d45" }, glowMat("#ffb347", 3));
+  const model = fuseModel(golemModel(new Builder(), 1.5, 1.15, { stone: "#8a8698", dark: "#5f5a70", moss: "#5a7d45" }, glowMat("#ffb347", 3)));
   return { model, mover: golem(model.joints, 1.5, 1.15, thud) };
 }

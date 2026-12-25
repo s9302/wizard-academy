@@ -19,6 +19,7 @@ import { sound } from "../audio/Sound.ts";
 import { redden, stomp } from "../graphics/creatureFx.ts";
 import { glowMat } from "../graphics/glow.ts";
 import { particles } from "../graphics/Particles.ts";
+import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import type { Creature } from "../motion/creature.ts";
 import { clamp, mix, smooth } from "../motion/ease.ts";
@@ -354,11 +355,7 @@ export class BossView {
 
   dispose(): void {
     this.scene.remove(this.root);
-    this.root.traverse((o) => {
-      if (!(o instanceof THREE.Mesh)) return;
-      o.geometry.dispose();
-      (o.material as THREE.Material).dispose();
-    });
+    discard(this.root);
     for (const f of this.shots.values()) this.scene.remove(f.mesh);
     for (const w of this.waves) this.scene.remove(w.mesh);
     for (const s of this.strikes) {

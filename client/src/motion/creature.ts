@@ -436,6 +436,7 @@ export class Veil {
     this.mesh = new THREE.Mesh(g, material);
     this.mesh.castShadow = true;
     this.mesh.frustumCulled = false; // (its shape changes)
+    this.mesh.userData.apart = true; // (fuse.ts)
     this.around = around;
     this.long = long;
   }

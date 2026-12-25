@@ -18,8 +18,10 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { type Accessory, type Face, type Feature, HAIR_COLOR_VALUES, type Hair, type Outfit, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
+import { discard } from "./graphics/screen.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
+import { fuse, type Skin } from "./motion/fuse.ts";
 import { HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
 import { disposeWeapon, makeWeapon, setBowDraw } from "./royale/WeaponModels.ts";
@@ -678,7 +680,7 @@ type AvatarParts = {
   allMats: THREE.MeshLambertMaterial[]; // flashed red when hit
   hatMats: THREE.MeshLambertMaterial[]; // recolored for "It" and the cursed
   hatColor: THREE.Color; // the hat's own color
-  hat: THREE.Group;
+  skins: Skin[]; // the body, in one piece
   status: AvatarStatus;
   aura: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
   baseColor: THREE.Color;
@@ -687,18 +689,13 @@ type AvatarParts = {
 export function setAvatarStatus(group: THREE.Group, status: AvatarStatus): void {
   const parts = group.userData.parts as AvatarParts;
   parts.status = status;
-  if (status === "runner") {
-    parts.aura.visible = false;
-    parts.bodyMat.color.copy(parts.baseColor);
-    for (const m of parts.hatMats) m.color.copy(parts.hatColor);
-    return;
-  }
-  const look = STATUS_LOOK[status];
-  parts.aura.visible = true;
-  parts.aura.material.color.copy(look.aura);
-  for (const m of parts.hatMats) m.color.copy(look.hat);
-  if (status === "cursed") parts.bodyMat.color.copy(parts.baseColor).lerp(CURSED_BODY, 0.65);
-  else parts.bodyMat.color.copy(parts.baseColor);
+  const look = status === "runner" ? null : STATUS_LOOK[status];
+  parts.aura.visible = look !== null;
+  if (look) parts.aura.material.color.copy(look.aura);
+  for (const m of parts.hatMats) m.color.copy(look?.hat ?? parts.hatColor);
+  parts.bodyMat.color.copy(parts.baseColor);
+  if (status === "cursed") parts.bodyMat.color.lerp(CURSED_BODY, 0.65);
+  for (const s of parts.skins) s.paint();
 }
 
 // ---- Hats (positions are relative to the capsule center; see addHat) ----
@@ -961,7 +958,7 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
     allMats: [],
     hatMats: [],
     hatColor: new THREE.Color(),
-    hat: new THREE.Group(),
+    skins: [],
     aura,
     baseColor: new THREE.Color(),
     status: "runner",
@@ -981,7 +978,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   const { gripL, gripR, shield } = parts.extras;
   const hidden = !parts.rig.body.visible;
   group.remove(parts.rig.body);
-  disposeTree(parts.rig.body);
+  discard(parts.rig.body);
   group.userData.weapon = undefined;
   const rig = makeJoints();
   parts.rig = rig;
@@ -1037,13 +1034,16 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   }
 
   // The hat sits on the head (its parts are placed relative to the capsule).
-  parts.hat = new THREE.Group();
-  parts.hat.position.y = -HEAD_Y;
-  rig.head.add(parts.hat);
+  const hat = new THREE.Group();
+  hat.position.y = -HEAD_Y;
+  rig.head.add(hat);
   const style = HATS[look.hat] ?? HATS.classic;
   parts.hatColor = new THREE.Color(style.color);
-  parts.hatMats = style.build(flat(style.color), parts.hat);
+  parts.hatMats = style.build(flat(style.color), hat);
 
+  // All of that in one drawing, but for the face and the skirts.
+  const { dangles, skirts } = parts.extras;
+  parts.skins = fuse(rig.body, [...Object.values(rig), ...dangles.map((d) => d.o), ...skirts.flatMap((s) => s.pins)]);
   parts.allMats = [];
   rig.body.traverse((o) => {
     if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial && !parts.allMats.includes(o.material)) parts.allMats.push(o.material);
@@ -1098,11 +1098,10 @@ export function disguiseAvatar(group: THREE.Group, model: THREE.Object3D | null,
   const old = group.userData.disguise as THREE.Object3D | undefined;
   if (old) {
     group.remove(old);
-    disposeTree(old);
+    discard(old);
   }
   group.userData.disguise = model ?? undefined;
   parts.rig.body.visible = !model;
-  parts.hat.visible = !model;
   if (model) group.add(model);
   const hide = !!model && hideTags;
   const wasHidden = !!group.userData.hideTags;
@@ -1184,6 +1183,7 @@ export function setAvatarBroom(group: THREE.Group, on: boolean): void {
     band.position.z = 0.78;
     for (const m of [stick, bristles, band]) m.castShadow = true;
     broom.add(stick, bristles, band);
+    fuse(broom, []);
     broom.position.y = -0.22; // under the seat (the avatar's origin is its middle)
     group.add(broom);
     group.userData.broom = broom;
@@ -1309,18 +1309,7 @@ export function disposeAvatar(group: THREE.Group): void {
   window.clearTimeout(group.userData.flashTimer);
   window.clearTimeout(group.userData.chillTimer);
   window.clearTimeout(group.userData.glowTimer);
-  disposeTree(group);
-}
-
-function disposeTree(group: THREE.Object3D): void {
-  group.traverse((obj) => {
-    if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite) {
-      obj.geometry.dispose();
-      const material = obj.material as THREE.Material & { map?: THREE.Texture };
-      material.map?.dispose();
-      material.dispose();
-    }
-  });
+  discard(group);
 }
 
 // Feet height below the group's origin (for things standing on the ground).

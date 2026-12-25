@@ -152,6 +152,11 @@ halves your walking speed; you stand back up when there's room.
   `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
   joints by name: `group.userData.joints` (people) or `body.userData.joints`
   (monsters and bosses).
+- **One body, one drawing** (`client/src/motion/fuse.ts`): a person is some 40
+  shapes. Once built, they're poured into one mesh whose corners each follow a
+  joint (skinning on the graphics card), so a crowd costs a tenth of the
+  drawing orders. Something that has to stay separate, like cloth that changes
+  its shape, gets `userData.apart = true` before that.
 
 ## Accounts, XP and levels
 

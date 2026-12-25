@@ -35,7 +35,7 @@ import {
 import type { Ground } from "./motion/avatarMotion.ts";
 import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
-import { wrap } from "./motion/ease.ts";
+import { clamp, wrap } from "./motion/ease.ts";
 
 // What a player is doing, sent along with where they are.
 export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number };
@@ -261,7 +261,7 @@ export class RemotePlayers {
   // eye: where you're looking from. ground: the floor's height, for their feet.
   update(eye: THREE.Vector3, ground: Ground, ladders: Ladder[]): void {
     const now = performance.now();
-    const dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
+    const dt = clamp((now - this.lastUpdate) / 1000, 0, 0.1);
     this.lastUpdate = now;
     this.frame++;
     if (!this.clock.ready) return;

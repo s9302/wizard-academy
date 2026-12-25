@@ -12,6 +12,7 @@ import { type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../..
 import { sound } from "../audio/Sound.ts";
 import { redden, stomp } from "../graphics/creatureFx.ts";
 import { particles } from "../graphics/Particles.ts";
+import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { Slime, Undead, Wolf } from "../motion/beasts.ts";
 import type { Creature, Joints } from "../motion/creature.ts";
@@ -129,18 +130,15 @@ export class MonsterViews {
   }
 
   private add(m: MonsterState, now: number): View {
-    const model = buildMonster(m.kind);
+    // A Druid's beast is blue if it's on your side (yours or a teammate's),
+    // red if it's someone else's.
+    const side = m.owner === undefined ? undefined : new THREE.Color(this.isFriend(m.owner) ? FRIEND_TINT : FOE_TINT);
+    const model = buildMonster(m.kind, side);
     const root = new THREE.Group();
     root.add(model.body);
     const bar = healthBar();
     bar.position.y = MONSTERS[m.kind].height + 0.7;
     root.add(bar);
-    if (m.owner !== undefined) {
-      // A Druid's beast takes on a color: blue if it's on your side (yours
-      // or a teammate's), red if it's someone else's.
-      const side = new THREE.Color(this.isFriend(m.owner) ? FRIEND_TINT : FOE_TINT);
-      for (const mat of model.mats) mat.color.lerp(side, 0.65);
-    }
     root.position.set(...m.p);
     root.rotation.y = m.ry;
     root.scale.setScalar(0.01);
@@ -209,14 +207,7 @@ export class MonsterViews {
 
   private dispose(v: View): void {
     this.scene.remove(v.root);
-    v.root.traverse((o) => {
-      if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
-        o.geometry.dispose();
-        const m = o.material as THREE.Material & { map?: THREE.Texture };
-        m.map?.dispose();
-        m.dispose();
-      }
-    });
+    discard(v.root);
   }
 
   // serverNow: the server's clock. ground: the floor's height under a point.

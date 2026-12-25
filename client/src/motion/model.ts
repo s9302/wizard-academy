@@ -2,6 +2,7 @@
 // code bends the joints; whatever hangs from one goes along with it.
 
 import * as THREE from "three";
+import { fuse } from "./fuse.ts";
 
 export type Model = {
   body: THREE.Group; // all of it, around its middle; its front is -z
@@ -75,4 +76,15 @@ export class Builder {
     body.userData.joints = this.joints;
     return { body, joints: this.joints, mats: this.mats };
   }
+}
+
+// The finished creature in one drawing (well, two: see-through cloth and
+// glowing eyes don't go with the rest). Its colors are mixed in from here on.
+export function fuseModel({ body, joints }: Model): Model {
+  fuse(joints.body, Object.values(joints));
+  const mats = new Set<THREE.MeshLambertMaterial>();
+  body.traverse((o) => {
+    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial) mats.add(o.material);
+  });
+  return { body, joints, mats: [...mats] };
 }
