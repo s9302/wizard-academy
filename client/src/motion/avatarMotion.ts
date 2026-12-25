@@ -24,6 +24,10 @@ import { CHANNELS, type Channel, type Clip, CLIPS, HOLDS, sample } from "./clips
 import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_X, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
 import type { Leg, Skirt } from "./skirt.ts";
 
+// The ground's height under a point: up to `up` m above it, or `down` below
+// (null: nothing there).
+export type Ground = (x: number, y: number, z: number, up?: number, down?: number) => number | null;
+
 export type Moves = {
   // How fast it's moving (m/s). Leave out to work it out from where it goes.
   vx?: number;
@@ -37,7 +41,7 @@ export type Moves = {
   still?: boolean; // being turned on a turntable: the feet stay under it
   talk?: boolean; // in conversation: hands move
   glance?: number; // turn just the head this far (radians, + left)
-  floor?: (x: number, y: number, z: number) => number | null; // the ground's height near a foot
+  floor?: Ground; // to put the feet on stairs and slopes
 };
 
 // What hangs from the skeleton and moves on its own (set by Avatar.ts).

@@ -10,6 +10,7 @@ import * as THREE from "three";
 import { VIEW_DELAY_MS } from "../../shared/src/constants.ts";
 import type { PlayerInfo, Vec3 } from "../../shared/src/protocol.ts";
 import { segmentHitsPlayer } from "../../shared/src/levels/geometry.ts";
+import { type Ladder, onLadder } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import {
@@ -21,6 +22,7 @@ import {
   createAvatar,
   dieAvatar,
   disguiseAvatar,
+  isDead,
   reviveAvatar,
   disposeAvatar,
   flashAvatar,
@@ -30,6 +32,7 @@ import {
   setAvatarWeapon,
   swingAvatar,
 } from "./Avatar.ts";
+import type { Ground } from "./motion/avatarMotion.ts";
 import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
 
@@ -44,7 +47,16 @@ type Remote = {
   scaleUntil: number;
   avatar: THREE.Group;
   track: Track<Doing>;
+  turn: number; // on a ladder the body faces the wall: how far that is from where they look
 };
+
+// From this far (m) you can't see whether feet are on the stairs or in them,
+// or that someone moves 30 or 15 times a second instead of 60.
+const FEET_RANGE = 14;
+const FAR = 40;
+const VERY_FAR = 80;
+
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 export class RemotePlayers {
   private scene: THREE.Scene;
@@ -66,7 +78,7 @@ export class RemotePlayers {
     this.remove(info.id);
     const avatar = createAvatar(info.id, info.name, info.look, info.admin);
     this.scene.add(avatar);
-    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track() };
+    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track(), turn: 0 };
     this.remotes.set(info.id, remote);
     setAvatarStatus(avatar, this.statuses.get(info.id) ?? "runner");
     this.push(info.id, info.p, info.ry, serverTime);
@@ -221,9 +233,9 @@ export class RemotePlayers {
     const a: Vec3 = [from.x, from.y, from.z];
     const b: Vec3 = [from.x + dir.x * range, from.y + dir.y * range, from.z + dir.z * range];
     let best: number | null = null;
-    for (const remote of this.remotes.values()) {
-      if (!remote.avatar.visible) continue;
-      const p = remote.avatar.position;
+    for (const { avatar } of this.remotes.values()) {
+      if (!avatar.visible || isDead(avatar)) continue;
+      const p = avatar.position;
       const t = segmentHitsPlayer(a, b, [p.x, p.y, p.z], 0.1);
       if (t !== null && (best === null || t < best)) best = t;
     }
@@ -245,28 +257,38 @@ export class RemotePlayers {
   }
 
   private lastUpdate = performance.now();
+  private frame = 0;
 
-  update(): void {
+  // eye: where you're looking from. ground: the floor's height, for their feet.
+  update(eye: THREE.Vector3, ground: Ground, ladders: Ladder[]): void {
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
+    this.frame++;
     if (!this.clock.ready) return;
     const time = this.clock.now() - VIEW_DELAY_MS;
 
-    for (const remote of this.remotes.values()) {
+    for (const [id, remote] of this.remotes) {
       const pose = remote.track.pose(time);
       const doing = remote.track.dataAt(time);
       if (!pose || !doing) continue;
       const a = remote.avatar;
       a.position.set(pose.x, pose.y, pose.z);
-      a.rotation.y = pose.yaw;
+      const ladder = doing.ladder ? ladders.find((l) => onLadder([pose.x, pose.y, pose.z], l)) : undefined;
+      remote.turn += wrap((ladder ? ladder.yaw - pose.yaw : 0) - remote.turn) * (1 - Math.exp(-dt * 12));
+      // (A Wizard being a rock doesn't turn with their eyes: that'd give them away.)
+      if (!a.userData.hideTags) a.rotation.y = pose.yaw + remote.turn;
       // Giant Form: grow and shrink smoothly; the avatar's origin is its middle, so lift it.
       const want = now < remote.scaleUntil ? remote.scale : 1;
       const s = a.scale.x + (want - a.scale.x) * (1 - Math.exp(-dt * 10));
       a.scale.setScalar(s);
       a.position.y += (s - 1) * 0.9;
       setAvatarBroom(a, doing.broom);
-      animateAvatar(a, now, { ...doing, vx: pose.vx, vy: pose.vy, vz: pose.vz });
+      const dead = isDead(a);
+      const far = a.position.distanceTo(eye);
+      const every = dead || far < FAR ? 1 : far < VERY_FAR ? 2 : 4;
+      if (!a.visible || (this.frame + id) % every) continue;
+      animateAvatar(a, now, { ...doing, vx: pose.vx, vy: pose.vy, vz: pose.vz, glance: Math.max(-1.1, Math.min(1.1, -remote.turn)), floor: dead || far < FEET_RANGE ? ground : undefined });
     }
   }
 }

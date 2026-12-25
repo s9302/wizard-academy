@@ -160,10 +160,11 @@ export class Trial {
   }
 
   // Left click in the arena: a bolt at the boss.
-  attack(origin: THREE.Vector3, dir: THREE.Vector3, playerPos: THREE.Vector3): void {
-    if (!this.boss?.fighting || !this.inArena(playerPos)) return;
+  // Returns whether you cast one.
+  attack(origin: THREE.Vector3, dir: THREE.Vector3, playerPos: THREE.Vector3): boolean {
+    if (!this.boss?.fighting || !this.inArena(playerPos)) return false;
     const now = performance.now();
-    if (now < this.readyAt) return;
+    if (now < this.readyAt) return false;
     this.readyAt = now + 450;
     this.seq += 1;
     const o: Vec3 = [round3(origin.x), round3(origin.y), round3(origin.z)];
@@ -171,6 +172,12 @@ export class Trial {
     this.spells.castLocal(this.seq, "bolt", o, [d]);
     this.hooks.send({ t: "cast", spell: "bolt", o, d, seq: this.seq });
     sound.fx("bolt");
+    return true;
+  }
+
+  // How far along your aim (from, unit dir) the boss is, or null.
+  firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    return this.boss?.firstAlong(from, dir, range) ?? null;
   }
 
   private renderTasks(): void {

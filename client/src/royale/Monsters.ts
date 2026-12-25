@@ -5,6 +5,7 @@
 // tints them red.
 
 import * as THREE from "three";
+import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import { type MonsterKind, MONSTERS, type MonsterState } from "../../../shared/src/monsters.ts";
 import { particles } from "../graphics/Particles.ts";
 import { sound } from "../audio/Sound.ts";
@@ -473,6 +474,18 @@ export class MonsterViews {
   positionOf(id: number): [number, number, number] | null {
     const v = this.views.get(id);
     return v ? [v.root.position.x, v.root.position.y, v.root.position.z] : null;
+  }
+
+  // How far along a ray (from, unit dir) it first passes through one, or null.
+  firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    let best: number | null = null;
+    const to = from.clone().addScaledVector(dir, range).toArray();
+    for (const v of this.views.values()) {
+      const { height, radius } = MONSTERS[v.kind];
+      const t = segmentHitsCapsule(from.toArray(), to, v.root.position.toArray(), Math.max(0, height - radius), radius, 0.1);
+      if (t !== null && (best === null || t < best)) best = t;
+    }
+    return best === null ? null : best * range;
   }
 
   private remove(id: number, v: View): void {

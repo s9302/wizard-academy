@@ -10,6 +10,7 @@ import type { RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.t
 import { sound } from "../audio/Sound.ts";
 import { BotControls } from "../BotControls.ts";
 import { particles } from "../graphics/Particles.ts";
+import { Track } from "../motion/Track.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
 import type { ServerClock } from "../ServerClock.ts";
 
@@ -21,6 +22,7 @@ type Hooks = {
 };
 
 const BALL_DELAY_MS = 100; // draw the ball this far in the past, between updates
+const UP = new THREE.Vector3(0, 1, 0);
 const clockText = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -43,7 +45,7 @@ export class Ditchquid {
   private bots: BotControls;
   private ball: THREE.Mesh;
   private ballGlow: THREE.Mesh;
-  private snaps: { time: number; p: Vec3 }[] = [];
+  private track = new Track<null>(); // the ball's way through the air
   carrier: number | null = null;
   private teams = new Map<number, 0 | 1>();
   private score: [number, number] = [0, 0];
@@ -142,14 +144,13 @@ export class Ditchquid {
         const had = this.carrier;
         this.carrier = msg.carrier;
         if (had !== msg.carrier) {
-          this.snaps = [];
+          this.track.clear();
           if (msg.carrier === me) {
             sound.play("pickup", { volume: 0.8 });
             this.hooks.feed("You have the ball!");
           }
         }
-        this.snaps.push({ time: msg.time, p: msg.p });
-        while (this.snaps.length > 8) this.snaps.shift();
+        this.track.push(msg.time, msg.p, 0, null);
         this.holdEl.hidden = this.carrier !== me;
         this.updateRole();
         return true;
@@ -194,47 +195,41 @@ export class Ditchquid {
     }
   }
 
-  // A click: throw the ball if you're holding it, else cast a jinx.
-  click(origin: THREE.Vector3, dir: THREE.Vector3): void {
-    if (this.state !== "playing") return;
+  // A click: throw the ball if you're holding it, else cast a jinx. Returns
+  // whether you did either.
+  click(origin: THREE.Vector3, dir: THREE.Vector3): boolean {
+    if (this.state !== "playing") return false;
     const d: Vec3 = [dir.x, dir.y, dir.z];
     if (this.carrier === this.hooks.myId()) {
       this.hooks.send({ t: "dqThrow", d });
       sound.fx("blink", { rate: 0.8, volume: 0.6 });
-      return;
+      return true;
     }
     const now = performance.now();
-    if (now < this.jinxReadyAt) return;
+    if (now < this.jinxReadyAt) return false;
     this.jinxReadyAt = now + DQ.jinx.cooldownMs;
     this.hooks.send({ t: "dqJinx", o: [origin.x, origin.y, origin.z], d });
+    return true;
   }
 
-  update(now: number, camera: THREE.Camera): void {
+  // eyes: the camera in first person (else null). me, yaw: where you are, and
+  // the way you face.
+  update(now: number, eyes: THREE.Camera | null, me: THREE.Vector3, yaw: number): void {
     // The clock.
     const left = this.endsAt === null ? 0 : this.endsAt - this.clock.now();
     this.timerEl.textContent =
       this.state === "playing" ? clockText(left) : this.state === "countdown" ? `Starting in ${Math.max(1, Math.ceil(left / 1000))}` : this.state === "ended" ? `Next match in ${Math.max(1, Math.ceil(left / 1000))}` : "—";
     // The ball: in your hands, in someone else's, or flying (smoothed).
-    const me = this.hooks.myId();
-    if (this.carrier === me) {
-      const ahead = new THREE.Vector3(0, -0.45, -0.9).applyQuaternion(camera.quaternion);
-      this.ball.position.copy(camera.position).add(ahead);
+    if (this.carrier === this.hooks.myId()) {
+      // In front of you; in third person, under your arm.
+      if (eyes) this.ball.position.set(0, -0.45, -0.9).applyQuaternion(eyes.quaternion).add(eyes.position);
+      else this.ball.position.set(0.42, 0.12, -0.3).applyAxisAngle(UP, yaw).add(me);
     } else if (this.carrier !== null) {
       const p = this.remotes.positionOf(this.carrier);
       if (p) this.ball.position.set(p[0], p[1] + 0.2, p[2]);
-    } else if (this.snaps.length) {
-      const t = this.clock.now() - BALL_DELAY_MS;
-      let a = this.snaps[0];
-      let b = a;
-      for (let i = this.snaps.length - 1; i >= 0; i--) {
-        if (this.snaps[i].time <= t) {
-          a = this.snaps[i];
-          b = this.snaps[i + 1] ?? a;
-          break;
-        }
-      }
-      const k = b.time > a.time ? Math.min(1, Math.max(0, (t - a.time) / (b.time - a.time))) : 1;
-      this.ball.position.set(a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k);
+    } else {
+      const at = this.track.pose(this.clock.now() - BALL_DELAY_MS);
+      if (at) this.ball.position.set(at.x, at.y, at.z);
     }
     this.ball.rotation.y = now / 300;
     (this.ballGlow.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(now / 200) * 0.08;

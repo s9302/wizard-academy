@@ -8,6 +8,7 @@
 
 import * as THREE from "three";
 import type { WeaponId } from "../../../shared/src/classes.ts";
+import type { Hands } from "../View.ts";
 import { disposeWeapon, makeWeapon, setBowDraw } from "./WeaponModels.ts";
 
 // How long each weapon's attack animation takes.
@@ -38,11 +39,8 @@ const POSE: Record<WeaponId, { pos: [number, number, number]; rot: [number, numb
 
 export class Viewmodel {
   private root = new THREE.Group();
-
-  // Nothing in your hands for a while (Dragon Form).
-  setHidden(hidden: boolean): void {
-    this.root.visible = !hidden;
-  }
+  private hidden = false;
+  private visible = true;
   private current: THREE.Group | null = null;
   private weapon: WeaponId | null = null;
   private swingAt = -Infinity;
@@ -83,21 +81,28 @@ export class Viewmodel {
     this.stabSide = -this.stabSide;
   }
 
+  // Seen from your own eyes at all (not in third person).
   setVisible(visible: boolean): void {
-    this.root.visible = visible;
+    this.visible = visible;
+    this.root.visible = visible && !this.hidden;
   }
 
-  update(moving: boolean, time: number): void {
+  // Nothing in your hands for a while (Dragon Form, Rock Disguise).
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    this.root.visible = this.visible && !hidden;
+  }
+
+  // hands: moving with your steps, and a moment behind your eyes (see View).
+  update(hands: Hands): void {
     if (!this.current || !this.weapon) return;
     const pose = POSE[this.weapon];
     const now = performance.now();
-    // A gentle bob while walking.
-    const bob = moving ? Math.sin(time * 9) * 0.015 : 0;
     // Swapping: the new weapon comes up from below.
-    const swap = Math.min(1, (now - this.swapAt) / SWAP_MS);
+    const swap = ease(clamp01((now - this.swapAt) / SWAP_MS));
     const dip = (1 - swap) * 0.4;
-    this.current.position.set(pose.pos[0], pose.pos[1] + bob - dip, pose.pos[2]);
-    this.current.rotation.set(...pose.rot);
+    this.current.position.set(pose.pos[0] + hands.x, pose.pos[1] + hands.y - dip, pose.pos[2] + hands.z);
+    this.current.rotation.set(pose.rot[0] - dip * 0.8, pose.rot[1], pose.rot[2] + hands.tilt);
     this.current.scale.setScalar(pose.scale);
     this.animate(this.current, this.weapon, now - this.swingAt);
   }

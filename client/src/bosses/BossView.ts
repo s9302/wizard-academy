@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 import { BOSSES, type BossKind, type BossShot, bossShotAt, SHOT_RANGE, STRIKE_DELAY_MS, STRIKE_RADIUS, type StrikeKind, TYRANT, WAVE_RANGE, WAVE_SPEED } from "../../../shared/src/bosses.ts";
+import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import { particles } from "../graphics/Particles.ts";
@@ -264,6 +265,13 @@ export class BossView {
 
   get fighting(): boolean {
     return this.state === "fight";
+  }
+
+  // How far along a ray (from, unit dir) it reaches the boss, or null.
+  firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    if (this.state === "dead") return null;
+    const t = segmentHitsCapsule(from.toArray(), from.clone().addScaledVector(dir, range).toArray(), this.model.root.position.toArray(), 0, BOSSES[this.kind].radius, 0);
+    return t === null ? null : t * range;
   }
 
   // Returns true if it was a boss message.

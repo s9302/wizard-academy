@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
+import { segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import type { DecoyState } from "../../../shared/src/protocol.ts";
 import { animateAvatar, disposeAvatar, setAvatarHealth } from "../Avatar.ts";
 import { particles } from "../graphics/Particles.ts";
@@ -55,6 +56,17 @@ export class Decoys {
       disposeAvatar(v.avatar);
       this.views.delete(id);
     }
+  }
+
+  // How far along a ray (from, unit dir) it first passes through one, or null.
+  firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    let best: number | null = null;
+    const to = from.clone().addScaledVector(dir, range).toArray();
+    for (const { avatar } of this.views.values()) {
+      const t = segmentHitsPlayer(from.toArray(), to, avatar.position.toArray(), 0.1);
+      if (t !== null && (best === null || t < best)) best = t;
+    }
+    return best === null ? null : best * range;
   }
 
   update(): void {

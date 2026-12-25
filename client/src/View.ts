@@ -1,0 +1,379 @@
+// How you see the game: through your own eyes, or from behind your shoulder
+// (V), and then your own body too.
+//
+// Game-dev notes:
+// - In a fight your body faces where you aim. Anywhere else it faces the way
+//   it walks, so you can look at it from all sides, and turns to where you're
+//   aiming for a moment when you click.
+// - The crosshair points along the camera's line, whatever is between the
+//   camera and you (see Game.aim).
+// - Through your own eyes, a little of what your body does reaches the camera:
+//   a slight bob with your steps, knees giving on a landing, a hair of lean.
+//   "Camera motion" in the pause panel turns all of that off.
+
+import RAPIER from "@dimforge/rapier3d-compat";
+import * as THREE from "three";
+import { GIANT } from "../../shared/src/abilities.ts";
+import type { WeaponId } from "../../shared/src/classes.ts";
+import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
+import type { Look } from "../../shared/src/unlocks.ts";
+import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, DEATH_SHOW_MS, dieAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
+import { controls } from "./controls.ts";
+import type { Input } from "./Input.ts";
+import { cadence, type Ground } from "./motion/avatarMotion.ts";
+import type { PlayerController } from "./PlayerController.ts";
+import { ShoulderCam } from "./ShoulderCam.ts";
+
+const FOV = 75; // first person (degrees, top to bottom)
+const FOV_THIRD = 68; // a wide view stretches things near its edges; your body shouldn't be one
+const SWITCH_S = 0.3; // from one view to the other
+const DEATH_VIEW_MS = 1800; // how long your own fall takes before spectating
+const GIANT_LIFT = 1.1; // Giant Form: seeing over things (m)
+const AIM_MS = 1500; // after a click, how long your body keeps facing where you aimed
+const TALL = 0.9; // the middle of a body, above its feet (m)
+
+const smooth = (k: number) => {
+  const t = Math.max(0, Math.min(1, k));
+  return t * t * (3 - 2 * t);
+};
+const mix = (a: number, b: number, k: number) => a + (b - a) * k;
+const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n));
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
+const easing = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+
+// What's going on with you this frame.
+export type Situation = {
+  world: RAPIER.World;
+  player: PlayerController;
+  input: Input;
+  alpha: number; // how far between the last two physics steps it is
+  fighting: boolean; // a mode with weapons: your body always faces your aim
+  weapon: WeaponId | null;
+  upsideDown: boolean; // Inversion
+  giant: boolean; // Giant Form
+  ground: Ground;
+};
+
+// How what's in your hands moves in first person: aside, up, toward you (m)
+// and tilted (radians).
+export type Hands = { x: number; y: number; z: number; tilt: number };
+
+const focus = new THREE.Vector3();
+
+export class View {
+  // Your eyes, and the middle of your body, in the world.
+  readonly eye = new THREE.Vector3();
+  readonly at = new THREE.Vector3();
+  readonly hands: Hands = { x: 0, y: 0, z: 0, tilt: 0 };
+  stepped = false; // a foot came down this frame (its sound)
+
+  private scene: THREE.Object3D;
+  private camera: THREE.PerspectiveCamera;
+  private onFov: () => void;
+
+  private body: THREE.Group | null = null;
+  private facing = 0; // which way your body faces in third person
+  private glance = 0;
+  private aimUntil = 0;
+  private wasThird = false;
+  private steps = 0;
+  private diedAt: number | null = null; // knocked out: you fall, then you spectate
+  private down = 0; // ...and the camera behind you looks down at that
+
+  private cam = new ShoulderCam();
+  private third = controls.third ? 1 : 0; // 0 first person .. 1 third
+  private broom = 0;
+  private lift = 0;
+  private bulk = 0; // how much bigger than a person you are, as a dragon
+  private bulkGoal = 0;
+  private roll = 0; // Inversion, eased
+  private kick = 0; // the view widens with speed (degrees)
+  // First person: the rhythm of your steps, and a spring for landings.
+  private phase = 0;
+  private stride = 0;
+  private dip = 0;
+  private dipV = 0;
+  private lean = 0;
+  private sway = { x: 0, y: 0 };
+  private lastYaw = 0;
+  private lastPitch = 0;
+  private wasAir = false;
+  private fallSpeed = 0;
+
+  constructor(scene: THREE.Object3D, camera: THREE.PerspectiveCamera, onFov: () => void) {
+    this.scene = scene;
+    this.camera = camera;
+    this.onFov = onFov;
+  }
+
+  // Your own body, once the server has said who you are.
+  dress(body: THREE.Group): void {
+    this.dispose();
+    this.body = body;
+    body.visible = false;
+    this.scene.add(body);
+  }
+
+  // Looking at yourself from outside. (Not with your back in a corner, where
+  // the camera's right behind your eyes: then you see your hands instead.)
+  get outside(): boolean {
+    return this.body ? this.body.visible : this.third > 0.2;
+  }
+
+  // Which way your body faces, as drawn.
+  get heading(): number {
+    return controls.third ? this.facing : this.lastYaw;
+  }
+
+  // Which way others should see you facing. (In a fight the server goes by it.)
+  yaw(input: Input, fighting: boolean): number {
+    return fighting || !this.body ? input.yaw : this.heading;
+  }
+
+  // You clicked: your body turns to where you're aiming.
+  aimed(): void {
+    this.aimUntil = performance.now() + AIM_MS;
+  }
+
+  // Moved somewhere else at once, facing this way: the camera goes along.
+  teleported(yaw: number): void {
+    this.cam.reset();
+    this.facing = this.lastYaw = yaw;
+  }
+
+  dispose(): void {
+    if (!this.body) return;
+    this.scene.remove(this.body);
+    disposeAvatar(this.body);
+    this.body = null;
+  }
+
+  // ---- What happens to your body (what others see happen to you) ----
+
+  swing(): void {
+    this.aimed();
+    if (this.body) swingAvatar(this.body);
+  }
+
+  flash(): void {
+    if (this.body) flashAvatar(this.body);
+  }
+
+  glow(color: string, ms: number): void {
+    if (this.body) glowAvatar(this.body, color, ms);
+  }
+
+  chill(ms: number): void {
+    if (this.body) chillAvatar(this.body, ms);
+  }
+
+  // Another body for a while (a rock, a dragon), or your own back (null). The
+  // camera backs off from a big one.
+  disguise(model: THREE.Object3D | null): void {
+    if (!this.body) return;
+    const size = model ? new THREE.Box3().setFromObject(model).getSize(new THREE.Vector3()) : null;
+    this.bulkGoal = size ? clamp((Math.max(size.x, size.z) - 1.8) / 2.5, 0, 1.6) : 0;
+    disguiseAvatar(this.body, model);
+  }
+
+  // Nobody else sees you: you see yourself faintly.
+  vanish(on: boolean): void {
+    if (this.body) fadeAvatar(this.body, on ? 0.3 : 1);
+  }
+
+  setStatus(status: AvatarStatus): void {
+    if (this.body) setAvatarStatus(this.body, status);
+  }
+
+  setLook(id: number, look: Look): void {
+    if (this.body) setAvatarLook(this.body, id, look);
+  }
+
+  die(): void {
+    this.diedAt = performance.now();
+    if (!this.body) return;
+    if (!this.body.visible) {
+      this.body.position.copy(this.at);
+      this.body.rotation.y = this.lastYaw;
+    }
+    dieAvatar(this.body);
+  }
+
+  revive(): void {
+    this.diedAt = null;
+    if (this.body) reviveAvatar(this.body);
+  }
+
+  // ---- Every frame ----
+
+  update(dt: number, s: Situation): void {
+    const now = performance.now();
+    const { player, input } = s;
+    const { camera } = this;
+    const v = player.velocity;
+    const speed = Math.hypot(v.x, v.z);
+    const p = player.interpolate(s.alpha);
+    this.at.set(p.x, p.y + player.stepLag(s.alpha), p.z);
+    this.eye.set(this.at.x, this.at.y + EYE_HEIGHT - player.crouchBlend * CROUCH_DROP, this.at.z);
+    this.lift += ((s.giant ? this.headroom(s) : 0) - this.lift) * easing(6, dt);
+    this.eye.y += this.lift;
+    this.broom += ((player.broom ? 1 : 0) - this.broom) * easing(5, dt);
+    this.bulk += (this.bulkGoal - this.bulk) * easing(4, dt);
+    this.roll += ((s.upsideDown ? Math.PI : 0) - this.roll) * easing(9, dt);
+
+    // Out of the round, and your body gone: you look around without one.
+    const since = this.diedAt === null ? Infinity : now - this.diedAt;
+    const gone = this.diedAt !== null && since > DEATH_SHOW_MS;
+    const want = controls.third && !gone ? 1 : 0;
+    this.third = want > this.third ? Math.min(want, this.third + dt / SWITCH_S) : Math.max(want, this.third - dt / SWITCH_S);
+    const out = smooth(this.third);
+    const calm = controls.motion ? 1 : 0;
+    this.rhythm(dt, s, speed);
+    const down = this.diedAt !== null && !gone ? 1 : 0;
+    this.down += (down - this.down) * easing(down ? 2.5 : 8, dt);
+    const pitch = input.pitch - this.down * out * 0.8 * clamp(input.pitch + 0.6, 0, 0.6);
+
+    // Through your eyes.
+    const own = (1 - out) * calm;
+    const bob = Math.sin(this.phase * Math.PI * 4) * mix(0.012, 0.024, smooth((speed - 3) / 5)) * this.stride;
+    const waver = Math.sin(this.phase * Math.PI * 2) * 0.012 * this.stride;
+    camera.position.copy(this.eye);
+    camera.position.x += Math.cos(input.yaw) * waver * own;
+    camera.position.y += (bob + this.dip) * own;
+    camera.position.z -= Math.sin(input.yaw) * waver * own;
+    camera.rotation.set(pitch, input.yaw, this.roll + this.lean * calm * mix(1, 0.6 * this.broom, out));
+    // Just knocked out: for a moment the view sinks toward the ground and
+    // rolls, like falling over; then it's back for spectating.
+    if (since < DEATH_VIEW_MS) {
+      const k = since / DEATH_VIEW_MS;
+      const fall = smooth(k * 3) * (1 - smooth((k - 0.75) * 4)) * (1 - out); // down fast, back up at the end
+      camera.position.y -= fall * 1.3;
+      camera.rotation.z += fall * 0.7;
+      camera.rotation.x += fall * 0.35;
+    }
+
+    // From behind your shoulder.
+    if (out > 0) {
+      focus.copy(this.eye).y -= this.down * 0.8;
+      const behind = this.cam.update(dt, { world: s.world, eye: focus, yaw: input.yaw, pitch, airborne: player.airborne, fighting: s.fighting || player.broom, broom: this.broom, big: this.lift / GIANT_LIFT + this.bulk + 0.6 * this.down });
+      camera.position.lerp(behind, out);
+    } else this.cam.reset();
+
+    // Speed widens the view a little.
+    const rush = calm * (this.broom > 0.5 ? 8 * smooth((speed - 11.5) / 4) : 5 * smooth((speed - 5.2) / 2.6) + 5 * smooth((speed - 10) / 8));
+    this.kick += (rush - this.kick) * easing(rush > this.kick ? 7 : 4.5, dt);
+    const fov = mix(FOV, FOV_THIRD, out) + this.kick;
+    if (Math.abs(fov - camera.fov) > 0.02) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+      this.onFov();
+    }
+
+    if (this.body) this.moveBody(this.body, dt, s, now, out, gone);
+  }
+
+  // Room to be a giant in, under this ceiling (m).
+  private headroom(s: Situation): number {
+    const { x, z } = this.eye;
+    const y = this.eye.y;
+    const roof = s.world.castRay(new RAPIER.Ray({ x, y, z }, { x: 0, y: 1, z: 0 }), GIANT_LIFT + 0.25, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
+    return roof ? Math.max(0, roof.timeOfImpact - 0.25) : GIANT_LIFT;
+  }
+
+  // Your steps, landings, and leaning.
+  private rhythm(dt: number, s: Situation, speed: number): void {
+    const { player, input } = s;
+    const onFoot = !player.airborne && !player.ladder && !player.broom && !player.flying;
+    const walking = onFoot && speed > 0.5;
+    this.stepped = false;
+    if (walking) {
+      const before = Math.floor(this.phase * 2);
+      this.phase += cadence(speed) * dt;
+      this.stepped = Math.floor(this.phase * 2) !== before;
+    }
+    this.stride += ((walking ? 1 : 0) - this.stride) * easing(9, dt);
+    // In third person the sound goes with the feet you see.
+    if (this.body) {
+      const steps = avatarSteps(this.body);
+      if (this.body.visible) this.stepped = walking && steps !== this.steps;
+      this.steps = steps;
+    }
+    // Knees giving on a landing: a spring.
+    if (player.airborne) this.fallSpeed = Math.min(0, player.verticalSpeed);
+    else if (this.wasAir && onFoot) this.dipV -= Math.min(1.9, -this.fallSpeed * 0.16);
+    this.wasAir = player.airborne;
+    for (let left = dt; left > 1e-6; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      this.dipV += (-this.dip * 170 - this.dipV * 19) * h;
+      this.dip += this.dipV * h;
+    }
+    // Leaning a hair into a sidestep, and into turns on a broom.
+    const sideways = player.velocity.x * Math.cos(input.yaw) - player.velocity.z * Math.sin(input.yaw);
+    const turn = dt > 0 ? wrap(input.yaw - this.lastYaw) / dt : 0;
+    const nod = dt > 0 ? (input.pitch - this.lastPitch) / dt : 0;
+    this.lastYaw = input.yaw;
+    this.lastPitch = input.pitch;
+    const lean = onFoot ? clamp(-sideways * 0.0026, -0.0157, 0.0157) : player.broom ? clamp(turn * 0.05, -0.12, 0.12) : 0;
+    this.lean += (lean - this.lean) * easing(player.broom ? 3.5 : 8, dt);
+    // What's in your hands comes along a moment later.
+    this.sway.x += (clamp(turn * 0.011, -0.05, 0.05) - this.sway.x) * easing(11, dt);
+    this.sway.y += (clamp(-nod * 0.009, -0.04, 0.04) - this.sway.y) * easing(11, dt);
+    const calm = controls.motion ? 1 : 0.35;
+    const run = smooth((speed - 4) / 4);
+    const wave = this.phase * Math.PI * 2;
+    this.hands.x = calm * (this.sway.x + Math.sin(wave) * mix(0.011, 0.026, run) * this.stride);
+    this.hands.y = calm * (this.sway.y - Math.abs(Math.cos(wave)) * mix(0.011, 0.026, run) * this.stride + this.dip * 0.5 - (player.airborne ? clamp(player.verticalSpeed * 0.004, -0.03, 0.03) : 0));
+    this.hands.z = calm * run * 0.03 * this.stride;
+    this.hands.tilt = calm * (this.sway.x * 1.6 + Math.sin(wave) * 0.02 * this.stride - this.lean * 1.5);
+  }
+
+  // ---- Your body, in third person ----
+
+  private moveBody(body: THREE.Group, dt: number, s: Situation, now: number, out: number, gone: boolean): void {
+    const { player, input } = s;
+    const { third } = controls;
+    // Too close to the camera (backed into a corner), it would only be in the way.
+    const near = this.camera.position.distanceTo(this.eye);
+    body.visible = !gone && out > 0.3 && near > (body.visible ? 1 : 1.2);
+    if (third && !this.wasThird) this.facing = input.yaw;
+    this.wasThird = third;
+    if (!third && !body.visible) return;
+
+    // Which way it faces.
+    let want = this.facing;
+    let rate = 13;
+    if (player.ladder) want = player.ladder.yaw;
+    else if (s.fighting) [want, rate] = [input.yaw, 60];
+    else if (player.broom || player.flying || now < this.aimUntil) [want, rate] = [input.yaw, 18];
+    else if (input.forward || input.strafe) want = input.yaw + Math.atan2(-input.strafe, input.forward);
+    const most = (rate > 20 ? 40 : 13) * dt;
+    this.facing = wrap(this.facing + clamp(wrap(want - this.facing) * easing(rate, dt), -most, most));
+    // The eyes go where you look, as far as a neck turns; not at all behind it.
+    const away = wrap(input.yaw - this.facing);
+    const turned = smooth((2.3 - Math.abs(away)) / 1);
+    this.glance += (clamp(away, -1.1, 1.1) * turned - this.glance) * easing(9, dt);
+
+    const scale = body.scale.x + ((s.giant ? GIANT.scale : 1) - body.scale.x) * easing(9, dt);
+    body.scale.setScalar(scale);
+    body.position.copy(this.at);
+    body.position.y += (scale - 1) * TALL;
+    body.rotation.y = this.facing;
+    if (this.diedAt === null) {
+      setAvatarBroom(body, player.broom);
+      setAvatarWeapon(body, s.weapon);
+    }
+    const v = player.velocity;
+    animateAvatar(body, now, {
+      vx: v.x,
+      vy: v.y,
+      vz: v.z,
+      pitch: input.pitch * turned,
+      glance: this.glance,
+      crouch: player.crouched,
+      air: player.airborne,
+      ladder: player.ladder !== null,
+      broom: player.broom,
+      floor: s.ground,
+    });
+  }
+}

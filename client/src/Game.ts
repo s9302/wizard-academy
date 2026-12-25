@@ -9,6 +9,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { CROUCH_DROP, EYE_HEIGHT, GRAVITY, NET_INTERVAL_MS, TAG_RANGE } from "../../shared/src/constants.ts";
+import { controls, setControls } from "./controls.ts";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
@@ -23,7 +24,7 @@ import { buildLevel, type CheckpointMarkers } from "./levels/buildLevel.ts";
 import { SPELLS } from "../../shared/src/combat.ts";
 import { chapterForTrial } from "../../shared/src/story.ts";
 import { unlocksAtLevel, unlocksFor } from "../../shared/src/unlocks.ts";
-import { DRAGON, GIANT, GLIDE } from "../../shared/src/abilities.ts";
+import { DRAGON, GLIDE } from "../../shared/src/abilities.ts";
 import { HubPanel, type PanelProfile } from "./hub/HubPanel.ts";
 import { Portals } from "./levels/Portals.ts";
 import { StoryCard } from "./StoryCard.ts";
@@ -41,14 +42,14 @@ import { Net } from "./Net.ts";
 import { ParkourHud } from "./ParkourHud.ts";
 import { PlayerController } from "./PlayerController.ts";
 import { RemotePlayers } from "./RemotePlayers.ts";
-import { Royale, rockModel } from "./royale/Royale.ts";
+import { Royale } from "./royale/Royale.ts";
 import { BOSSES } from "../../shared/src/bosses.ts";
 import { BossView } from "./bosses/BossView.ts";
 import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
-import { animateAvatar, createAvatar, setAvatarBroom, dieAvatar, disguiseAvatar, disposeAvatar, reviveAvatar, setAvatarLook, setAvatarWeapon } from "./Avatar.ts";
-
-const DEATH_VIEW_MS = 1800; // how long your own fall takes before spectating
+import { createAvatar } from "./Avatar.ts";
+import type { Ground } from "./motion/avatarMotion.ts";
+import { View } from "./View.ts";
 import { lookOf } from "../../shared/src/unlocks.ts";
 import { sound } from "./audio/Sound.ts";
 import { moodFor } from "./audio/tracks.ts";
@@ -75,7 +76,7 @@ const HELP: Record<string, string> = {
   ditchquid: "Look to steer \u00b7 Space up \u00b7 C down \u00b7 Click throw (or jinx without the ball)",
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
-const STEP_EVERY = 2.1; // meters walked per footstep sound
+const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
 const GRASS_STEPS = ["stepGrass0", "stepGrass1", "stepGrass2", "stepGrass3"] as const;
 
@@ -111,17 +112,11 @@ export class Game {
   private myTeam: 0 | 1 | null = null;
   private npcs: Npcs | null = null;
   private talkHint: HTMLElement | null = null;
-  // Third person (V): your own body, and a camera over your shoulder.
-  private thirdPerson = false;
-  private selfAvatar: THREE.Group | null = null;
+  private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
   private giantUntil = 0; // your own Giant Form
-  private rockOn = false; // your own Rock Disguise
   private spinUntil = 0; // caught in a tornado: the view turns on its own
-  private deathAt = -Infinity; // knocked out: the view drops and tilts, then you spectate
-  private selfLast = new THREE.Vector3();
-  private selfSpeed = 0;
-  private camDistance = 3.4;
+  private clickedAt = -Infinity;
   private sunOffset = new THREE.Vector3();
   private world!: RAPIER.World;
   // Everything that belongs to the current level (blocks, sky, grass), so
@@ -211,6 +206,7 @@ export class Game {
     this.setupScene();
 
     this.loadLevel(level);
+    this.view = new View(this.scene, this.camera, () => this.particleSystem.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov));
     if (level.portals) this.portals = new Portals(this.scene, level.portals, this.profile.bestTimes);
     this.remotes = new RemotePlayers(this.scene, this.clock);
     if (room.mode === "parkour" && level.course) {
@@ -254,18 +250,7 @@ export class Game {
         onGiant: (ms) => (this.giantUntil = performance.now() + ms),
         onSpin: (ms) => (this.spinUntil = performance.now() + ms),
         onMultiJump: (seconds, jumps) => this.player.multiJump(seconds, jumps),
-        onRock: (on) => {
-          this.rockOn = on;
-          if (this.selfAvatar) disguiseAvatar(this.selfAvatar, on ? rockModel() : null);
-        },
-        onDeath: () => {
-          this.deathAt = performance.now();
-          if (this.selfAvatar) dieAvatar(this.selfAvatar);
-        },
-        onRevive: () => {
-          this.deathAt = -Infinity;
-          if (this.selfAvatar) reviveAvatar(this.selfAvatar);
-        },
+        self: this.view,
         selfClone: () => createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin),
         unlocked: () => unlocksFor(this.profile),
         onArena: (id) => {
@@ -487,6 +472,8 @@ export class Game {
         this.player.teleport(...msg.spawn);
         this.input.yaw = msg.yaw ?? this.level.spawnYaw ?? 0;
         this.input.pitch = 0;
+        this.view.dress(createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin, { nameTag: false }));
+        this.view.teleported(this.input.yaw);
         if (this.story) this.story.intro(chapterForTrial(this.room.id)!);
         for (const info of msg.players) {
           this.remotes.add(info, msg.time);
@@ -510,7 +497,10 @@ export class Game {
       case "teleport":
         this.teleportCount = msg.tp;
         this.player.teleport(...msg.p);
-        if (msg.yaw !== undefined) this.input.yaw = msg.yaw;
+        if (msg.yaw !== undefined) {
+          this.input.yaw = msg.yaw;
+          this.view.teleported(msg.yaw);
+        }
         this.respawnRequestedAt = null;
         break;
       case "warp":
@@ -589,6 +579,7 @@ export class Game {
       case "chasers":
         if (msg.ids.includes(this.myId) && !this.chase?.isChaser) sound.fx("sting");
         this.remotes.setChasers(msg.ids, this.room.mode === "tag" ? "it" : "cursed");
+        this.view.setStatus(!msg.ids.includes(this.myId) ? "runner" : this.room.mode === "tag" ? "it" : "cursed");
         this.chase?.chasers(msg.ids, this.myId, this.remotes.count + 1);
         break;
       case "tagged": {
@@ -621,7 +612,7 @@ export class Game {
         {
           const { t: _t, ...saved } = msg;
           this.profile.loadout = saved;
-          if (this.selfAvatar) setAvatarLook(this.selfAvatar, this.myId, lookOf(saved));
+          this.view.setLook(this.myId, lookOf(saved));
         }
         this.hubPanel?.update(this.profile);
         this.onProfile(this.profile);
@@ -646,6 +637,7 @@ export class Game {
       if (ms > 0) sound.fx("stealth", { at });
       if (mine) {
         this.chase.cloaked(ms > 0);
+        this.view.vanish(ms > 0);
         if (ms > 0) this.addFeed("You're invisible! Tagging someone gives you away.");
       } else this.remotes.setVisible(id, ms === 0);
       return;
@@ -656,6 +648,7 @@ export class Game {
       this.remotes.glow(id, color, ms);
       return;
     }
+    this.view.glow(color, ms);
     if (kind === "haste") {
       this.chaseHasteUntil = performance.now() + ms;
       this.player.speedMul = POWERUPS.haste.speed;
@@ -720,7 +713,9 @@ export class Game {
     const extra = [HELP[this.room.mode], this.brooms ? "B broom" : "", this.player.perks.dash ? "Q dash" : "", this.profile.isAdmin ? "F fly" : ""].filter(Boolean);
     const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "Esc pause"].join(" \u00b7 ");
     document.getElementById("help")!.textContent = help;
-    document.getElementById("pause-help")!.textContent = help;
+    // (The pause panel has room for the rest.)
+    const more = this.royale ? "Hold click to keep attacking \u00b7 V third person: X other shoulder" : "V third person: X other shoulder, mouse wheel closer or farther";
+    document.getElementById("pause-help")!.textContent = `${help} \u00b7 ${more}`;
     if (this.perkEl) {
       const names = [this.player.perks.doubleJump ? "Double Jump" : "", this.player.perks.dash ? "Q Blink Dash" : ""].filter(Boolean);
       this.perkEl.textContent = names.join(" \u00b7 ");
@@ -817,7 +812,7 @@ export class Game {
     particles.set(null);
     this.hubPanel?.close();
     this.remotes.clear();
-    if (this.selfAvatar) disposeAvatar(this.selfAvatar);
+    this.view.dispose();
     this.scene.traverse((obj) => {
       if (obj instanceof THREE.Mesh) {
         obj.geometry.dispose();
@@ -888,95 +883,87 @@ export class Game {
     this.addFeed("A portal home has opened. Walk through it to return to the Academy.");
   }
 
-  // ---- Third person ----
+  // ---- What you see ----
 
-  private setThirdPerson(on: boolean): void {
-    this.thirdPerson = on;
-    if (on && !this.selfAvatar) {
-      this.selfAvatar = createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin, { nameTag: false });
-      if (this.rockOn) disguiseAvatar(this.selfAvatar, rockModel());
-      this.scene.add(this.selfAvatar);
+  // V: first or third person. X: the other shoulder. The mouse wheel moves the
+  // third-person camera closer or farther (in the arena it swaps hands).
+  private changeView(): void {
+    if (this.input.consumeView()) {
+      setControls({ third: !controls.third });
+      this.addFeed(controls.third ? "Third person (V to switch back)" : "First person");
     }
-    if (this.selfAvatar) this.selfAvatar.visible = on;
-    this.royale?.setThirdPerson(on);
-    this.addFeed(on ? "Third person (V to switch back)" : "First person");
+    if (this.input.consumeShoulder() && controls.third) setControls({ shoulder: controls.shoulder === 1 ? -1 : 1 });
+    const zoom = this.input.consumeZoom();
+    if (zoom && controls.third && !this.royale) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
   }
 
-  // Your body follows you; the camera pulls back behind your shoulder,
-  // stopping short of any wall in the way.
-  private updateSelf(pos: THREE.Vector3, dt: number): void {
-    if (!this.thirdPerson || !this.selfAvatar) return;
-    const a = this.selfAvatar;
-    a.position.copy(pos);
-    a.rotation.y = this.input.yaw;
-    const moved = Math.hypot(pos.x - this.selfLast.x, pos.z - this.selfLast.z);
-    this.selfLast.copy(pos);
-    const speed = dt > 0 && moved / dt < 30 ? moved / dt : 0;
-    this.selfSpeed += (speed - this.selfSpeed) * Math.min(1, dt * 10);
-    setAvatarBroom(a, this.player.broom);
-    const v = this.player.velocity;
-    animateAvatar(a, performance.now(), { vx: v.x, vy: v.y, vz: v.z, pitch: this.input.pitch, crouch: this.player.crouched, air: this.player.airborne, ladder: this.player.ladder !== null, broom: this.player.broom });
-    const scale = performance.now() < this.giantUntil ? GIANT.scale : 1;
-    a.scale.setScalar(a.scale.x + (scale - a.scale.x) * 0.15);
-    a.position.y += (a.scale.x - 1) * 0.9;
-    setAvatarWeapon(a, this.royale ? this.royale.currentWeapon : null);
-
-    const eye = this.camera.position.clone();
-    const back = new THREE.Vector3(0, 0, 1).applyEuler(this.camera.rotation); // behind the view
-    const right = new THREE.Vector3(1, 0, 0).applyEuler(this.camera.rotation);
-    const want = back.multiplyScalar(this.camDistance).add(right.multiplyScalar(0.55)).add(new THREE.Vector3(0, 0.25, 0));
-    const len = want.length();
-    const dir = want.clone().divideScalar(len);
-    const handle = this.player.colliderHandle;
-    const hit = this.world.castRay(new RAPIER.Ray(eye, dir), len, true, undefined, undefined, undefined, undefined, (c) => c.handle !== handle);
-    const dist = hit ? Math.max(0.3, hit.timeOfImpact - 0.25) : len;
-    this.camera.position.addScaledVector(dir, dist);
+  // The camera, and your own body in third person.
+  private updateSelf(dt: number): void {
+    const now = performance.now();
+    this.view.update(dt, {
+      world: this.world,
+      player: this.player,
+      input: this.input,
+      alpha: this.accumulator / FIXED_DT,
+      fighting: this.royale !== null,
+      weapon: this.royale?.currentWeapon ?? null,
+      upsideDown: now < this.invertUntil,
+      giant: now < this.giantUntil,
+      ground: this.ground,
+    });
+    this.royale?.setThirdPerson(this.view.outside);
   }
+
+  // The floor's height under a point (feet stand on it).
+  private groundRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+  private ground: Ground = (x, y, z, up = 0.6, down = 0.6) => {
+    this.groundRay.origin = { x, y: y + up, z };
+    const hit = this.world.castRay(this.groundRay, up + down, false, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
+    return hit ? y + up - hit.timeOfImpact : null;
+  };
 
   // Your eyes above your position (lower while crouching, eased).
   private eyeHeight(): number {
     return EYE_HEIGHT - this.player.crouchBlend * CROUCH_DROP;
   }
 
-  // Where spells and attacks come from (your eyes) and go (where the
-  // crosshair points: in third person, toward what the camera's ray hits).
   // Where you're aiming from (your eyes), which way, and the point your
-  // crosshair is on: the first wall, floor or person along the camera's line
-  // (ground-aimed abilities land under it). In third person the camera is
-  // behind your shoulder, so the direction is from your eyes to that point.
+  // crosshair is on: the first wall, floor, person or monster along the
+  // camera's line (ground-aimed abilities land under it). In third person the
+  // camera is behind your shoulder, so the direction is from your eyes to that
+  // point.
   private aim(): { origin: THREE.Vector3; dir: THREE.Vector3; at: THREE.Vector3 } {
     const camDir = this.camera.getWorldDirection(new THREE.Vector3());
     const p = this.player.interpolate(this.accumulator / FIXED_DT);
     const origin = new THREE.Vector3(p.x, p.y + this.eyeHeight(), p.z);
-    const handle = this.player.colliderHandle;
-    const hit = this.world.castRay(new RAPIER.Ray(this.camera.position, camDir), 120, true, undefined, undefined, undefined, undefined, (c) => c.handle !== handle);
-    // Up to the first wall, or the first person in the way if that's nearer.
-    const wall = hit ? hit.timeOfImpact : 120;
-    const at = this.camera.position.clone().addScaledVector(camDir, Math.min(wall, this.remotes.firstAlong(this.camera.position, camDir, wall) ?? wall));
-    if (!this.thirdPerson) return { origin, dir: camDir, at };
-    const dir = at.clone().sub(origin);
-    // Something between you and the camera: aim straight ahead instead.
-    if (dir.dot(camDir) <= 0.1) return { origin, dir: camDir, at };
-    return { origin, dir: dir.normalize(), at };
+    // Start level with you: what's between you and the camera doesn't count.
+    const from = this.camera.position.clone();
+    const aside = from.distanceTo(origin) > 0.4; // (not just the bob of your steps)
+    if (aside) from.addScaledVector(camDir, Math.max(0, origin.clone().sub(from).dot(camDir)));
+    const range = 120;
+    let far = this.world.castRay(new RAPIER.Ray(from, camDir), range, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC)?.timeOfImpact ?? range;
+    for (const bodies of [this.remotes, this.royale, this.bossView, this.trial]) far = Math.min(far, bodies?.firstAlong(from, camDir, far) ?? far);
+    const at = from.addScaledVector(camDir, far);
+    // (Something right in front of you would turn the shot sideways.)
+    const dir = aside && far > 0.6 ? at.clone().sub(origin).normalize() : camDir;
+    return { origin, dir, at };
   }
 
   // Footsteps, jumps and landings: only your own (others' would be noise).
-  private stepDistance = 0;
   private movementSounds(dt: number): void {
     const e = this.player.events;
     const dir = this.camera.getWorldDirection(this.tmpDir);
-    const p = this.camera.position;
+    const p = this.view.eye;
     sound.listen(p.x, p.y, p.z, dir.x, dir.y, dir.z);
     if (e.jumped) sound.fx("jump", { volume: 0.6 });
     if (e.dashed) sound.fx("blink", { volume: 0.6 });
     if (e.landed > 6) sound.play("softHeavy", { volume: Math.min(1, e.landed / 18) });
     else if (e.landed > 3) sound.play([...STEPS], { volume: 0.5 });
-    this.stepDistance += e.walked;
-    if (this.stepDistance > STEP_EVERY) {
-      this.stepDistance = 0;
+    if (this.view.stepped) {
+      const v = this.player.velocity;
       const f = this.player.position;
       const grassy = onGrass(this.level, f.x, f.y - 0.9, f.z);
-      sound.play([...(grassy ? GRASS_STEPS : STEPS)], { volume: 0.35 });
+      sound.play([...(grassy ? GRASS_STEPS : STEPS)], { volume: Math.min(0.42, 0.16 + 0.028 * Math.hypot(v.x, v.z)) });
     }
     if (e.padded) {
       sound.fx("charge", { volume: 0.6, rate: 1.4 });
@@ -1037,21 +1024,33 @@ export class Game {
     const target = this.tagTarget();
     this.crosshairEl.classList.toggle("target", target !== null);
     const clicked = this.input.consumeClick();
+    if (clicked) {
+      this.clickedAt = now;
+      this.view.aimed();
+    }
     if (clicked && target !== null) this.net.send({ t: "tag", target });
     // Battle royale: click casts a bolt, right-click a fireball, from your eyes
     // along where you're looking.
     const rightClicked = this.input.consumeRightClick();
     if (this.trial && clicked) {
       const { origin, dir } = this.aim();
-      this.trial.attack(origin, dir, this.player.position);
+      if (this.trial.attack(origin, dir, this.player.position)) this.view.swing();
     }
     if (this.dq && clicked) {
       const { origin, dir } = this.aim();
-      this.dq.click(origin, dir);
+      if (this.dq.click(origin, dir)) this.view.swing();
     }
-    if (this.royale && (clicked || rightClicked)) {
+    // Clicked a moment too early, or holding the button down: attack as soon
+    // as you can again.
+    const early = now - this.clickedAt < CLICK_KEEPS_MS;
+    if (this.royale && (early || this.input.attacking) && this.royale.ready(!early)) {
       const { origin, dir } = this.aim();
-      this.royale.attack(clicked ? "primary" : "fireball", origin, dir);
+      this.royale.attack("primary", origin, dir);
+      this.clickedAt = -Infinity;
+    }
+    if (this.royale && rightClicked) {
+      const { origin, dir } = this.aim();
+      this.royale.attack("fireball", origin, dir);
     }
 
     // Fell off the level: freeze and ask the server to respawn us (retrying
@@ -1073,22 +1072,9 @@ export class Game {
     // Camera follows the interpolated player position.
     const alpha = this.accumulator / FIXED_DT;
     const pos = this.player.interpolate(alpha);
-    this.camera.position.set(pos.x, pos.y + this.player.stepLag(alpha) + this.eyeHeight(), pos.z);
     if (performance.now() < this.spinUntil) this.input.yaw += 9 * dt;
-    this.camera.rotation.set(this.input.pitch, this.input.yaw, performance.now() < this.invertUntil ? Math.PI : 0);
-    if (performance.now() < this.giantUntil) this.camera.position.y += 1.1; // see over things
-    // Just knocked out: for a moment the view sinks toward the ground and
-    // rolls, like falling over; then it's back for spectating.
-    const sinceDeath = performance.now() - this.deathAt;
-    if (sinceDeath < DEATH_VIEW_MS) {
-      const k = sinceDeath / DEATH_VIEW_MS;
-      const fall = Math.min(1, k * 3) * (1 - Math.max(0, (k - 0.75) * 4)); // down fast, back up at the end
-      this.camera.position.y -= fall * 1.3;
-      this.camera.rotation.z += fall * 0.7;
-      this.camera.rotation.x += fall * 0.35;
-    }
-    if (this.input.consumeView()) this.setThirdPerson(!this.thirdPerson);
-    this.updateSelf(pos, dt);
+    this.changeView();
+    this.updateSelf(dt);
     this.sun.target.position.copy(pos);
     if (ultra()) this.snapSun();
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
@@ -1101,7 +1087,7 @@ export class Game {
       this.sendTimer %= NET_INTERVAL_MS;
       // (What this frame shows, and when: see server/src/MoveTimer.ts.)
       const position: Vec3 = [round(pos.x), round(pos.y + this.player.stepLag(alpha)), round(pos.z)];
-      const move: MoveMsg = { t: "move", p: position, ry: round(wrapAngle(this.input.yaw)), tp: this.teleportCount, ct: Math.round(now * 10) / 10 };
+      const move: MoveMsg = { t: "move", p: position, ry: round(wrapAngle(this.view.yaw(this.input, this.royale !== null))), tp: this.teleportCount, ct: Math.round(now * 10) / 10 };
       if (this.player.crouched) move.c = true;
       if (this.player.broom) move.b = true;
       if (this.player.airborne) move.a = true;
@@ -1111,10 +1097,10 @@ export class Game {
       this.net.send(move);
     }
 
-    this.remotes.update();
+    this.remotes.update(this.camera.position, this.ground, this.player.ladders);
     this.markers.update(now / 1000);
     this.portals?.update(now / 1000);
-    this.royale?.update(now / 1000, this.player.position, this.clock.now(), this.input.forward !== 0 || this.input.strafe !== 0);
+    this.royale?.update(now / 1000, this.player.position, this.clock.now(), this.view.hands);
     this.animateConjured();
     // 1 / 2 / mouse wheel: switch hands (battle royale).
     const hand = this.input.consumeHand();
@@ -1148,7 +1134,7 @@ export class Game {
     this.ctfView?.update(now / 1000);
     this.npcs?.update(now / 1000, dt, this.player.position);
     this.chasePickups?.update(now / 1000);
-    this.dq?.update(now, this.camera);
+    this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);
     this.particleSystem.update(dt);
     if (this.postfx) this.postfx.render(dt);

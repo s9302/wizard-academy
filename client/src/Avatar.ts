@@ -18,7 +18,7 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { type Accessory, type Face, type Feature, HAIR_COLOR_VALUES, type Hair, type Outfit, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
-import { bowDraw, type Dangle, type Extras, Motion, type Moves } from "./motion/avatarMotion.ts";
+import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
 import { FOREARM, HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
 import { disposeWeapon, makeWeapon, setBowDraw } from "./royale/WeaponModels.ts";
@@ -665,11 +665,14 @@ const STATUS_LOOK = {
 const CURSED_BODY = new THREE.Color("#3c5a2e");
 
 // The parts other functions change, kept on the group's userData.
+type Fell = { at: THREE.Vector3; yaw: number; speed: number; last: number }; // (speed: falling, m/s)
+
 type AvatarParts = {
   rig: Joints;
   extras: Extras;
   motion: Motion;
   fellFrom: THREE.Quaternion[]; // the pose they died in: every joint, then the body's position
+  fell: Fell | null; // and where
   bodyMat: THREE.MeshLambertMaterial; // the outfit's main color
   allMats: THREE.MeshLambertMaterial[]; // flashed red when hit
   hatMats: THREE.MeshLambertMaterial[]; // recolored for "It" and the cursed
@@ -952,6 +955,7 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
     extras: { gripL: new THREE.Group(), gripR: new THREE.Group(), shield: new THREE.Group(), skirts: [], dangles: [] },
     motion: new Motion(),
     fellFrom: [],
+    fell: null,
     bodyMat: flat("#888888"),
     allMats: [],
     hatMats: [],
@@ -1045,6 +1049,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   });
   setAvatarStatus(group, parts.status);
   if (oldWeapon) setAvatarWeapon(group, oldWeapon);
+  if ((group.userData.opacity ?? 1) < 1) fadeAvatar(group, group.userData.opacity as number);
 }
 
 // ---- Battle royale: the weapon in hand ----
@@ -1080,6 +1085,8 @@ export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): vo
     if (weapon === "staff") model.position.set(0, -0.2, 0); // held above its middle
     extras.gripR.add(model);
   }
+  const opacity = group.userData.opacity as number | undefined;
+  if (opacity !== undefined && opacity < 1) fadeAvatar(group, opacity);
 }
 
 // Show a different body (Dragon Form, Rock Disguise): hides the player's own
@@ -1128,7 +1135,25 @@ export function dieAvatar(group: THREE.Group): void {
   // The pose they were in: the fall starts from there.
   parts.fellFrom = Object.values(parts.rig).map((o) => o.quaternion.clone());
   parts.fellFrom.push(new THREE.Quaternion(...parts.rig.body.position.toArray()));
+  parts.fell = { at: group.position.clone(), yaw: group.rotation.y, speed: 0, last: group.userData.diedAt as number };
 }
+
+// The body stays where it fell, wherever its wizard looks around from now.
+// Knocked out in mid-air, it still drops to the ground.
+function settle(group: THREE.Group, fell: Fell, now: number, ground: Ground | undefined): void {
+  const dt = Math.max(0, Math.min(0.1, (now - fell.last) / 1000));
+  fell.last = now;
+  const tall = TOP * group.scale.x;
+  const floor = ground?.(fell.at.x, fell.at.y - tall, fell.at.z, 0.5, 40) ?? null;
+  if (floor !== null && fell.at.y > floor + tall) {
+    fell.speed += 20 * dt;
+    fell.at.y = Math.max(floor + tall, fell.at.y - fell.speed * dt);
+  }
+  group.position.copy(fell.at);
+  group.rotation.y = fell.yaw;
+}
+
+export const isDead = (group: THREE.Group): boolean => group.userData.diedAt !== undefined;
 
 export function reviveAvatar(group: THREE.Group): void {
   if (group.userData.diedAt === undefined) return;
@@ -1179,6 +1204,11 @@ function animateDeath(rig: Joints, ms: number, forward: boolean, from: THREE.Qua
 const tmpQ = new THREE.Quaternion();
 const tmpV = new THREE.Vector3();
 
+// How many times a foot has come down (for the sound of it).
+export function avatarSteps(group: THREE.Group): number {
+  return (group.userData.parts as AvatarParts).motion.steps;
+}
+
 // Attack with what's in hand (or cast a spell with none).
 export function swingAvatar(group: THREE.Group): void {
   (group.userData.parts as AvatarParts).motion.attack((group.userData.weapon as WeaponId | null | undefined) ?? null, performance.now());
@@ -1218,6 +1248,7 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
   const broom = group.userData.broom as THREE.Group | undefined;
   if (group.userData.diedAt !== undefined) {
     if (broom) broom.visible = false;
+    if (parts.fell) settle(group, parts.fell, now, moves.floor);
     animateDeath(parts.rig, now - group.userData.diedAt, !!group.userData.fallsForward, parts.fellFrom);
     parts.motion.limp(parts.rig, parts.extras, now);
     return;
@@ -1251,6 +1282,20 @@ export function chillAvatar(group: THREE.Group, ms: number): void {
   setEmissive(parts, "#3a8fb0");
   window.clearTimeout(group.userData.chillTimer);
   group.userData.chillTimer = window.setTimeout(() => setEmissive(parts, "#000000"), ms);
+}
+
+// See-through (1: solid again): yourself, while nobody else sees you.
+export function fadeAvatar(group: THREE.Group, opacity: number): void {
+  const { rig } = group.userData.parts as AvatarParts;
+  group.userData.opacity = opacity;
+  rig.body.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    for (const m of [o.material].flat() as THREE.Material[]) {
+      if (m.transparent !== opacity < 1) m.needsUpdate = true;
+      m.transparent = opacity < 1;
+      m.opacity = opacity;
+    }
+  });
 }
 
 function setEmissive(parts: AvatarParts, color: string): void {

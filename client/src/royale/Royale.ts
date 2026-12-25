@@ -42,6 +42,7 @@ import { glowMat } from "../bosses/BossView.ts";
 import { isMonsterId } from "../../../shared/src/monsters.ts";
 import { sound } from "../audio/Sound.ts";
 import type { SynthId } from "../audio/synth.ts";
+import type { Hands, View } from "../View.ts";
 
 // The sound of casting each spell (and loosing an arrow).
 const CAST_SOUND: Record<SpellId, SynthId> = { bolt: "bolt", frost: "frost", spark: "spark", fireball: "fireball", arrow: "arrow", holy: "spark", thorn: "arrow", ember: "fireball", hex: "frost", flame: "fireball", knife: "swing" };
@@ -69,10 +70,9 @@ export type RoyaleHooks = {
   onInvert: (ms: number) => void; // the world upside down
   onGiant: (ms: number) => void; // your own Giant Form (third-person body)
   onSpin: (ms: number) => void; // caught in a tornado: the view whirls
-  onRock: (on: boolean) => void; // your own Rock Disguise (third-person body)
   onMultiJump: (seconds: number, jumps: number) => void; // Cloud Boots (a powerup)
-  onDeath: () => void; // you're out: the view drops
-  onRevive: () => void; // back in for a new round
+  // Your own body, for third person: what others see happen to you.
+  self: Pick<View, "swing" | "flash" | "glow" | "chill" | "disguise" | "vanish" | "die" | "revive">;
   selfClone: () => THREE.Group; // an avatar of you (your Mirror Images)
   unlocked: () => Set<string>;
 };
@@ -178,7 +178,12 @@ export class Royale {
   private thirdPerson = false;
   setThirdPerson(on: boolean): void {
     this.thirdPerson = on;
-    this.viewmodel.setVisible(!on && (this.state !== "playing" || this.alive.has(this.hooks.myId())));
+    this.showHands();
+  }
+
+  // Your hands in front of you: not in third person, nor when you're out.
+  private showHands(): void {
+    this.viewmodel.setVisible(!this.thirdPerson && (this.state !== "playing" || this.alive.has(this.hooks.myId())));
   }
 
   private get weapon(): WeaponId {
@@ -236,7 +241,7 @@ export class Royale {
           for (const id of this.alive) {
             if (next.has(id)) continue;
             if (id === me) {
-              this.hooks.onDeath();
+              this.hooks.self.die();
               continue;
             }
             this.remotes.die(id);
@@ -251,14 +256,14 @@ export class Royale {
         // Back in (a new round): stand up.
         for (const id of next) {
           if (this.alive.has(id)) continue;
-          if (id === me) this.hooks.onRevive();
+          if (id === me) this.hooks.self.revive();
           else this.remotes.revive(id);
           this.dyingUntil.delete(id);
         }
         this.alive = next;
         this.hud.alive(msg.ids.length, this.alive.has(me));
         this.showTeams();
-        this.viewmodel.setVisible(!this.thirdPerson && (this.state !== "playing" || this.alive.has(me)));
+        this.showHands();
         this.refreshVisibility();
         return true;
       }
@@ -380,7 +385,7 @@ export class Royale {
       case "slowed":
         sound.play("glass", { at: msg.id === me ? null : this.remotes.positionOf(msg.id), volume: 0.6 });
         if (msg.id === me) this.hooks.onSlowed(msg.ms);
-        else this.remotes.chill(msg.id, msg.ms);
+        this.chill(msg.id, msg.ms);
         return true;
       case "spellEnd":
         this.impactSound(msg.id, msg.p, msg.hit, me);
@@ -460,7 +465,10 @@ export class Royale {
     else if (hp > prev.hp) sound.play("confirm", { volume: 0.6 });
     else if (lost > 0) {
       if (this.inStorm && lost <= 30) sound.fx("thunder", { volume: 0.7 });
-      else sound.play(["punchHeavy0", "punchHeavy1"], { volume: 0.8 });
+      else {
+        sound.play(["punchHeavy0", "punchHeavy1"], { volume: 0.8 });
+        this.hooks.self.flash();
+      }
     }
   }
 
@@ -476,13 +484,30 @@ export class Royale {
       if (from) this.spells.puff(from);
       if (to) this.spells.puff(to);
     } else if (kind === "stealth") {
-      if (mine) this.hud.stealthed(ms > 0);
-      else this.remotes.setVisible(id, ms === 0 && (this.state !== "playing" || this.alive.has(id)));
-    } else if (kind === "fortify" && !mine) {
-      this.remotes.glow(id, "#c9a227", ms);
+      if (mine) {
+        this.stealthed = ms > 0;
+        this.hud.stealthed(ms > 0);
+        this.hooks.self.vanish(ms > 0);
+      } else this.remotes.setVisible(id, ms === 0 && (this.state !== "playing" || this.alive.has(id)));
+    } else if (kind === "fortify") {
+      this.glow(id, "#c9a227", ms);
     }
     if (mine && kind === "fortify") this.hud.callout("Fortified!");
     this.masteryEffect(mine, id, kind, ms, at, from, to);
+  }
+
+  // On someone's body, yours included.
+  private glow(id: number, color: string, ms: number): void {
+    if (id === this.hooks.myId()) this.hooks.self.glow(color, ms);
+    else this.remotes.glow(id, color, ms);
+  }
+  private chill(id: number, ms: number): void {
+    if (id === this.hooks.myId()) this.hooks.self.chill(ms);
+    else this.remotes.chill(id, ms);
+  }
+  private disguise(id: number, model: THREE.Object3D | null, hideTags = false): void {
+    if (id === this.hooks.myId()) this.hooks.self.disguise(model);
+    else this.remotes.disguise(id, model, hideTags);
   }
 
   private weaponOf(id: number): WeaponId | null {
@@ -528,10 +553,8 @@ export class Royale {
     const color = { haste: "#ffe14a", quadjump: "#dff3ff", fury: "#ff3b3b" }[kind];
     sound.fx(kind === "fury" ? "fortify" : "blink", { at: mine ? null : where, rate: kind === "haste" ? 1.5 : 1.1 });
     if (where) particles.emit({ at: where, count: 35, color, color2: "#ffffff", speed: 3, up: 2, life: 0.7, size: 0.18 });
-    if (!mine) {
-      this.remotes.glow(id, color, ms);
-      return;
-    }
+    this.glow(id, color, ms);
+    if (!mine) return;
     if (kind === "haste") this.boost("haste", ms);
     if (kind === "quadjump") this.hooks.onMultiJump(ms / 1000, POWERUPS.quadjump.jumps);
     this.hud.callout(kind === "haste" ? "Haste!" : kind === "quadjump" ? "Cloud Boots! Jump four times in a row" : "Fury! You hit harder");
@@ -548,7 +571,7 @@ export class Royale {
       this.boosts.rock = this.rockUntil;
       this.applySpeed();
       this.viewmodel.setHidden(ms > 0 || performance.now() < this.dragonUntil);
-      this.hooks.onRock(ms > 0);
+      this.disguise(id, ms > 0 ? rockModel() : null);
       if (ms > 0) {
         this.hud.callout("You're a rock! Attack or use E/R to turn back");
         setTimeout(() => {
@@ -563,7 +586,7 @@ export class Royale {
     } else if (this.rocks.delete(id)) this.remotes.disguise(id, null);
   }
 
-  // Dragon Form: until when you're one, and who else is (their dragon bodies).
+  // Dragon Form: until when you're one, and everyone's dragon bodies.
   private dragonUntil = 0;
   private dragons = new Map<number, { wings: THREE.Object3D[]; until: number }>();
 
@@ -596,7 +619,8 @@ export class Royale {
           this.boost("frozen", ms);
           this.hooks.onFreeze(ms / 1000);
           this.hud.callout("Frozen solid!");
-        } else this.remotes.chill(id, ms);
+        }
+        this.chill(id, ms);
         if (where) particles.emit({ at: where, count: 25, color: "#e6fbff", color2: "#8fe3ff", speed: 1.5, life: 0.8, size: 0.2 });
         return true;
       case "frostnova":
@@ -632,14 +656,15 @@ export class Royale {
       case "rally":
         sound.fx("fortify", { at, rate: 0.8 });
         if (mine) this.hud.callout("Rallied! Less damage for a while");
-        else this.remotes.glow(id, "#ffcf5a", ms);
+        this.glow(id, "#ffcf5a", ms);
         return true;
       case "ascend":
         sound.fx("levelUp", { at, rate: 0.7 });
         if (mine) {
           this.boost("ascend", ms);
           this.hud.callout("Transcendence!");
-        } else this.remotes.glow(id, "#fff2a8", ms);
+        }
+        this.glow(id, "#fff2a8", ms);
         if (where) particles.emit({ at: where, count: 60, color: "#fff6c8", color2: "#bff5ff", speed: 3, up: 3, life: 1, size: 0.2 });
         return true;
       case "rock":
@@ -662,12 +687,11 @@ export class Royale {
           setTimeout(() => {
             if (performance.now() >= this.dragonUntil - 50) this.viewmodel.setHidden(false);
           }, ms + 20);
-        } else {
-          const { body, wings } = monsterModel("dragon");
-          body.scale.setScalar(0.85);
-          this.remotes.disguise(id, body);
-          this.dragons.set(id, { wings, until: performance.now() + ms });
         }
+        const { body, wings } = monsterModel("dragon");
+        body.scale.setScalar(0.85);
+        this.disguise(id, body);
+        this.dragons.set(id, { wings, until: performance.now() + ms });
         return true;
       }
     }
@@ -692,7 +716,8 @@ export class Royale {
       if (mine) {
         this.hooks.onInvert(ms);
         this.hud.callout("Cursed!");
-      } else this.remotes.glow(id, "#b48cff", ms);
+      }
+      this.glow(id, "#b48cff", ms);
     } else if (kind === "giant") {
       sound.fx("fortify", { at, rate: 0.5 });
       sound.fx("rumble", { at });
@@ -709,7 +734,8 @@ export class Royale {
       if (mine && ms > 0) {
         this.boost("windstep", ms);
         this.hud.callout("Windstep!");
-      } else if (!mine) this.remotes.glow(id, "#bff5ff", ms);
+      }
+      this.glow(id, "#bff5ff", ms);
       if (where) particles.emit({ at: where, count: 20, color: "#e6fbff", speed: 2.5, up: 0.5, life: 0.5, size: 0.15 });
     } else if (kind === "glide") {
       sound.fx("blink", { at, rate: 0.7 });
@@ -745,7 +771,7 @@ export class Royale {
     } else if (kind === "judgment") {
       sound.fx("sting", { at, rate: 1.4, volume: 0.6 });
       if (mine) this.hud.callout("Judged!");
-      else this.remotes.glow(id, "#ffd25a", ms);
+      this.glow(id, "#ffd25a", ms);
     } else if (kind === "chain" && from && to) {
       // A chain from the Knight to whoever they hooked, for a moment.
       const a = new THREE.Vector3(from[0], from[1] + 0.3, from[2]);
@@ -784,12 +810,23 @@ export class Royale {
     this.hooks.send({ t: "hand", hand: next });
   }
 
+  // Can you attack (again) yet? held: the button's just being held down, which
+  // goes on attacking; but it takes a new click to give yourself away.
+  ready(held: boolean): boolean {
+    const now = performance.now();
+    if (!this.hud.canAct || now < this.handReadyAt || now < this.readyAt.primary || now < this.nagUntil) return false;
+    return !held || (!this.stealthed && now >= this.rockUntil);
+  }
+  private stealthed = false;
+  private nagUntil = 0; // told you "No magic here!"; once is enough for a moment
+
   // Left click: use what's in hand. Right click: a Fireball.
   attack(button: "primary" | "fireball", origin: THREE.Vector3, dir: THREE.Vector3): void {
     const now = performance.now();
     if (!this.hud.canAct || now < this.handReadyAt) return;
     if ((button === "fireball" || WEAPONS[this.weapon].kind === "spell" || WEAPONS[this.weapon].kind === "projectile") && this.fields.inNullZone(origin)) {
       this.hud.callout("No magic here!");
+      this.nagUntil = now + 600;
       return;
     }
     const o: Vec3 = [round3(origin.x), round3(origin.y), round3(origin.z)];
@@ -800,6 +837,7 @@ export class Royale {
       this.readyAt.primary = now + DRAGON.fireMs;
       this.seq += 1;
       sound.fx("fireball", { rate: 0.8 });
+      this.hooks.self.swing();
       this.spells.castLocal(this.seq, "flame", o, [d]);
       this.hooks.send({ t: "attack", o, d, seq: this.seq });
       return;
@@ -809,6 +847,7 @@ export class Royale {
       this.readyAt.fireball = now + SPELLS.fireball.cooldownMs;
       this.seq += 1;
       sound.fx("fireball");
+      this.hooks.self.swing();
       this.spells.castLocal(this.seq, "fireball", o, castDirections("fireball", d));
       this.hooks.send({ t: "cast", spell: "fireball", o, d, seq: this.seq });
       return;
@@ -819,6 +858,7 @@ export class Royale {
     this.readyAt.primary = now + cooldown;
     this.seq += 1;
     this.viewmodel.swing(cooldown);
+    this.hooks.self.swing();
     if (weapon.kind === "spell") sound.fx(CAST_SOUND[this.primary]);
     else if (weapon.kind === "projectile") sound.fx(CAST_SOUND[weapon.projectile ?? "arrow"]);
     else sound.fx(this.weapon === "daggers" ? "swing" : "heavySwing", { rate: this.weapon === "daggers" ? 1.3 : 1 });
@@ -831,22 +871,29 @@ export class Royale {
     }
   }
 
-  update(time: number, me: THREE.Vector3, serverNow: number, moving: boolean): void {
+  // The first monster or copy along your aim: how far (m), or null.
+  firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    const near = Math.min(this.monsters.firstAlong(from, dir, range) ?? Infinity, this.decoys.firstAlong(from, dir, range) ?? Infinity);
+    return near === Infinity ? null : near;
+  }
+
+  // hands: how what you hold moves in view (see View).
+  update(time: number, me: THREE.Vector3, serverNow: number, hands: Hands): void {
     this.storm.update(serverNow);
     this.spells.update();
     this.pickups.update(time);
-    this.viewmodel.update(moving, time);
+    this.viewmodel.update(hands);
     this.monsters.update();
-    // Other players in Dragon Form: beat their wings; change them back after.
+    // Anyone in Dragon Form: beat their wings; change them back after.
     const nowMs = performance.now();
     for (const [id, until] of this.rocks) {
       if (nowMs < until) continue;
-      this.remotes.disguise(id, null);
+      this.disguise(id, null);
       this.rocks.delete(id);
     }
     for (const [id, dragon] of this.dragons) {
       if (nowMs >= dragon.until) {
-        this.remotes.disguise(id, null);
+        this.disguise(id, null);
         this.dragons.delete(id);
         continue;
       }
