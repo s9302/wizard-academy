@@ -48,7 +48,7 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
     if (name !== "plinth") kit.row(name, unit, west, so, A.x0, so, y);
     else {
       kit.row(name, unit, west, so, -46.6, so, y); // (not across the terrace door)
-      kit.row(name, 1, -43.6, so, A.x0, so, y);
+      kit.row(name, unit, -43.6, so, A.x0, so, y);
     }
     kit.row(name, unit, A.x0, no, west, no, y);
   }
@@ -59,10 +59,12 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.put("fleche", line(3), H.ridge + 0.1, H.z);
   kit.solid([line(3), H.ridge + 5, H.z], [1.9, 10, 1.9]);
   // A round turret on each of the west corners. (The stair behind the tapestry
-  // comes up in the foot of the northern one.)
+  // comes up in the foot of the northern one. They're a touch slimmer than the
+  // model, and turned an eighth, so that neither its ledges nor a window comes
+  // through the wall into the hall.)
   for (const z of [H.z - 9, H.z + 9]) {
     const [x, r] = [west - 3.4, 3.95];
-    kit.put("hallTurret", x, 0, z);
+    kit.put("hallTurret", x, 0, z, Math.PI / 4, { stretch: [0.96, 1, 0.96] });
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
       if (i !== 2) kit.solid([x + Math.sin(a) * (r - 0.3), 11.5, z + Math.cos(a) * (r - 0.3)], [2 * r * Math.tan(Math.PI / 8), 23, 0.6], a);
@@ -194,8 +196,8 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.in("doorway3", A.x1 + 0.1, L1, -52.8, W, { color: PLUM, stretch: [1, 1, 1.7] });
   props.push({ kind: "chandelier", pos: [-36, TOP, -45], size: [2.1, 5], light: true, inside: true }, { kind: "chandelier", pos: [-37.5, TOP, -60.2], size: [1.7, 4.4], light: true, inside: true });
   for (const [x, y, z, yaw] of [[A.x1 - 0.12, 3.4, -39.9, W], [A.x1 - 0.12, 3.4, -47.6, W], [-36, 3.4, -37.72, N], [-38.6, 3.4, -65.28, S]]) props.push({ kind: "sconce", pos: [x, y, z], yaw, light: false });
-  panel(A.x0, -49, A.x0, -65.4, 0, 0.8);
-  panel(A.x0, -37.6, A.x0, -48.9, 0, 0.8);
+  panel(A.x0, H.z - 2.7, A.x0, -65.4, 0, 0.8); // (on both sides of the great doors)
+  panel(A.x0, -37.6, A.x0, H.z + 2.7, 0, 0.8);
   panel(A.x1, -37.6, A.x0, -37.6, 0, 0.8);
   panel(A.x0, -65.4, -33.6, -65.4, 0, 0.8);
   panel(A.x1, -54.4, A.x1, -45.7, 0, 0.8);
