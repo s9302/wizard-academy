@@ -3,12 +3,11 @@
 // Classroom's blackboard, house crests and common-room notice boards. Each
 // is drawn once, from a seeded random, so it looks the same for everyone.
 
-import * as THREE from "three";
 import { HOUSES } from "../../../shared/src/houses.ts";
 
 const HOUSE_BY_NAME = Object.fromEntries(Object.values(HOUSES).map((h) => [h.name, h]));
 
-const cache = new Map<string, THREE.CanvasTexture>();
+const cache = new Map<string, HTMLCanvasElement>();
 
 // A house emblem in one color, centered on (cx, cy), about `size` across.
 export function drawEmblem(g: CanvasRenderingContext2D, emblem: string, cx: number, cy: number, size: number, color: string): void {
@@ -144,7 +143,7 @@ export function drawEmblem(g: CanvasRenderingContext2D, emblem: string, cx: numb
   g.restore();
 }
 
-export function paintingTexture(subject: string, caption: string, accent: string | undefined, aspect: number): THREE.CanvasTexture {
+export function painting(subject: string, caption: string, accent: string | undefined, aspect: number): HTMLCanvasElement {
   const key = `${subject}|${caption}|${accent}|${aspect.toFixed(2)}`;
   const hit = cache.get(key);
   if (hit) return hit;
@@ -455,7 +454,8 @@ export function paintingTexture(subject: string, caption: string, accent: string
         g.fill();
         g.restore();
       });
-      return finish(c, key);
+      cache.set(key, c);
+      return c;
     }
     case "blackboard": {
       g.fillStyle = "#1f3a2c";
@@ -508,12 +508,6 @@ export function paintingTexture(subject: string, caption: string, accent: string
     g.textBaseline = "middle";
     g.fillText(caption, W / 2, H - ph / 2 - 6);
   }
-  return finish(c, key);
-}
-
-function finish(c: HTMLCanvasElement, key: string): THREE.CanvasTexture {
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  cache.set(key, t);
-  return t;
+  cache.set(key, c);
+  return c;
 }

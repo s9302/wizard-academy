@@ -4,9 +4,27 @@
 // and other text can never inject HTML.
 
 import * as THREE from "three";
+import { ultra } from "../quality.ts";
 
 const W = 512;
 const H = 208;
+const AHEAD = 1.6; // meters
+
+// A sign counts as a little nearer to you than it is, so that an arch or a
+// ceiling right beside it doesn't cut through it.
+function signMaterial(map: THREE.Texture): THREE.SpriteMaterial {
+  // (On Ultra, pure white would glow so much you couldn't read it.)
+  const m = new THREE.SpriteMaterial({ map, color: ultra() ? "#e2e2e2" : "#ffffff", depthWrite: false, toneMapped: false });
+  m.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "gl_Position = projectionMatrix * mvPosition;",
+      `gl_Position = projectionMatrix * mvPosition;
+      vec4 nearer = projectionMatrix * vec4(0.0, 0.0, min(mvPosition.z + ${AHEAD.toFixed(1)}, -0.15), 1.0);
+      gl_Position.z = nearer.z / nearer.w * gl_Position.w;`,
+    );
+  };
+  return m;
+}
 
 export type SignText = { title: string; subtitle?: string; lines?: string[]; color: string };
 
@@ -22,7 +40,7 @@ export class Sign {
     this.ctx = canvas.getContext("2d")!;
     this.texture = new THREE.CanvasTexture(canvas);
     this.texture.colorSpace = THREE.SRGBColorSpace;
-    this.sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.texture, depthWrite: false, toneMapped: false }));
+    this.sprite = new THREE.Sprite(signMaterial(this.texture));
     this.sprite.scale.set(width, (width * H) / W, 1);
     this.draw(text);
   }
@@ -40,25 +58,39 @@ export class Sign {
 
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    // With fewer lines, center the block vertically.
-    const rows = 1 + (subtitle ? 1 : 0) + lines.length;
-    let y = H / 2 - ((rows - 1) * 40) / 2 - (rows > 1 ? 4 : 0);
-    ctx.fillStyle = "#ffffff";
-    ctx.font = "bold 50px system-ui, sans-serif";
-    ctx.fillText(title, W / 2, y);
-    y += 44;
-    if (subtitle) {
-      ctx.fillStyle = color;
-      ctx.font = "600 34px system-ui, sans-serif";
-      ctx.fillText(subtitle, W / 2, y);
-      y += 40;
-    }
-    ctx.fillStyle = "#e8e0f5";
-    ctx.font = "32px system-ui, sans-serif";
-    for (const line of lines) {
-      ctx.fillText(line, W / 2, y);
-      y += 36;
+    // Each row: its text, its look, and how tall it is.
+    const rows = [
+      ...this.fit(title, "bold", 50, 1).map((r) => ({ ...r, color: "#ffffff" })),
+      ...(subtitle ? this.fit(subtitle, "600", 34, 2) : []).map((r) => ({ ...r, color })),
+      ...lines.flatMap((l) => this.fit(l, "", 32, 1)).map((r) => ({ ...r, color: "#e8e0f5" })),
+    ];
+    let y = (H - rows.reduce((sum, r) => sum + r.size * 1.16, 0)) / 2;
+    for (const r of rows) {
+      ctx.fillStyle = r.color;
+      ctx.font = r.font;
+      ctx.fillText(r.text, W / 2, y + r.size * 0.6);
+      y += r.size * 1.16;
     }
     this.texture.needsUpdate = true;
+  }
+
+  // Text that keeps inside the sign: on more lines if it may, then smaller.
+  private fit(text: string, weight: string, size: number, lines: number): { text: string; font: string; size: number }[] {
+    const ctx = this.ctx;
+    const font = (px: number) => `${weight} ${px}px system-ui, sans-serif`.trim();
+    const width = (t: string) => ctx.measureText(t).width;
+    const room = W - 44;
+    ctx.font = font(size);
+    let parts = [text];
+    if (lines > 1 && width(text) > room) {
+      // Split between two words, where both halves are about as long.
+      const words = text.split(" ");
+      const halves = words.slice(1).map((_, i) => [words.slice(0, i + 1).join(" "), words.slice(i + 1).join(" ")]);
+      halves.sort((a, b) => Math.max(...a.map(width)) - Math.max(...b.map(width)));
+      parts = halves[0] ?? parts;
+    }
+    const fits = Math.min(1, room / Math.max(...parts.map(width)));
+    const px = Math.floor(size * fits * (parts.length > 1 ? Math.min(1, 0.9 / fits) : 1));
+    return parts.map((t) => ({ text: t, font: font(px), size: px }));
   }
 }

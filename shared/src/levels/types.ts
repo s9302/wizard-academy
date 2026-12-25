@@ -24,14 +24,15 @@ export type Box = {
   glow?: number;
   // Solid but not drawn: a prop (a tree, say) stands where it is.
   invisible?: boolean;
-  // Part of a block tree (ArenaKit.tree): the OpenGameArt look swaps the
-  // blocks for a tree model standing on the trunk.
+  // Part of an arena's tree (ArenaKit.tree). What you bump into and hide
+  // behind is these blocks; what you see is a tree model on the trunk.
   part?: "trunk" | "leaves";
 };
 
 // Decoration the client draws; the server never looks at it. Anything solid
 // about a prop is a separate (often invisible) box.
 export type PropKind =
+  | "model" // something made in Blender (models/): name = which one, at pos facing yaw; stretch and color as below
   | "tree" // round, leafy
   | "pine"
   | "bush"
@@ -41,9 +42,9 @@ export type PropKind =
   | "sconce" // a torch on a wall (pos = the flame), facing yaw
   | "lamp" // a lantern on a post (pos = its foot)
   | "banner" // hangs from pos (its top middle), facing yaw; size = [width, height]
-  | "cone" // a pointed roof: pos = its base center, size = [radius, height]
+  | "cone" // a pointed slate roof: pos = its base center, size = [radius, height]
   | "water" // animated water surface at pos, size = [width, depth]
-  | "fountain" // spray rising from pos
+  | "fountain" // the stone fountain, water and all (pos = the middle of its foot)
   | "crystal" // a glowing, slowly spinning crystal
   | "window" // stained glass at pos facing yaw, size = [width, height]
   | "student" // an academy student wandering near pos (client-side only)
@@ -68,6 +69,8 @@ export type Prop = {
   scale?: number;
   color?: string;
   size?: [number, number];
+  stretch?: Vec3; // "model": how much bigger it is in each direction (-1 mirrors it)
+  inside?: boolean; // in a room: nobody sees it from far off, so it isn't drawn then
   light?: boolean;
   // For "npc": their name and look, and the id of their lines (shared/src/npcs.ts).
   name?: string;
@@ -88,7 +91,8 @@ export type Station = {
 // A floating sign. If `unlock` is set and the player doesn't have it, the
 // sign says how to get it.
 // onlyLocked: show it only until the unlock (e.g. a portal that has its own sign).
-export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean };
+// near: a room's own sign, for people within this many meters on its floor.
+export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean; near?: number };
 
 // A warm light (indoors, where the sun doesn't reach).
 export type PointLightDef = { pos: Vec3; color: string; intensity: number; distance: number };

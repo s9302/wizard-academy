@@ -139,7 +139,7 @@ export class Trial {
       const size = [f.max[0] - f.min[0], 3.4, f.max[2] - f.min[2]];
       this.seal = new THREE.Mesh(
         new THREE.BoxGeometry(size[0], size[1], size[2]),
-        new THREE.MeshBasicMaterial({ color: "#b48cff", transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+        new THREE.MeshBasicMaterial({ color: "#b48cff", transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }),
       );
       this.seal.position.set((f.min[0] + f.max[0]) / 2, f.min[1] + size[1] / 2, (f.min[2] + f.max[2]) / 2);
       scene.add(this.seal);

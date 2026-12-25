@@ -29,7 +29,7 @@ export class Fields {
     root.position.set(...info.p);
     const spin: THREE.Object3D[] = [];
     const see = (color: string, opacity: number) =>
-      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false });
     switch (info.kind) {
       case "tornado": {
         // Three stacked, spinning funnels, wide at the top.
@@ -105,7 +105,7 @@ export class Fields {
         const disc = new THREE.Mesh(new THREE.RingGeometry(1.4, 3.2, 40, 2), glowMat("#9a3aff", 2.5));
         disc.position.y = 1.4;
         disc.rotation.x = -Math.PI / 2 + 0.25;
-        (disc.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide;
+        Object.assign(disc.material, { side: THREE.DoubleSide, forceSinglePass: true });
         const pull = new THREE.Mesh(new THREE.RingGeometry(info.r - 0.3, info.r, 48), see("#6a2aff", 0.6));
         pull.rotation.x = -Math.PI / 2;
         pull.position.y = 0.06;

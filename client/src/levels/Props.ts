@@ -1,70 +1,44 @@
-// Draws a level's props: trees, torches, banners, roofs, water, crystals,
-// stained glass. Decoration only; anything solid is a box in the level data.
+// Draws a level's props: trees, torches, banners, furniture, water, crystals.
+// Decoration only; anything solid is a box in the level data.
 //
 // Game-dev notes:
-// - Static props (trees, rocks, roofs) are merged into one mesh per
-//   material, like the level's blocks, so fifty trees cost two draw calls.
-// - Banners and water move in their vertex/fragment shaders, driven by one
-//   `time` value, so animating them costs the CPU nothing.
-// - Real lights are expensive (every lit pixel pays for every light), so
-//   only the Ultra setting gives torches and lamps an actual flickering
-//   light, and only a handful of them.
+// - Props that stand still are merged with the level's blocks into a few big
+//   meshes (graphics/staticBatch.ts), so fifty trees cost next to nothing.
+//   Pictures and banners share one big image (graphics/atlas.ts).
+// - What they look like is mostly models made in Blender (models/): lamps,
+//   trees, chairs, suits of armor. This file says where they go and adds what
+//   moves or shines: flames, sparks, water, spinning things.
+// - Banners, water and flames move in their shaders, driven by one `time`
+//   value, so animating them costs the CPU nothing.
+// - Lamps and torches light the level ahead of time (graphics/worldLight.ts);
+//   only the few flames nearest you get a real, flickering light as well.
 
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Level, Prop } from "../../../shared/src/levels/types.ts";
-import { type OgaAssets, pick, place } from "../graphics/ogaAssets.ts";
+import { model } from "../graphics/models.ts";
+import { PALETTE } from "./palette.ts";
+import { PictureBatch } from "../graphics/atlas.ts";
+import { GlowBatch } from "../graphics/glowBatch.ts";
+import { crystalMaterial, crystalShape } from "../graphics/crystal.ts";
+import { lights } from "../graphics/lightPool.ts";
 import { particles } from "../graphics/Particles.ts";
-import { withPropDetail } from "../graphics/surface.ts";
-import { swapLook } from "../graphics/textures.ts";
+import { wind } from "../graphics/surface.ts";
+import { withWorldLight, worldLight } from "../graphics/worldLight.ts";
 import { addBoard, resetBoards, tickBoards } from "../hub/hallOfFame.ts";
 import { HOUSES } from "../../../shared/src/houses.ts";
-import { drawEmblem, paintingTexture } from "./paintings.ts";
+import type { LevelParts } from "./parts.ts";
+import { drawEmblem, painting } from "./paintings.ts";
+import { plant } from "./plants.ts";
 import { quality } from "../quality.ts";
-
-const MAX_PROP_LIGHTS = 8; // Ultra only, on top of the level's own lights
+import { fountainWater, waterMaterial, waterTime } from "./water.ts";
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
-type Animated = { update(time: number, dt: number): void };
-
-// Geometry waiting to be merged, by color.
-class Batch {
-  private parts = new Map<string, THREE.BufferGeometry[]>();
-  add(color: string, g: THREE.BufferGeometry, m: THREE.Matrix4): void {
-    g.applyMatrix4(m);
-    // Merging needs the same attributes everywhere.
-    if (g.index) g = g.toNonIndexed();
-    g.deleteAttribute("uv");
-    const list = this.parts.get(color) ?? [];
-    list.push(g);
-    this.parts.set(color, list);
-  }
-  build(parent: THREE.Object3D, standard: boolean): void {
-    for (const [color, list] of this.parts) {
-      const geometry = mergeGeometries(list);
-      const material = standard
-        ? withPropDetail(new THREE.MeshStandardMaterial({ color, flatShading: true }), color)
-        : new THREE.MeshLambertMaterial({ color, flatShading: true });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.castShadow = mesh.receiveShadow = true;
-      parent.add(mesh);
-      for (const g of list) g.dispose();
-    }
-  }
-}
+type Animated = { update(time: number, dt: number, camera: THREE.Camera): void };
 
 const at = (x: number, y: number, z: number, yaw = 0, s = 1, sy = s) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, 0)), new THREE.Vector3(s, sy, s));
-
-function vary(color: string, amount = 0.08): string {
-  const c = new THREE.Color(color);
-  const hsl = { h: 0, s: 0, l: 0 };
-  c.getHSL(hsl);
-  c.setHSL(hsl.h + (rand() - 0.5) * amount * 0.3, hsl.s, Math.min(1, Math.max(0, hsl.l + (rand() - 0.5) * amount)));
-  return "#" + c.getHexString();
-}
 
 // ---- Canvas textures (banners, stained glass) ----
 
@@ -87,7 +61,11 @@ function hatAndStar(g: CanvasRenderingContext2D): void {
   g.fill();
 }
 
-function bannerTexture(color: string, emblem?: string): THREE.CanvasTexture {
+const banners = new Map<string, HTMLCanvasElement>();
+function bannerCanvas(color: string, emblem?: string): HTMLCanvasElement {
+  const key = `${color}|${emblem}`;
+  const hit = banners.get(key);
+  if (hit) return hit;
   const c = document.createElement("canvas");
   c.width = 128;
   c.height = 256;
@@ -95,13 +73,34 @@ function bannerTexture(color: string, emblem?: string): THREE.CanvasTexture {
   g.fillStyle = color;
   g.fillRect(0, 0, 128, 256);
   g.strokeStyle = "#e8c547";
-  g.lineWidth = 8;
-  g.strokeRect(10, 6, 108, 236);
+  g.lineWidth = 5;
+  g.strokeRect(9, 6, 110, 232);
+  g.lineWidth = 1.5;
+  g.strokeRect(15, 12, 98, 220);
   if (emblem) {
     // A house banner: its emblem instead of the academy's hat and star.
+    // (Drawn on its own first: some emblems cut holes, which would go right
+    // through the cloth.)
     const house = Object.values(HOUSES).find((h) => h.emblem === emblem);
-    drawEmblem(g, emblem, 64, 96, 96, house?.trim ?? "#e8c547");
+    const badge = document.createElement("canvas");
+    badge.width = badge.height = 128;
+    drawEmblem(badge.getContext("2d")!, emblem, 64, 64, 88, house?.trim ?? "#e8c547");
+    g.drawImage(badge, 0, 32);
   } else hatAndStar(g);
+  // The cloth hangs in soft folds, deeper toward the bottom.
+  g.globalCompositeOperation = "source-atop";
+  for (let x = 0; x < 128; x += 2) {
+    const fold = Math.sin(x * 0.105 + 0.8) * 0.6 + Math.sin(x * 0.23 + 2.1) * 0.4;
+    const shade = g.createLinearGradient(0, 0, 0, 256);
+    const ink = fold > 0 ? "255,244,220" : "10,4,24";
+    shade.addColorStop(0, `rgba(${ink},${Math.abs(fold) * 0.05})`);
+    shade.addColorStop(1, `rgba(${ink},${Math.abs(fold) * (fold > 0 ? 0.16 : 0.34)})`);
+    g.fillStyle = shade;
+    g.fillRect(x, 0, 2, 256);
+  }
+  // Woven threads.
+  g.fillStyle = "rgba(0,0,0,0.05)";
+  for (let y = 0; y < 256; y += 2) g.fillRect(0, y, 128, 1);
   // A swallowtail cut at the bottom (transparent).
   g.globalCompositeOperation = "destination-out";
   g.beginPath();
@@ -109,564 +108,358 @@ function bannerTexture(color: string, emblem?: string): THREE.CanvasTexture {
   g.lineTo(64, 214);
   g.lineTo(128, 256);
   g.fill();
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
+  banners.set(key, c);
+  return c;
 }
 
-function stainedGlassTexture(round: boolean): THREE.CanvasTexture {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  const colors = ["#5a3cff", "#ff4a8b", "#ffd25a", "#3cc8ff", "#7dff8a", "#b45aff"];
-  g.fillStyle = "#1a1030";
-  g.fillRect(0, 0, 256, 256);
-  if (round) {
-    // A rose window: rings of colored petals.
-    for (let ring = 3; ring >= 0; ring--) {
-      const n = 6 + ring * 4;
-      for (let i = 0; i < n; i++) {
-        const a0 = (i / n) * Math.PI * 2;
-        const a1 = ((i + 1) / n) * Math.PI * 2;
-        g.fillStyle = colors[(i + ring * 2) % colors.length];
-        g.beginPath();
-        g.moveTo(128, 128);
-        g.arc(128, 128, 30 + ring * 30, a0 + 0.04, a1 - 0.04);
-        g.closePath();
-        g.fill();
-      }
-    }
-    g.fillStyle = "#ffe58a";
-    g.beginPath();
-    g.arc(128, 128, 22, 0, Math.PI * 2);
-    g.fill();
-    g.globalCompositeOperation = "destination-in";
-    g.beginPath();
-    g.arc(128, 128, 126, 0, Math.PI * 2);
-    g.fill();
-  } else {
-    // A tall lancet: a grid of colored panes.
-    for (let y = 0; y < 8; y++) {
-      for (let x = 0; x < 4; x++) {
-        g.fillStyle = colors[(x * 3 + y * 5) % colors.length];
-        g.fillRect(x * 64 + 4, y * 32 + 3, 56, 26);
-      }
+// A picture frame: a molding (how far out from the picture, how far forward)
+// run round a picture w x h.
+const MOLDING: [number, number][] = [[-0.012, 0.012], [0.012, 0.03], [0.03, 0.022], [0.055, 0.06], [0.09, 0.072], [0.12, 0.05], [0.14, -0.03]];
+function frameShape(w: number, h: number, k = 1): THREE.BufferGeometry {
+  const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+  const pos: number[] = [];
+  const at = (c: number[], [out, z]: [number, number]) => [c[0] * (w / 2 + out * k), c[1] * (h / 2 + out * k), z * k];
+  for (let i = 0; i < 4; i++) {
+    const [a, b] = [corners[i], corners[(i + 1) % 4]];
+    for (let j = 0; j + 1 < MOLDING.length; j++) {
+      const [p, q, r, s] = [at(a, MOLDING[j]), at(a, MOLDING[j + 1]), at(b, MOLDING[j + 1]), at(b, MOLDING[j])];
+      pos.push(...p, ...q, ...r, ...p, ...r, ...s);
     }
   }
-  // Lead lines.
-  g.globalCompositeOperation = "source-atop";
-  g.strokeStyle = "#140c24";
-  g.lineWidth = 3;
-  for (let i = 0; i < 12; i++) {
-    g.beginPath();
-    g.moveTo(rand() * 256, 0);
-    g.lineTo(rand() * 256, 256);
-    g.stroke();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-
-// ---- The OpenGameArt look (see graphics/ogaAssets.ts) ----
-
-// Stained glass: Shoehorn's gothic lead tracery over glowing jewel-toned
-// glass, clipped round for a rose window.
-const ogaGlass = new Map<string, THREE.CanvasTexture>();
-function ogaWindowTexture(a: OgaAssets, round: boolean, index: number): THREE.CanvasTexture {
-  const key = `${round}:${index}`;
-  const cached = ogaGlass.get(key);
-  if (cached) return cached;
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  const grad = g.createLinearGradient(0, 0, 256, 256);
-  const tones = [["#3a2a9a", "#7a4ad8", "#d86aa8"], ["#1f4a9a", "#5a3cff", "#ffb84a"], ["#5a1f7a", "#c84a8a", "#ffd25a"]][index % 3];
-  tones.forEach((t, i) => grad.addColorStop(i / (tones.length - 1), t));
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 256, 256);
-  // Panes of slightly different tints, so the glass isn't one smooth wash.
-  let r = 77 + index;
-  const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 60; i++) {
-    g.fillStyle = `hsla(${200 + rnd() * 140}, 80%, ${45 + rnd() * 25}%, 0.25)`;
-    g.fillRect(rnd() * 256, rnd() * 256, 20 + rnd() * 50, 20 + rnd() * 50);
-  }
-  g.drawImage(a.tracery[index % a.tracery.length].image as CanvasImageSource, 0, 0, 256, 256);
-  if (round) {
-    g.globalCompositeOperation = "destination-in";
-    g.beginPath();
-    g.arc(128, 128, 126, 0, Math.PI * 2);
-    g.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  ogaGlass.set(key, t);
-  return t;
-}
-
-// The models for this level's trees, pines, bushes, lamps and windows.
-function buildOgaProps(
-  parent: THREE.Object3D,
-  swapped: { trees: number[][]; pines: number[][]; bushes: number[][]; lamps: number[][]; windows: { p: number[]; w: number; h: number; yaw: number }[] },
-  a: OgaAssets,
-  bright: boolean,
-): THREE.Group {
-  const group = new THREE.Group();
-  parent.add(group);
-  const spin = (x: number, z: number) => Math.abs(Math.sin(x * 3.7 + z * 1.3)) * Math.PI * 2;
-  const placements: { model: (typeof a.trees)[number]; matrix: THREE.Matrix4 }[] = [];
-  for (const [x, y, z, s] of swapped.trees) placements.push({ model: pick(a.trees, x, z), matrix: at(x, y, z, spin(x, z), 5 * s) });
-  for (const [x, y, z, s] of swapped.pines) placements.push({ model: pick(a.pines, x, z), matrix: at(x, y, z, spin(x, z), 6 * s) });
-  // Bushes: a round tree's crown, its trunk sunk into the ground.
-  for (const [x, y, z, s] of swapped.bushes) placements.push({ model: pick(a.bushes, x, z), matrix: at(x, y - 0.8 * s, z, spin(x, z), 2.3 * s) });
-  for (const [x, y, z] of swapped.lamps) placements.push({ model: pick(a.lamps, x, z), matrix: at(x, y, z, spin(x, z), 3.6) });
-  place(group, placements);
-  swapped.windows.forEach((win, i) => {
-    const round = Math.abs(win.w - win.h) < 0.01;
-    const m = new THREE.MeshBasicMaterial({ map: ogaWindowTexture(a, round, i), transparent: round, toneMapped: false });
-    if (bright) m.color.setScalar(1.8);
-    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(win.w, win.h), m);
-    mesh.position.set(win.p[0], win.p[1], win.p[2]);
-    mesh.rotation.y = win.yaw;
-    group.add(mesh);
-  });
-  return group;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 // ---- Animated materials ----
 
-const time = { value: 0 };
+const time = waterTime; // everything that moves in its shader
 
-function bannerMaterial(color: string, emblem?: string): THREE.MeshLambertMaterial {
-  const m = new THREE.MeshLambertMaterial({ map: bannerTexture(color, emblem), side: THREE.DoubleSide, alphaTest: 0.5 });
-  m.onBeforeCompile = (shader) => {
-    shader.uniforms.time = time;
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nuniform float time;")
-      .replace(
-        "#include <begin_vertex>",
-        `#include <begin_vertex>
-        // Hangs from the top edge (uv.y = 1): the lower, the more it sways.
-        float hang = 1.0 - uv.y;
-        transformed.z += sin(time * 2.1 + position.x * 1.7 + hang * 3.0) * 0.12 * hang + sin(time * 3.7 + hang * 6.0) * 0.03 * hang;`,
-      );
-  };
-  m.customProgramCacheKey = () => "banner";
-  return m;
+// One banner, hanging from its middle top edge: fine enough to sway smoothly.
+function bannerShape(w: number, h: number): THREE.BufferGeometry {
+  const g = new THREE.PlaneGeometry(w, h, 6, 14).translate(0, -h / 2, 0);
+  const uv = g.getAttribute("uv");
+  const hang = new Float32Array(uv.count);
+  for (let i = 0; i < uv.count; i++) hang[i] = 1 - uv.getY(i);
+  g.setAttribute("aHang", new THREE.BufferAttribute(hang, 1));
+  return g;
 }
 
-function waterMaterial(color: string, sunDir: THREE.Vector3, sky: THREE.Color): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({
-    transparent: true,
-    fog: true,
-    uniforms: THREE.UniformsUtils.merge([
-      THREE.UniformsLib.fog,
-      { deep: { value: new THREE.Color(color) }, sky: { value: sky.clone() }, sunDir: { value: sunDir.clone() } },
-    ]),
-    vertexShader: /* glsl */ `
-      varying vec3 vWorld;
-      #include <fog_pars_vertex>
-      void main() {
-        vec4 w = modelMatrix * vec4(position, 1.0);
-        vWorld = w.xyz;
-        vec4 mvPosition = viewMatrix * w;
-        gl_Position = projectionMatrix * mvPosition;
-        #include <fog_vertex>
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 deep, sky, sunDir;
-      uniform float time;
-      varying vec3 vWorld;
-      #include <fog_pars_fragment>
-      void main() {
-        vec2 p = vWorld.xz;
-        // Ripples: a few sine waves in different directions make the normal.
-        float t = time;
-        vec2 g = vec2(0.0);
-        g += vec2(0.8, 0.6) * cos(dot(p, vec2(0.8, 0.6)) * 3.1 + t * 1.6) * 0.06;
-        g += vec2(-0.5, 0.9) * cos(dot(p, vec2(-0.5, 0.9)) * 4.7 - t * 2.1) * 0.04;
-        g += vec2(0.95, -0.3) * cos(dot(p, vec2(0.95, -0.3)) * 7.3 + t * 2.9) * 0.025;
-        vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        vec3 v = normalize(cameraPosition - vWorld);
-        float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
-        vec3 col = mix(deep, sky, 0.08 + 0.55 * fres);
-        vec3 h = normalize(normalize(sunDir) + v);
-        col += vec3(1.0, 0.95, 0.85) * pow(max(dot(n, h), 0.0), 120.0) * 1.6;
-        gl_FragColor = vec4(col, 0.82 + 0.15 * fres);
-        #include <tonemapping_fragment>
-        #include <colorspace_fragment>
-        #include <fog_fragment>
-      }`,
-  });
+function bannerMaterial(map: THREE.Texture): THREE.MeshLambertMaterial {
+  const m = new THREE.MeshLambertMaterial({ map, side: THREE.DoubleSide, alphaTest: 0.5 });
+  m.onBeforeCompile = (shader) => {
+    withWorldLight(shader);
+    shader.uniforms.time = time;
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nuniform float time;\nattribute float aHang; // 0 at the pole, 1 at the bottom")
+      .replace(
+        "#include <beginnormal_vertex>",
+        `#include <beginnormal_vertex>
+        // The lower, the more it sways; the folds tilt with it.
+        float along = dot(position.xz, vec2(1.7, 1.3));
+        float swing = sin(time * 1.3 + along * 0.6 + aHang * 2.6);
+        vec3 across = normalize(cross(vec3(0.0, 1.0, 0.0), objectNormal));
+        float ripple = cos(dot(position.xz, across.xz) * 9.0 + time * 1.7);
+        objectNormal = normalize(objectNormal + across * ripple * 0.35 * aHang);`,
+      )
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += normal * (swing * 0.1 + ripple * 0.035) * aHang;");
+  };
+  m.customProgramCacheKey = () => "banner2";
+  return m;
 }
 
 // ---- Building props ----
 
-export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color; lightBudget: number };
+export type PropOptions = { sunDir: THREE.Vector3; sky: THREE.Color };
 
-export function addProps(parent: THREE.Object3D, level: Level, opts: PropOptions): Animated {
+const NEAR = 32; // meters: small moving things farther off than this aren't drawn
+
+export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts, opts: PropOptions): Animated {
   const props = level.props ?? [];
   seed = 4242;
   const q = quality();
-  const standard = q === "ultra";
-  const batch = new Batch();
-  // Trees, bushes, lamps and stained glass have an OpenGameArt look too: their
-  // classic shapes go in their own group, swapped with the models.
-  const classic = new THREE.Group();
-  parent.add(classic);
-  const swapBatch = new Batch();
-  const swapped = { trees: [] as number[][], pines: [] as number[][], bushes: [] as number[][], lamps: [] as number[][], windows: [] as { p: number[]; w: number; h: number; yaw: number }[] };
-  const animated: Animated[] = [];
-  const flames: { pos: THREE.Vector3; light: THREE.PointLight | null; base: number }[] = [];
-  const fountains: THREE.Vector3[] = [];
-  const crystals: { mesh: THREE.Mesh; y: number; light: THREE.PointLight | null }[] = [];
+  const cloths = new PictureBatch();
+  const canvases = new PictureBatch();
+  const sparks: { pos: THREE.Vector3; every: number; next: number; big: number }[] = [];
+  const fountains: ((tick: boolean) => void)[] = [];
+  const crystals: { obj: THREE.Object3D; y: number }[] = [];
   const spinners: { obj: THREE.Object3D; speed: number }[] = [];
-  const fires: { pos: THREE.Vector3; light: THREE.PointLight | null; flames: THREE.Mesh[]; base: number }[] = [];
   const brews: { pos: THREE.Vector3; color: string }[] = [];
-  const birds: { obj: THREE.Object3D; y: number; base: number }[] = [];
+  const embers: THREE.Vector3[] = [];
   resetBoards();
-  let lights = q === "ultra" ? Math.min(MAX_PROP_LIGHTS, opts.lightBudget) : 0;
-  const glowMaterials = new Map<string, THREE.MeshBasicMaterial>();
-  const glow = (color: string, k: number) => {
-    const key = `${color}:${k}`;
-    let m = glowMaterials.get(key);
-    if (!m) {
-      m = new THREE.MeshBasicMaterial({ color, toneMapped: false });
-      m.color.multiplyScalar(q === "ultra" ? k : 1);
-      glowMaterials.set(key, m);
+  // One of the models, standing (or hanging) at a matrix. color: its accent.
+  const put = (name: string, m: THREE.Matrix4, color?: string, inside = false) => {
+    const it = model(name);
+    const colors = color ? { ...PALETTE, accent: color, glow: color } : PALETTE;
+    parts.still.model(it, m, colors, inside);
+    parts.glow.model(it, m, colors);
+    // Lit windows light what's in front of them.
+    for (const [lx, ly, lz, nx, ny, nz, area] of it.lamps) {
+      const size = Math.sqrt(Math.min(9, area));
+      worldLight.add({ pos: new THREE.Vector3(lx + nx * 0.6, ly + ny * 0.6, lz + nz * 0.6).applyMatrix4(m), color: PALETTE.glass, intensity: 2.4 * size, distance: 3.5 + 2.5 * size });
     }
-    return m;
   };
-  const addLight = (pos: THREE.Vector3, color: string, intensity: number, distance: number): THREE.PointLight | null => {
-    if (lights <= 0) return null;
-    lights--;
-    const l = new THREE.PointLight(color, intensity, distance, 1.6);
-    l.position.copy(pos);
-    parent.add(l);
-    return l;
+  const add = (color: string, g: THREE.BufferGeometry, m: THREE.Matrix4, flat = false) => parts.still.add(g, m, { color, flat });
+  const nearby = (obj: THREE.Object3D, x: number, y: number, z: number) => {
+    parent.add(obj);
+    parts.small.push({ obj, pos: new THREE.Vector3(x, y, z), reach: NEAR });
+  };
+  const lamp = (x: number, y: number, z: number, color: string, intensity: number, distance: number) => worldLight.add({ pos: [x, y, z], color, intensity, distance });
+  // Firelight: most of it steady, worked out ahead of time; the rest a real
+  // light that flickers, for the few flames nearest you.
+  const firelight = (x: number, y: number, z: number, color: string, intensity: number, distance: number) => {
+    lamp(x, y, z, color, intensity * 0.8, distance);
+    if (q !== "low") lights.add({ pos: new THREE.Vector3(x, y, z), color, intensity: intensity * 0.35, distance: distance * 0.7, flicker: 1.6 });
   };
   // A small still flame (candles, chandeliers): no smoke, no light of its own.
-  const candleFlame = (x: number, y: number, z: number, s = 1) => {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.035 * s, 0.11 * s, 5), glow("#ffc46a", 3));
-    m.position.set(x, y + 0.055 * s, z);
-    parent.add(m);
-  };
+  const candleFlame = (x: number, y: number, z: number, s = 1) => parts.flames.add([x, y - 0.01, z], { width: 0.09 * s, height: 0.17 * s, color: "#ffb04a", calm: 0.85 });
   // Where a point at (dx, dy, dz) in a prop's own frame (front = +z) lands.
   const local = (x: number, y: number, z: number, yaw: number, dx: number, dy: number, dz: number) =>
     at(x + dx * Math.cos(yaw) + dz * Math.sin(yaw), y + dy, z - dx * Math.sin(yaw) + dz * Math.cos(yaw), yaw);
-  const flame = (pos: THREE.Vector3, light: boolean) => {
-    const m = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.34, 6), glow("#ffb14a", 3));
-    m.position.copy(pos).add(new THREE.Vector3(0, 0.12, 0));
-    parent.add(m);
-    flames.push({ pos, light: light ? addLight(pos.clone().add(new THREE.Vector3(0, 0.3, 0)), "#ffae5a", 9, 11) : null, base: rand() * 10 });
+  // A torch's flame, y = the middle of the bowl. light: it flickers, too.
+  const flame = (x: number, y: number, z: number, light: boolean) => {
+    parts.flames.add([x, y - 0.06, z], { width: 0.42, height: 0.72 });
+    sparks.push({ pos: new THREE.Vector3(x, y + 0.3, z), every: 0.35, next: rand(), big: 0.06 });
+    if (light) firelight(x, y + 0.35, z, "#ffa24a", 7, 11);
+    else lamp(x, y + 0.35, z, "#ffa24a", 4.5, 9);
   };
+  // Turned the same way every visit.
+  const spin = (x: number, z: number) => Math.abs(Math.sin(x * 3.7 + z * 1.3)) * Math.PI * 2;
 
   for (const p of props) {
     const [x, y, z] = p.pos;
     const s = p.scale ?? 1;
     const yaw = p.yaw ?? 0;
     switch (p.kind) {
-      case "tree": {
-        swapped.trees.push([x, y, z, s]);
-        swapBatch.add("#6b4a30", new THREE.CylinderGeometry(0.18, 0.3, 2.6, 7), at(x, y + 1.3 * s, z, 0, s));
-        const leaves = p.color ?? "#3f8a4a";
-        for (let i = 0; i < 4; i++) {
-          const r = (1.3 + rand() * 0.6) * s;
-          const g = new THREE.IcosahedronGeometry(r, 0);
-          const a = rand() * Math.PI * 2;
-          const off = i === 0 ? 0 : 0.9 * s;
-          swapBatch.add(vary(leaves), g, at(x + Math.cos(a) * off, y + (3 + rand() * 1.2) * s, z + Math.sin(a) * off, rand() * 3, 1, 0.85));
-        }
+      case "model": {
+        const matrix = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(...(p.stretch ?? [s, s, s])));
+        put(p.name!, matrix, p.color, p.inside);
         break;
       }
-      case "pine": {
-        swapped.pines.push([x, y, z, s]);
-        swapBatch.add("#5a3e28", new THREE.CylinderGeometry(0.15, 0.22, 1.6, 6), at(x, y + 0.8 * s, z, 0, s));
-        const c = p.color ?? "#2f6a46";
-        for (let i = 0; i < 3; i++) {
-          swapBatch.add(vary(c, 0.05), new THREE.ConeGeometry((1.7 - i * 0.45) * s, (2.0 - i * 0.3) * s, 7), at(x, y + (1.9 + i * 1.15) * s, z, rand() * 3));
-        }
+      case "tree":
+        plant(parts, "tree", x, y, z, s, p.color);
         break;
-      }
+      case "pine":
+        plant(parts, "pine", x, y, z, s, p.color ?? "#2f6a46");
+        break;
       case "bush":
-        swapped.bushes.push([x, y, z, s]);
-        for (let i = 0; i < 3; i++) {
-          swapBatch.add(vary(p.color ?? "#4f8a45"), new THREE.IcosahedronGeometry((0.55 + rand() * 0.3) * s, 0), at(x + (rand() - 0.5) * s, y + 0.45 * s, z + (rand() - 0.5) * s, rand() * 3, 1, 0.8));
-        }
+        plant(parts, "bush", x, y, z, s, p.color ?? "#4f8a45");
         break;
       case "rock":
-        batch.add(vary(p.color ?? "#8a8698", 0.1), new THREE.DodecahedronGeometry(0.7 * s, 0), at(x, y + 0.25 * s, z, rand() * 3, 1, 0.6));
+        plant(parts, "rock", x, y - 0.04 * s, z, s);
         break;
       case "flowers": {
+        // Clumps of one kind each, close enough together to be a bed.
         const [w, d] = p.size ?? [2, 1.2];
         const colors = ["#ff8fb8", "#ffd25a", "#8fb8ff", "#ff7a5a", "#ffffff", "#c58fff"];
-        const n = Math.round(w * d * 9);
-        for (let i = 0; i < n; i++) {
-          const fx = x + (rand() - 0.5) * w;
-          const fz = z + (rand() - 0.5) * d;
-          batch.add("#4f8a45", new THREE.BoxGeometry(0.04, 0.3, 0.04), at(fx, y + 0.15, fz));
-          batch.add(colors[Math.floor(rand() * colors.length)], new THREE.OctahedronGeometry(0.09, 0), at(fx, y + 0.32, fz, rand() * 3));
+        const nx = Math.max(1, Math.round(w / 0.75));
+        const nz = Math.max(1, Math.round(d / 0.7));
+        for (let i = 0; i < nx; i++) {
+          for (let k = 0; k < nz; k++) {
+            const fx = x + ((i + 0.5) / nx - 0.5) * w + (rand() - 0.5) * 0.2;
+            const fz = z + ((k + 0.5) / nz - 0.5) * d + (rand() - 0.5) * 0.2;
+            const color = p.color ?? colors[Math.floor(rand() * colors.length)];
+            parts.still.model(model(rand() < 0.5 ? "flowers1" : "flowers2"), at(fx, y, fz, rand() * 6.3, 0.9 + rand() * 0.25), { ...PALETTE, accent: color });
+          }
         }
         break;
       }
-      case "torch": {
-        batch.add("#5a3e28", new THREE.CylinderGeometry(0.06, 0.09, 1.7, 6), at(x, y + 0.85, z));
-        batch.add("#3a3346", new THREE.CylinderGeometry(0.2, 0.1, 0.22, 8), at(x, y + 1.75, z));
-        flame(new THREE.Vector3(x, y + 1.9, z), p.light ?? true);
+      case "torch":
+        put("torch", at(x, y, z, spin(x, z)));
+        flame(x, y + 1.88, z, p.light ?? true);
         break;
-      }
-      case "sconce": {
-        const back = new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(-0.25);
-        batch.add("#3a3346", new THREE.BoxGeometry(0.12, 0.12, 0.4), at(x + back.x / 2, y - 0.2, z + back.z / 2, yaw));
-        batch.add("#3a3346", new THREE.CylinderGeometry(0.16, 0.08, 0.18, 8), at(x, y - 0.1, z));
-        flame(new THREE.Vector3(x, y, z), p.light ?? true);
+      case "sconce":
+        put("sconce", at(x, y, z, yaw));
+        flame(x, y, z, p.light ?? true);
         break;
-      }
-      case "lamp": {
-        swapped.lamps.push([x, y, z]);
-        swapBatch.add("#2c2838", new THREE.CylinderGeometry(0.07, 0.1, 2.8, 6), at(x, y + 1.4, z));
-        swapBatch.add("#2c2838", new THREE.BoxGeometry(0.42, 0.06, 0.42), at(x, y + 2.83, z));
-        swapBatch.add("#2c2838", new THREE.ConeGeometry(0.32, 0.3, 4), at(x, y + 3.33, z, Math.PI / 4));
-        const lantern = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.3), glow("#ffd98a", 2.5));
-        lantern.position.set(x, y + 3.02, z);
-        classic.add(lantern);
-        if (p.light) addLight(new THREE.Vector3(x, y + 3, z), "#ffd08a", 8, 12);
+      case "lamp":
+        put("lampPost", at(x, y, z, Math.round(spin(x, z)) * (Math.PI / 3)));
+        lamp(x, y + 3.05, z, "#ffd08a", 8, 12);
         break;
-      }
       case "banner": {
         const [w, h] = p.size ?? [1.6, 4];
-        const g = new THREE.PlaneGeometry(w, h, 6, 14);
-        g.translate(0, -h / 2, 0);
-        const mesh = new THREE.Mesh(g, bannerMaterial(p.color ?? "#4a2a9e", p.name));
-        mesh.position.set(x, y, z);
-        mesh.rotation.y = yaw;
-        mesh.castShadow = true;
-        parent.add(mesh);
-        batch.add("#e8c547", new THREE.CylinderGeometry(0.05, 0.05, w + 0.4, 6).rotateZ(Math.PI / 2), at(x, y + 0.04, z, yaw));
+        cloths.add(bannerCanvas(p.color ?? "#4a2a9e", p.name), w, h, at(x, y, z, yaw));
+        add("#e8c547", new THREE.CylinderGeometry(0.04, 0.04, w + 0.4, 10).rotateZ(Math.PI / 2), at(x, y + 0.04, z, yaw));
+        for (const end of [-1, 1]) add("#e8c547", new THREE.SphereGeometry(0.075, 12, 8), local(x, y + 0.04, z, yaw, (end * (w + 0.45)) / 2, 0, 0));
         break;
       }
       case "cone": {
         const [r, h] = p.size ?? [4, 6];
-        batch.add(p.color ?? "#3b2a6b", new THREE.ConeGeometry(r, h, 8), at(x, y + h / 2, z, Math.PI / 8));
-        batch.add("#e8c547", new THREE.SphereGeometry(0.35, 8, 6), at(x, y + h + 0.2, z));
+        put("spireRoof", new THREE.Matrix4().makeScale(r / 4, h / 6, r / 4).setPosition(x, y, z), p.color ?? "#3b2a6b");
         break;
       }
       case "water": {
         const [w, d] = p.size ?? [4, 4];
-        const material = waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky);
-        material.uniforms.time = time;
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), material);
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d), waterMaterial(p.color ?? "#1f5f8f", opts.sunDir, opts.sky));
         mesh.rotation.x = -Math.PI / 2;
         mesh.position.set(x, y, z);
-        mesh.receiveShadow = false;
         parent.add(mesh);
         break;
       }
       case "fountain":
-        fountains.push(new THREE.Vector3(x, y, z));
+        put("fountain", at(x, y, z, yaw));
+        fountains.push(fountainWater(parent, x, y, z, opts.sunDir, opts.sky));
         break;
       case "crystal": {
         const color = p.color ?? "#e8c547";
-        const mesh = new THREE.Mesh(new THREE.OctahedronGeometry(0.8 * s, 0), glow(color, 2.2));
-        mesh.scale.y = 1.5;
-        mesh.position.set(x, y, z);
-        mesh.castShadow = true;
-        parent.add(mesh);
-        crystals.push({ mesh, y, light: addLight(new THREE.Vector3(x, y, z), color, 14, 14) });
+        const group = new THREE.Group();
+        group.position.set(x, y, z);
+        const material = crystalMaterial(color, 1.15);
+        const heart = new THREE.Mesh(crystalShape(), material);
+        heart.scale.setScalar(1.15 * s);
+        heart.castShadow = true;
+        group.add(heart);
+        // Three splinters going round it.
+        for (let i = 0; i < 3; i++) {
+          const a = (i / 3) * Math.PI * 2;
+          const bit = new THREE.Mesh(crystalShape(), material);
+          bit.position.set(Math.cos(a) * 0.95 * s, (i - 1) * 0.28 * s, Math.sin(a) * 0.95 * s);
+          bit.rotation.set(0.3, a, 0.25);
+          bit.scale.setScalar(0.24 * s);
+          group.add(bit);
+        }
+        parent.add(group);
+        crystals.push({ obj: group, y });
+        lamp(x, y, z, color, 14, 14);
         break;
       }
       case "window": {
         const [w, h] = p.size ?? [2, 3];
-        const round = Math.abs(w - h) < 0.01;
-        const m = new THREE.MeshBasicMaterial({ map: stainedGlassTexture(round), transparent: round, toneMapped: false });
-        if (q === "ultra") m.color.setScalar(1.8);
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-        mesh.position.set(x, y, z);
-        mesh.rotation.y = yaw;
-        classic.add(mesh);
-        swapped.windows.push({ p: [x, y, z], w, h, yaw });
+        if (Math.abs(w - h) < 0.01) put("roundel", new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(w / 1.6, h / 1.6, 1)));
+        else {
+          // (Its sill is y = 0, its point 3.25 m up, 1.8 m across with its frame.)
+          const k = new THREE.Vector3(w / 1.8, h / 3.4, 1);
+          put("stained", new THREE.Matrix4().compose(new THREE.Vector3(x, y - h / 2 + 0.1, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), k));
+        }
+        const out = local(x, y, z, yaw, 0, 0, 0.5).elements;
+        lamp(out[12], out[13], out[14], "#c79bff", 1.2 * Math.sqrt(w * h), 4 + Math.sqrt(w * h));
         break;
       }
       case "painting": {
         const [w, h] = p.size ?? [2, 1.5];
         const [subject, caption = ""] = (p.name ?? "landscape").split("|");
-        const fw = 0.12;
-        // A gilt frame just behind the canvas.
-        for (const [dx, dy, fw2, fh] of [[0, h / 2 + fw / 2, w + fw * 2, fw], [0, -h / 2 - fw / 2, w + fw * 2, fw], [-w / 2 - fw / 2, 0, fw, h], [w / 2 + fw / 2, 0, fw, h]]) {
-          batch.add("#b8923a", new THREE.BoxGeometry(fw2, fh, 0.1), local(x, y + dy, z, yaw, dx, 0, -0.02));
-        }
-        batch.add("#2a1e10", new THREE.BoxGeometry(w, h, 0.04), local(x, y, z, yaw, 0, 0, -0.04));
-        const m = new THREE.MeshLambertMaterial({ map: paintingTexture(subject, caption, p.color, w / h) });
-        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
-        mesh.position.set(x, y, z);
-        mesh.rotation.y = yaw;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
+        parts.still.add(frameShape(w, h, subject === "notices" || subject === "blackboard" ? 0.8 : 1.15), at(x, y, z, yaw), { color: subject === "notices" || subject === "blackboard" ? "#4e3322" : "#c39a3e", pattern: subject === "notices" || subject === "blackboard" ? 7 : 9 });
+        add("#2a1e10", new THREE.BoxGeometry(w, h, 0.03), local(x, y, z, yaw, 0, 0, -0.02));
+        canvases.add(painting(subject, caption, p.color, w / h), w, h, at(x, y, z, yaw));
         break;
       }
-      case "armor": {
-        const steel = "#b8bccb";
-        const dark = "#4a4d5c";
-        const L = (dx: number, dy: number, dz: number) => local(x, y, z, yaw, dx, dy, dz);
-        for (const sx of [-0.14, 0.14]) {
-          batch.add(steel, new THREE.CylinderGeometry(0.08, 0.07, 0.8, 6), L(sx, 0.4, 0));
-          batch.add(steel, new THREE.CylinderGeometry(0.09, 0.08, 0.5, 6), L(sx, 1.05, 0));
-          batch.add(dark, new THREE.BoxGeometry(0.16, 0.08, 0.28), L(sx, 0.04, 0.05));
-        }
-        batch.add(dark, new THREE.CylinderGeometry(0.26, 0.24, 0.22, 8), L(0, 1.32, 0));
-        batch.add(steel, new THREE.CylinderGeometry(0.28, 0.22, 0.6, 8), L(0, 1.7, 0));
-        for (const sx of [-0.36, 0.36]) {
-          batch.add(steel, new THREE.SphereGeometry(0.13, 8, 6), L(sx, 1.95, 0));
-          batch.add(steel, new THREE.CylinderGeometry(0.065, 0.06, 0.6, 6), L(sx * 1.05, 1.6, 0));
-          batch.add(dark, new THREE.BoxGeometry(0.11, 0.12, 0.12), L(sx * 1.05, 1.26, 0));
-        }
-        batch.add(steel, new THREE.CylinderGeometry(0.15, 0.16, 0.3, 8), L(0, 2.2, 0));
-        batch.add(dark, new THREE.BoxGeometry(0.2, 0.03, 0.05), L(0, 2.22, 0.15));
-        batch.add(p.color ?? "#c8323c", new THREE.ConeGeometry(0.06, 0.3, 5), L(0, 2.48, -0.03));
-        // A halberd in its right hand.
-        batch.add("#5a3e28", new THREE.CylinderGeometry(0.025, 0.025, 2.6, 5), L(0.4, 1.3, 0.12));
-        batch.add(dark, new THREE.BoxGeometry(0.03, 0.35, 0.25), L(0.4, 2.45, 0.2));
+      case "armor":
+        put("armor", at(x, y, z, yaw), p.color ?? "#c8323c", true);
         break;
-      }
       case "chandelier": {
         const [r, chain] = p.size ?? [1.8, 1.8];
+        const k = r / 1.8;
         const ringY = y - chain;
-        batch.add("#2e2b38", new THREE.TorusGeometry(r, 0.06, 6, 24).rotateX(Math.PI / 2), at(x, ringY, z));
-        batch.add("#2e2b38", new THREE.TorusGeometry(r * 0.55, 0.05, 6, 18).rotateX(Math.PI / 2), at(x, ringY + 0.3, z));
-        batch.add("#2e2b38", new THREE.CylinderGeometry(0.03, 0.03, chain, 4), at(x, y - chain / 2, z));
-        const n = Math.round(r * 5);
-        for (let i = 0; i < n; i++) {
-          const a = (i / n) * Math.PI * 2;
-          const cx = x + Math.cos(a) * r;
-          const cz = z + Math.sin(a) * r;
-          batch.add("#f4efe0", new THREE.CylinderGeometry(0.045, 0.045, 0.22, 5), at(cx, ringY + 0.13, cz));
-          candleFlame(cx, ringY + 0.24, cz, 1.4);
-          if (i % 2 === 0) batch.add("#2e2b38", new THREE.CylinderGeometry(0.015, 0.015, Math.hypot(r, chain * 0.4), 3), new THREE.Matrix4().lookAt(new THREE.Vector3(cx, ringY, cz), new THREE.Vector3(x, ringY + chain * 0.4, z), new THREE.Vector3(0, 1, 0)).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)).setPosition((cx + x) / 2, ringY + chain * 0.2, (cz + z) / 2));
+        put("chandelier", at(x, ringY, z, 0, k), undefined, p.inside);
+        for (let h = y; h > ringY + 1.32 * k; h -= 0.5) put("chain", at(x, h, z), undefined, p.inside);
+        for (let i = 0; i < 10; i++) {
+          const a = (i / 10) * Math.PI * 2;
+          candleFlame(x + Math.cos(a) * r, ringY + 0.27 * k, z + Math.sin(a) * r, 1.4 * k);
         }
-        if (p.light) addLight(new THREE.Vector3(x, ringY - 0.3, z), "#ffd08a", 12, 16);
+        if (p.light) lamp(x, ringY - 0.3, z, "#ffd08a", 12, 16);
+        else lamp(x, ringY - 0.3, z, "#ffd08a", 7, 12);
         break;
       }
-      case "candle": {
-        batch.add("#2e2b38", new THREE.CylinderGeometry(0.07 * s, 0.09 * s, 0.03, 8), at(x, y + 0.015, z));
-        batch.add("#f4efe0", new THREE.CylinderGeometry(0.04 * s, 0.04 * s, 0.2 * s, 6), at(x, y + 0.1 * s, z));
-        candleFlame(x, y + 0.2 * s, z, s);
+      case "candle":
+        put("candle", at(x, y, z, spin(x, z), s), undefined, true);
+        candleFlame(x, y + 0.21 * s, z, s);
+        lamp(x, y + 0.35 * s, z, "#ffc07a", 0.8 * s, 3.5);
         break;
-      }
-      case "fire": {
-        batch.add("#4a2e1c", new THREE.CylinderGeometry(0.1, 0.1, 1.1, 6).rotateZ(Math.PI / 2), at(x, y + 0.1, z, 0.4));
-        batch.add("#4a2e1c", new THREE.CylinderGeometry(0.1, 0.1, 1.1, 6).rotateZ(Math.PI / 2), at(x, y + 0.1, z, -0.4));
-        const flames: THREE.Mesh[] = [];
-        for (const [dx, dz, h, color] of [[0, 0, 0.9, "#ffb14a"], [-0.25, 0.1, 0.6, "#ff7a2a"], [0.25, -0.1, 0.65, "#ff7a2a"], [0.05, 0.15, 0.45, "#ffe08a"]] as const) {
-          const m = new THREE.Mesh(new THREE.ConeGeometry(0.16, h, 6), glow(color, 3));
-          m.position.set(x + dx, y + 0.15 + h / 2, z + dz);
-          parent.add(m);
-          flames.push(m);
-        }
-        fires.push({ pos: new THREE.Vector3(x, y + 0.5, z), light: p.light ? addLight(new THREE.Vector3(x, y + 0.8, z), "#ff9a4a", 10, 9) : null, flames, base: rand() * 10 });
+      case "fire":
+        put("logs", at(x, y, z, yaw));
+        for (const [dx, dz, w, h] of [[0, 0, 0.75, 1.05], [-0.25, 0.1, 0.5, 0.7], [0.25, -0.1, 0.55, 0.75], [0.06, 0.16, 0.4, 0.5]]) parts.flames.add([x + dx, y + 0.08, z + dz], { width: w, height: h });
+        sparks.push({ pos: new THREE.Vector3(x, y + 0.6, z), every: 0.12, next: rand(), big: 0.05 });
+        firelight(x, y + 0.7, z, "#ff9a4a", p.light ? 9 : 5, 9);
         break;
-      }
       case "cauldron": {
         const color = p.color ?? "#7dff5a";
-        batch.add("#1d1a22", new THREE.SphereGeometry(0.5 * s, 10, 8, 0, Math.PI * 2, Math.PI * 0.25, Math.PI * 0.75), at(x, y + 0.42 * s, z));
-        batch.add("#2e2b38", new THREE.TorusGeometry(0.36 * s, 0.05 * s, 6, 16).rotateX(Math.PI / 2), at(x, y + 0.78 * s, z));
-        for (let i = 0; i < 3; i++) {
-          const a = (i / 3) * Math.PI * 2;
-          batch.add("#1d1a22", new THREE.BoxGeometry(0.07 * s, 0.2 * s, 0.07 * s), at(x + Math.cos(a) * 0.3 * s, y + 0.1 * s, z + Math.sin(a) * 0.3 * s));
-        }
-        const brew = new THREE.Mesh(new THREE.CircleGeometry(0.33 * s, 16).rotateX(-Math.PI / 2), glow(color, 1.8));
-        brew.position.set(x, y + 0.74 * s, z);
-        parent.add(brew);
+        put("cauldron", at(x, y, z, spin(x, z), s), undefined, true);
+        parts.glow.add(new THREE.CircleGeometry(0.34 * s, 24).rotateX(-Math.PI / 2), at(x, y + 0.74 * s, z), color, 1.8);
         brews.push({ pos: new THREE.Vector3(x, y + 0.76 * s, z), color });
+        lamp(x, y + 1.1 * s, z, color, 1.6, 4);
         break;
       }
       case "globe": {
-        batch.add("#4e3322", new THREE.CylinderGeometry(0.35, 0.45, 0.1, 8), at(x, y + 0.05, z));
-        batch.add("#4e3322", new THREE.CylinderGeometry(0.05, 0.07, 0.8, 6), at(x, y + 0.5, z));
-        batch.add("#b8923a", new THREE.TorusGeometry(0.5, 0.025, 4, 20, Math.PI), at(x, y + 1.3, z, Math.PI / 2));
+        put("globeStand", at(x, y, z), undefined, true);
         const c = document.createElement("canvas");
-        c.width = 128;
-        c.height = 64;
+        c.width = 256;
+        c.height = 128;
         const g = c.getContext("2d")!;
-        g.fillStyle = "#2f6fa8";
-        g.fillRect(0, 0, 128, 64);
-        for (let i = 0; i < 12; i++) {
-          g.fillStyle = ["#6fae5c", "#c9b27a", "#4f7d45"][i % 3];
+        const sea = g.createLinearGradient(0, 0, 0, 128);
+        sea.addColorStop(0, "#5f8fae");
+        sea.addColorStop(0.5, "#2f6fa8");
+        sea.addColorStop(1, "#5f8fae");
+        g.fillStyle = sea;
+        g.fillRect(0, 0, 256, 128);
+        // Old lands: blots with a paler shore.
+        for (let i = 0; i < 9; i++) {
+          const [lx, ly] = [rand() * 256, 24 + rand() * 80];
+          for (const [grow, color] of [[3, "#cdbb8a"], [0, ["#6fae5c", "#b9a468", "#4f7d45"][i % 3]]] as const) {
+            g.fillStyle = color;
+            const r0 = seed;
+            for (let k = 0; k < 7; k++) {
+              g.beginPath();
+              g.ellipse(lx + (rand() - 0.5) * 34, ly + (rand() - 0.5) * 22, 5 + rand() * 11 + grow, 4 + rand() * 7 + grow, rand() * 3, 0, Math.PI * 2);
+              g.fill();
+            }
+            if (grow) seed = r0; // the same blots again, smaller
+          }
+        }
+        g.strokeStyle = "rgba(60,40,20,0.35)";
+        g.lineWidth = 1;
+        for (let i = 0; i <= 12; i++) {
           g.beginPath();
-          g.ellipse(rand() * 128, 10 + rand() * 44, 6 + rand() * 14, 4 + rand() * 8, rand() * 3, 0, Math.PI * 2);
-          g.fill();
+          g.moveTo((i / 12) * 256, 0);
+          g.lineTo((i / 12) * 256, 128);
+          if (i < 6) {
+            g.moveTo(0, (i / 6) * 128);
+            g.lineTo(256, (i / 6) * 128);
+          }
+          g.stroke();
         }
         const tex = new THREE.CanvasTexture(c);
         tex.colorSpace = THREE.SRGBColorSpace;
-        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.45, 20, 14), new THREE.MeshLambertMaterial({ map: tex }));
+        const ball = new THREE.Mesh(new THREE.SphereGeometry(0.46, 28, 18), new THREE.MeshLambertMaterial({ map: tex }));
         ball.position.set(x, y + 1.3, z);
         ball.rotation.z = 0.4;
         ball.castShadow = true;
-        parent.add(ball);
+        nearby(ball, x, y, z);
         spinners.push({ obj: ball, speed: 0.25 });
         break;
       }
       case "orrery": {
-        batch.add("#b8923a", new THREE.CylinderGeometry(0.3, 0.35, 0.08, 10), at(x, y + 0.04, z));
-        batch.add("#b8923a", new THREE.CylinderGeometry(0.03, 0.03, 0.5, 6), at(x, y + 0.3, z));
-        const sun = new THREE.Mesh(new THREE.SphereGeometry(0.12, 12, 8), glow("#ffd25a", 2.4));
-        sun.position.set(x, y + 0.6, z);
-        parent.add(sun);
+        add("#b8923a", new THREE.CylinderGeometry(0.3, 0.35, 0.08, 20), at(x, y + 0.04, z));
+        add("#b8923a", new THREE.CylinderGeometry(0.03, 0.03, 0.5, 10), at(x, y + 0.3, z));
+        for (const tilt of [0.5, -0.4]) add("#b8923a", new THREE.TorusGeometry(0.82, 0.014, 6, 48).rotateX(Math.PI / 2 + tilt), at(x, y + 0.6, z));
+        parts.glow.add(new THREE.SphereGeometry(0.12, 16, 12), at(x, y + 0.6, z), "#ffd25a", 2.4);
         const brass = new THREE.MeshLambertMaterial({ color: "#b8923a" });
         [[0.3, "#9ad0ff", 0.06, 1.1], [0.5, "#ff8a5a", 0.08, 0.7], [0.7, "#c58fff", 0.07, 0.45]].forEach(([r, color, size, speed]) => {
           const pivot = new THREE.Group();
           pivot.position.set(x, y + 0.6, z);
           pivot.rotation.y = rand() * 6;
-          const arm = new THREE.Mesh(new THREE.BoxGeometry(r as number, 0.015, 0.015), brass);
+          const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, r as number, 6).rotateZ(Math.PI / 2), brass);
           arm.position.x = (r as number) / 2;
-          const planet = new THREE.Mesh(new THREE.SphereGeometry(size as number, 10, 8), new THREE.MeshLambertMaterial({ color: color as string }));
+          const planet = new THREE.Mesh(new THREE.SphereGeometry(size as number, 16, 12), new THREE.MeshLambertMaterial({ color: color as string }));
           planet.position.x = r as number;
           pivot.add(arm, planet);
-          parent.add(pivot);
+          nearby(pivot, x, y, z);
           spinners.push({ obj: pivot, speed: speed as number });
         });
         break;
       }
-      case "phoenix": {
-        batch.add("#b8923a", new THREE.CylinderGeometry(0.04, 0.05, 1.6, 6), at(x, y + 0.8, z));
-        batch.add("#b8923a", new THREE.CylinderGeometry(0.3, 0.35, 0.06, 8), at(x, y + 0.03, z));
-        batch.add("#b8923a", new THREE.CylinderGeometry(0.025, 0.025, 0.7, 5).rotateZ(Math.PI / 2), at(x, y + 1.6, z, yaw));
-        const bird = new THREE.Group();
-        bird.position.set(x, y + 1.85, z);
-        bird.rotation.y = yaw;
-        const red = glow("#ff5a2a", 1.6);
-        const gold = glow("#ffb84a", 1.8);
-        const body = new THREE.Mesh(new THREE.SphereGeometry(0.17, 10, 8), red);
-        body.scale.set(1, 1.2, 1.3);
-        const head = new THREE.Mesh(new THREE.SphereGeometry(0.1, 8, 6), red);
-        head.position.set(0, 0.22, 0.1);
-        const beak = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.1, 4).rotateX(Math.PI / 2), gold);
-        beak.position.set(0, 0.2, 0.22);
-        const crest = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.14, 4), gold);
-        crest.position.set(0, 0.34, 0.06);
-        crest.rotation.x = -0.4;
-        const tail = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.6, 4), gold);
-        tail.position.set(0, -0.25, -0.22);
-        tail.rotation.x = -2.4;
-        bird.add(body, head, beak, crest, tail);
-        for (const sx of [-1, 1]) {
-          const wing = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.42, 4), red);
-          wing.position.set(sx * 0.17, 0, -0.05);
-          wing.rotation.set(-2.2, 0, sx * 0.25);
-          bird.add(wing);
-        }
-        parent.add(bird);
-        birds.push({ obj: bird, y: y + 1.85, base: rand() * 10 });
+      case "phoenix":
+        put("perch", at(x, y, z, yaw), undefined, true);
+        put("phoenix", at(x, y + 1.62, z, yaw));
+        embers.push(new THREE.Vector3(x, y + 1.9, z));
+        lamp(x, y + 2.1, z, "#ff8a3a", 3, 5);
         break;
-      }
       case "hoop": {
         // A ditchquid hoop: a glowing ring facing along x, gold-edged.
         const [r, thick] = p.size ?? [1.7, 0.12];
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r, thick, 8, 40).rotateY(Math.PI / 2), glow(p.color ?? "#ffd25a", 1.6));
-        ring.position.set(x, y, z);
-        ring.castShadow = true;
-        parent.add(ring);
-        batch.add("#e8c547", new THREE.TorusGeometry(r + thick * 1.6, thick * 0.5, 6, 40).rotateY(Math.PI / 2), at(x, y, z));
+        parts.glow.add(new THREE.TorusGeometry(r, thick, 12, 56).rotateY(Math.PI / 2), at(x, y, z), p.color ?? "#ffd25a", 1.6);
+        add("#e8c547", new THREE.TorusGeometry(r + thick * 1.6, thick * 0.5, 10, 56).rotateY(Math.PI / 2), at(x, y, z));
+        lamp(x, y, z, p.color ?? "#ffd25a", 6, 9);
         break;
       }
       case "board": {
@@ -680,8 +473,8 @@ export function addProps(parent: THREE.Object3D, level: Level, opts: PropOptions
         const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: texture }));
         mesh.position.set(x, y, z);
         mesh.rotation.y = yaw;
-        parent.add(mesh);
-        batch.add("#4e3322", new THREE.BoxGeometry(w + 0.3, h + 0.3, 0.1), local(x, y, z, yaw, 0, 0, -0.06));
+        nearby(mesh, x, y, z);
+        parts.still.add(frameShape(w, h, 1.7), at(x, y, z, yaw), { color: "#4e3322", pattern: 7 });
         addBoard({ canvas, kind: p.name ?? "xp", texture });
         break;
       }
@@ -689,45 +482,51 @@ export function addProps(parent: THREE.Object3D, level: Level, opts: PropOptions
         break; // students and NPCs are drawn elsewhere
     }
   }
-  batch.build(parent, standard);
-  swapBatch.build(classic, standard);
-  swapLook(classic, [classic], (a) => [buildOgaProps(parent, swapped, a, q === "ultra")]);
+  const cloth = cloths.build(bannerShape);
+  if (cloth) {
+    const mesh = new THREE.Mesh(cloth.geometry, bannerMaterial(cloth.texture));
+    mesh.castShadow = true;
+    parent.add(mesh);
+  }
+  const hung = canvases.build();
+  if (hung) {
+    const mesh = new THREE.Mesh(hung.geometry, new THREE.MeshLambertMaterial({ map: hung.texture }));
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+  }
 
   let emitClock = 0;
+  let cullClock = 0;
+  const eye = new THREE.Vector3();
+  const close = (at: THREE.Vector3) => eye.distanceToSquared(at) < NEAR * NEAR;
   return {
-    update(t: number, dt: number) {
-      time.value = t;
+    update(t: number, dt: number, camera: THREE.Camera) {
+      time.value = wind.value = t;
+      eye.copy(camera.position);
+      cullClock -= dt;
+      if (cullClock <= 0) {
+        cullClock = 0.2;
+        for (const { obj, pos, reach, floor = Infinity } of parts.small) obj.visible = eye.distanceToSquared(pos) < reach * reach && Math.abs(eye.y - pos.y) < floor;
+      }
       emitClock += dt;
       const tick = emitClock > 1 / 30; // particles at 30 Hz is plenty
       if (tick) emitClock = 0;
-      for (const f of flames) {
-        if (f.light) f.light.intensity = 8 + Math.sin(t * 13 + f.base) * 1.2 + Math.sin(t * 7.3 + f.base * 2) * 1.5;
-        if (tick) particles.emit({ at: f.pos, count: 1, color: "#ffb347", color2: "#ff5a1f", up: 1.4, speed: 0.25, spread: 0.12, life: 0.55, size: 0.22, drag: 1 });
+      for (const f of sparks) {
+        if (t < f.next) continue;
+        f.next = t + f.every * (0.5 + Math.random());
+        if (close(f.pos)) particles.emit({ at: f.pos, count: 1, color: "#ffc46a", color2: "#ff5a1f", up: 1.3, speed: 0.35, spread: 0.18, life: 0.9, size: f.big, gravity: -0.6 });
       }
       tickBoards(Date.now());
       for (const sp of spinners) sp.obj.rotation.y += sp.speed * dt;
-      for (const b of birds) {
-        b.obj.position.y = b.y + Math.sin(t * 1.3 + b.base) * 0.03;
-        if (tick && Math.random() < 0.15) particles.emit({ at: b.obj.position, count: 1, color: "#ffb84a", color2: "#ff5a1f", up: 0.4, speed: 0.3, spread: 0.2, life: 0.8, size: 0.08, gravity: -0.2 });
-      }
-      for (const f of fires) {
-        f.flames.forEach((m, i) => (m.scale.y = 0.85 + Math.sin(t * (9 + i * 2.3) + f.base + i) * 0.15));
-        if (f.light) f.light.intensity = 9 + Math.sin(t * 11 + f.base) * 1.5 + Math.sin(t * 6.1) * 1.2;
-        if (tick) particles.emit({ at: f.pos, count: 1, color: "#ffb347", color2: "#ff5a1f", up: 1.6, speed: 0.3, spread: 0.3, life: 0.7, size: 0.3, drag: 1 });
-      }
-      if (tick) {
-        for (const b of brews) if (Math.random() < 0.12) particles.emit({ at: b.pos, count: 1, color: b.color, speed: 0.15, spread: 0.2, up: 0.6, life: 0.9, size: 0.12, gravity: -0.4 });
-      }
       for (const c of crystals) {
-        c.mesh.rotation.y = t * 0.7;
-        c.mesh.position.y = c.y + Math.sin(t * 1.6) * 0.2;
-        if (tick && Math.random() < 0.3) particles.emit({ at: c.mesh.position, count: 1, color: "#fff2b0", speed: 0.8, spread: 1.2, life: 1.2, size: 0.12, gravity: -0.3 });
+        c.obj.rotation.y = t * 0.7;
+        c.obj.position.y = c.y + Math.sin(t * 1.6) * 0.2;
+        if (tick && Math.random() < 0.3) particles.emit({ at: c.obj.position, count: 1, color: "#fff2b0", speed: 0.8, spread: 1.2, life: 1.2, size: 0.12, gravity: -0.3 });
       }
-      if (tick) {
-        for (const f of fountains) {
-          particles.emit({ at: f, count: 3, color: "#cfefff", color2: "#7fc4ff", up: 4.2, speed: 0.9, spread: 0.2, life: 1.1, size: 0.16, gravity: 7 });
-        }
-      }
+      for (const f of fountains) f(tick);
+      if (!tick) return;
+      for (const e of embers) if (Math.random() < 0.15 && close(e)) particles.emit({ at: e, count: 1, color: "#ffb84a", color2: "#ff5a1f", up: 0.4, speed: 0.3, spread: 0.2, life: 0.8, size: 0.08, gravity: -0.2 });
+      for (const b of brews) if (Math.random() < 0.12 && close(b.pos)) particles.emit({ at: b.pos, count: 1, color: b.color, speed: 0.15, spread: 0.2, up: 0.6, life: 0.9, size: 0.12, gravity: -0.4 });
     },
   };
 }

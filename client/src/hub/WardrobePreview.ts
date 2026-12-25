@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Look } from "../../../shared/src/unlocks.ts";
 import { animateAvatar, createAvatar, disposeAvatar, setAvatarLook } from "../Avatar.ts";
+import { worldLight } from "../graphics/worldLight.ts";
 
 export class WardrobePreview {
   readonly canvas: HTMLCanvasElement;
@@ -68,7 +69,7 @@ export class WardrobePreview {
     if (!this.dragging && t - this.idleSince > 1500) this.spin += 0.006;
     this.avatar.rotation.y = this.spin;
     animateAvatar(this.avatar, t, 0);
-    this.renderer.render(this.scene, this.camera);
+    worldLight.without(() => this.renderer.render(this.scene, this.camera));
   }
 
   dispose(): void {

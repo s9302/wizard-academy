@@ -12,28 +12,24 @@
 
 import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
+import { castle, wallTops } from "./academyCastle.ts";
+import { Furnisher } from "./furnish.ts";
 import { houseTowers } from "./academyHouses.ts";
 import { UPPER, upperFloor } from "./academyUpper.ts";
 import { type Box, type Label, type Level, type PointLightDef, type Portal, PORTAL_HEIGHT, PORTAL_STEP, PORTAL_WIDTH, portalPoint, type Prop, type Station } from "./types.ts";
 
 const GRASS = "#6fae5c";
 const FLAGSTONE = "#9c9384";
-const WALL = "#6c6889";
+const WALL = "#857f99";
 const STONE = "#8d8aa6";
 const STONE_DARK = "#57536f";
-const STONE_LIGHT = "#a5a2bb";
-const ROOF = "#3b2a6b";
 const WOOD = "#7a5236";
-const WINDOW = "#f2d98a";
 const GOLD = "#e8c547";
-const HEDGE = "#4f7d45";
+const SOIL = "#4a3830";
 const LEAVES = "#3f8a4a";
 const TRUNK = "#6b4a30";
 const BARRIER = "#b48cff"; // drawn as a shimmering see-through wall
 const CARPET = "#8c2a3c";
-const BOOKS = ["#7a3b9e", "#2f6fa8", "#a8483b", "#3b8c5a", "#c9a227"];
-const FROST = "#bfeeff";
-const FLOWERS = ["#ff8fb8", "#ffd25a", "#8fb8ff", "#ff7a5a"];
 
 const HALF = 38; // the grounds are 76 m wide, from z = HALF (south)...
 const NORTH = -82; // ...to here, behind the academy
@@ -41,6 +37,7 @@ const PORTAL_RING = 17; // portals stand on a circle this far from the center
 const boxes: Box[] = [];
 // Decoration the client draws (trees, banners, torches, roofs...).
 const props: Prop[] = [];
+const kit = new Furnisher(boxes, props);
 
 // Ground and a boundary wall.
 const MIDZ = (HALF + NORTH) / 2;
@@ -54,23 +51,7 @@ for (const [x, z, w, d] of [
 ]) {
   boxes.push({ pos: [x, 2, z], size: [w, 4, d], color: WALL });
 }
-// Battlements along the top of the boundary wall.
-for (let t = -HALF + 1; t <= HALF - 1; t += 2.5) {
-  for (const [x, z, w, d] of [
-    [t, NORTH, 1.2, 1.1],
-    [t, HALF, 1.2, 1.1],
-  ]) {
-    boxes.push({ pos: [x, 4.4, z], size: [w, 0.8, d], color: WALL });
-  }
-}
-for (let t = NORTH + 1; t <= HALF - 1; t += 2.5) {
-  for (const x of [-HALF, HALF]) boxes.push({ pos: [x, 4.4, t], size: [1.1, 0.8, 1.2], color: WALL });
-}
-// Corner turrets on the boundary wall.
-for (const [x, z] of [[-HALF, NORTH], [HALF, NORTH], [-HALF, HALF], [HALF, HALF]]) {
-  boxes.push({ pos: [x, 3.5, z], size: [3.4, 7, 3.4], color: STONE_DARK });
-  props.push({ kind: "cone", pos: [x, 7, z], size: [2.6, 4], color: ROOF });
-}
+wallTops(boxes, props, HALF, NORTH, HALF); // battlements, buttresses, corner towers
 
 // ---- The academy building (north) ----
 
@@ -89,47 +70,34 @@ boxes.push({ pos: [0, 7, BACK + 0.3], size: [AW * 2, 14, 0.6], color: WALL });
 for (const x of [-AW + 0.3, AW - 0.3]) boxes.push({ pos: [x, 7, (FRONT + BACK) / 2], size: [0.6, 14, FRONT - BACK], color: WALL });
 for (const s of [-1, 1]) boxes.push({ pos: [s * (3 + (AW - 3) / 2), 7, FRONT - 0.3], size: [AW - 3, 14, 0.6], color: WALL });
 boxes.push({ pos: [0, 11, FRONT - 0.3], size: [6, 6, 0.6], color: WALL });
-boxes.push({ pos: [0, 14.3, (FRONT + BACK) / 2], size: [AW * 2, 0.6, FRONT - BACK], color: WALL });
-// Battlements along the top of the facade.
-for (let x = -AW + 1; x <= AW - 1; x += 2) boxes.push({ pos: [x, 14.4, FRONT - 0.4], size: [1, 0.8, 0.8], color: WALL });
+// Its ceiling is open over the middle of the Hall of Trials, right up into
+// the great roof (academyCastle.ts, with everything else on the outside).
+const NAVE_HALF = 11;
+boxes.push({ pos: [0, 14.3, (MID + BACK) / 2], size: [AW * 2, 0.6, MID - BACK], color: WALL });
+for (const s of [-1, 1]) boxes.push({ pos: [s * (NAVE_HALF + AW) / 2, 14.3, (FRONT + MID) / 2], size: [AW - NAVE_HALF, 0.6, FRONT - MID], color: WALL });
+castle(boxes, props, { front: FRONT, mid: MID, back: BACK, half: AW });
 // The great doors stand open (swung back inside), and the steps up to them.
-for (const s of [-1, 1]) boxes.push({ pos: [s * 3.2, 4, FRONT - 2.2], size: [0.3, 8, 3], color: WOOD });
-boxes.push({ pos: [0, 8.6, FRONT + 0.2], size: [7, 1.2, 0.4], color: STONE });
+for (const s of [-1, 1]) {
+  kit.put("greatDoor", s * 3.2, 0, FRONT - 0.66, Math.PI / 2);
+  kit.solid([s * 3.2, 3.8, FRONT - 2.14], [0.24, 7.6, 2.96]);
+}
 // Solid steps, each running back to the facade (no gaps under or behind
 // them), a threshold through the doorway, and two steps down inside.
 for (let i = 0; i < 3; i++) {
   const top = 0.3 * (i + 1);
-  const depth = 2.8 - i * 0.8;
-  boxes.push({ pos: [0, top / 2, FRONT + depth / 2], size: [10 - i * 1.5, top, depth], color: STONE });
+  const depth = 3.4 - i * 0.6;
+  boxes.push({ pos: [0, top / 2, FRONT + depth / 2], size: [12.4 - i * 0.8, top, depth], color: STONE });
 }
 boxes.push({ pos: [0, 0.45, FRONT - 0.3], size: [6, 0.9, 0.6], color: STONE });
 for (let i = 0; i < 2; i++) {
   const top = 0.6 - i * 0.3;
   boxes.push({ pos: [0, top / 2, FRONT - 0.6 - 0.4 - i * 0.8], size: [6, top, 0.8], color: STONE });
 }
-// Lit windows below, stained glass above, and a rose window over the door.
-for (const x of [-26, -21, -16, -11, -6, 6, 11, 16, 21, 26]) {
-  boxes.push({ pos: [x, 4, FRONT + 0.1], size: [1.8, 2.8, 0.2], color: WINDOW, glow: 2.2 });
-  boxes.push({ pos: [x, 10, FRONT + 0.05], size: [2.1, 3.1, 0.1], color: STONE_DARK });
-  props.push({ kind: "window", pos: [x, 10, FRONT + 0.12], yaw: 0, size: [1.8, 2.8] });
-}
-boxes.push({ pos: [0, 11.6, FRONT + 0.05], size: [3.3, 3.3, 0.1], color: STONE_DARK });
-props.push({ kind: "window", pos: [0, 11.6, FRONT + 0.12], yaw: 0, size: [3, 3] });
-// Banners between the windows, and torches either side of the door.
-for (const [x, color] of [[-3.9, "#4a2a9e"], [3.9, "#4a2a9e"], [-8.5, "#1f4f8f"], [8.5, "#1f4f8f"], [-13.5, "#7a1f4a"], [13.5, "#7a1f4a"], [-18.5, "#1f4f8f"], [18.5, "#1f4f8f"], [-23.5, "#4a2a9e"], [23.5, "#4a2a9e"]] as const) {
-  props.push({ kind: "banner", pos: [x, 13.4, FRONT + 0.25], yaw: 0, size: [1.5, 4.6], color });
-}
-for (const x of [-3.7, 3.7]) props.push({ kind: "sconce", pos: [x, 4.6, FRONT + 0.55], yaw: 0, light: true });
-// The corner towers are the four houses' (academyHouses.ts, further down).
-// Slim turrets rising from the facade, and a great spire over the middle.
-for (const x of [-11, 11, -22, 22]) {
-  boxes.push({ pos: [x, 17.2, FRONT - 1.6], size: [2.6, 5.2, 2.6], color: STONE_DARK });
-  boxes.push({ pos: [x, 17.5, FRONT - 0.25], size: [0.7, 1.4, 0.1], color: WINDOW, glow: 2.2 });
-  props.push({ kind: "cone", pos: [x, 19.8, FRONT - 1.6], size: [2.1, 5], color: ROOF });
-}
-boxes.push({ pos: [0, 19, MID], size: [8, 9, 8], color: STONE_DARK });
-for (const s of [-1, 1]) boxes.push({ pos: [s * 4.05, 19.5, MID], size: [0.1, 2.4, 1.2], color: WINDOW, glow: 2.2 });
-props.push({ kind: "cone", pos: [0, 23.5, MID], size: [6, 12], color: ROOF });
+// Banners down the two stair turrets, torches either side of the door, and
+// shrubs in urns at the foot of the steps.
+for (const x of [-7.1, 7.1]) kit.potted(x, 0, FRONT + 2.9, 0.95);
+for (const x of [-11, 11]) props.push({ kind: "banner", pos: [x, 13.6, FRONT + 2.75], yaw: 0, size: [1.25, 5.4], color: "#4a2a9e" });
+for (const x of [-4.92, 4.92]) props.push({ kind: "sconce", pos: [x, 4.4, FRONT + 2.05], yaw: 0, light: true });
 
 // ---- The Hall of Trials (inside the doors; always open) ----
 
@@ -137,7 +105,7 @@ props.push({ kind: "cone", pos: [0, 23.5, MID], size: [6, 12], color: ROOF });
 // doorways), so no lawn shows at the thresholds.
 boxes.push({ pos: [0, 0.02, HALL_Z], size: [INNER * 2, 0.04, FRONT - MID], color: STONE }); // floor
 boxes.push({ pos: [0, 0.05, HALL_Z], size: [2.6, 0.04, FRONT - MID], color: CARPET });
-for (const x of [-7, 7]) for (const z of [HALL_Z + 6, HALL_Z - 6]) boxes.push({ pos: [x, 7, z], size: [0.8, 14, 0.8], color: STONE });
+for (const x of [-1.2, 1.2]) boxes.push({ pos: [x, 0.055, HALL_Z], size: [0.08, 0.042, FRONT - MID], color: GOLD });
 // The inner wall, with the Sanctum's doors in the middle (Chapter III),
 // and upstairs three doorways from the gallery to the Portrait Gallery.
 for (const s of [-1, 1]) boxes.push({ pos: [s * (3 + (INNER - 3) / 2), UPPER / 2, MID], size: [INNER - 3, UPPER, 0.6], color: WALL });
@@ -153,68 +121,91 @@ boxes.push({ pos: [0, (6 + UPPER) / 2, MID], size: [6, UPPER - 6, 0.6], color: W
   }
 }
 boxes.push({ pos: [0, 3, MID], size: [6, 6, 0.4], color: WOOD, gate: "area:sanctum" });
-boxes.push({ pos: [0, 6.5, MID + 0.5], size: [7, 1, 0.4], color: STONE });
-for (const x of [-3.7, 3.7]) props.push({ kind: "sconce", pos: [x, 4.6, MID + 0.85], yaw: 0, light: false });
-// Bookshelves along the side walls, and Vale's statue at the east end.
+kit.put("doorway6", 0, 0, MID, 0, { color: "#4a2a9e" });
+for (const x of [-3.95, 3.95]) props.push({ kind: "sconce", pos: [x, 4.6, MID + 0.85], yaw: 0, light: false });
+// Bookshelves and stained glass along the side walls, and Vale's statue at the
+// east end.
 for (const s of [-1, 1]) {
-  for (const z of [HALL_Z + 6, HALL_Z - 4]) {
-    boxes.push({ pos: [s * (INNER - 0.3), 2.2, z], size: [0.6, 4.4, 5], color: WOOD });
-    for (let row = 0; row < 3; row++) {
-      for (let i = 0; i < 4; i++) boxes.push({ pos: [s * (INNER - 0.65), 0.9 + row * 1.35, z - 1.9 + i * 1.27], size: [0.12, 0.85, 1.0], color: BOOKS[(i + row * 2 + (s > 0 ? 1 : 0)) % BOOKS.length] });
-    }
-  }
+  const yaw = (-s * Math.PI) / 2;
+  kit.books(s * (INNER - 0.3), -34.6, 6, yaw, 0);
+  kit.books(s * (INNER - 0.3), -42.8, 3.6, yaw, 0);
+  for (const z of [-39.6, -46.2]) kit.glass(s * INNER, 1.5, z, yaw, 2.3);
+  // The wall either side of the doors, down to the corners.
+  for (const x of [21.2, 26.7]) kit.glass(s * x, 1.5, FRONT - 0.6, Math.PI, 2.4);
+  for (const x of [7.35, 15.65, 21.2, 26.7]) kit.glass(s * x, UPPER + 1.3, FRONT - 0.6, Math.PI, 2.4);
+  for (const x of [23.95]) kit.potted(s * x, 0, FRONT - 1.4, 0.8);
 }
-boxes.push({ pos: [18, 0.6, MID + 2.5], size: [3, 1.2, 3], color: STONE });
-boxes.push({ pos: [18, 2.4, MID + 2.5], size: [0.9, 2.4, 0.7], color: STONE_LIGHT });
-boxes.push({ pos: [18, 3.95, MID + 2.5], size: [0.6, 0.7, 0.6], color: STONE_LIGHT });
-props.push({ kind: "crystal", pos: [18, 5.4, MID + 2.5], color: GOLD, scale: 0.6 });
+kit.put("statue", 18, 0, MID + 2.5);
+kit.solid([18, 0.61, MID + 2.5], [2, 1.22, 2]);
+kit.solid([18, 2.8, MID + 2.5], [1.3, 3.2, 1.1]);
 
 // ---- The Headmaster's Sanctum (behind the inner doors, Chapter III) ----
 
 boxes.push({ pos: [0, 0.02, (MID + BACK + 0.6) / 2], size: [INNER * 2, 0.04, MID - BACK - 0.6], color: STONE });
 boxes.push({ pos: [0, 0.05, (MID + BACK + 0.6) / 2], size: [2.6, 0.04, MID - BACK - 0.6], color: CARPET });
-for (const x of [-7, 7]) for (const z of [SANC_Z + 6, SANC_Z - 6]) boxes.push({ pos: [x, (UPPER - 0.4) / 2, z], size: [0.8, UPPER - 0.4, 0.8], color: STONE }); // holding up the floor above
-// Bookshelves along the back wall, between the three portals (further down).
-for (const cx of [-6.75, 6.75]) {
-  boxes.push({ pos: [cx, 2.2, BACK + 0.9], size: [5, 4.4, 0.6], color: WOOD });
-  for (let row = 0; row < 3; row++) {
-    for (let i = 0; i < 4; i++) {
-      boxes.push({ pos: [cx - 1.9 + i * 1.27, 0.9 + row * 1.35, BACK + 1.25], size: [1.0, 0.85, 0.12], color: BOOKS[(i + row * 2) % BOOKS.length] });
-    }
-  }
+for (const x of [-1.2, 1.2]) boxes.push({ pos: [x, 0.055, (MID + BACK + 0.6) / 2], size: [0.08, 0.042, MID - BACK - 0.6], color: GOLD });
+// Two rows of columns and arches, holding up the floor above, and its beams.
+for (const x of [-7, 7]) {
+  const row = [0, 1, 2, 3].map((i): [number, number] => [x, SANC_Z + 8.4 - i * 5.6]);
+  for (const [px, pz] of row) kit.pier("pierLow", px, 0, pz, 5);
+  kit.arches(row, 5, "#4a2a9e");
+}
+for (let z = MID - 2.4; z > BACK + 1.5; z -= 2.8) boxes.push({ pos: [0, UPPER - 0.57, z], size: [INNER * 2, 0.34, 0.28], color: "#4e3322" });
+// Bookshelves along the back wall, between the three portals (further down),
+// and stained glass past them.
+for (const s of [-1, 1]) {
+  kit.books(s * 6.75, BACK + 0.9, 5, 0, 0);
+  for (const x of [20.58, 26.2]) kit.glass(s * x, 1.5, BACK + 0.6, 0, 2.4);
+  for (const z of [-54.6, -71]) kit.glass(s * INNER, 1.5, z, (-s * Math.PI) / 2, 2.4);
+  kit.potted(s * 23.4, 0, BACK + 1.5, 0.8);
 }
 // The Headmaster's desk (his letter is on it) and chair, just inside the
 // doors on the left; the crown on its stand on the right.
 const DESK: [number, number] = [-6.5, MID - 3.2];
-boxes.push({ pos: [DESK[0], 0.5, DESK[1]], size: [3, 1, 1.2], color: WOOD });
-boxes.push({ pos: [DESK[0] + 0.6, 1.05, DESK[1]], size: [0.5, 0.06, 0.4], color: "#f4efe6" });
-boxes.push({ pos: [DESK[0], 0.9, DESK[1] + 1.1], size: [1, 1.8, 0.2], color: CARPET });
-boxes.push({ pos: [6.5, 0.55, DESK[1]], size: [0.8, 1.1, 0.8], color: STONE });
-for (let i = 0; i < 5; i++) {
-  const a = (i / 5) * Math.PI * 2;
-  boxes.push({ pos: [6.5 + Math.cos(a) * 0.22, 1.32, DESK[1] + Math.sin(a) * 0.22], size: [0.14, 0.34, 0.14], color: GOLD });
+kit.put("desk", DESK[0], 0, DESK[1], Math.PI, { stretch: [0.75, 1, 0.75], color: "#2a4a3a" });
+kit.solid([DESK[0], 0.51, DESK[1]], [3, 1.02, 1.2]);
+kit.put("deskSet", DESK[0] + 0.2, 1.03, DESK[1], Math.PI);
+props.push({ kind: "candle", pos: [DESK[0] - 1.2, 1.02, DESK[1]], scale: 1.2 });
+kit.chair(DESK[0], 0, DESK[1] + 1.15, Math.PI, CARPET, true);
+kit.put("crown", 6.5, 0, DESK[1], 0, { color: "#5a2a8a" });
+kit.solid([6.5, 0.75, DESK[1]], [0.85, 1.5, 0.85]);
+
+// A clipped hedge from one corner to another: tall enough to hide behind, or
+// knee-high along a path.
+function hedge(x0: number, z0: number, x1: number, z1: number, tall: boolean): void {
+  const h = tall ? 2.6 : 1;
+  kit.row(tall ? "hedgeTall" : "hedge", 2, x0, z0, x1, z1, 0);
+  kit.solid([(x0 + x1) / 2, h / 2, (z0 + z1) / 2], [Math.hypot(x1 - x0, z1 - z0), h, 0.8], Math.atan2(-(z1 - z0), x1 - x0));
 }
 
 // ---- The Spell Garden (southwest corner, Chapter I) ----
 
 const G = { x0: -37.5, x1: -24, z0: 20, z1: 37.5 };
-boxes.push({ pos: [(G.x0 + G.x1) / 2, 1.3, G.z0], size: [G.x1 - G.x0, 2.6, 0.8], color: HEDGE });
-boxes.push({ pos: [G.x1, 1.3, 23], size: [0.8, 2.6, 6], color: HEDGE });
-boxes.push({ pos: [G.x1, 1.3, 33.25], size: [0.8, 2.6, 8.5], color: HEDGE });
+hedge(G.x0, G.z0, G.x1 + 0.4, G.z0, true);
+hedge(G.x1, 20, G.x1, 26, true);
+hedge(G.x1, 29, G.x1, 37.5, true);
 boxes.push({ pos: [G.x1, 1.3, 27.5], size: [0.4, 2.6, 3], color: BARRIER, gate: "area:garden" });
-boxes.push({ pos: [-31, 0.03, 27.5], size: [4.4, 0.06, 4.4], color: STONE_DARK }); // pond
-props.push({ kind: "water", pos: [-31, 0.08, 27.5], size: [4, 4], color: "#24608f" });
-[
+// The pond, a rim of stone round it and ferns at its corners.
+for (const [x, z, w, d] of [[-31, 25.4, 4.6, 0.4], [-31, 29.6, 4.6, 0.4], [-33.1, 27.5, 0.4, 3.8], [-28.9, 27.5, 0.4, 3.8]]) boxes.push({ pos: [x, 0.09, z], size: [w, 0.18, d], color: STONE_DARK });
+props.push({ kind: "water", pos: [-31, 0.12, 27.5], size: [3.9, 3.9], color: "#24608f" });
+for (const [x, z, k] of [[-33.6, 25, 1.1], [-28.5, 30.1, 1], [-33.5, 30, 0.8], [-29.4, 24.6, 0.7], [-36.4, 21.6, 1.3], [-25.4, 36.2, 1.2]]) props.push({ kind: "model", name: "fern", pos: [x, 0, z], yaw: x + z, scale: k });
+for (const [x, z, k] of [[-36.6, 23.8, 1.1], [-25.2, 32.2, 1.3], [-29.2, 36.6, 1]]) props.push({ kind: "model", name: "toadstool", pos: [x, 0, z], yaw: x, scale: k, color: "#c8323c" });
+// Flower beds, each edged with stone.
+for (const [x, z] of [
   [-34.5, 23.5],
   [-34.5, 34],
   [-27.5, 34],
   [-31, 34],
-].forEach(([x, z], i) => boxes.push({ pos: [x, 0.15, z], size: [2.4, 0.3, 1.6], color: FLOWERS[i % FLOWERS.length] }));
+]) {
+  boxes.push({ pos: [x, 0.13, z], size: [2.5, 0.26, 1.7], color: STONE_DARK });
+  boxes.push({ pos: [x, 0.15, z], size: [2.2, 0.26, 1.4], color: SOIL });
+  props.push({ kind: "flowers", pos: [x, 0.27, z], size: [2.1, 1.3] });
+}
 // The frost shrine.
-boxes.push({ pos: [-35.5, 0.5, 28.5], size: [1.2, 1, 1.2], color: STONE });
-boxes.push({ pos: [-35.5, 1.7, 28.5], size: [0.7, 1.3, 0.7], color: FROST, rot: [0.3, 0.7, 0.2], glow: 1.8 });
-boxes.push({ pos: [-27, 0.55, 22.4], size: [0.6, 1.1, 0.6], color: STONE }); // tablet stand
-boxes.push({ pos: [-27, 1.15, 22.4], size: [0.9, 0.1, 0.7], color: STONE_DARK });
+kit.put("shrine", -35.5, 0, 28.5);
+kit.solid([-35.5, 0.7, 28.5], [1.3, 1.4, 1.3]);
+kit.put("lectern", -27, 0, 22.4, Math.PI, { color: "#3b8c5a", scale: 0.9 }); // the note
+kit.solid([-27, 0.6, 22.4], [0.8, 1.2, 0.7]);
 
 // ---- The Observatory (southeast corner, Chapter II) ----
 
@@ -222,20 +213,28 @@ const O = { x0: 24, x1: 37.5, z0: 20, z1: 37.5 };
 boxes.push({ pos: [(O.x0 + O.x1) / 2, 1.3, O.z0], size: [O.x1 - O.x0, 2.6, 0.8], color: STONE_DARK });
 boxes.push({ pos: [O.x0, 1.3, 23], size: [0.8, 2.6, 6], color: STONE_DARK });
 boxes.push({ pos: [O.x0, 1.3, 33.25], size: [0.8, 2.6, 8.5], color: STONE_DARK });
+kit.row("coping", 2.5, O.x0 - 0.4, O.z0, O.x1, O.z0, 2.6, [0.8, 0.86]);
+kit.row("coping", 2.5, O.x0, 20.4, O.x0, 26, 2.6, [0.8, 0.86]);
+kit.row("coping", 2.5, O.x0, 29, O.x0, 37.4, 2.6, [0.8, 0.86]);
 boxes.push({ pos: [O.x0, 1.3, 27.5], size: [0.4, 2.6, 3], color: BARRIER, gate: "area:observatory" });
-// The tower (3.5 m up), a ramp to it from the north, a low parapet.
+// The tower (3.5 m up), a ramp to it from the north, a low parapet, and a
+// brass dome open to the sky.
 const OBS_TOP = 3.5;
 const obsRun = 7;
 boxes.push({ pos: [32, OBS_TOP / 2, 32], size: [6, OBS_TOP, 6], color: STONE });
 boxes.push({ pos: [32, OBS_TOP / 2 - 0.2, 29 - obsRun / 2], size: [3, 0.4, Math.hypot(obsRun, OBS_TOP)], color: WOOD, rot: [-Math.atan2(OBS_TOP, obsRun), 0, 0] });
-boxes.push({ pos: [34.8, OBS_TOP + 0.4, 32], size: [0.4, 0.8, 6], color: STONE_DARK });
-boxes.push({ pos: [29.2, OBS_TOP + 0.4, 32], size: [0.4, 0.8, 6], color: STONE_DARK });
-boxes.push({ pos: [32, OBS_TOP + 0.4, 34.8], size: [6, 0.8, 0.4], color: STONE_DARK });
+kit.put("observatory", 32, 0, 32);
+for (const s of [-1, 1]) {
+  kit.solid([32 + s * 2.8, OBS_TOP + 0.4, 32], [0.4, 0.8, 6]);
+  kit.solid([32 + s * 1.66, OBS_TOP / 2, 29 - obsRun / 2], [0.32, OBS_TOP + 0.5, obsRun]);
+  for (const t of [-1, 1]) kit.solid([32 + s * 2.9, OBS_TOP + 1.6, 32 + t * 2.9], [0.62, 3.2, 0.62]);
+}
+kit.solid([32, OBS_TOP + 0.4, 34.8], [6, 0.8, 0.4]);
 // The telescope, and Vale's star chart.
-boxes.push({ pos: [33.4, OBS_TOP + 0.6, 33.4], size: [0.3, 1.2, 0.3], color: WOOD });
-boxes.push({ pos: [33.4, OBS_TOP + 1.5, 33.1], size: [0.35, 0.35, 2.2], color: GOLD, rot: [0.7, 0.5, 0] });
-boxes.push({ pos: [30.8, OBS_TOP + 0.55, 30.4], size: [0.6, 1.1, 0.6], color: STONE_DARK }); // tablet stand
-boxes.push({ pos: [30.8, OBS_TOP + 1.15, 30.4], size: [0.9, 0.1, 0.7], color: "#26306b" });
+kit.put("telescope", 33.4, OBS_TOP, 33.4, 0.5);
+kit.solid([33.4, OBS_TOP + 0.8, 33.4], [0.6, 1.6, 0.6]);
+kit.put("lectern", 30.8, OBS_TOP, 30.4, Math.PI, { color: "#26306b", scale: 0.9 });
+kit.solid([30.8, OBS_TOP + 0.6, 30.4], [0.8, 1.2, 0.7]);
 
 // ---- Stations around the plaza: Spellbook, Wardrobe, Chronicle ----
 
@@ -245,17 +244,14 @@ const around = (deg: number): { x: number; z: number; yaw: number } => {
   return { x: 10 * Math.cos(a), z: 10 * Math.sin(a), yaw: Math.atan2(Math.cos(a), Math.sin(a)) };
 };
 const spellbook = around(120);
-boxes.push({ pos: [spellbook.x, 0.55, spellbook.z], size: [0.7, 1.1, 0.7], color: WOOD });
-boxes.push({ pos: [spellbook.x, 1.15, spellbook.z], size: [1, 0.12, 0.8], color: WOOD, rot: [0, spellbook.yaw, 0] });
-boxes.push({ pos: [spellbook.x, 1.27, spellbook.z], size: [0.7, 0.12, 0.5], color: "#7a3b9e", rot: [0, spellbook.yaw, 0] });
+kit.put("lectern", spellbook.x, 0, spellbook.z, spellbook.yaw, { color: "#7a3b9e", scale: 1.05 });
+kit.solid([spellbook.x, 0.65, spellbook.z], [1, 1.3, 0.8], spellbook.yaw);
 const wardrobe = around(60);
-boxes.push({ pos: [wardrobe.x, 1.3, wardrobe.z], size: [1.6, 2.6, 0.5], color: WOOD, rot: [0, wardrobe.yaw, 0] });
-boxes.push({ pos: [wardrobe.x, 1.4, wardrobe.z], size: [1.2, 2.0, 0.56], color: "#cfd8e8", rot: [0, wardrobe.yaw, 0] });
+kit.put("wardrobe", wardrobe.x, 0, wardrobe.z, wardrobe.yaw + Math.PI);
+kit.solid([wardrobe.x, 1.3, wardrobe.z], [1.7, 2.6, 0.6], wardrobe.yaw);
 const chronicle = around(240);
-for (const s of [-1.2, 1.2]) {
-  boxes.push({ pos: [chronicle.x + Math.cos(chronicle.yaw) * s, 1, chronicle.z - Math.sin(chronicle.yaw) * s], size: [0.2, 2, 0.2], color: WOOD });
-}
-boxes.push({ pos: [chronicle.x, 1.6, chronicle.z], size: [2.8, 1.4, 0.15], color: "#d9c79a", rot: [0, chronicle.yaw, 0] });
+kit.put("noticeBoard", chronicle.x, 0, chronicle.z, chronicle.yaw + Math.PI);
+kit.solid([chronicle.x, 1.3, chronicle.z], [3, 2.6, 0.3], chronicle.yaw);
 
 // Where to stand to use each one: a little in front, toward the plaza.
 const front = (p: { x: number; z: number; yaw: number }, d = 1.2): Vec3 => [p.x - Math.sin(p.yaw) * d, 0, p.z - Math.cos(p.yaw) * d];
@@ -274,9 +270,10 @@ const labels: Label[] = [
   { pos: [chronicle.x, 3.4, chronicle.z], title: "The Chronicle", subtitle: "The story so far", color: "#e8c547" },
   { pos: [-22.8, 4, 27.5], title: "The Spell Garden", color: "#8fe3ff", unlock: "area:garden" },
   { pos: [22.8, 4, 27.5], title: "The Observatory", color: "#ffe066", unlock: "area:observatory" },
-  { pos: [0, 10.2, FRONT + 1.2], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
+  { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
   { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum" },
-  { pos: [0, 4.2, FRONT - 6], title: "Upstairs", subtitle: "Library · Champions · Office", color: "#ffd25a" },
+  { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a" },
+  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Potions · Champions · Office", color: "#ffd25a" },
   { pos: [-13, 3, BACK + 2.6], title: "Trial V", color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true },
   { pos: [13, 3, BACK + 2.6], title: "Trial VI", color: "#c65bd6", unlock: "area:trial6", onlyLocked: true },
   { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true },
@@ -288,8 +285,10 @@ const labels: Label[] = [
 // light per room now that the upper floor has its own.)
 const lights: PointLightDef[] = [
   { pos: [0, 6.5, HALL_Z], color: "#ffd7a0", intensity: 50, distance: 30 },
-  { pos: [0, 5.5, SANC_Z], color: "#ffd7a0", intensity: 50, distance: 30 },
+  { pos: [18.6, 4.3, MID + 3], color: "#9fd8ff", intensity: 9, distance: 9 }, // the statue's staff
+  { pos: [0, 4.2, SANC_Z], color: "#ffd7a0", intensity: 40, distance: 30 },
 ];
+for (const z of [SANC_Z + 5.6, SANC_Z - 5.6]) props.push({ kind: "chandelier", pos: [0, UPPER - 0.4, z], size: [1.5, 1.7], light: true });
 
 // ---- The upper floor (academyUpper.ts) ----
 
@@ -309,20 +308,22 @@ labels.push(...houses.labels);
 // ---- Central plaza ----
 
 boxes.push({ pos: [0, 0.15, 0], size: [14, 0.3, 14], color: FLAGSTONE });
-boxes.push({ pos: [0, 0.45, 0], size: [7, 0.3, 7], color: STONE });
-// The fountain: a low rim around a shallow pool (you can wade in it).
-for (const [x, z, w, d] of [
-  [0, -3.3, 7, 0.4],
-  [0, 3.3, 7, 0.4],
-  [-3.3, 0, 0.4, 6.2],
-  [3.3, 0, 0.4, 6.2],
-]) {
-  boxes.push({ pos: [x, 0.8, z], size: [w, 0.4, d], color: STONE_DARK });
+// The fountain: a low eight-sided rim round a shallow pool (you can wade in
+// it), and two stone bowls.
+props.push({ kind: "fountain", pos: [0, 0.3, 0] });
+for (let i = 0; i < 8; i++) {
+  const a = (i * Math.PI) / 4;
+  kit.solid([Math.sin(a) * 3.36, 0.6, Math.cos(a) * 3.36], [3.0, 0.6, 0.6], a);
 }
-props.push({ kind: "water", pos: [0, 0.82, 0], size: [6.2, 6.2], color: "#2a6fa0" });
-boxes.push({ pos: [0, 1.6, 0], size: [1.4, 2, 1.4], color: STONE_DARK });
-boxes.push({ pos: [0, 2.7, 0], size: [2, 0.2, 2], color: STONE });
-props.push({ kind: "fountain", pos: [0, 2.85, 0] });
+kit.solid([0, 1.2, 0], [1.1, 1.8, 1.1]);
+kit.solid([0, 1.7, 0], [2.7, 0.3, 2.7], Math.PI / 8);
+// Benches at the plaza's corners, looking at it.
+for (const x of [-1, 1]) {
+  for (const z of [-1, 1]) {
+    kit.put("bench", x * 5.6, 0.3, z * 5.6, Math.atan2(-x, -z));
+    kit.solid([x * 5.6, 0.55, z * 5.6], [2.05, 0.5, 0.56], Math.atan2(-x, -z));
+  }
+}
 // The academy's crystal, hovering over the fountain.
 props.push({ kind: "crystal", pos: [0, 4.6, 0], color: GOLD, scale: 0.9 });
 // The path north to the academy door, and south to where you arrive.
@@ -355,8 +356,8 @@ const ringPortals: Portal[] = portalAngles.map(([room, degrees, color]) => {
 // opens with the Sanctum).
 const hallPortals: Portal[] = [
   { room: "trial1", pos: [-18, 0, MID + 1.2], yaw: Math.PI, color: "#8f7bff" },
-  { room: "trial2", pos: [-9, 0, MID + 1.2], yaw: Math.PI, color: "#6f9dff" },
-  { room: "trial3", pos: [9, 0, MID + 1.2], yaw: Math.PI, color: "#5ad1ff" },
+  { room: "trial2", pos: [-7.6, 0, MID + 1.2], yaw: Math.PI, color: "#6f9dff" },
+  { room: "trial3", pos: [7.6, 0, MID + 1.2], yaw: Math.PI, color: "#5ad1ff" },
 ];
 const sanctumPortals: Portal[] = [
   { room: "trial4", pos: [0, 0, BACK + 1.2], yaw: Math.PI, color: "#9f7bff" },
@@ -372,23 +373,24 @@ for (const p of [...hallPortals, ...sanctumPortals]) p.signY = PORTAL_STEP + POR
 
 export const portals: Portal[] = [...ringPortals, ...hallPortals, ...sanctumPortals];
 
-const PILLAR = 0.8;
+const PILLAR = 0.74;
 for (const portal of portals) {
   const rot: Vec3 = [0, portal.yaw, 0];
   const pillarH = PORTAL_HEIGHT + 0.4;
   const side = PORTAL_WIDTH / 2 + PILLAR / 2;
-  // Step, pillars, lintel, and a dark back wall (you can only go in the front).
+  // A step, the carved arch (a model: what's solid about it is its legs and
+  // its top), and a dark back wall (you can only go in the front).
   boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP / 2, 0.2), size: [PORTAL_WIDTH + 2.4, PORTAL_STEP, 2.6], color: STONE, rot });
+  props.push({ kind: "model", name: "portalArch", pos: portalPoint(portal, 0, PORTAL_STEP, 0), yaw: portal.yaw + Math.PI, color: portal.color });
   for (const s of [-side, side]) {
-    boxes.push({ pos: portalPoint(portal, s, PORTAL_STEP + pillarH / 2, 0), size: [PILLAR, pillarH, PILLAR], color: STONE_DARK, rot });
+    boxes.push({ pos: portalPoint(portal, s, PORTAL_STEP + pillarH / 2, 0), size: [PILLAR, pillarH, PILLAR], color: STONE_DARK, rot, invisible: true });
   }
-  boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP + pillarH + 0.4, 0), size: [PORTAL_WIDTH + 2 * PILLAR + 0.6, 0.8, PILLAR + 0.2], color: STONE_DARK, rot });
-  boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP + pillarH + 1.2, 0), size: [0.6, 0.6, 0.6], color: portal.color, rot: [0.6, portal.yaw, 0.6], glow: 2.5 });
+  boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP + pillarH + 0.4, 0), size: [PORTAL_WIDTH + 2 * PILLAR, 0.8, PILLAR + 0.2], color: STONE_DARK, rot, invisible: true });
   // Torches in front of each arch.
   if (ringPortals.includes(portal)) {
     for (const side of [-3.3, 3.3]) props.push({ kind: "torch", pos: portalPoint(portal, side, PORTAL_STEP, 1.3), light: false });
   }
-  boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP + pillarH / 2, -0.6), size: [PORTAL_WIDTH + 0.4, pillarH, 0.3], color: "#241c3a", rot });
+  boxes.push({ pos: portalPoint(portal, 0, PORTAL_STEP + pillarH / 2, -0.6), size: [PORTAL_WIDTH + 0.4, pillarH, 0.3], color: "#241c3a", rot, invisible: true });
   // A flagstone path from the plaza to the portal (the courtyard ones).
   if (ringPortals.includes(portal)) boxes.push({ pos: portalPoint(portal, 0, 0.03, 6), size: [2.4, 0.06, 7], color: FLAGSTONE, rot });
 }
@@ -439,15 +441,13 @@ for (const [x, z] of [[-35.5, -15], [-35, -8], [35.5, -15], [35, 14], [-35, 14],
 }
 // Bushes, rocks and flower beds.
 for (const [x, z] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-24, -18], [24, -18]]) props.push({ kind: "bush", pos: [x, 0, z] });
-for (const [x, z, sc] of [[-34.5, -38, 1.4], [34.5, -39, 1.1], [-33, 4, 1], [33, 22.5, 0.8], [15, -33, 1.2]]) props.push({ kind: "rock", pos: [x, 0, z], scale: sc });
+for (const [x, z, sc] of [[-34.5, -38, 1.4], [34.5, -39, 1.1], [-33, 4, 1], [33, 22.5, 0.8]]) props.push({ kind: "rock", pos: [x, 0, z], scale: sc });
 for (const [x, z] of [[-6.5, -12], [6.5, -12], [-6.5, 12.5], [6.5, 12.5]]) props.push({ kind: "flowers", pos: [x, 0, z], size: [3, 1.2] });
 // Lamps along the paths (a few give real light on Ultra).
 for (const z of [-11, -19]) for (const x of [-2.2, 2.2]) props.push({ kind: "lamp", pos: [x, 0, z], light: z === -19 });
 for (const z of [12, 19, 25, 32]) for (const x of [-2.2, 2.2]) props.push({ kind: "lamp", pos: [x, 0, z], light: z === 12 });
 // Hedges lining the arrival path.
-for (const x of [-3, 3]) {
-  for (const z of [16, 22, 28]) boxes.push({ pos: [x, 0.5, z], size: [0.8, 1, 4], color: HEDGE });
-}
+for (const x of [-3, 3]) for (const z of [16, 22, 28]) hedge(x, z - 2, x, z + 2, false);
 
 // ---- People (Phase 16): teachers to talk to, students wandering about ----
 // (Drawn and moved by your own browser only; see client/src/npcs/Npcs.ts.)

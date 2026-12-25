@@ -146,5 +146,6 @@ export function detailMaps(): THREE.DataArrayTexture {
   maps.generateMipmaps = true;
   maps.anisotropy = 8;
   maps.needsUpdate = true;
+  maps.userData.shared = true; // every room uses them (screen.ts)
   return maps;
 }

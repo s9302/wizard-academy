@@ -3,9 +3,9 @@
 // credits in public/textures/CREDITS.md). The choice is remembered in this
 // browser and switches at once: every level material reads the same uniforms.
 //
-// Props and the sky have OpenGameArt versions too (ogaAssets.ts): whoever
-// draws something registers both looks with swapLook(), and the toggle shows
-// one or the other.
+// The sky has an OpenGameArt version too (ogaAssets.ts): whoever draws
+// something registers both looks with swapLook(), and the toggle shows one or
+// the other.
 //
 // The textures come as one atlas image (a grid of square tiles, listed in
 // textureAtlas.ts), loaded the first time they're wanted and copied into a
@@ -33,6 +33,7 @@ export const textureSet = (): TextureSet => current;
 // Shared by every level material (see withSurfaceDetail).
 const placeholder = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 255]), 1, 1, 1);
 placeholder.needsUpdate = true;
+placeholder.userData.shared = true; // (screen.ts)
 export const textureUniforms = {
   uTexOn: { value: 0 },
   uTex: { value: placeholder as THREE.DataArrayTexture },
@@ -62,6 +63,7 @@ function loadAtlas(): Promise<void> {
       tex.generateMipmaps = true;
       tex.anisotropy = 8;
       tex.needsUpdate = true;
+      tex.userData.shared = true;
       textureUniforms.uTex.value = tex;
       resolve();
     };
@@ -83,14 +85,14 @@ export async function setTextureSet(set: TextureSet): Promise<void> {
   }
   if (set === "oga") await Promise.all([loadAtlas(), loadOgaAssets()]);
   textureUniforms.uTexOn.value = current === "oga" ? 1 : 0;
-  applySwaps();
+  for (const s of swaps) applySwap(s);
 }
 
 // ---- Two looks for props and the sky ----
 
 // classic: shown with the Classic set. build: makes the OpenGameArt version
 // (adding it to the scene itself), the first time it's shown.
-type Swap = { classic: THREE.Object3D[]; oga: THREE.Object3D[] | null; build: (a: OgaAssets) => THREE.Object3D[]; anchor: THREE.Object3D };
+type Swap = { classic: THREE.Object3D[]; oga: THREE.Object3D[] | null; build: (a: OgaAssets) => THREE.Object3D[] };
 const swaps = new Set<Swap>();
 const ogaOn = () => textureUniforms.uTexOn.value > 0.5;
 
@@ -101,19 +103,18 @@ function applySwap(s: Swap): void {
   for (const o of s.classic) o.visible = !on;
   for (const o of s.oga ?? []) o.visible = on;
 }
-function applySwaps(): void {
-  for (const s of swaps) {
-    if (!s.anchor.parent) swaps.delete(s); // its level is gone
-    else applySwap(s);
-  }
-}
 
-// Register an object (or several) with its OpenGameArt replacement. anchor:
-// an object that stays in the scene as long as these do (the level's group).
-export function swapLook(anchor: THREE.Object3D, classic: THREE.Object3D[], build: (a: OgaAssets) => THREE.Object3D[]): void {
-  const s: Swap = { classic, oga: null, build, anchor };
+// Register an object (or several) with its OpenGameArt replacement.
+export function swapLook(classic: THREE.Object3D[], build: (a: OgaAssets) => THREE.Object3D[]): void {
+  const s: Swap = { classic, oga: null, build };
   swaps.add(s);
   applySwap(s);
+}
+
+// Leaving a room. (Whatever this list still named would stay in memory, and
+// through it the whole level it stood in.)
+export function forgetLooks(): void {
+  swaps.clear();
 }
 
 // At startup: load the atlas if this browser chose it last time.

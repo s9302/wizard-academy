@@ -111,7 +111,7 @@ function bossModel(kind: BossKind): Model {
       legs.push(leg);
     }
     // Wings: a bony arm along x and a sail of thin membrane hanging off it.
-    const sail = lam("#7fb2d6", { transparent: true, opacity: 0.85, side: THREE.DoubleSide });
+    const sail = lam("#7fb2d6", { transparent: true, opacity: 0.85, side: THREE.DoubleSide, forceSinglePass: true });
     for (const sx of [-1, 1]) {
       const wing = new THREE.Group();
       wing.position.set(sx * 1.0, 0.6, -0.6);
@@ -336,14 +336,14 @@ export class BossView {
         const r = msg.r ?? STRIKE_RADIUS;
         const marker = new THREE.Mesh(
           new THREE.RingGeometry(r - 0.25, r, 40),
-          new THREE.MeshBasicMaterial({ color: STRIKE_COLOR[kind], transparent: true, opacity: 0.8, side: THREE.DoubleSide, toneMapped: false }),
+          new THREE.MeshBasicMaterial({ color: STRIKE_COLOR[kind], transparent: true, opacity: 0.8, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }),
         );
         marker.rotation.x = -Math.PI / 2;
         marker.position.set(msg.p[0], msg.p[1] + 0.05, msg.p[2]);
         // A faint fill, so a big circle reads as an area, not just a line.
         const fill = new THREE.Mesh(
           new THREE.CircleGeometry(r - 0.25, 40),
-          new THREE.MeshBasicMaterial({ color: STRIKE_COLOR[kind], transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }),
+          new THREE.MeshBasicMaterial({ color: STRIKE_COLOR[kind], transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }),
         );
         marker.add(fill);
         this.scene.add(marker);

@@ -759,19 +759,55 @@ is); everything else about them is checked as usual.
 
 ## Graphics
 
-- **The sky** (`client/src/Sky.ts`) is a dome with a color gradient, a sun
-  and its glow, and drifting low-poly clouds; the fog uses the horizon color.
-  Two looks: day (most places) and dusk (the battle royale arena), set per
-  level with `skyStyle`.
-- **Every block** is shaded a little darker toward the bottom, with a slight
-  random tint. All the solid blocks of a level are merged into one mesh, so
-  the whole level is one draw call (it was ~390).
-- **Quality** (the pause panel's "Graphics: High/Low" button, remembered per
-  browser; phones start on Low). High adds grass tufts, pebbles on sand
-  (`client/src/levels/Decor.ts`, instanced: one draw call each), clouds,
-  sharper shadows, and full resolution on high-DPI screens. Measured in the
-  hub: Low 72 draw calls / 7k triangles, High 78 / 79k. Both are light for
-  any laptop's graphics chip.
+Settings are in the pause panel (Esc) and remembered per browser:
+
+- **Quality:** Low, High (the default) or Ultra; phones start on Low. High
+  adds grass, small ornament, sharper shadows and smooth edges. Ultra adds
+  normal, roughness and ambient occlusion maps, reflections, glow, and sun
+  shadows that soften with distance.
+- **Resolution:** Auto lowers it a little when your computer can't keep up,
+  and raises it again when it can (`graphics/Governor.ts`). 100%, 75% and
+  50% pin it.
+- **Frame rate:** shows a counter, handy for comparing settings.
+- The panel also says when the browser draws without your graphics card
+  (usually "hardware acceleration" is turned off in its settings), which is
+  many times slower than any setting here can make up for.
+
+**The castle, its furniture and the plants are models** made with Blender
+scripts; see [models/README.md](models/README.md). Collisions are still the
+plain boxes in `shared/src/levels/`. Colors and patterns (stone, wood, cloth)
+are drawn by the graphics card (`graphics/surface.ts`), so there are almost no
+picture files to download.
+
+### What keeps it running smoothly
+
+A browser game is held back by the number of separate things it asks the
+graphics card to draw, and by the work done for every pixel:
+
+- **Everything that stands still is merged** (`graphics/staticBatch.ts`): one
+  mesh with one material per block of 16 by 16 m and one floor high, so
+  whatever is behind you is skipped.
+- **Far away, simpler models take over.** Every model has a second version
+  with about a fifth of the triangles, and small ornament is left out.
+- **Rooms and people behind walls aren't drawn** (`graphics/occlusion.ts`).
+  The graphics card is asked, a few times a second, which blocks it can see
+  any part of.
+- **Near things are drawn first and the sky last** (`graphics/drawOrder.ts`),
+  so the card can skip whatever they cover: each pixel is painted about 1.5
+  times, down from 2.3.
+- **Lamps are baked.** When a room opens, a background thread works out how
+  much lamplight and sky reaches each spot and stores it in a small 3D grid
+  (`graphics/bakeLight.ts`). Hundreds of candles then cost nothing. Only a
+  few real lights are left, for spells (`graphics/lightPool.ts`).
+- **Shadows of things that don't move are kept** between frames
+  (`graphics/shadowCache.ts`): only people and spells are drawn into the
+  shadow map again.
+- **One canvas for the whole visit** (`graphics/screen.ts`), so walking through
+  a portal doesn't compile every shader again.
+
+None of this depends on the server: it only passes messages along, and uses
+a few percent of one processor core. A slow game is the computer (or its
+browser settings) that draws it.
 
 ## Access PIN
 
@@ -937,11 +973,16 @@ shared/src/levels/geometry.ts  line-vs-box and line-vs-player tests (spell hits)
 server/src/bots/   server-side bots: NavGrid (walking map + A*), BotWalker
                    (path following), ChaseBot and RoyaleBot (brains)
 server/scripts/  test bot, security-check, parkour-check, chase-check, bots-check, hub-check, royale-check, unlocks-check, story-check
-client/scripts/  simulate-course, walk-hub, walk-arena (physics bots)
+client/scripts/  simulate-course, walk-hub, fly-houses, walk-arena (physics bots)
 client/src/royale/ battle royale client: spells, storm, pickups, HUD
 client/src/hub/    the Spellbook / Wardrobe / Chronicle window
 client/src/StoryCard.ts  chapter text in the trials
+client/src/graphics/  drawing: materials, light, shadows, particles (see Graphics)
+client/src/levels/    turns level data into what you see
+client/src/models/    model packs, built by models/
 client/src/      game client (Game.ts is the main loop)
+client/dev/      viewers for models and levels (dev server only)
+models/          Blender scripts for the castle, furniture and plants
 Caddyfile        static files, /ws proxy, security headers
 ```
 

@@ -4,9 +4,20 @@ export default defineConfig({
   build: {
     outDir: "dist",
     target: "es2022",
-    // ~4.9 MB (1.8 MB gzipped): mostly the Rapier physics engine, whose
-    // WebAssembly is embedded in the JS by the "-compat" package. Fine for a
-    // game that loads once; Caddy compresses it on the way out.
+    // The two big libraries are files of their own, so an update to the game
+    // doesn't make everyone download them again (a file's name changes only
+    // when its contents do). Rapier is the largest: its WebAssembly is
+    // embedded in the JS by the "-compat" package.
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          groups: [
+            { name: "physics", test: /node_modules[\\/]@dimforge/ },
+            { name: "three", test: /node_modules[\\/]three[\\/]/ },
+          ],
+        },
+      },
+    },
     chunkSizeWarningLimit: 6000,
   },
   server: {

@@ -1,15 +1,17 @@
 // The sky: a big dome around the camera with a color gradient (deep blue
-// overhead, pale at the horizon), a sun with a soft glow, and low-poly clouds
-// drifting slowly overhead. The fog uses the horizon color, so far-away things
-// fade into the sky instead of into a flat wall.
+// overhead, pale at the horizon), a sun with a soft glow, and clouds drifting
+// slowly overhead. The fog uses the horizon color, so far-away things fade
+// into the sky instead of into a flat wall.
 //
 // Game-dev note: the dome is drawn "inside out" (BackSide) and follows the
 // camera, so you can never reach its edge. Its color is worked out per pixel
-// by a small shader from the direction you're looking.
+// by a small shader from the direction you're looking. The clouds are part of
+// it: layers of noise on a flat ceiling high above, lit from the sun's side.
 
 import * as THREE from "three";
+import { SKY_LAST } from "./graphics/drawOrder.ts";
+import { noiseTexture } from "./graphics/noiseTexture.ts";
 import { swapLook } from "./graphics/textures.ts";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 export type SkyStyle = "day" | "dusk" | "golden" | "night";
 
@@ -68,8 +70,8 @@ const PRESETS: Record<SkyStyle, Preset> = {
     horizon: "#ffd9a6",
     ground: "#a88f7a",
     sun: "#ffe2a8",
-    sunElevation: 26,
-    sunAzimuth: 235,
+    sunElevation: 28,
+    sunAzimuth: 214, // on the academy's front, from the left
     sunLight: "#ffd9a0",
     cloud: "#fff0dc",
     hemiSky: "#d6e2ff",
@@ -98,8 +100,6 @@ const PRESETS: Record<SkyStyle, Preset> = {
 };
 
 const DOME_RADIUS = 450;
-const CLOUD_RANGE = 320; // clouds drift across this square and wrap around
-const CLOUD_DRIFT = 1.2; // m/s
 
 export class Sky {
   readonly sunDirection: THREE.Vector3;
@@ -107,7 +107,7 @@ export class Sky {
   readonly horizon: THREE.Color;
   readonly preset: Preset;
   private dome: THREE.Mesh;
-  private clouds: THREE.Group[] = [];
+  private time = { value: Math.random() * 500 };
 
   // The dome and clouds go into `parent` (the level's group, so they go when
   // the level does); the fog is set on the scene.
@@ -132,6 +132,11 @@ export class Sky {
           ground: { value: new THREE.Color(p.ground) },
           sunColor: { value: new THREE.Color(p.sun) },
           sunDir: { value: this.sunDirection },
+          cloudColor: { value: new THREE.Color(p.cloud) },
+          cloudCover: { value: clouds ? (p.stars ? 0.5 : 0.56) : 0 },
+          starlight: { value: clouds && p.stars ? (p.sunElevation < 20 ? 0.45 : 1) : 0 },
+          time: this.time,
+          uNoise: { value: noiseTexture() },
         },
         vertexShader: /* glsl */ `
           varying vec3 vDir;
@@ -140,8 +145,31 @@ export class Sky {
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */ `
-          uniform vec3 top, horizon, ground, sunColor, sunDir;
+          uniform vec3 top, horizon, ground, sunColor, sunDir, cloudColor;
+          uniform float cloudCover, starlight, time;
+          uniform sampler2D uNoise;
           varying vec3 vDir;
+          // Stars: space cut into cells, a few of which hold one.
+          float stars(vec3 d) {
+            vec3 p = d * 95.0;
+            vec3 c = floor(p);
+            vec3 h = fract(c * vec3(0.1031, 0.1030, 0.0973));
+            h += dot(h, h.yxz + 33.33);
+            h = fract((h.xxy + h.yxx) * h.zyx);
+            if (h.x < 0.982) return 0.0;
+            vec3 at = normalize(c + 0.35 + 0.3 * h.yzx) * 95.0;
+            float size = 0.05 + 0.1 * h.y;
+            float twinkle = 0.75 + 0.25 * sin(time * (1.0 + 3.0 * h.z) + h.y * 40.0);
+            return (1.0 - smoothstep(size * 0.3, size + fwidth(p.y), length(p - at))) * (0.35 + 0.65 * h.z) * twinkle;
+          }
+          // How thick the clouds are at a spot on their ceiling.
+          float clouds(vec2 p) {
+            vec2 wind = vec2(time * 0.0016, time * 0.0006);
+            float big = texture2D(uNoise, p * 0.045 + wind).g;
+            float small = texture2D(uNoise, p * 0.17 + wind * 1.7 + big * 0.05).g;
+            float fine = texture2D(uNoise, p * 0.55 + wind * 2.6).g;
+            return big * 0.62 + small * 0.27 + fine * 0.11;
+          }
           void main() {
             vec3 d = normalize(vDir);
             float h = d.y;
@@ -150,29 +178,40 @@ export class Sky {
             float s = max(dot(d, normalize(sunDir)), 0.0);
             sky += sunColor * (pow(s, 6.0) * 0.18 + pow(s, 64.0) * 0.35); // glow around the sun
             sky = mix(sky, sunColor * 1.15, smoothstep(0.9993, 0.9997, s)); // the sun's disc
+            if (starlight > 0.0 && h > 0.0) sky += vec3(0.95, 0.93, 1.0) * stars(d) * starlight * min(1.0, h * 3.0);
+            if (cloudCover > 0.0 && h > 0.015) {
+              vec2 p = d.xz / (h + 0.12);
+              float thick = clouds(p);
+              float cover = smoothstep(cloudCover - 0.08, cloudCover + 0.14, thick);
+              if (cover > 0.0) {
+                // Less cloud toward the sun means this side is lit.
+                float toward = clouds(p + normalize(sunDir.xz + 1e-4) * 0.22);
+                float lit = clamp(0.62 + (thick - toward) * 3.2 - smoothstep(cloudCover, cloudCover + 0.3, thick) * 0.3, 0.0, 1.0);
+                vec3 shade = mix(mix(top, horizon, 0.62) * 0.8, cloudColor * 1.04, lit);
+                shade += sunColor * pow(s, 12.0) * (1.0 - cover * 0.6) * 0.5; // glowing edges by the sun
+                sky = mix(sky, shade, cover * smoothstep(0.015, 0.16, h) * 0.94);
+              }
+            }
             gl_FragColor = vec4(sky, 1.0);
             #include <colorspace_fragment>
           }`,
       }),
     );
-    this.dome.renderOrder = -1;
+    this.dome.renderOrder = SKY_LAST;
     this.dome.frustumCulled = false;
     parent.add(this.dome);
     scene.background = null;
     scene.fog = new THREE.Fog(this.horizon, p.fog[0], p.fog[1]);
 
-    if (clouds) this.makeClouds(parent, p.cloud);
-    if (clouds && p.stars) this.makeStars(parent, p.sunElevation < 20 ? 0.45 : 1);
-
     // The OpenGameArt look: Kenney's sky panorama (with its own clouds), and
     // a sun flare, or the moon at night, where the light comes from.
-    swapLook(this.dome, [this.dome, ...this.clouds], (a) => {
+    swapLook([this.dome], (a) => {
       const kind = style === "night" ? "night" : style === "day" ? "day" : "morning";
       const sphere = new THREE.Mesh(
         new THREE.SphereGeometry(DOME_RADIUS, 48, 24),
         new THREE.MeshBasicMaterial({ map: a.sky[kind], side: THREE.BackSide, depthWrite: false, fog: false }),
       );
-      sphere.renderOrder = -2;
+      sphere.renderOrder = SKY_LAST;
       sphere.frustumCulled = false;
       const night = style === "night";
       const orb = new THREE.Sprite(
@@ -196,56 +235,6 @@ export class Sky {
 
   private oga: { sphere: THREE.Mesh; orb: THREE.Sprite } | null = null;
 
-  // Each cloud is a handful of squashed, flat-shaded blobs merged into one mesh.
-  private makeClouds(parent: THREE.Object3D, color: string): void {
-    const material = new THREE.MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.35, flatShading: true, fog: false });
-    let seed = 7;
-    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 26; i++) {
-      const parts: THREE.BufferGeometry[] = [];
-      const blobs = 3 + Math.floor(rand() * 4);
-      for (let b = 0; b < blobs; b++) {
-        const g = new THREE.IcosahedronGeometry(6 + rand() * 7, 0);
-        g.scale(1.4, 0.55, 1);
-        g.translate((b - blobs / 2) * 9 + rand() * 4, rand() * 3, rand() * 8 - 4);
-        parts.push(g);
-      }
-      const cloud = new THREE.Group();
-      cloud.add(new THREE.Mesh(mergeGeometries(parts), material));
-      cloud.position.set((rand() - 0.5) * CLOUD_RANGE * 2, 70 + rand() * 45, (rand() - 0.5) * CLOUD_RANGE * 2);
-      cloud.rotation.y = rand() * Math.PI;
-      parent.add(cloud);
-      this.clouds.push(cloud);
-    }
-  }
-
-  // Stars: points on the upper dome, fading toward the horizon.
-  private stars: THREE.Points | null = null;
-  private makeStars(parent: THREE.Object3D, brightness: number): void {
-    const n = 1400;
-    const pos = new Float32Array(n * 3);
-    const col = new Float32Array(n * 3);
-    let seed = 99;
-    const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < n; i++) {
-      const y = 0.08 + rand() * 0.92;
-      const a = rand() * Math.PI * 2;
-      const r = Math.sqrt(1 - y * y);
-      const d = DOME_RADIUS * 0.9;
-      pos.set([Math.cos(a) * r * d, y * d, Math.sin(a) * r * d], i * 3);
-      const b = (0.4 + rand() * 0.6) * brightness * Math.min(1, y * 3);
-      const tint = rand();
-      col.set([b * (0.85 + tint * 0.15), b * 0.9, b], i * 3);
-    }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    this.stars = new THREE.Points(g, new THREE.PointsMaterial({ size: 1.6, sizeAttenuation: false, vertexColors: true, fog: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending }));
-    this.stars.renderOrder = -1;
-    this.stars.frustumCulled = false;
-    parent.add(this.stars);
-  }
-
   // The sky as a reflection map (Ultra): what shiny surfaces mirror. The
   // caller disposes it.
   reflection(renderer: THREE.WebGLRenderer): THREE.WebGLRenderTarget {
@@ -259,14 +248,10 @@ export class Sky {
 
   update(camera: THREE.Camera, dt: number): void {
     this.dome.position.copy(camera.position);
-    this.stars?.position.copy(camera.position);
     if (this.oga) {
       this.oga.sphere.position.copy(camera.position);
       this.oga.orb.position.copy(camera.position).addScaledVector(this.sunDirection, DOME_RADIUS * 0.85);
     }
-    for (const cloud of this.clouds) {
-      cloud.position.x += CLOUD_DRIFT * dt;
-      if (cloud.position.x > CLOUD_RANGE) cloud.position.x -= CLOUD_RANGE * 2;
-    }
+    this.time.value += dt;
   }
 }
