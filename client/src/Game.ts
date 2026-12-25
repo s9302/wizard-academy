@@ -945,7 +945,7 @@ export class Game {
     lights.set(null);
     worldLight.dispose();
     particles.set(null);
-    this.hubPanel?.close();
+    this.hubPanel?.dispose();
     this.remotes.clear();
     this.view.dispose();
     discard(this.scene);

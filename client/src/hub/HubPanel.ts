@@ -128,6 +128,13 @@ export class HubPanel {
     if (this.station?.kind === "riddle" && this.station.id === door) this.close(yours);
   }
 
+  // Leaving the hub. (The page's own Close button outlives us: as long as it
+  // knew this panel, the panel's game and its whole castle stayed in memory.)
+  dispose(): void {
+    this.close();
+    document.getElementById("hub-panel-close")!.onclick = null;
+  }
+
   // relock: closed with the button (a click, so the mouse can be captured again).
   close(relock = false): void {
     if (!this.station) return;
