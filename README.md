@@ -743,18 +743,21 @@ looks.
 | Rogue's leathers (outfit) | Level 3 |
 | **Double Jump** (Space again in mid-air) | Level 3 |
 | Emerald robe | Level 4 |
+| Duelist's coat (outfit) | Level 4 |
 | Druid's leaf mantle (outfit) | Level 5 |
 | **Blink Dash** (Q: ~3.5 m burst, every 2 s) | Level 5 |
 | Tall hat | Level 6 |
+| Ranger's cowl (outfit) | Level 6 |
 | Midnight robe | Level 7 |
 | Monk's wraps (outfit: bare-chested, six-pack and all) | Level 7 |
 | Gold robe | Level 10 |
+| Stargazer's regalia (outfit) | Level 12 |
 | Each class's extra E/R abilities, one at a time (pick them in the arena's Esc panel) | Levels 3, 5, 7, 9, 11 |
 | **Frost Shard**, the Spell Garden | Chapter I (clear Trial I) |
 | **Spark Volley**, the Observatory, Starry hat | Chapter II |
 | The Sanctum (and Trial IV), Headmaster's crown, Ivory robe | Chapter III |
 | Trial V, Storm robe | Chapter IV |
-| Trial VI, Ember robe | Chapter V |
+| Trial VI, Ember robe, Gravecaller's rags (outfit) | Chapter V |
 | Stormcaller's hat, Trial VII | Chapter VI |
 | Tyrant's crown, Trial VIII | Chapter VII |
 | Wyrmfrost robe, Trial IX | Chapter VIII |

@@ -1,6 +1,6 @@
 // How a wizard looks besides hat and robe color: skin, hair, face (an
 // expression, any number of features, and one accessory) and outfit.
-// Everything here is free except two outfits (see unlocks.ts). Shared so the
+// Everything here is free except some outfits (see unlocks.ts). Shared so the
 // server can check choices and the client can draw them.
 
 // Light to dark, then a few that aren't human (it's a school for wizards).
@@ -54,7 +54,7 @@ export const SKIN_COLORS: Record<Skin, string> = {
   ember: "#d98a6a",
 };
 
-export const HAIRS = ["short", "long", "ponytail", "bun", "spiky", "curly", "braids", "mohawk", "bald"] as const;
+export const HAIRS = ["short", "long", "ponytail", "bun", "spiky", "curly", "braids", "mohawk", "buzz", "slick", "undercut", "topknot", "bob", "wavy", "halfup", "pigtails", "sidebraid", "locs", "afro", "bald"] as const;
 export type Hair = (typeof HAIRS)[number];
 export const HAIR_NAMES: Record<Hair, string> = {
   short: "Short",
@@ -65,10 +65,21 @@ export const HAIR_NAMES: Record<Hair, string> = {
   curly: "Curly",
   braids: "Braids",
   mohawk: "Mohawk",
+  buzz: "Buzz cut",
+  slick: "Slicked back",
+  undercut: "Undercut",
+  topknot: "Topknot",
+  bob: "Bob with a fringe",
+  wavy: "Long waves",
+  halfup: "Half up",
+  pigtails: "Pigtails",
+  sidebraid: "Side braid",
+  locs: "Locs",
+  afro: "Afro",
   bald: "Bald",
 };
 
-export const HAIR_COLORS = ["black", "brown", "chestnut", "auburn", "ginger", "blonde", "silver", "white", "violet", "teal"] as const;
+export const HAIR_COLORS = ["black", "brown", "chestnut", "auburn", "ginger", "blonde", "silver", "white", "violet", "teal", "sandy", "copper", "platinum", "crimson", "rose", "lavender", "sapphire", "emerald"] as const;
 export type HairColor = (typeof HAIR_COLORS)[number];
 export const HAIR_COLOR_VALUES: Record<HairColor, string> = {
   black: "#1c1714",
@@ -81,6 +92,14 @@ export const HAIR_COLOR_VALUES: Record<HairColor, string> = {
   white: "#f0eee8",
   violet: "#7a4fd0",
   teal: "#2a9a96",
+  sandy: "#a98556",
+  copper: "#a8512a",
+  platinum: "#efe3c0",
+  crimson: "#b01f34",
+  rose: "#e58aa8",
+  lavender: "#b9a2e6",
+  sapphire: "#2f5fc4",
+  emerald: "#2f8f52",
 };
 
 // The expression (one).
@@ -124,7 +143,7 @@ export const ACCESSORY_NAMES: Record<Accessory, string> = {
   earrings: "Earrings",
 };
 
-export const OUTFITS = ["robe", "tunic", "cloak", "scholar", "rogue", "druid", "monk", "battlemage", "archmage"] as const;
+export const OUTFITS = ["robe", "tunic", "cloak", "scholar", "rogue", "druid", "monk", "battlemage", "archmage", "uniform", "gown", "wrap", "winter", "traveler", "duelist", "ranger", "gravecaller", "stargazer"] as const;
 export type Outfit = (typeof OUTFITS)[number];
 export const OUTFIT_NAMES: Record<Outfit, string> = {
   robe: "Wizard's robe",
@@ -136,6 +155,15 @@ export const OUTFIT_NAMES: Record<Outfit, string> = {
   monk: "Monk's wraps",
   battlemage: "Battlemage armor",
   archmage: "Archmage regalia",
+  uniform: "Academy uniform",
+  gown: "Laced gown",
+  wrap: "Wrapped robe",
+  winter: "Winter coat and scarf",
+  traveler: "Traveler's poncho",
+  duelist: "Duelist's coat",
+  ranger: "Ranger's cowl",
+  gravecaller: "Gravecaller's rags",
+  stargazer: "Stargazer's regalia",
 };
 // Outfits that must be unlocked first (ids in unlocks.ts).
 export const LOCKED_OUTFITS: Partial<Record<Outfit, string>> = {
@@ -144,6 +172,10 @@ export const LOCKED_OUTFITS: Partial<Record<Outfit, string>> = {
   monk: "outfit:monk",
   battlemage: "outfit:battlemage",
   archmage: "outfit:archmage",
+  duelist: "outfit:duelist",
+  ranger: "outfit:ranger",
+  gravecaller: "outfit:gravecaller",
+  stargazer: "outfit:stargazer",
 };
 
 export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit };
@@ -161,7 +193,7 @@ export function randomAppearance(seed: number): Appearance {
     face: pick(FACES),
     features: FEATURES.filter(() => r() < 0.15),
     acc: r() < 0.25 ? pick(ACCESSORIES.slice(1)) : "none",
-    outfit: pick(["robe", "robe", "tunic", "cloak", "scholar"] as const),
+    outfit: pick(["robe", "robe", "tunic", "cloak", "scholar", "uniform", "uniform", "gown", "wrap", "winter", "traveler"] as const),
   };
 }
 

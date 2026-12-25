@@ -11,7 +11,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import noise
 
-from lib import clothes, hair, hats, head as heads, pack
+from lib import clothes, hair, hats, head as heads, pack, wardrobe
 from lib.body import HEAD_Y, curve, grid, joints, skin, weigh
 from lib.clothes import ribbon
 from lib.shapes import *
@@ -147,7 +147,7 @@ def person(name="calm", *things):
 
 def whole(dress, name="calm", *things):
     """(For pictures: somebody in that outfit.)"""
-    p = getattr(clothes, dress)()
+    p = getattr(clothes if hasattr(clothes, dress) else wardrobe, dress)()
     for side in (1, -1):
         p.put(clothes.hands("open", side))
     p.put(person(name, *things), move(0, HEAD_Y, 0))
@@ -235,7 +235,7 @@ def everything():
     yield p, 0.12, 0
     for side in (1, -1):
         yield lid(side), 0.12, 0
-    for dress in clothes.OUTFITS:
+    for dress in clothes.OUTFITS + wardrobe.OUTFITS:
         yield dress(), 0.16, 36
     for side in (1, -1):
         for way in ("open", "grip"):

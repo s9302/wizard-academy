@@ -52,7 +52,7 @@ People stand straight with their arms down, in the middle of the space, looking
 toward -z. `lib/body.py` has their measurements, which match the skeleton in
 `client/src/motion/rig.ts`, and says how clothes bend: a shape is laid along a
 chain of joints (shoulder, elbow, hand), and each corner's place along it
-decides which joints move it. `lib/clothes.py` sews the outfits, `lib/hair.py`
+decides which joints move it. `lib/clothes.py` and `lib/wardrobe.py` sew the outfits, `lib/hair.py`
 and `lib/hats.py` fit theirs to the head, and `lib/head.py` turns one face into
 eight expressions.
 
