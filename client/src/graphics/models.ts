@@ -1,12 +1,13 @@
 // The game's 3D models: castle pieces, people, creatures, furniture. They're
 // made in Blender by the scripts in models/ and come as a few "pack" files
 // (whole numbers, zipped). This unpacks them; staticBatch.ts puts the still
-// ones in a level, and Avatar.ts builds people from theirs.
+// ones in a level, and figure.ts builds people from theirs.
 
 import arena from "../models/arena.pack?url";
 import castle from "../models/castle.pack?url";
 import furniture from "../models/furniture.pack?url";
 import nature from "../models/nature.pack?url";
+import people from "../models/people.pack?url";
 import weapons from "../models/weapons.pack?url";
 import { Pattern, type PatternId } from "./surface.ts";
 
@@ -22,6 +23,7 @@ export type Model = {
   uv: Float32Array; // meters along the surface
   sur: Uint8Array; // openness x 255, tone x 127.5, part
   idx: Uint16Array;
+  skin: Uint8Array | null; // for what bends: four joints (SKIN_JOINTS), and how much each counts x 255
   parts: ModelPart[];
   far: Model | null; // a simpler version for the distance (null: too small to see from there)
   lo: number[];
@@ -33,35 +35,72 @@ export type Model = {
 const PATTERNS: Record<string, PatternId> = {
   plain: Pattern.Plain, grass: Pattern.Grass, brick: Pattern.Brick, wood: Pattern.Wood, sand: Pattern.Sand, slab: Pattern.Slab, roof: Pattern.Roof,
   grain: Pattern.Grain, rock: Pattern.Rock, metal: Pattern.Metal, cloth: Pattern.Cloth, leaf: Pattern.Leaf, bark: Pattern.Bark, foliage: Pattern.Foliage,
+  face: Pattern.Face, eye: Pattern.Eye, hair: Pattern.Hair, stubble: Pattern.Stubble,
 };
 // Kinds of lit glass (glowBatch.ts draws their leading).
 export const GLASS: Record<string, number> = { glass: 1, stained: 2, rose: 3 };
 
-type Header = { models: Record<string, { n: number; t: number; lo: number[]; hi: number[]; uv: number; mats: string[]; lamps?: number[][]; pos: number; nor: number; tex: number; sur: number; idx: number } & Record<string, unknown>> };
+// The joints that corners of a bending model hang from, by number: the names
+// in motion/rig.ts, and a few that swing by themselves (figure.ts). Numbers
+// after the last are the points of its skirt.
+export const SKIN_JOINTS: string[] = [];
+
+type Header = { joints?: string[]; models: Record<string, { n: number; t: number; lo: number[]; hi: number[]; uv: number; mats: string[]; lamps?: number[][]; pos: number; nor: number; tex: number; sur: number; idx: number; skin?: number } & Record<string, unknown>> };
 
 const models = new Map<string, Model>();
 
+// Undoes _diff() in models/lib/pack.py: numbers written as steps from the one
+// before, a column at a time, the low bytes of all of them first.
+function steps(from: Uint8Array, at: number, rows: number, columns: number, bytes: 1 | 2, out: Uint8Array | Int8Array | Uint16Array | Int16Array): void {
+  const count = rows * columns;
+  for (let c = 0, i = at; c < columns; c++) {
+    let now = 0;
+    for (let r = 0, to = c; r < rows; r++, i++, to += columns) {
+      const z = bytes === 2 ? from[i] | (from[i + count] << 8) : from[i];
+      now += z & 1 ? -(z >> 1) - 1 : z >> 1;
+      out[to] = now;
+    }
+  }
+}
+
 export function readPack(buffer: ArrayBuffer): Model[] {
   const view = new DataView(buffer);
-  if (view.getUint32(0, false) !== 0x57414b31) throw new Error("not a model pack");
+  if (view.getUint32(0, false) !== 0x57414b32) throw new Error("not a model pack");
   const size = view.getUint32(4, true);
   const head = JSON.parse(new TextDecoder().decode(new Uint8Array(buffer, 8, size))) as Header;
-  const at = 8 + size;
+  if (head.joints) SKIN_JOINTS.splice(0, Infinity, ...head.joints);
+  const data = new Uint8Array(buffer, 8 + size);
   return Object.entries(head.models).map(([name, m]) => {
-    const q = new Uint16Array(buffer, at + m.pos, m.n * 3);
+    const q = new Uint16Array(m.n * 3);
+    steps(data, m.pos, m.n, 3, 2, q);
     const pos = new Float32Array(m.n * 3);
     for (let i = 0; i < pos.length; i++) pos[i] = m.lo[i % 3] + (q[i] / 65535) * Math.max(1e-6, m.hi[i % 3] - m.lo[i % 3]);
-    const t = new Int16Array(buffer, at + m.tex, m.n * 2);
+    const t = new Int16Array(m.n * 2);
+    steps(data, m.tex, m.n, 2, 2, t);
     const uv = new Float32Array(m.n * 2);
     for (let i = 0; i < uv.length; i++) uv[i] = (t[i] / 32767) * m.uv;
+    const nor = new Int8Array(m.n * 3);
+    steps(data, m.nor, m.n, 3, 1, nor);
+    const sur = new Uint8Array(m.n * 3);
+    steps(data, m.sur, m.n, 3, 1, sur);
+    let skin: Uint8Array | null = null;
+    if (m.skin !== undefined) steps(data, m.skin, m.n, 8, 1, (skin = new Uint8Array(m.n * 8)));
+    // Triangles: how far back each corner was first used (0: a new one).
+    const idx = new Uint16Array(m.t * 3);
+    for (let i = 0, next = 0; i < idx.length; i++) {
+      const back = data[m.idx + i] | (data[m.idx + idx.length + i] << 8);
+      idx[i] = next - back;
+      if (!back) next++;
+    }
     return {
       name,
       n: m.n,
       pos,
       uv,
-      nor: new Int8Array(buffer, at + m.nor, m.n * 3),
-      sur: new Uint8Array(buffer, at + m.sur, m.n * 3),
-      idx: new Uint16Array(buffer, at + m.idx, m.t * 3),
+      nor,
+      sur,
+      idx,
+      skin,
       parts: m.mats.map((mat) => {
         const [main, ...flags] = mat.split("+");
         const [color, pattern = "plain"] = main.split(":");
@@ -93,7 +132,7 @@ export async function loadPack(url: string): Promise<void> {
 // Everything the game needs, once. (Asking again after a failure tries again.)
 let loading: Promise<void> | null = null;
 export function loadModels(): Promise<void> {
-  loading ??= Promise.all([castle, nature, furniture, arena, weapons].map(loadPack)).then(
+  loading ??= Promise.all([castle, nature, furniture, arena, weapons, people].map(loadPack)).then(
     () => {},
     (error) => {
       loading = null;

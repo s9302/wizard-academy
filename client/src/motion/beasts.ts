@@ -229,7 +229,7 @@ export class Undead extends Creature {
     this.way = UNDEAD[kind];
     this.motion.style = this.way;
     this.hunting = { ...this.way, hold: this.way.reach ?? this.way.hold };
-    this.extras = { gripL: joints.gripL, gripR: joints.gripR, shield: new THREE.Group(), skirts: [], dangles: [] };
+    this.extras = { gripL: joints.gripL, gripR: joints.gripR, shield: new THREE.Group(), skirt: null, dangles: [] };
   }
 
   draw(kind: string, ms: number, now: number): void {

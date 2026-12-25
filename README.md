@@ -152,10 +152,11 @@ halves your walking speed; you stand back up when there's room.
   `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
   joints by name: `group.userData.joints` (people) or `body.userData.joints`
   (monsters and bosses).
-- **One body, one drawing** (`client/src/motion/fuse.ts`): a person is some 40
+- **One body, one drawing** (`client/src/motion/fuse.ts`): a monster is some 40
   shapes. Once built, they're poured into one mesh whose corners each follow a
   joint (skinning on the graphics card), so a crowd costs a tenth of the
-  drawing orders. Something that has to stay separate, like cloth that changes
+  drawing orders. (People are poured together in `graphics/figure.ts`: see
+  [People](#people).) Something that has to stay separate, like cloth that changes
   its shape, gets `userData.apart = true` before that.
 
 ## Accounts, XP and levels
@@ -878,6 +879,28 @@ With the dev server running, open `/dev/effects.html` and call, say,
 `show({ play: ["hit fireball", "field tornado 4 5"] })` in the browser's
 console to see effects frame by frame.
 
+### People
+
+Everyone you meet, and your own body in third person, is put together from
+models (`models/people.py`): a head with one of eight expressions, hair, a hat,
+an outfit, and hands that are open or closed around something.
+
+- `Avatar.ts` picks the parts for a look. Hair is pressed flat under a hat, and
+  long hair goes inside a collar.
+- `graphics/figure.ts` pours them into one mesh, so a whole person is one
+  thing to draw. Every corner of it knows which joints move it, so sleeves and
+  trousers bend instead of breaking. Colors go by role ("skin", "main", "hat"),
+  which is why anyone's hat can turn red without a new model. From a few meters
+  away a version with a quarter of the triangles takes over.
+- Faces are painted by the graphics card: lips, freckles, stubble, scars, and
+  irises that look around. The lids blink (`motion/eyes.ts`).
+- A robe or skirt hangs from 84 points that the legs push around
+  (`motion/skirt.ts`); capes, sashes and hair swing from joints of their own.
+
+With the dev server running, open `/dev/people.html` and call, say,
+`people({ who: [{ look: { outfit: "robe", hat: "classic" }, weapon: "sword", speed: 4 }] })`
+to see someone in any outfit, pose or light.
+
 ### Hands and weapons
 
 The weapons, and the hands you see holding yours, are models too
@@ -1137,7 +1160,7 @@ client/src/levels/    turns level data into what you see
 client/src/models/    model packs, built by models/
 client/src/      game client (Game.ts is the main loop)
 client/dev/      viewers for models and levels (dev server only)
-models/          Blender scripts for the castle, furniture, plants, crates and weapons
+models/          Blender scripts for people, the castle, furniture, plants, crates and weapons
 Caddyfile        static files, /ws proxy, security headers
 ```
 

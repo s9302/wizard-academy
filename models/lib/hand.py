@@ -193,6 +193,12 @@ def grip(r, at=(0.0, -0.098), tight=0.0015):
     return curl, (cy, cz)
 
 
+def over(at, r):
+    """The thumb closed over the fingers, round a rod of radius r at (y, z)."""
+    y, z = at
+    return [THUMB[0], (0.050, y + r * 0.6 + 0.004, z + 0.028), (0.041, y + r + 0.034, z + 0.004), (0.017, y + r + 0.036, z - 0.018)]
+
+
 # Hand space to a weapon's: its grip runs up y, the fingers point ahead (-z)
 # and the back of a right hand faces +x.
 HOLD = Matrix(((0, -1, 0, 0), (1, 0, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1)))

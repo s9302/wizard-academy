@@ -79,7 +79,7 @@ const standing = (b: Builder): Model => {
 };
 
 function skeleton(): Model {
-  const b = new Builder(makeJoints());
+  const b = new Builder(makeJoints(0.27));
   const bone = b.lambert("#e6e0cc");
   const old = b.lambert("#c9c1a6");
   const dark = glow("#1a1410");
@@ -120,7 +120,7 @@ function skeleton(): Model {
 }
 
 function zombie(): Model {
-  const b = new Builder(makeJoints());
+  const b = new Builder(makeJoints(0.27));
   const skin = b.lambert("#7fa36a");
   const shirt = b.lambert("#5a6a7a");
   const pants = b.lambert("#3e3a4a");

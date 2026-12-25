@@ -1,49 +1,36 @@
-// What players (and bots, and academy students) look like: a low-poly
-// person with jointed arms and legs, a face drawn on a small canvas, a
-// hairstyle, an outfit in their robe color, a wizard hat, and a floating
-// name tag. All of it comes from their Wardrobe choices (Look).
+// What players (and bots, and academy students) look like: a person with
+// jointed arms and legs, a face, hair, an outfit in their robe color, a hat,
+// and a floating name tag. All of it comes from their Wardrobe choices (Look).
 //
 // The group's origin is the capsule center, matching the networked
 // position; the feet are 0.9 m below it.
 //
-// Game-dev note on the skeleton: each limb is a chain of groups ("joints").
-// A leg is a hip joint holding the thigh and a knee joint, which holds the
-// shin and foot. Rotating the hip swings the whole leg; rotating the knee
-// bends only the lower part. This file builds the person around the joints
-// (motion/rig.ts); motion/avatarMotion.ts moves them.
+// The parts are models (models/people.py). This file picks the ones for a look
+// and pours them into one mesh (graphics/figure.ts) around a skeleton
+// (motion/rig.ts); motion/avatarMotion.ts moves that.
 
 import { HOUSES } from "../../shared/src/houses.ts";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
-import { type Accessory, type Face, type Feature, HAIR_COLOR_VALUES, type Hair, type Outfit, SKIN_COLORS } from "../../shared/src/appearance.ts";
+import { HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
+import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
+import { model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
+import { Eyes } from "./motion/eyes.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
-import { fuse, type Skin } from "./motion/fuse.ts";
-import { HEAD_Y, type Joints, makeJoints, SHOULDER_Y, SOLE, UPPER_ARM } from "./motion/rig.ts";
+import { FOREARM, HEAD_Y, HIPS_Y, type Joints, makeJoints, SHOULDER_X, SHOULDER_Y, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
-import { disposeWeapon, makeWeapon, setBowDraw } from "./royale/WeaponModels.ts";
+import { chiRing, disposeWeapon, heldMesh, heldParts, makeWeapon, PLAIN, setBowDraw } from "./royale/WeaponModels.ts";
 
 const TOP = PLAYER_HALF_HEIGHT + PLAYER_RADIUS; // top of the capsule (0.9)
 const FEET = -TOP;
-const HEAD_R = 0.15;
 
 // Spread hues out using the golden angle so neighbouring ids look different.
 export function playerColor(id: number): THREE.Color {
   return new THREE.Color().setHSL(((id * 137.508) % 360) / 360, 0.55, 0.55);
-}
-
-function flat(color: THREE.ColorRepresentation): THREE.MeshLambertMaterial {
-  return new THREE.MeshLambertMaterial({ color, flatShading: true });
-}
-
-function mesh(geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0, shadow = false): THREE.Mesh {
-  const m = new THREE.Mesh(geometry, material);
-  m.position.set(x, y, z);
-  m.castShadow = shadow;
-  return m;
 }
 
 // Admins get a gold tag with a star, so everyone knows who they are.
@@ -75,587 +62,95 @@ function makeNameTag(rawName: string, admin = false, color?: string): THREE.Spri
   return sprite;
 }
 
-// ---- The face: drawn on a canvas wrapped around the head ----
+// ---- What they're made of ----
 
-// A sphere's texture wraps around it; u = 0.75 is its -Z side, the front.
-const FACE_X = 192;
-const FACE_Y = 62;
+const HAT_COLORS: Record<Hat, string> = {
+  none: "#000000",
+  classic: "#3b2a6b",
+  tall: "#1f3a6b",
+  starry: "#1f2a6b",
+  storm: "#3a2f6b",
+  tophat: "#1c1820",
+  beret: "#8c2a3c",
+  hood: "#5a4636",
+  feathered: "#2f6b4a",
+  horned: "#9aa0ae",
+  crown: "#e8c547",
+  tyrant: "#b8862a",
+};
 
-function faceTexture(skin: string, face: Face, features: Feature[], acc: Accessory, hair: string): THREE.CanvasTexture {
-  const has = (f: Feature) => features.includes(f);
-  const c = document.createElement("canvas");
-  c.width = 256;
-  c.height = 128;
-  const g = c.getContext("2d")!;
-  g.fillStyle = skin;
-  g.fillRect(0, 0, 256, 128);
-  const x = FACE_X;
-  const y = FACE_Y;
-  // Cheeks.
-  g.fillStyle = has("blush") ? "rgba(235, 90, 100, 0.5)" : "rgba(230, 110, 110, 0.22)";
-  for (const s of [-1, 1]) {
-    g.beginPath();
-    g.ellipse(x + s * 22, y + 14, 8, 5, 0, 0, Math.PI * 2);
-    g.fill();
-  }
-  // Eyes.
-  const eye = (ex: number, closed: boolean, wide: boolean) => {
-    if (closed) {
-      g.strokeStyle = "#2a1c18";
-      g.lineWidth = 2.5;
-      g.beginPath();
-      g.arc(ex, y + 1, 5, Math.PI * 1.1, Math.PI * 1.9);
-      g.stroke();
-      return;
-    }
-    g.fillStyle = "#ffffff";
-    g.beginPath();
-    g.ellipse(ex, y, 5.5, wide ? 6.5 : face === "fierce" ? 3.8 : 5, 0, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#3a2a20";
-    g.beginPath();
-    g.arc(ex, y + 0.5, 3.4, 0, Math.PI * 2);
-    g.fill();
-    g.fillStyle = "#ffffff";
-    g.fillRect(ex + 0.5, y - 2, 1.6, 1.6);
+// Outfits with something round the neck: long hair goes inside it.
+const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true };
+const TUCKED = -0.17; // from there down (from the middle of the head)
+
+type V3 = [number, number, number];
+const HEAD = new THREE.Matrix4().makeTranslation(0, HEAD_Y, 0);
+
+// Hair under a hat: whatever is above its rim is pressed into the shape of an
+// egg. (The numbers come with the hat: press() in models/lib/hats.py.)
+function pressed(by: number[]): (v: THREE.Vector3) => void {
+  const [y, tilt, rx, ry, rz, mid, y0] = by;
+  return (v) => {
+    if (v.y < y - (v.z - mid) * tilt) return;
+    const far = Math.hypot(v.x / rx, (v.y - y0) / ry, (v.z - mid) / rz);
+    if (far > 1) v.set(v.x / far, y0 + (v.y - y0) / far, mid + (v.z - mid) / far);
   };
-  eye(x - 15, face === "sleepy", face === "surprised");
-  eye(x + 15, face === "wink" || face === "sleepy", face === "surprised");
-  // Brows (in hair color). Fierce: thick, slanting hard down toward the
-  // nose, with heavy lids under them; surprised: raised high.
-  g.strokeStyle = hair;
-  for (const s of [-1, 1]) {
-    const bx = x + s * 15;
-    const inner = bx - s * 7; // the end toward the nose
-    const outer = bx + s * 7;
-    g.lineWidth = face === "fierce" ? 4.5 : 3;
-    g.beginPath();
-    if (face === "fierce") {
-      g.moveTo(outer, y - 13);
-      g.lineTo(inner, y - 5);
-    } else {
-      const by = y - (face === "surprised" ? 14 : face === "sleepy" ? 7 : 9);
-      g.moveTo(outer, by + (face === "calm" || face === "sleepy" ? 0 : 1));
-      g.quadraticCurveTo(bx, by - (face === "surprised" ? 3 : 1.5), inner, by);
-    }
-    g.stroke();
-    if (face === "fierce") {
-      // A lid line along the top of the eye, following the brow's slant.
-      g.strokeStyle = "#2a1c18";
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(bx + s * 6, y - 3.5);
-      g.lineTo(bx - s * 6, y - 1);
-      g.stroke();
-      g.strokeStyle = hair;
-    }
-  }
-  // Nose: a soft shadow.
-  g.fillStyle = "rgba(120, 60, 40, 0.25)";
-  g.beginPath();
-  g.ellipse(x, y + 12, 3, 2, 0, 0, Math.PI * 2);
-  g.fill();
-  // Mouth.
-  g.strokeStyle = "#7a2f2a";
-  g.fillStyle = "#7a2f2a";
-  g.lineWidth = 2.5;
-  const my = y + 24;
-  g.beginPath();
-  switch (face) {
-    case "grin":
-      g.moveTo(x - 11, my - 2);
-      g.quadraticCurveTo(x, my + 12, x + 11, my - 2);
-      g.closePath();
-      g.fill();
-      g.fillStyle = "#ffffff";
-      g.fillRect(x - 8, my - 2, 16, 3);
-      break;
-    case "surprised":
-      g.ellipse(x, my + 2, 4, 5.5, 0, 0, Math.PI * 2);
-      g.fill();
-      break;
-    case "fierce": {
-      // Gritted teeth, corners pulled down.
-      g.beginPath();
-      g.moveTo(x - 10, my + 3);
-      g.lineTo(x - 7, my - 1);
-      g.lineTo(x + 7, my - 1);
-      g.lineTo(x + 10, my + 3);
-      g.lineTo(x + 7, my + 4);
-      g.lineTo(x - 7, my + 4);
-      g.closePath();
-      g.fill();
-      g.fillStyle = "#f4f0e6";
-      g.fillRect(x - 6.5, my, 13, 3);
-      g.strokeStyle = "#7a2f2a";
-      g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(x - 6.5, my + 1.5);
-      g.lineTo(x + 6.5, my + 1.5);
-      for (const tx of [-3, 0, 3]) {
-        g.moveTo(x + tx, my);
-        g.lineTo(x + tx, my + 3);
-      }
-      g.stroke();
-      break;
-    }
-    case "smirk":
-      g.moveTo(x - 7, my + 1);
-      g.quadraticCurveTo(x + 3, my + 3, x + 9, my - 4);
-      g.stroke();
-      break;
-    case "calm":
-    case "sleepy":
-      g.moveTo(x - 7, my + 1);
-      g.lineTo(x + 7, my + 1);
-      g.stroke();
-      break;
-    default:
-      g.arc(x, my - 4, 9, Math.PI * 0.2, Math.PI * 0.8);
-      g.stroke();
-  }
-  // ---- Features (any number) ----
-  if (has("freckles")) {
-    g.fillStyle = "rgba(140, 70, 40, 0.55)";
-    for (let i = 0; i < 14; i++) {
-      const s = i % 2 ? 1 : -1;
-      g.beginPath();
-      g.arc(x + s * (16 + ((i * 7) % 11)), y + 9 + ((i * 5) % 9), 1.1, 0, Math.PI * 2);
-      g.fill();
-    }
-  }
-  if (has("mole")) {
-    g.fillStyle = "#3a2216";
-    g.beginPath();
-    g.arc(x + 13, my - 4, 1.6, 0, Math.PI * 2);
-    g.fill();
-  }
-  if (has("scar")) {
-    // Down through the left eyebrow.
-    g.strokeStyle = "rgba(150, 60, 60, 0.75)";
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x - 20, y - 16);
-    g.lineTo(x - 11, y + 10);
-    g.stroke();
-    for (let k = 0; k < 3; k++) {
-      g.beginPath();
-      g.moveTo(x - 19 + k * 3.5, y - 9 + k * 7);
-      g.lineTo(x - 13 + k * 3.5, y - 11 + k * 7);
-      g.stroke();
-    }
-  }
-  if (has("stubble") && !has("beard")) {
-    g.fillStyle = hair;
-    g.globalAlpha = 0.45;
-    for (let i = 0; i < 70; i++) {
-      const a = Math.PI * (0.1 + 0.8 * ((i * 37) % 70) / 70);
-      const r = 22 + ((i * 13) % 9);
-      g.fillRect(x + Math.cos(a) * r - 0.6, y + 8 + Math.sin(a) * r * 0.9 - 0.6, 1.3, 1.3);
-    }
-    g.globalAlpha = 1;
-  }
-  if (has("beard")) {
-    g.fillStyle = hair;
-    g.beginPath();
-    g.moveTo(x - 30, y + 6);
-    g.quadraticCurveTo(x - 26, y + 50, x, y + 54);
-    g.quadraticCurveTo(x + 26, y + 50, x + 30, y + 6);
-    g.quadraticCurveTo(x + 18, y + 18, x + 10, y + 18);
-    g.lineTo(x - 10, y + 18);
-    g.quadraticCurveTo(x - 18, y + 18, x - 30, y + 6);
-    g.fill();
-    // The mouth shows through.
-    g.fillStyle = "#7a2f2a";
-    g.fillRect(x - 6, my - 1, 12, 3);
-  }
-  if (has("mustache")) {
-    g.fillStyle = hair;
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(x, my - 6);
-      g.quadraticCurveTo(x + s * 8, my - 10, x + s * 15, my - 2);
-      g.quadraticCurveTo(x + s * 8, my - 4, x, my - 2);
-      g.fill();
-    }
-  }
-
-  // ---- The accessory (one) ----
-  const frames = (color: string, width: number, shape: "rect" | "round", fill?: string) => {
-    g.strokeStyle = color;
-    g.lineWidth = width;
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      if (shape === "round") g.arc(x + s * 15, y, 9, 0, Math.PI * 2);
-      else g.roundRect(x + s * 15 - 10, y - 7, 20, 14, 3);
-      if (fill) {
-        g.fillStyle = fill;
-        g.fill();
-      }
-      g.stroke();
-    }
-    g.beginPath();
-    g.moveTo(x - 5, y - 1);
-    g.lineTo(x + 5, y - 1);
-    g.stroke();
-    // Arms back to the ears.
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(x + s * 25, y - 1);
-      g.lineTo(x + s * 46, y - 3);
-      g.stroke();
-    }
-  };
-  switch (acc) {
-    case "spectacles":
-      frames("#2a2a30", 2, "rect");
-      break;
-    case "round":
-      frames("#c9a227", 2, "round");
-      break;
-    case "sunglasses":
-      frames("#111114", 2.5, "rect", "rgba(15, 15, 22, 0.92)");
-      break;
-    case "goggles":
-      frames("#6b4a30", 4, "round", "rgba(120, 200, 230, 0.45)");
-      break;
-    case "monocle":
-      g.strokeStyle = "#c9a227";
-      g.lineWidth = 2;
-      g.beginPath();
-      g.arc(x + 15, y, 9, 0, Math.PI * 2);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(x + 22, y + 6);
-      g.quadraticCurveTo(x + 26, y + 30, x + 18, y + 50);
-      g.stroke();
-      break;
-    case "eyepatch":
-      g.fillStyle = "#141216";
-      g.beginPath();
-      g.ellipse(x - 15, y + 1, 9, 8, 0, 0, Math.PI * 2);
-      g.fill();
-      g.strokeStyle = "#141216";
-      g.lineWidth = 2;
-      g.beginPath();
-      g.moveTo(x - 60, y - 14);
-      g.lineTo(x + 50, y - 20);
-      g.stroke();
-      break;
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }
 
-// ---- Hair ----
+const overArmor = (v: THREE.Vector3): void => {
+  if (v.y < TUCKED) v.z *= 1 + Math.min(1, (TUCKED - v.y) / 0.05) * 0.26;
+};
 
-// Returns what swings when they move (a ponytail).
-function addHair(head: THREE.Group, style: Hair, color: string): THREE.Object3D | null {
-  if (style === "bald") return null;
-  const m = flat(color);
-  const cap = (back = 0.25, extent = 0.55) => {
-    const g = new THREE.SphereGeometry(HEAD_R + 0.014, 14, 8, 0, Math.PI * 2, 0, Math.PI * extent);
-    const capMesh = mesh(g, m, 0, 0.005, 0.01, true);
-    capMesh.rotation.x = back; // further down the back than the front
-    head.add(capMesh);
-  };
-  switch (style) {
-    case "short":
-      cap(0.35, 0.5);
-      break;
-    case "long": {
-      cap(0.35, 0.55);
-      const back = mesh(new THREE.BoxGeometry(0.3, 0.42, 0.08), m, 0, -0.16, 0.11, true);
-      head.add(back);
-      for (const s of [-1, 1]) head.add(mesh(new THREE.BoxGeometry(0.06, 0.3, 0.12), m, s * 0.14, -0.1, 0.02));
-      break;
-    }
-    case "ponytail": {
-      cap(0.35, 0.52);
-      head.add(mesh(new THREE.SphereGeometry(0.04, 6, 4), m, 0, 0.02, 0.16));
-      const swing = new THREE.Group();
-      swing.position.set(0, 0.03, 0.17);
-      swing.add(mesh(new THREE.CylinderGeometry(0.045, 0.02, 0.32, 6), m, 0, -0.16, 0, true));
-      head.add(swing);
-      return swing;
-    }
-    case "bun":
-      cap(0.35, 0.52);
-      head.add(mesh(new THREE.SphereGeometry(0.075, 8, 6), m, 0, 0.13, 0.1, true));
-      break;
-    case "spiky":
-      cap(0.3, 0.45);
-      for (let i = 0; i < 9; i++) {
-        const a = (i / 9) * Math.PI * 2;
-        const spike = mesh(new THREE.ConeGeometry(0.04, 0.14, 4), m, Math.cos(a) * 0.08, 0.14, Math.sin(a) * 0.08 + 0.02, true);
-        spike.rotation.set(Math.sin(a) * 0.6, 0, -Math.cos(a) * 0.6);
-        head.add(spike);
-      }
-      break;
-    case "curly":
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        const up = i % 2 ? 0.1 : 0.04;
-        const r = i % 2 ? 0.1 : 0.14;
-        head.add(mesh(new THREE.IcosahedronGeometry(0.055, 0), m, Math.cos(a) * r, up + 0.03, Math.sin(a) * r + 0.03, true));
-      }
-      head.add(mesh(new THREE.IcosahedronGeometry(0.08, 0), m, 0, 0.14, 0.02, true));
-      break;
-    case "braids":
-      cap(0.35, 0.52);
-      for (const s of [-1, 1]) {
-        for (let i = 0; i < 4; i++) head.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), m, s * 0.12, -0.08 - i * 0.07, -0.02 + i * 0.01));
-      }
-      break;
-    case "mohawk":
-      for (let i = 0; i < 6; i++) {
-        head.add(mesh(new THREE.BoxGeometry(0.04, 0.09 + (i % 2) * 0.02, 0.05), m, 0, 0.14 - Math.abs(i - 2.5) * 0.015, -0.11 + i * 0.045, true));
-      }
-      break;
+// The models for a look, and where each goes on a body standing straight.
+function partsOf(look: Look): FigurePart[] {
+  const outfit = `outfit_${look.outfit}`;
+  const features = look.features ?? [];
+  const parts: FigurePart[] = [
+    { model: `head_${look.face}`, at: HEAD },
+    { model: "eyes", on: "head", at: HEAD },
+    { model: "lidR", on: "lidR", at: HEAD },
+    { model: "lidL", on: "lidL", at: HEAD },
+    { model: outfit },
+    ...SLOTS.map((slot) => ({ model: { openR: "hand_openR", openL: "hand_openL", gripR: "hand_gripR", gripL: "hand_gripL" }[slot], slot })),
+  ];
+  const hat = look.hat !== "none" ? model(`hat_${look.hat}`) : null;
+  // (A hood reaches down over the shoulders, or into a collar.)
+  if (hat) parts.push({ model: hat.name, at: HEAD, press: hat.skin && look.outfit === "battlemage" ? overArmor : undefined, cut: hat.skin && COLLARS[look.outfit] ? (v) => v.y < TUCKED : undefined });
+  if (look.hair !== "bald") {
+    const hood = look.hat === "hood"; // all of it goes inside, and stays there
+    const tucked = !hood && look.hair === "long" && COLLARS[look.outfit];
+    parts.push({ model: `hair_${look.hair}`, on: hood ? "head" : undefined, at: HEAD, press: hat?.extra.press ? pressed(hat.extra.press as number[]) : undefined, cut: tucked ? (v) => v.y < TUCKED : undefined });
   }
-  return null;
+  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD });
+  if (look.acc && look.acc !== "none") parts.push({ model: `acc_${look.acc}`, on: "head", at: HEAD });
+  // A house crest, sewn on the chest.
+  const spot = model(outfit).extra.crest as number[];
+  if (look.house && HOUSES[look.house]) {
+    const out = new THREE.Vector3(spot[3], spot[4], spot[5]);
+    if (out.lengthSq() < 0.5) out.set(0, 0, -1);
+    const turn = new THREE.Matrix4().lookAt(out, new THREE.Vector3(), new THREE.Vector3(0, 1, 0));
+    parts.push({ model: "crest", on: (model(outfit).extra.crestOn as string) ?? "chest", at: turn.setPosition(spot[0], spot[1], spot[2]) });
+  }
+  return parts;
 }
 
-// ---- Outfits ----
-
-type Clothes = { main: THREE.MeshLambertMaterial; trim: THREE.MeshLambertMaterial; pants: THREE.MeshLambertMaterial; boots: THREE.MeshLambertMaterial; sleeve: THREE.MeshLambertMaterial; skin: THREE.MeshLambertMaterial };
-
-function addOutfit(rig: Joints, extras: Extras, outfit: Outfit, c: Clothes): void {
-  const { chest, hips } = rig;
-  // A long or short skirt from the waist (the robe's hem). It hangs from the
-  // hips and moves with the legs.
-  const skirt = (mat: THREE.MeshLambertMaterial, length: number, flare: number): Skirt => {
-    mat.side = THREE.DoubleSide;
-    const s = new Skirt(mat, 0.05, length, flare);
-    hips.add(s.mesh);
-    extras.skirts.push(s);
-    return s;
-  };
-  // Something that hangs down the back from the shoulders.
-  const cape = (m: THREE.Mesh, y: number, z: number, back: number): void => {
-    const hang = new THREE.Group();
-    hang.position.set(0, y, z);
-    m.position.y -= y;
-    m.position.z -= z;
-    hang.add(m);
-    chest.add(hang);
-    extras.dangles.push(dangle(hang, -0.03, back, 1.1, 0.5));
-  };
-  const leather = flat("#3b3442");
-  const torsoMat = outfit === "scholar" ? flat("#e9e2d2") : outfit === "cloak" ? flat("#6d6577") : outfit === "monk" ? c.skin : outfit === "rogue" ? leather : c.main;
-  const torso = mesh(new THREE.CylinderGeometry(0.21, 0.17, 0.52, 8), torsoMat, 0, 0.22, 0, true);
-  torso.scale.z = 0.72;
-  chest.add(torso);
-  // Belt (a cloth sash for the Monk, a vine for the Druid).
-  const beltMat = outfit === "robe" || outfit === "archmage" ? c.trim : outfit === "monk" ? c.main : outfit === "druid" ? flat("#4f8a3a") : flat("#5a3e28");
-  hips.add(mesh(new THREE.CylinderGeometry(0.187, 0.194, outfit === "monk" ? 0.09 : 0.055, 14).scale(1, 1, 0.82), beltMat, 0, 0.03, 0));
-  switch (outfit) {
-    case "robe":
-      skirt(c.main, 0.8, 0.14);
-      break;
-    case "archmage": {
-      skirt(c.main, 0.86, 0.2);
-      const collar = mesh(new THREE.CylinderGeometry(0.15, 0.1, 0.16, 8, 1, true), c.trim, 0, 0.56, 0.02);
-      (collar.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      chest.add(collar);
-      const mantle = mesh(new THREE.BoxGeometry(0.56, 1.25, 0.03), c.main, 0, -0.12, 0.19, true);
-      cape(mantle, 0.5, 0.17, 0.5);
-      chest.add(mesh(new THREE.OctahedronGeometry(0.04), new THREE.MeshBasicMaterial({ color: "#8fe3ff", toneMapped: false }), 0, 0.36, -0.16));
-      break;
-    }
-    case "tunic":
-      skirt(c.main, 0.26, 0.05);
-      break;
-    case "cloak": {
-      skirt(torsoMat, 0.24, 0.04);
-      // The cape wraps around the back and sides (a half cylinder, wider at
-      // the hem), outside the shirt and skirt so nothing pokes through it.
-      // In a cylinder, angle 0 is +z (the back); this spans the back half.
-      const capeMat = c.main.clone();
-      capeMat.side = THREE.DoubleSide;
-      const cloak = mesh(new THREE.CylinderGeometry(0.235, 0.33, 1.14, 14, 1, true, -Math.PI / 2, Math.PI), capeMat, 0, -0.08, 0.01, true);
-      cloak.scale.z = 1.05;
-      cape(cloak, 0.49, 0.06, 0.5);
-      // The hood, folded down around the neck and shoulders.
-      const hood = mesh(new THREE.CylinderGeometry(0.15, 0.24, 0.14, 12, 1, true), c.main, 0, 0.53, 0.03, true);
-      (hood.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      hood.scale.z = 0.85;
-      chest.add(hood);
-      break;
-    }
-    case "scholar": {
-      const vest = mesh(new THREE.CylinderGeometry(0.215, 0.18, 0.44, 8), c.main, 0, 0.2, 0, true);
-      vest.scale.z = 0.76;
-      chest.add(vest);
-      const strap = mesh(new THREE.BoxGeometry(0.05, 0.62, 0.02), flat("#6b4a30"), 0, 0.2, -0.17);
-      strap.rotation.z = 0.75;
-      chest.add(strap);
-      hips.add(mesh(new THREE.BoxGeometry(0.2, 0.18, 0.08), flat("#6b4a30"), -0.2, 0.0, 0.0, true)); // satchel
-      break;
-    }
-    case "monk": {
-      // Bare-chested and built: pecs, a six-pack, big shoulders (and, below,
-      // biceps); a cloth sash with a tail, loose trousers, hand wraps.
-      const skin = c.skin;
-      const shade = c.skin.clone();
-      shade.color.multiplyScalar(0.78); // the grooves between the muscles
-      const surf = (y: number) => -(0.17 + ((y + 0.04) / 0.52) * 0.04) * 0.72; // the torso's front at height y
-      // Pecs, with a groove down the middle.
-      for (const sx of [-1, 1]) {
-        const pec = mesh(new THREE.BoxGeometry(0.15, 0.1, 0.05), skin, sx * 0.078, 0.37, surf(0.37) + 0.005, true);
-        pec.rotation.y = sx * 0.18;
-        chest.add(pec);
-      }
-      chest.add(mesh(new THREE.BoxGeometry(0.012, 0.1, 0.02), shade, 0, 0.37, surf(0.37) - 0.012));
-      // The six-pack: a darker plate behind, three rows of two blocks.
-      chest.add(mesh(new THREE.BoxGeometry(0.15, 0.21, 0.02), shade, 0, 0.18, surf(0.18) - 0.004));
-      for (let row = 0; row < 3; row++) {
-        const y = 0.255 - row * 0.068;
-        for (const sx of [-1, 1]) chest.add(mesh(new THREE.BoxGeometry(0.062, 0.056, 0.035), skin, sx * 0.037, y, surf(y) - 0.012, true));
-      }
-      // Obliques, a little V toward the sash.
-      for (const sx of [-1, 1]) {
-        const ob = mesh(new THREE.BoxGeometry(0.03, 0.16, 0.03), shade, sx * 0.095, 0.12, surf(0.12) + 0.004);
-        ob.rotation.z = sx * 0.35;
-        chest.add(ob);
-      }
-      // Big shoulders and traps.
-      for (const sx of [-1, 1]) {
-        const delt = mesh(new THREE.SphereGeometry(0.085, 8, 6), skin, sx * 0.25, SHOULDER_Y - 0.01, 0, true);
-        delt.scale.set(1, 0.9, 1.05);
-        chest.add(delt);
-        const trap = mesh(new THREE.BoxGeometry(0.1, 0.05, 0.12), skin, sx * 0.1, 0.5, 0.01);
-        trap.rotation.z = -sx * 0.4;
-        chest.add(trap);
-      }
-      // The sash's tail, hanging at the left hip.
-      const tail = new THREE.Group();
-      tail.position.set(-0.13, 0.03, -0.1);
-      tail.add(mesh(new THREE.BoxGeometry(0.06, 0.28, 0.02), c.main, 0, -0.14, 0, true));
-      hips.add(tail);
-      extras.dangles.push(dangle(tail, 0.1, 0.5, 0.9, 0.3));
-      c.pants = c.main.clone();
-      c.pants.color.multiplyScalar(0.75);
-      c.sleeve = skin;
-      c.boots = flat("#8a6a4a"); // sandals
-      break;
-    }
-    case "druid": {
-      // A long robe in your color under a mantle of leaves, leaves on the
-      // hem, and a hood of bark-brown cloth folded at the neck.
-      const robe = skirt(c.main, 0.78, 0.16);
-      const leafA = flat("#4f9a4a");
-      const leafB = flat("#3a7a36");
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const leaf = mesh(new THREE.ConeGeometry(0.06, 0.2, 4), i % 2 ? leafA : leafB, Math.sin(a) * 0.24, 0.42, Math.cos(a) * 0.19, true);
-        leaf.rotation.set(Math.cos(a) * 2.6, 0, -Math.sin(a) * 2.6); // pointing down and out
-        leaf.scale.z = 0.4;
-        chest.add(leaf);
-      }
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        const leaf = mesh(new THREE.ConeGeometry(0.05, 0.14, 4), i % 3 ? leafB : leafA);
-        leaf.rotation.set(Math.PI + Math.cos(a) * 0.4, 0, -Math.sin(a) * 0.4);
-        leaf.scale.z = 0.4;
-        robe.pin(leaf, a, 1);
-      }
-      const hood = mesh(new THREE.CylinderGeometry(0.15, 0.23, 0.12, 12, 1, true), flat("#6b4a30"), 0, 0.53, 0.03, true);
-      (hood.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      hood.scale.z = 0.85;
-      chest.add(hood);
-      // A wooden toggle and an acorn charm on the vine belt.
-      chest.add(mesh(new THREE.BoxGeometry(0.06, 0.03, 0.03), flat("#8a6a4a"), 0, 0.5, -0.13));
-      hips.add(mesh(new THREE.SphereGeometry(0.03, 6, 4), flat("#a8744f"), 0.09, 0, -0.15));
-      break;
-    }
-    case "rogue": {
-      // Dark leathers: a short split skirt, a strap across the chest with
-      // throwing knives, a pauldron on one shoulder, the hood (your color)
-      // down around the neck, and tall boots.
-      skirt(leather, 0.26, 0.05);
-      const strap = mesh(new THREE.BoxGeometry(0.05, 0.64, 0.02), flat("#241f2a"), 0, 0.2, -0.155);
-      strap.rotation.z = -0.7;
-      chest.add(strap);
-      const steel = flat("#c9cdd6");
-      for (let i = 0; i < 3; i++) {
-        const knife = mesh(new THREE.BoxGeometry(0.025, 0.09, 0.012), steel, 0.04 - i * 0.07, 0.18 + i * 0.08, -0.172);
-        knife.rotation.z = -0.7;
-        chest.add(knife);
-      }
-      const pad = mesh(new THREE.SphereGeometry(0.1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), flat("#2a2430"), 0.26, SHOULDER_Y + 0.02, 0, true);
-      pad.scale.set(1.1, 0.8, 1);
-      chest.add(pad);
-      const hood = mesh(new THREE.CylinderGeometry(0.15, 0.24, 0.15, 12, 1, true), c.main, 0, 0.53, 0.03, true);
-      (hood.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      hood.scale.z = 0.85;
-      chest.add(hood);
-      hips.add(mesh(new THREE.BoxGeometry(0.16, 0.12, 0.06), flat("#4a3a2a"), 0.1, -0.02, 0.17, true)); // a pouch at the back
-      c.sleeve = leather;
-      c.pants = flat("#2e2934");
-      c.boots = flat("#241f2a");
-      break;
-    }
-    case "battlemage": {
-      skirt(c.main, 0.34, 0.08);
-      const steel = flat("#b9bfcc");
-      chest.add(mesh(new THREE.BoxGeometry(0.3, 0.3, 0.06), steel, 0, 0.27, -0.13, true)); // breastplate
-      for (const s of [-1, 1]) {
-        const pad = mesh(new THREE.SphereGeometry(0.1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), steel, s * 0.26, SHOULDER_Y + 0.02, 0, true);
-        pad.scale.set(1.1, 0.8, 1);
-        chest.add(pad);
-      }
-      c.boots = steel;
-      break;
-    }
-  }
-  // The seat of the trousers (what shows when they bend).
-  const seat = mesh(new THREE.CylinderGeometry(0.155, 0.145, 0.14, 8), c.pants, 0, -0.04, 0, true);
-  seat.scale.z = 0.75;
-  hips.add(seat);
-  // Arms: sleeves in the outfit color (rolled up for a tunic), with a ball at
-  // each joint so a bent arm has an elbow instead of a gap.
-  for (const [shoulder, elbow, hand] of [[rig.armL, rig.elbowL, rig.handL], [rig.armR, rig.elbowR, rig.handR]]) {
-    const thick = outfit === "monk" ? 0.12 : 0.1;
-    const upper = outfit === "scholar" ? torsoMat : c.sleeve;
-    const forearm = outfit === "tunic" || outfit === "scholar" ? c.skin : c.sleeve;
-    shoulder.add(mesh(new THREE.BoxGeometry(thick, UPPER_ARM, thick), upper, 0, -UPPER_ARM / 2, 0, true));
-    shoulder.add(mesh(new THREE.SphereGeometry(thick * 0.66, 10, 8), upper));
-    elbow.add(mesh(new THREE.SphereGeometry(thick * 0.62, 10, 8), upper));
-    elbow.add(mesh(new THREE.BoxGeometry(outfit === "monk" ? 0.105 : 0.09, 0.27, outfit === "monk" ? 0.105 : 0.09), forearm, 0, -0.13, 0, true));
-    if (outfit === "monk") {
-      // Biceps and forearm muscle, and cloth wraps at the wrists.
-      const bicep = mesh(new THREE.SphereGeometry(0.068, 8, 6), c.skin, 0, -0.14, -0.035, true);
-      bicep.scale.set(1, 1.5, 1);
-      shoulder.add(bicep);
-      const fore = mesh(new THREE.SphereGeometry(0.06, 8, 6), c.skin, 0, -0.07, -0.02);
-      fore.scale.set(1, 1.4, 1);
-      elbow.add(fore);
-      elbow.add(mesh(new THREE.BoxGeometry(0.115, 0.08, 0.115), flat("#e8e0cc"), 0, -0.24, 0));
-    }
-    if (outfit === "rogue") elbow.add(mesh(new THREE.BoxGeometry(0.105, 0.12, 0.105), flat("#5a4636"), 0, -0.2, 0)); // bracers
-    if (outfit === "robe" || outfit === "archmage") {
-      const cuff = mesh(new THREE.CylinderGeometry(0.052, 0.078, 0.13, 8, 1, true), c.trim, 0, -0.235, 0);
-      (cuff.material as THREE.MeshLambertMaterial).side = THREE.DoubleSide;
-      elbow.add(cuff);
-    }
-    hand.add(mesh(new THREE.SphereGeometry(0.055, 8, 6), c.skin));
-  }
-  // Legs: trousers and boots.
-  for (const [hip, knee, ankle] of [[rig.legL, rig.kneeL, rig.footL], [rig.legR, rig.kneeR, rig.footR]]) {
-    const shin = outfit === "tunic" || outfit === "battlemage" || outfit === "rogue" ? c.boots : c.pants;
-    const wide = outfit === "monk" ? 0.15 : 0.12;
-    hip.add(mesh(new THREE.BoxGeometry(0.13, 0.43, 0.14), c.pants, 0, -0.215, 0, true));
-    if (outfit === "monk") hip.add(mesh(new THREE.BoxGeometry(0.16, 0.36, 0.17), c.pants, 0, -0.2, 0, true)); // loose
-    knee.add(mesh(new THREE.SphereGeometry(0.07, 8, 6), c.pants));
-    knee.add(mesh(new THREE.BoxGeometry(wide, 0.38, wide + 0.01), shin, 0, -0.2, 0, true));
-    ankle.add(mesh(new THREE.BoxGeometry(0.13, SOLE, 0.15), c.boots, 0, -SOLE / 2, 0.015, true));
-    ankle.add(mesh(new THREE.BoxGeometry(0.125, 0.06, 0.13), c.boots, 0, -SOLE + 0.03, -0.12, true)); // toes
-  }
+// Eyes have a color of their own: always the same for the same person.
+const EYES = ["#5a3518", "#3d2412", "#6e4a22", "#4a2c14", "#80602c", "#53703c", "#3f6a94", "#5f8794"];
+const RARE_EYES: Partial<Record<Skin, string>> = { elfin: "#7a5fd0", sylvan: "#c9a23a", frost: "#4fc0ea", ember: "#e8a02a" };
+function eyeColor(id: number, skin: Skin): string {
+  const dark = new THREE.Color(SKIN_COLORS[skin]).getHSL({ h: 0, s: 0, l: 0 }).l < 0.42;
+  const pick = Math.abs(Math.floor(Math.sin(id * 12.9898 + 4.1) * 43758.5)) % (dark ? 4 : EYES.length);
+  return RARE_EYES[skin] ?? EYES[pick];
 }
 
 const dangle = (o: THREE.Object3D, rest: number, back: number, most: number, loose: number): Dangle => ({ o, rest, back, most, loose, x: rest, vx: 0, z: 0, vz: 0 });
+
+function hung(parent: THREE.Object3D, at: V3): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(...at);
+  parent.add(g);
+  return g;
+}
 
 // ---- Status (tag / infection) ----
 
@@ -676,14 +171,12 @@ type AvatarParts = {
   motion: Motion;
   fellFrom: THREE.Quaternion[]; // the pose they died in: every joint, then the body's position
   fell: Fell | null; // and where
-  bodyMat: THREE.MeshLambertMaterial; // the outfit's main color
-  allMats: THREE.MeshLambertMaterial[]; // flashed red when hit
-  hatMats: THREE.MeshLambertMaterial[]; // recolored for "It" and the cursed
-  hatColor: THREE.Color; // the hat's own color
-  skins: Skin[]; // the body, in one piece
+  figure: Figure; // the body, in one piece
+  eyes: Eyes;
+  look: Look;
   status: AvatarStatus;
   aura: THREE.Mesh<THREE.SphereGeometry, THREE.MeshBasicMaterial>;
-  baseColor: THREE.Color;
+  baseColor: THREE.Color; // the robe's
 };
 
 export function setAvatarStatus(group: THREE.Group, status: AvatarStatus): void {
@@ -692,242 +185,17 @@ export function setAvatarStatus(group: THREE.Group, status: AvatarStatus): void 
   const look = status === "runner" ? null : STATUS_LOOK[status];
   parts.aura.visible = look !== null;
   if (look) parts.aura.material.color.copy(look.aura);
-  for (const m of parts.hatMats) m.color.copy(look?.hat ?? parts.hatColor);
-  parts.bodyMat.color.copy(parts.baseColor);
-  if (status === "cursed") parts.bodyMat.color.lerp(CURSED_BODY, 0.65);
-  for (const s of parts.skins) s.paint();
+  // The clothes: a robe's trousers are of the same cloth, a shade darker.
+  const { figure, look: worn } = parts;
+  const main = parts.baseColor.clone();
+  if (status === "cursed") main.lerp(CURSED_BODY, 0.65);
+  figure.paint("hat", look?.hat ?? HAT_COLORS[worn.hat] ?? HAT_COLORS.classic);
+  figure.paint("main", main);
+  figure.paint("dark", shade.copy(main).multiplyScalar(0.45));
+  const own = worn.outfit === "robe" || worn.outfit === "archmage" || worn.outfit === "monk" || worn.outfit === "druid";
+  figure.paint("pants", own ? shade.copy(main).multiplyScalar(0.62) : "#4a4252");
 }
-
-// ---- Hats (positions are relative to the capsule center; see addHat) ----
-
-const HATS: Record<Hat, { color: string; build: (mat: THREE.MeshLambertMaterial, group: THREE.Group) => THREE.MeshLambertMaterial[] }> = {
-  none: { color: "#000000", build: () => [] },
-  // The classic: a brim and a straight point.
-  classic: { color: "#3b2a6b", build: (mat, g) => cone(mat, g, 0.75) },
-  // Towering and crooked: a stack of cones, each leaning further back.
-  tall: {
-    color: "#1f3a6b",
-    build: (mat, g) => {
-      const brimMat = mat.clone();
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.38, 0.035, 14), brimMat);
-      brim.position.y = TOP - 0.06;
-      g.add(brim);
-      let y = TOP - 0.06;
-      let z = 0;
-      let r = 0.19;
-      for (let i = 0; i < 4; i++) {
-        const h = 0.34 - i * 0.04;
-        const seg = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.7, r, h, 9), mat);
-        const lean = 0.25 + i * 0.3;
-        seg.position.set(0, y + (h / 2) * Math.cos(lean), z + (h / 2) * Math.sin(lean));
-        seg.rotation.x = lean;
-        seg.castShadow = true;
-        g.add(seg);
-        y += h * Math.cos(lean);
-        z += h * Math.sin(lean);
-        r *= 0.7;
-      }
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.06, 9), flat("#c0c8d8"));
-      band.position.y = TOP - 0.02;
-      g.add(band);
-      return [brimMat, mat];
-    },
-  },
-  // A witch's hat: a huge floppy brim, a short point, little gold stars.
-  starry: {
-    color: "#1f2a6b",
-    build: (mat, g) => {
-      const brimMat = mat.clone();
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.56, 0.6, 0.03, 18), brimMat);
-      brim.position.y = TOP - 0.07;
-      brim.rotation.x = 0.12; // drooping at the back
-      brim.castShadow = true;
-      g.add(brim);
-      const tip = new THREE.Mesh(new THREE.ConeGeometry(0.21, 0.55, 9), mat);
-      tip.position.set(0, TOP + 0.2, 0.03);
-      tip.rotation.x = -0.25;
-      tip.castShadow = true;
-      g.add(tip);
-      for (const [y, a] of [
-        [0.05, 0.4],
-        [0.2, 2.3],
-        [0.32, 4.1],
-        [0.0, 5.3],
-      ]) {
-        const star = new THREE.Mesh(new THREE.OctahedronGeometry(0.045), flat("#ffe066"));
-        const rr = 0.19 - y * 0.4;
-        star.position.set(Math.cos(a) * rr, TOP + y, Math.sin(a) * rr);
-        g.add(star);
-      }
-      return [brimMat, mat];
-    },
-  },
-  // Storm-violet with a lightning bolt badge and a crackling, bent tip.
-  storm: {
-    color: "#3a2f6b",
-    build: (mat, g) => {
-      const mats = cone(mat, g, 0.6);
-      const bend = new THREE.Mesh(new THREE.ConeGeometry(0.08, 0.32, 8), mat);
-      bend.position.set(0, TOP + 0.6, 0.12);
-      bend.rotation.x = 1.3;
-      g.add(bend);
-      const glow = new THREE.MeshBasicMaterial({ color: "#8fe3ff", toneMapped: false });
-      const tip = new THREE.Mesh(new THREE.OctahedronGeometry(0.06), glow);
-      tip.position.set(0, TOP + 0.62, 0.3);
-      g.add(tip);
-      // A zigzag bolt on the front.
-      const bolt = new THREE.Shape();
-      bolt.moveTo(0.02, 0.12);
-      bolt.lineTo(-0.04, 0.0);
-      bolt.lineTo(0.005, 0.0);
-      bolt.lineTo(-0.025, -0.12);
-      bolt.lineTo(0.05, 0.03);
-      bolt.lineTo(0.0, 0.03);
-      bolt.closePath();
-      const badge = new THREE.Mesh(new THREE.ShapeGeometry(bolt), glow);
-      badge.position.set(0, TOP + 0.12, -0.165);
-      badge.rotation.set(-0.27, Math.PI, 0);
-      g.add(badge);
-      return mats;
-    },
-  },
-  // A tall black top hat with a purple band.
-  tophat: {
-    color: "#1c1820",
-    build: (mat, g) => {
-      const brimMat = mat.clone();
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.27, 0.03, 16), brimMat);
-      brim.position.y = TOP - 0.05;
-      g.add(brim);
-      const crownPart = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.15, 0.34, 14), mat);
-      crownPart.position.y = TOP + 0.12;
-      crownPart.castShadow = true;
-      g.add(crownPart);
-      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.152, 0.152, 0.06, 14), flat("#7a4fd0"));
-      band.position.y = TOP - 0.0;
-      g.add(band);
-      return [brimMat, mat];
-    },
-  },
-  // A soft beret, pulled to one side.
-  beret: {
-    color: "#8c2a3c",
-    build: (mat, g) => {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.2, 14, 8), mat);
-      b.scale.set(1, 0.35, 1);
-      b.position.set(0.03, TOP - 0.02, 0.01);
-      b.rotation.z = -0.25;
-      b.castShadow = true;
-      g.add(b);
-      const nub = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.04, 5), mat);
-      nub.position.set(0.02, TOP + 0.05, 0.01);
-      g.add(nub);
-      return [mat];
-    },
-  },
-  // A hood up over the head, open at the face, with a point at the back.
-  hood: {
-    color: "#5a4636",
-    build: (mat, g) => {
-      const hoodMat = mat.clone();
-      hoodMat.side = THREE.DoubleSide;
-      const h = new THREE.Mesh(new THREE.SphereGeometry(0.2, 16, 10, Math.PI * 1.82, Math.PI * 1.36, 0, Math.PI * 0.66), hoodMat);
-      h.position.y = HEAD_Y + 0.01;
-      h.scale.set(1, 1.1, 1.05);
-      h.castShadow = true;
-      g.add(h);
-      const point = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 6), hoodMat);
-      point.position.set(0, HEAD_Y + 0.14, 0.17);
-      point.rotation.x = 1.1;
-      g.add(point);
-      return [hoodMat];
-    },
-  },
-  // A cavalier's cap: a wide brim turned up on one side, and a long feather.
-  feathered: {
-    color: "#2f6b4a",
-    build: (mat, g) => {
-      const brimMat = mat.clone();
-      const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.33, 0.025, 16), brimMat);
-      brim.position.y = TOP - 0.05;
-      brim.rotation.z = 0.28; // turned up on the left
-      g.add(brim);
-      const crownPart = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), mat);
-      crownPart.position.y = TOP - 0.05;
-      crownPart.scale.y = 0.9;
-      crownPart.castShadow = true;
-      g.add(crownPart);
-      const feather = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.55, 5), flat("#f2e6c8"));
-      feather.position.set(-0.17, TOP + 0.14, 0.12);
-      feather.rotation.set(0.6, 0, 0.55);
-      g.add(feather);
-      return [brimMat, mat];
-    },
-  },
-  // A steel helm with two curved horns.
-  horned: {
-    color: "#9aa0ae",
-    build: (mat, g) => {
-      const helm = new THREE.Mesh(new THREE.SphereGeometry(0.18, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), mat);
-      helm.position.y = HEAD_Y + 0.0;
-      helm.castShadow = true;
-      g.add(helm);
-      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.185, 0.04, 14), flat("#6e6a5a"));
-      rim.position.y = HEAD_Y + 0.03;
-      g.add(rim);
-      const horn = flat("#efe6d2");
-      for (const s of [-1, 1]) {
-        const base = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 7), horn);
-        base.position.set(s * 0.2, HEAD_Y + 0.12, 0);
-        base.rotation.z = -s * 1.0;
-        g.add(base);
-        const tipPart = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.14, 6), horn);
-        tipPart.position.set(s * 0.26, HEAD_Y + 0.23, 0);
-        tipPart.rotation.z = -s * 0.25;
-        g.add(tipPart);
-      }
-      return [mat];
-    },
-  },
-  // A gold crown: a band and five points.
-  crown: { color: "#e8c547", build: (mat, g) => crown(mat, g, 5, 0.12, "#ff5a8a", false) },
-  // The Storm Tyrant's: darker gold, seven tall points, a glowing storm gem.
-  tyrant: { color: "#b8862a", build: (mat, g) => crown(mat, g, 7, 0.2, "#8fe3ff", true) },
-};
-
-function crown(mat: THREE.MeshLambertMaterial, g: THREE.Group, points: number, height: number, gemColor: string, glow: boolean): THREE.MeshLambertMaterial[] {
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.12, 10, 1, true), mat);
-  band.material.side = THREE.DoubleSide;
-  band.position.y = TOP - 0.02;
-  g.add(band);
-  for (let i = 0; i < points; i++) {
-    const a = (i / points) * Math.PI * 2;
-    const point = new THREE.Mesh(new THREE.ConeGeometry(0.04, height, 4), mat);
-    point.position.set(Math.cos(a) * 0.17, TOP + 0.04 + height / 2, Math.sin(a) * 0.17);
-    g.add(point);
-  }
-  const gem = new THREE.Mesh(new THREE.OctahedronGeometry(glow ? 0.05 : 0.035), glow ? new THREE.MeshBasicMaterial({ color: gemColor, toneMapped: false }) : flat(gemColor));
-  gem.position.set(0, TOP - 0.02, -0.175);
-  g.add(gem);
-  return [mat];
-}
-
-function cone(mat: THREE.MeshLambertMaterial, g: THREE.Group, height: number): THREE.MeshLambertMaterial[] {
-  const brimMat = mat.clone();
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.42, 0.035, 14), brimMat);
-  brim.position.y = TOP - 0.06;
-  brim.castShadow = true;
-  g.add(brim);
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(0.2, height, 9), mat);
-  tip.position.y = TOP - 0.06 + height / 2;
-  tip.rotation.x = 0.15; // a little floppy tilt, backward
-  tip.castShadow = true;
-  g.add(tip);
-  const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.21, 0.06, 9), flat("#e8c547"));
-  band.position.y = TOP - 0.02;
-  g.add(band);
-  return [brimMat, mat];
-}
+const shade = new THREE.Color();
 
 export function robeColor(id: number, look: Look): THREE.Color {
   return look.robe === "auto" ? playerColor(id) : new THREE.Color(ROBE_COLORS[look.robe]);
@@ -948,21 +216,16 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
   group.add(aura);
 
   if (opts.nameTag !== false) group.add(makeNameTag(name, admin, opts.tagColor));
-  const parts: AvatarParts = {
+  const parts = {
     rig: makeJoints(),
-    extras: { gripL: new THREE.Group(), gripR: new THREE.Group(), shield: new THREE.Group(), skirts: [], dangles: [] },
+    extras: { gripL: new THREE.Group(), gripR: new THREE.Group(), shield: new THREE.Group(), skirt: null, dangles: [] },
     motion: new Motion(),
     fellFrom: [],
     fell: null,
-    bodyMat: flat("#888888"),
-    allMats: [],
-    hatMats: [],
-    hatColor: new THREE.Color(),
-    skins: [],
     aura,
     baseColor: new THREE.Color(),
     status: "runner",
-  };
+  } as unknown as AvatarParts; // (setAvatarLook makes the rest)
   group.userData.parts = parts;
   setAvatarLook(group, id, look);
   return group;
@@ -974,7 +237,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   const look = { ...DEFAULT_LOOK, ...rawLook };
   const parts = group.userData.parts as AvatarParts;
   const oldWeapon = group.userData.weapon as WeaponId | null | undefined;
-  // Throw away the old body (the hand group goes with it).
+  // Throw away the old body (the hands go with it).
   const { gripL, gripR, shield } = parts.extras;
   const hidden = !parts.rig.body.visible;
   group.remove(parts.rig.body);
@@ -986,68 +249,52 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   group.userData.joints = rig;
   // What they hold: a grip in each hand, pointing the way a fist holds a
   // stick (straight up when the forearm is level), and a shield's straps.
-  parts.extras = { gripL, gripR, shield, skirts: [], dangles: [] };
+  const extras: Extras = { gripL, gripR, shield, skirt: null, dangles: [] };
+  parts.extras = extras;
   for (const g of [gripL, gripR, shield]) g.clear();
   rig.handL.add(gripL);
   rig.handR.add(gripR);
   rig.chest.add(shield);
+  // (Standing straight, a fist's stick points ahead, beside the palm.)
+  const stick = model("hand_gripR").extra.stick as V3;
+  for (const [g, side] of [[gripL, -1], [gripR, 1]] as const) {
+    g.position.set(side * (stick[0] - SHOULDER_X), stick[1] - (SHOULDER_Y - UPPER_ARM - FOREARM), stick[2]);
+    g.rotation.set(-Math.PI / 2, 0, 0);
+  }
   group.add(rig.body);
 
-  const skinColor = SKIN_COLORS[look.skin];
-  const hairColor = HAIR_COLOR_VALUES[look.hairColor];
+  // What moves by itself: a cape, the ends of a sash, hair, eyelids.
+  const more: Record<string, THREE.Object3D> = { gripL, gripR };
+  const outfit = model(`outfit_${look.outfit}`).extra as { skirt?: V3; cape?: V3; sash?: V3 };
+  if (outfit.skirt) extras.skirt = new Skirt(...outfit.skirt);
+  if (outfit.cape) extras.dangles.push(dangle((more.cape = hung(rig.chest, outfit.cape)), -0.03, 0.5, 1.1, 0.5));
+  if (outfit.sash) extras.dangles.push(dangle((more.sash = hung(rig.hips, [outfit.sash[0], outfit.sash[1] - HIPS_Y, outfit.sash[2]])), 0.06, 0.5, 0.9, 0.3));
+  const tail = look.hair !== "bald" ? (model(`hair_${look.hair}`).extra.tail as { at: V3; on: "head" | "chest"; rest: number; back: number; most: number; loose: number } | undefined) : undefined;
+  if (tail) extras.dangles.push(dangle((more.tail = hung(rig[tail.on], tail.at)), tail.rest, tail.back, tail.most, tail.loose));
+  const eye = model("eyes").extra as { eye: V3; shut: number };
+  more.lidR = hung(rig.head, eye.eye);
+  more.lidL = hung(rig.head, [-eye.eye[0], eye.eye[1], eye.eye[2]]);
+
+  const figure = new Figure(partsOf(look), { ...rig, ...more }, extras.skirt);
+  rig.body.add(figure.mesh);
+  parts.figure = figure;
+  parts.look = look;
+  parts.eyes = new Eyes(more.lidR, more.lidL, figure.gaze, model(`head_${look.face}`).extra.lids as [number, number], eye.shut);
   parts.baseColor = robeColor(id, look);
-  const main = flat(parts.baseColor);
-  const darker = parts.baseColor.clone().multiplyScalar(0.7);
-  const clothes: Clothes = {
-    main,
-    trim: flat("#e8c547"),
-    pants: flat(look.outfit === "robe" || look.outfit === "archmage" ? darker : "#4a4252"),
-    boots: flat("#4a3226"),
-    sleeve: main,
-    skin: flat(skinColor),
-  };
-  parts.bodyMat = main;
-
-  // Head and neck.
-  const head = mesh(new THREE.SphereGeometry(HEAD_R, 18, 12), new THREE.MeshLambertMaterial({ map: faceTexture(skinColor, look.face, look.features ?? [], look.acc ?? "none", hairColor) }), 0, 0, 0, true);
-  head.scale.set(1, 1.08, 1);
-  rig.head.add(head);
-  for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.03, 6, 4), clothes.skin, s * HEAD_R, -0.01, 0)); // ears
-  rig.chest.add(mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.14, 6), clothes.skin, 0, 0.53, 0));
-  if (look.features?.includes("beard")) {
-    const beard = mesh(new THREE.ConeGeometry(0.09, 0.16, 6), flat(hairColor), 0, -0.13, -0.08, true);
-    beard.rotation.x = Math.PI - 0.3;
-    rig.head.add(beard);
+  figure.paint("skin", SKIN_COLORS[look.skin]);
+  figure.paint("hair", HAIR_COLOR_VALUES[look.hairColor]);
+  figure.paint("trim", "#e8c547");
+  figure.paint("boots", "#4a3226");
+  const house = look.house && HOUSES[look.house];
+  if (house) {
+    figure.paint("crest", house.color);
+    figure.paint("crestTrim", house.trim);
   }
-  if (look.acc === "earrings") {
-    for (const s of [-1, 1]) rig.head.add(mesh(new THREE.SphereGeometry(0.018, 6, 4), new THREE.MeshBasicMaterial({ color: "#ffd25a" }), s * (HEAD_R + 0.01), -0.05, 0));
-  }
-  const tail = addHair(rig.head, look.hair, hairColor);
-  if (tail) parts.extras.dangles.push(dangle(tail, -0.3, 0.7, 1.3, 0.7));
-  addOutfit(rig, parts.extras, look.outfit, clothes);
-  // A house crest on the left of the chest.
-  if (look.house && HOUSES[look.house]) {
-    const h = HOUSES[look.house];
-    const crest = mesh(new THREE.BoxGeometry(0.09, 0.11, 0.02), flat(h.color), 0.08, 0.32, -0.158);
-    crest.add(mesh(new THREE.BoxGeometry(0.05, 0.06, 0.012), flat(h.trim), 0, 0.005, -0.012));
-    rig.chest.add(crest);
-  }
-
-  // The hat sits on the head (its parts are placed relative to the capsule).
-  const hat = new THREE.Group();
-  hat.position.y = -HEAD_Y;
-  rig.head.add(hat);
-  const style = HATS[look.hat] ?? HATS.classic;
-  parts.hatColor = new THREE.Color(style.color);
-  parts.hatMats = style.build(flat(style.color), hat);
-
-  // All of that in one drawing, but for the face and the skirts.
-  const { dangles, skirts } = parts.extras;
-  parts.skins = fuse(rig.body, [...Object.values(rig), ...dangles.map((d) => d.o), ...skirts.flatMap((s) => s.pins)]);
-  parts.allMats = [];
-  rig.body.traverse((o) => {
-    if (o instanceof THREE.Mesh && o.material instanceof THREE.MeshLambertMaterial && !parts.allMats.includes(o.material)) parts.allMats.push(o.material);
-  });
+  figure.iris.set(eyeColor(id, look.skin));
+  const has = (f: string) => ((look.features as string[] | undefined)?.includes(f) ? 1 : 0);
+  figure.marks.set(has("blush"), has("freckles"), has("mole"), has("scar"));
+  figure.stubble.value = has("beard") ? 0 : has("stubble");
+  closeHands(parts, (oldWeapon ?? null) as WeaponId | null);
   setAvatarStatus(group, parts.status);
   if (oldWeapon) setAvatarWeapon(group, oldWeapon);
   if ((group.userData.opacity ?? 1) < 1) fadeAvatar(group, group.userData.opacity as number);
@@ -1055,13 +302,21 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
 
 // ---- Battle royale: the weapon in hand ----
 
-// Weapons that come in pairs: one for each hand (the models are drawn side by side).
-const PAIRS: Partial<Record<WeaponId, number>> = { daggers: 0.12, fists: 0.13 };
+// Which hands are closed (right, left) for each weapon.
+const CLOSED: Partial<Record<WeaponId, [boolean, boolean]>> = { sword: [true, false], mace: [true, false], sickle: [true, false], staff: [true, false], thorns: [true, false], holy: [true, false], shield: [false, true], bow: [true, true], daggers: [true, true], fists: [true, true] };
+
+function closeHands(parts: AvatarParts, weapon: WeaponId | null, both = false): void {
+  const [right, left] = both ? [true, true] : ((weapon && CLOSED[weapon]) ?? [false, false]);
+  const slots: Record<Slot, boolean> = { gripR: right, openR: !right, gripL: left, openL: !left };
+  for (const slot of SLOTS) parts.figure.show(slot, slots[slot]);
+}
 
 export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): void {
-  const { extras } = group.userData.parts as AvatarParts;
+  const parts = group.userData.parts as AvatarParts;
+  const { extras } = parts;
   if (group.userData.weapon === weapon) return;
   group.userData.weapon = weapon;
+  closeHands(parts, weapon);
   for (const place of [extras.gripL, extras.gripR, extras.shield]) {
     for (const child of [...place.children]) {
       place.remove(child);
@@ -1069,22 +324,23 @@ export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): vo
     }
   }
   if (!weapon) return;
-  const model = makeWeapon(weapon);
-  model.scale.setScalar(0.8);
-  const apart = PAIRS[weapon];
-  if (apart !== undefined) {
+  if (weapon === "fists") return; // (their own two hands)
+  const thing = weapon === "guard" ? new THREE.Group().add(chiRing(false)) : makeWeapon(weapon);
+  thing.scale.setScalar(0.8);
+  if (weapon === "daggers") {
+    // One for each hand (the models are side by side).
     const left = new THREE.Group();
-    left.scale.copy(model.scale);
-    for (const o of [...model.children]) {
+    left.scale.copy(thing.scale);
+    for (const o of [...thing.children]) {
       if (o.position.x < 0) left.add(o);
-      o.position.x -= Math.sign(o.position.x) * apart;
+      o.position.x = 0;
     }
     extras.gripL.add(left);
-    extras.gripR.add(model);
-  } else if (weapon === "shield") extras.shield.add(model);
+    extras.gripR.add(thing);
+  } else if (weapon === "shield") extras.shield.add(thing);
   else {
-    if (weapon === "staff") model.position.set(0, -0.2, 0); // held above its middle
-    extras.gripR.add(model);
+    if (weapon === "staff") thing.position.set(0, -0.2, 0); // held above its middle
+    extras.gripR.add(thing);
   }
   const opacity = group.userData.opacity as number | undefined;
   if (opacity !== undefined && opacity < 1) fadeAvatar(group, opacity);
@@ -1166,24 +422,13 @@ export function swingAvatar(group: THREE.Group): void {
   (group.userData.parts as AvatarParts).motion.attack((group.userData.weapon as WeaponId | null | undefined) ?? null, performance.now());
 }
 
-
 // A broom under someone (made the first time they get on one).
 export function setAvatarBroom(group: THREE.Group, on: boolean): void {
   let broom = group.userData.broom as THREE.Group | undefined;
   if (!on && !broom) return;
   if (!broom) {
-    broom = new THREE.Group();
-    const wood = new THREE.MeshLambertMaterial({ color: "#7a5236" });
-    const straw = new THREE.MeshLambertMaterial({ color: "#d9b45a" });
-    const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 2, 6).rotateX(Math.PI / 2), wood);
-    stick.position.z = -0.1;
-    const bristles = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.75, 8).rotateX(-Math.PI / 2), straw);
-    bristles.position.z = 1.1;
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.08, 8).rotateX(Math.PI / 2), wood);
-    band.position.z = 0.78;
-    for (const m of [stick, bristles, band]) m.castShadow = true;
-    broom.add(stick, bristles, band);
-    fuse(broom, []);
+    broom = new THREE.Group().add(heldMesh(heldParts(PLAIN, false), { model: "broom" }));
+    broom.children[0].castShadow = true;
     broom.position.y = -0.22; // under the seat (the avatar's origin is its middle)
     group.add(broom);
     group.userData.broom = broom;
@@ -1203,9 +448,14 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
     if (parts.fell) settle(group, parts.fell, now, moves.floor);
     fallDown(parts.rig, now - group.userData.diedAt, !!group.userData.fallsForward, parts.fellFrom);
     parts.motion.limp(parts.rig, parts.extras, now);
+    parts.eyes.update(now, 0, true);
     return;
   }
   parts.motion.update(group, parts.rig, parts.extras, now, broom?.visible ? { ...moves, broom: true } : moves, weapon);
+  parts.eyes.update(now, moves.glance ?? 0, false);
+  // (Both hands on the staff for a thrust, too.)
+  const swing = parts.motion.attacking(now);
+  closeHands(parts, weapon, parts.motion.clinging || (weapon === "staff" && swing !== null && swing > 0.03 && swing < 0.8));
   const { body } = parts.rig;
   if (broom?.visible) {
     // Under the seat, tilting with the rider.
@@ -1251,7 +501,7 @@ export function fadeAvatar(group: THREE.Group, opacity: number): void {
 }
 
 function setEmissive(parts: AvatarParts, color: string): void {
-  for (const m of parts.allMats) m.emissive.set(color);
+  parts.figure.mesh.material.emissive.set(color);
 }
 
 // ---- Battle royale: a health bar over the head, and a flash when hit ----

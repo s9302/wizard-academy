@@ -15,7 +15,7 @@ import { Pattern } from "./surface.ts";
 import { withWorldLight } from "./worldLight.ts";
 
 export type HeldPart = { model: string; at?: THREE.Matrix4 };
-const GLOWS = 32; // added to the pattern of a part that shines
+export const GLOWS = 32; // added to the pattern of a part that shines
 
 const shapes = new Map<string, THREE.BufferGeometry>();
 
@@ -79,6 +79,7 @@ export const IN_FRONT = /* glsl */ `gl_Position.z = gl_Position.z * 0.01 - gl_Po
 
 const FRAGMENT_TOP = /* glsl */ `
 varying vec4 vHeld;
+#define OPENNESS vHeld.w
 uniform sampler2D uNoise;
 float heldMetal = 0.0;
 float heldGlow = 0.0;`;
@@ -90,13 +91,13 @@ const paint = (fine: boolean) => /* glsl */ `
   int kind = int(vHeld.z + 0.5);
   if (kind >= ${GLOWS}) { kind -= ${GLOWS}; heldGlow = 1.0; }
   heldMetal = kind == ${Pattern.Metal} ? 1.0 : 0.0;
-  ${fine ? PATTERNS : ""}
+  ${fine ? `vec2 uv = vHeld.xy; ${PATTERNS}` : ""}
   diffuseColor.rgb *= heldGlow > 0.5 ? 1.0 : 0.42 + 0.58 * vHeld.w;
 }`;
 
-// (Not on Low: every look at the noise picture costs a little.)
-const PATTERNS = /* glsl */ `
-  vec2 uv = vHeld.xy;
+// What `kind` looks like at uv (in meters). (Not on Low: every look at the
+// noise picture costs a little.)
+export const PATTERNS = /* glsl */ `
   float wide = length(fwidth(uv));
   float near = 1.0 - smoothstep(0.0006, 0.004, wide); // (fine detail, seen from close by)
   vec4 soft = texture2D(uNoise, uv * 0.55);
@@ -120,7 +121,7 @@ const PATTERNS = /* glsl */ `
 
 // What metal mirrors: a sky bright toward the horizon, the ground, the sun,
 // and the lamplight around. Everything else only shines a little at its edge.
-const MIRROR = /* glsl */ `
+export const MIRROR = /* glsl */ `
 {
   vec3 see = normalize(vViewPosition);
   vec3 back = reflect(-see, normal);
@@ -138,7 +139,7 @@ const MIRROR = /* glsl */ `
   air += directionalLights[0].color * worldSpot.sun * (pow(glint, 160.0) * 2.4 + pow(glint, 18.0) * 0.16);
   #endif
   float edge = pow(1.0 - max(dot(see, normal), 0.0), 4.0);
-  outgoingLight = mix(outgoingLight + air * (0.03 + 0.22 * edge) * vHeld.w, outgoingLight * 0.3 + diffuseColor.rgb * air * (0.4 + 0.6 * vHeld.w) * 1.15 + air * edge * 0.25, heldMetal);
+  outgoingLight = mix(outgoingLight + air * (0.03 + 0.22 * edge) * OPENNESS, outgoingLight * 0.3 + diffuseColor.rgb * air * (0.4 + 0.6 * OPENNESS) * 1.15 + air * edge * 0.25, heldMetal);
   // Pale skin and cloth keep their shading in the sun instead of going white.
   float most = max(outgoingLight.r, max(outgoingLight.g, outgoingLight.b));
   float over = max(most - 0.45, 0.0);

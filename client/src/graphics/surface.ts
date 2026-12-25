@@ -38,6 +38,12 @@ export const Pattern = {
   Leaf: 11,
   Bark: 12,
   Foliage: 13, // single leaves and petals, moving in the wind (uv: how much, and its turn)
+  // On people (figure.ts):
+  Skin: 20,
+  Face: 21, // (uv: where on a face seen from the front, in meters)
+  Eye: 22, // (uv: which way that spot of the eyeball looks)
+  Hair: 23, // (uv: across and along the strands)
+  Stubble: 24,
 } as const;
 export type PatternId = (typeof Pattern)[keyof typeof Pattern];
 

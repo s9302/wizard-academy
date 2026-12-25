@@ -43,7 +43,7 @@ export type Joints = {
 export const HIPS_Y = -0.02;
 export const HEAD_Y = 0.71;
 export const HIP_X = 0.1;
-export const SHOULDER_X = 0.27;
+export const SHOULDER_X = 0.205;
 export const SHOULDER_Y = 0.46;
 export const THIGH = 0.43; // hip to knee
 export const SHIN = 0.39; // knee to ankle
@@ -59,7 +59,8 @@ const joint = (parent: THREE.Object3D, name: string, x: number, y: number, z: nu
   return g;
 };
 
-export function makeJoints(): Joints {
+// shoulders: how far each is from the middle (monsters are broader).
+export function makeJoints(shoulders = SHOULDER_X): Joints {
   const body = new THREE.Group();
   body.name = "body";
   body.rotation.order = "YXZ";
@@ -70,7 +71,7 @@ export function makeJoints(): Joints {
   const head = joint(chest, "head", 0, HEAD_Y, 0);
   head.rotation.order = "YXZ";
   const arm = (side: number, s: "L" | "R") => {
-    const shoulder = joint(chest, `arm${s}`, side * SHOULDER_X, SHOULDER_Y, 0);
+    const shoulder = joint(chest, `arm${s}`, side * shoulders, SHOULDER_Y, 0);
     shoulder.rotation.order = "YXZ"; // raise (x), then sweep sideways (y): a sword's slash
     const elbow = joint(shoulder, `elbow${s}`, 0, -UPPER_ARM, 0);
     const hand = joint(elbow, `hand${s}`, 0, -FOREARM, 0);

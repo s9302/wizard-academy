@@ -22,7 +22,7 @@ import * as THREE from "three";
 import type { WeaponId } from "../../../shared/src/classes.ts";
 import { CHANNELS, type Channel, type Clip, CLIPS, type Hold, HOLDS, sample } from "./clips.ts";
 import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
-import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_X, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
+import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
 import type { Leg, Skirt } from "./skirt.ts";
 
 // The ground's height under a point: up to `up` m above it, or `down` below
@@ -55,7 +55,7 @@ export type Extras = {
   gripL: THREE.Object3D; // what each hand holds
   gripR: THREE.Object3D;
   shield: THREE.Object3D; // on the left arm, always facing forward
-  skirts: Skirt[];
+  skirt: Skirt | null;
   dangles: Dangle[];
 };
 // Something that swings from its top: a cape, a ponytail. back: it hangs this
@@ -197,6 +197,11 @@ export class Motion {
     return clamp((1.5 - this.now.rx) / 0.8, 0, 1);
   }
 
+  // Both hands are on something: a ladder's rungs, a broomstick.
+  get clinging(): boolean {
+    return Math.max(this.ladder, this.broom) > 0.5;
+  }
+
   // Hit by something.
   flinch(): void {
     this.jolt.vx += 4.4;
@@ -323,14 +328,18 @@ export class Motion {
     const footing = 1 - Math.max(this.air * 0.6, this.ladder, this.broom);
     this.leanF += (clamp(pushF * 0.0105 + goF * mix(0.008, 0.017, run), -0.24, 0.34) * footing - this.leanF) * easing(11, dt);
     this.leanR += (clamp(pushR * 0.0105 + goR * 0.012 * run, -0.24, 0.24) * footing - this.leanR) * easing(11, dt);
-    // Knees giving on a landing, and flinching.
-    this.squashV += (-this.squash * 150 - this.squashV * 17) * dt;
-    this.squash = clamp(this.squash + this.squashV * dt, -0.36, 0.05);
+    // Knees giving on a landing, and flinching. (In small steps: a spring shakes
+    // itself apart at a low frame rate.)
     const f = this.jolt;
-    f.vx += (-f.x * 190 - f.vx * 17) * dt;
-    f.vz += (-f.z * 190 - f.vz * 17) * dt;
-    f.x += f.vx * dt;
-    f.z += f.vz * dt;
+    for (let left = dt; left > 1e-6; left -= 1 / 60) {
+      const h = Math.min(left, 1 / 60);
+      this.squashV += (-this.squash * 150 - this.squashV * 17) * h;
+      this.squash = clamp(this.squash + this.squashV * h, -0.36, 0.05);
+      f.vx += (-f.x * 190 - f.vx * 17) * h;
+      f.vz += (-f.z * 190 - f.vz * 17) * h;
+      f.x += f.vx * h;
+      f.z += f.vz * h;
+    }
 
     const wave = (cycles: number, off = 0) => Math.cos(TAU * cycles * (this.phase - off));
     const go = this.go;
@@ -708,8 +717,8 @@ export class Motion {
       lx: this.hold.lx + (-wave * swing - leap - 0.1 * run * this.go) * mix(1, h.swing[1], this.armed) - idle,
       ry: this.hold.ry + empty * run * 0.18 * this.go * (0.6 + wave * 0.6),
       ly: this.hold.ly + empty * run * 0.18 * this.go * (0.6 - wave * 0.6),
-      rz: this.hold.rz + empty * 0.1 + this.air * (0.25 + 0.55 * up) * mix(1, 0.35, this.armed),
-      lz: this.hold.lz + empty * 0.1 + this.air * (0.25 + 0.55 * up) * mix(1, 0.6, this.armed),
+      rz: this.hold.rz + empty * 0.17 + this.air * (0.25 + 0.55 * up) * mix(1, 0.35, this.armed),
+      lz: this.hold.lz + empty * 0.17 + this.air * (0.25 + 0.55 * up) * mix(1, 0.6, this.armed),
       re: this.hold.re + bend + empty * swing * 0.35 * Math.max(0, wave) + this.air * empty * 0.35,
       le: this.hold.le + bend * mix(1, 0.3, this.armed) + empty * swing * 0.35 * Math.max(0, -wave) + this.air * empty * 0.35,
     };
@@ -758,7 +767,7 @@ export class Motion {
         if (this.ladder >= this.broom) v1.set(side * 0.16, 0.6 + rung(this.climbed + (side < 0 ? 0.5 : 0)) * 0.42, -0.32);
         else v1.set(side * 0.035, -0.2, -0.4 - (side > 0 ? 0.12 : 0)).applyMatrix4(j.body.matrix);
         v1.applyMatrix4(m1);
-        v1.x -= side * SHOULDER_X;
+        v1.x -= arm.position.x;
         v1.y -= SHOULDER_Y;
         q1.copy(arm.quaternion);
         q2.copy(elbow.quaternion);
@@ -800,8 +809,8 @@ export class Motion {
       o.updateMatrix();
     }
     at.applyMatrix4(grip.matrix).applyMatrix4(j.handR.matrix).applyMatrix4(j.elbowR.matrix).applyMatrix4(j.armR.matrix);
-    at.x += SHOULDER_X;
-    at.y -= SHOULDER_Y;
+    // (The palm goes there: what a closed hand holds is a little beside it.)
+    at.sub(j.armL.position);
     q1.copy(j.armL.quaternion);
     q2.copy(j.elbowL.quaternion);
     reach(j.armL, j.elbowL, at, elbowHinge(at, elbow, hinge), UPPER_ARM, FOREARM, false);
@@ -826,7 +835,7 @@ export class Motion {
       d.o.rotation.x = d.x;
       d.o.rotation.z = d.z;
     }
-    if (!x.skirts.length) return;
+    if (!x.skirt) return;
     // Where the legs are under the skirt, from the hips.
     const [l, r] = SHAPES;
     for (const [shape, side, leg, knee, ankle] of [[l, -1, j.legL, j.kneeL, j.footL], [r, 1, j.legR, j.kneeR, j.footR]] as const) {
@@ -836,7 +845,7 @@ export class Motion {
       shape.ankle.set(0, -SHIN, 0).applyQuaternion(q1).add(shape.knee);
       shape.toes.set(0, -0.03, -0.1).applyQuaternion(q1.multiply(ankle.quaternion)).add(shape.ankle);
     }
-    for (const s of x.skirts) s.drape(SHAPES, ground, clamp(goF * 0.012, -0.05, 0.13), clamp(-goR * 0.012, -0.08, 0.08), dt, this.broom);
+    x.skirt.drape(SHAPES, ground, clamp(goF * 0.012, -0.05, 0.13), clamp(-goR * 0.012, -0.08, 0.08), dt, this.broom);
   }
 }
 

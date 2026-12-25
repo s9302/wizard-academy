@@ -1,8 +1,9 @@
 # Turns Pieces (shapes.py) into triangles the game can load.
 #
-# A pack file is gzip'd: "WAK1", the header's length, a JSON header, then for
-# each model its corners and triangles as plain numbers. The reader is
-# client/src/graphics/models.ts.
+# A pack file is gzip'd: "WAK2", the header's length, a JSON header, then for
+# each model its corners and triangles as whole numbers. They're written in an
+# order, and as differences, that gzip can make small (see _diff). The reader
+# is client/src/graphics/models.ts.
 
 import gzip
 import hashlib
@@ -191,20 +192,60 @@ def _numbers(mesh):
     return co, vi, uv, fm
 
 
+def _joints(mesh):
+    """Where along which chain of joints each vertex is (body.py)."""
+    out = []
+    for name in ("chain", "along"):
+        a = np.zeros(len(mesh.vertices), np.float32)
+        if name in mesh.attributes:
+            mesh.attributes[name].data.foreach_get("value", a)
+        out.append(a)
+    return out
+
+
 def _key(piece, mesh, distance, rays):
     """Changes whenever the finished model would (so unchanged models needn't
     be finished again: working out their shading is the slow part)."""
-    h = hashlib.sha1(repr((VERSION, piece.name, piece.mats, piece.on, piece.smooth, piece.tri, distance, rays, sorted(piece.extra.items()))).encode())
+    h = hashlib.sha1(repr((VERSION, piece.name, piece.mats, piece.on, piece.smooth, piece.tri, distance, rays, sorted(piece.extra.items()), *([piece.details] if piece.details else []))).encode())
     for a in _numbers(mesh):
         h.update(a.tobytes())
     if "tint" in mesh.attributes:
         t = np.empty(len(mesh.vertices), np.float32)
         mesh.attributes["tint"].data.foreach_get("value", t)
         h.update(t.tobytes())
+    if piece.skin:
+        for a in _joints(mesh):
+            h.update(a.tobytes())
     h.update(repr([(mat, [tuple(round(c, 3) for c in aim(Vector(p))) for p in ((0, 1, 0), (1, 2, 0), (-1, 3, 1), (0.3, 5, -1))]) for mat, aim in piece.round.items()]).encode())
     for bm in piece.block:
         h.update(repr([tuple(round(c, 4) for c in v.co) for v in bm.verts]).encode())
     return os.path.join(CACHE, h.hexdigest()[:20] + ".pickle")
+
+
+def _details(obj, area):
+    """Marks what may be simplified: not the small things (up to so many square
+    meters) laid on bigger ones, or they'd sink into them. Gives how many
+    triangles that keeps as they are."""
+    mesh = obj.data
+    group = list(range(len(mesh.vertices)))
+
+    def root(i):
+        while group[i] != i:
+            group[i] = group[group[i]]
+            i = group[i]
+        return i
+
+    for e in mesh.edges:
+        a, b = (root(v) for v in e.vertices)
+        group[a] = b
+    size, count = {}, {}
+    for p in mesh.polygons:
+        r = root(p.vertices[0])
+        size[r] = size.get(r, 0) + p.area
+        count[r] = count.get(r, 0) + 1
+    free = obj.vertex_groups.new(name="free")
+    free.add([i for i in range(len(group)) if size.get(root(i), 9) > area], 1.0, "REPLACE")
+    return sum(n for r, n in count.items() if size[r] <= area)
 
 
 def arrays(piece, distance=0.8, rays=40, most=None):
@@ -212,6 +253,12 @@ def arrays(piece, distance=0.8, rays=40, most=None):
     to about this many triangles."""
     lamps = _lamps(piece)
     _clean(piece)
+    if piece.laid is not None:
+        uv = piece.bm.loops.layers.uv["uv"]
+        for f in piece.bm.faces:
+            if piece.mats[f.material_index].split("+")[0].split(":")[1] not in piece.laid:
+                for loop in f.loops:
+                    loop[uv].uv = (0, 0)
     if most and len(piece.bm.faces) > most * 1.2:
         piece.tri = most
     obj = piece.object()
@@ -226,6 +273,11 @@ def arrays(piece, distance=0.8, rays=40, most=None):
     if piece.tri and len(obj.data.polygons) > piece.tri:
         d = obj.modifiers.new("fewer", "DECIMATE")
         d.ratio = piece.tri / len(obj.data.polygons)
+        if piece.details and most is None:
+            kept = _details(obj, piece.details)
+            d.vertex_group = "free"
+            if kept > piece.tri * 0.6:
+                print(f"  {piece.name}: {kept} of its {piece.tri} triangles are details")
         d.use_collapse_triangulate = True
         _apply(obj)
     obj.data.shade_smooth()
@@ -267,13 +319,19 @@ def arrays(piece, distance=0.8, rays=40, most=None):
         t = np.empty(len(mesh.vertices), np.float32)
         mesh.attributes["tint"].data.foreach_get("value", t)
         tone = 1 + t[vi]
+    chain, along = (a[vi] for a in _joints(mesh))
+    joints = [np.round(chain[:, None] * 100), np.round(along[:, None] * 100)] if piece.skin else []
     # Corners that are the same share one vertex. Shading is averaged over
     # each, so it blends smoothly.
-    key = np.concatenate([np.round(pos * 4000), np.round(nor * 40), np.round(uv * 500), np.round(tone[:, None] * 100), part[:, None]], axis=1).astype(np.int64)
+    key = np.concatenate([np.round(pos * 4000), np.round(nor * 40), np.round(uv * 500), np.round(tone[:, None] * 100), part[:, None], *joints], axis=1).astype(np.int64)
     _, first, inv, count = np.unique(key, axis=0, return_index=True, return_inverse=True, return_counts=True)
     inv = inv.reshape(-1)
     ao = np.bincount(inv, weights=open_) / count
     out = {"pos": pos[first], "nor": nor[first], "uv": uv[first], "ao": ao, "tone": tone[first], "part": part[first], "idx": inv.reshape(-1, 3), "mats": piece.mats, "name": piece.name, "lamps": lamps, "extra": piece.extra}
+    keys = ["pos", "nor", "uv", "ao", "tone", "part"]
+    if piece.skin:
+        out["bones"], out["weights"] = piece.skin(piece, out["pos"], chain[first], along[first])
+        keys += ["bones", "weights"]
     # A better order for the graphics card: vertices as the triangles use them.
     order = np.argsort(out["part"][out["idx"][:, 0]], kind="stable")
     out["idx"] = out["idx"][order]
@@ -281,7 +339,7 @@ def arrays(piece, distance=0.8, rays=40, most=None):
     rank = seen[np.argsort(remap)]
     back = np.empty(len(first), np.int64)
     back[rank] = np.arange(len(rank))
-    for k in ("pos", "nor", "uv", "ao", "tone", "part"):
+    for k in keys:
         out[k] = out[k][rank]
     out["idx"] = back[out["idx"]]
     m = obj.data
@@ -293,6 +351,95 @@ def arrays(piece, distance=0.8, rays=40, most=None):
     return out
 
 
+def _strips(idx, n, cache=16):
+    """The triangles in an order in which each is next to the last few. The
+    graphics card remembers the corners it has just worked out, so it has half
+    the work, and the file gets smaller. (The "Tipsify" way: Sander, Nehab and
+    Barczak, 2007.)"""
+    tris = idx.tolist()
+    at = [[] for _ in range(n)]
+    for t, tri in enumerate(tris):
+        for v in tri:
+            at[v].append(t)
+    live = [len(a) for a in at]
+    stamp = [0] * n
+    now = cache + 1
+    done = [False] * len(tris)
+    out, dead = [], []
+    v = next((i for i in range(n) if live[i]), -1)
+    cursor = 0
+    while v >= 0:
+        ring = []
+        for t in at[v]:
+            if done[t]:
+                continue
+            done[t] = True
+            out.append(t)
+            for u in tris[t]:
+                dead.append(u)
+                ring.append(u)
+                live[u] -= 1
+                if now - stamp[u] > cache:
+                    stamp[u] = now
+                    now += 1
+        best, most = -1, -1
+        for u in ring:
+            if live[u] > 0:
+                old = now - stamp[u]
+                k = old if old + 2 * live[u] <= cache else 0
+                if k > most:
+                    best, most = u, k
+        while best < 0 and dead:
+            u = dead.pop()
+            if live[u] > 0:
+                best = u
+        while best < 0 and cursor < n:
+            if live[cursor] > 0:
+                best = cursor
+            cursor += 1
+        v = best
+    return idx[out]
+
+
+def _ordered(m):
+    """The same model, its triangles in a better order (each material by
+    itself) and its corners in the order they use them."""
+    n = len(m["pos"])
+    part = m["part"][m["idx"][:, 0]]
+    idx = np.concatenate([_strips(m["idx"][part == k], n) for k in np.unique(part)])
+    seen, first = np.unique(idx.reshape(-1), return_index=True)
+    rank = seen[np.argsort(first)]
+    back = np.empty(n, np.int64)
+    back[rank] = np.arange(len(rank))
+    out = dict(m, idx=back[idx])
+    for k in ("pos", "nor", "uv", "ao", "tone", "part", "bones", "weights"):
+        if k in m:
+            out[k] = m[k][rank]
+    return out
+
+
+def _bytes(z, size):
+    """Whole numbers, all their low bytes first, then their high ones."""
+    return b"".join(((z >> (8 * i)) & 255).astype(np.uint8).tobytes() for i in range(size))
+
+
+def _diff(a, size):
+    """Each column of numbers as steps from one row to the next: neighbors are
+    alike, so most are close to 0 (-1 is written as 1, 1 as 2, -2 as 3...)."""
+    a = a.reshape(len(a), -1).astype(np.int64)
+    d = np.diff(a, axis=0, prepend=np.zeros((1, a.shape[1]), np.int64))
+    half = 1 << (8 * size - 1)
+    d = (d + half) % (2 * half) - half
+    return _bytes(np.where(d >= 0, d * 2, -d * 2 - 1).T.reshape(-1), size)
+
+
+def _corners(idx):
+    """Triangles as how far back each corner was first used (0: a new one)."""
+    flat = idx.reshape(-1).astype(np.int64)
+    top = np.maximum.accumulate(np.concatenate([[-1], flat]))[:-1] + 1
+    return _bytes(top - flat, 2)
+
+
 def write(path, models, extra=None):
     """models: what arrays() gave. Whole numbers only: positions as 16 bits
     within the model's bounds, directions as 8, uv in 1/256 m or so."""
@@ -301,14 +448,12 @@ def write(path, models, extra=None):
         head.update(extra)
     blob = bytearray()
 
-    def put(a):
-        while len(blob) % 4:
-            blob.append(0)
+    def put(data):
         at = len(blob)
-        blob.extend(a.tobytes())
+        blob.extend(data)
         return at
 
-    for m in models:
+    for m in map(_ordered, models):
         lo, hi = m["pos"].min(0), m["pos"].max(0)
         span = np.maximum(hi - lo, 1e-6)
         k = max(1e-6, float(np.abs(m["uv"]).max()))
@@ -323,15 +468,15 @@ def write(path, models, extra=None):
             "mats": m["mats"],
             **({"lamps": m["lamps"]} if m.get("lamps") else {}),
             **m.get("extra", {}),
-            "pos": put(np.round((m["pos"] - lo) / span * 65535).astype("<u2")),
-            "nor": put(np.round(np.clip(m["nor"], -1, 1) * 127).astype("i1")),
-            "tex": put(np.round(m["uv"] / k * 32767).astype("<i2")),
-            "sur": put(np.stack([np.round(np.clip(m["ao"], 0, 1) * 255), np.round(np.clip(m["tone"], 0, 2) * 127.5), m["part"]], axis=1).astype("u1")),
-            "idx": put(m["idx"].astype("<u2")),
+            "pos": put(_diff(np.round((m["pos"] - lo) / span * 65535), 2)),
+            "nor": put(_diff(np.round(np.clip(m["nor"], -1, 1) * 127), 1)),
+            "tex": put(_diff(np.round(m["uv"] / k * 32767), 2)),
+            "sur": put(_diff(np.stack([np.round(np.clip(m["ao"], 0, 1) * 255), np.round(np.clip(m["tone"], 0, 2) * 127.5), m["part"]], axis=1), 1)),
+            "idx": put(_corners(m["idx"])),
+            **({"skin": put(_diff(np.concatenate([m["bones"], m["weights"]], axis=1), 1))} if "bones" in m else {}),
         }
     js = json.dumps(head, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    raw = b"WAK1" + struct.pack("<I", len(js)) + js + bytes(blob)
+    raw = b"WAK2" + struct.pack("<I", len(js)) + js + bytes(blob)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "wb") as f:
         f.write(gzip.compress(raw, 9, mtime=0))
@@ -367,14 +512,15 @@ def distant(piece, distance, rays, near):
     return m
 
 
-def build(make, path):
+def build(make, path, extra=None):
     """Makes every piece `make` lists and writes them to one pack: each as it
-    is up close, and a simpler one for the distance."""
+    is up close, and a simpler one for the distance. extra: more for the
+    pack's header."""
     t = time.time()
     reset()
     near = {piece.name: arrays(piece, distance, rays) for piece, distance, rays in make()}
     shapes.far(True)
     done = list(near.values()) + [m for m in (distant(*args, near[args[0].name]) for args in make()) if m]
     shapes.far(False)
-    write(path, done)
+    write(path, done, extra)
     print(f"  {time.time() - t:.0f} s")

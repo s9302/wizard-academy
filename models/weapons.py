@@ -411,12 +411,6 @@ def arrow(name="arrow"):
 # game mirrors them for the left.
 
 
-def over(at, r):
-    """The thumb closed over the fingers, round a rod of radius r at (y, z)."""
-    y, z = at
-    return [hand.THUMB[0], (0.050, y + r * 0.6 + 0.004, z + 0.028), (0.041, y + r + 0.034, z + 0.004), (0.017, y + r + 0.036, z - 0.018)]
-
-
 def finish_hand(p, bm, at, turn=hand.HOLD, wraps=False):
     """Smooths a hand, puts the point `at` of it (y, z) at the origin, turned
     to hold a weapon. wraps: strips of cloth round its palm, as fighters wear."""
@@ -498,7 +492,7 @@ def holding(name, r):
     """Closed round a grip of radius r."""
     p = Piece(name, on=None, smooth=80)
     curl, at = hand.grip(r)
-    finish_hand(p, hand.posed(curl, over(at, r), 40), at)
+    finish_hand(p, hand.posed(curl, hand.over(at, r), 40), at)
     return p
 
 

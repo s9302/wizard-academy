@@ -1,6 +1,6 @@
 # Models
 
-The castle, furniture, plants, crates and weapons are modeled in
+The people, the castle, furniture, plants, crates and weapons are modeled in
 [Blender](https://www.blender.org) by the Python scripts here, not by hand:
 change a number, run the script, and the whole castle is rebuilt.
 
@@ -11,6 +11,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
+| `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
 
 ```sh
 ./build.sh            # every pack (about a minute)
@@ -32,7 +33,9 @@ Blender to change a model, not to run or deploy the game.
   sides and corners, for the version you see from a distance.
 - **`lib/pack.py`**: turns the pieces into triangles, bakes soft shading into
   the corners (ambient occlusion) and writes a pack: positions, normals,
-  pattern coordinates and colors as small integers, gzipped. The far version
+  pattern coordinates and colors as small integers, gzipped. Triangles are put
+  in an order where each is next to the last few, and every number is written
+  as the step from the one before: that halves the download. The far version
   (`name~`) is thinned out until it has a fifth of the triangles. Each model
   is kept in `.cache/`, so only the ones you changed are built again.
 - **`client/src/graphics/models.ts`** loads the packs at startup, and
@@ -43,14 +46,24 @@ Blender to change a model, not to run or deploy the game.
 Everything is in the game's own space: meters, y up, and the front of a
 model faces +z.
 
+People stand straight with their arms down, in the middle of the space, looking
+toward -z. `lib/body.py` has their measurements, which match the skeleton in
+`client/src/motion/rig.ts`, and says how clothes bend: a shape is laid along a
+chain of joints (shoulder, elbow, hand), and each corner's place along it
+decides which joints move it. `lib/clothes.py` sews the outfits, `lib/hair.py`
+and `lib/hats.py` fit theirs to the head, and `lib/head.py` turns one face into
+eight expressions.
+
 Models are only what you see. What you bump into is still the plain boxes in
 `shared/src/levels/`, which the server and the bots know too: mark a box
 `invisible` where a model stands in its place.
 
-The hands are the one shape that doesn't come from a script. `data/hand.json`
-is "Hand - Stylized" from Blender Studio's
+Hands and heads are the two shapes that don't come from a script.
+`data/hand.json` is "Hand - Stylized" and `data/head.json` "Head - Stylized"
+(`GEO-head_stylized`), both from Blender Studio's
 [Human Base Meshes](https://www.blender.org/download/demo-files/), which are in
-the public domain (CC0). `lib/hand.py` bends its fingers around a grip.
+the public domain (CC0). `lib/hand.py` bends the fingers around a grip, and
+`lib/head.py` makes the head older and gives it its expressions.
 
 ## Looking at models
 
@@ -62,4 +75,5 @@ them; a `~` in front shows the far version:
 
 ```sh
 ./preview.sh furniture.py chairs.png 'chair()' '~chair()'
+./preview.sh people.py face.png 'person("smile", hair.short(), hats.classic())'
 ```

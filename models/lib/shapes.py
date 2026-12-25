@@ -110,11 +110,13 @@ ROUGH = 0.03  # meters a far shape may be off
 def new():
     """An empty mesh. uv: meters along the surface; own: 1 where a shape laid
     its own uv (curved walls, roofs), 0 where pack.py should project it; tint:
-    lighter (above 0) or darker."""
+    lighter (above 0) or darker; chain and along: the joints that move it
+    (body.py)."""
     bm = bmesh.new()
     bm.loops.layers.uv.new("uv")
     bm.faces.layers.int.new("own")
-    bm.verts.layers.float.new("tint")
+    for name in ("tint", "chain", "along"):
+        bm.verts.layers.float.new(name)
     return bm
 
 
@@ -495,6 +497,9 @@ class Piece:
         self.mats = []
         self.block = []  # extra shapes that only cast shade
         self.extra = {}  # anything else the game wants to know
+        self.skin = None  # f(piece, places, chain, along) -> joints, weights: it bends (body.py)
+        self.details = None  # things this small (m2) aren't simplified with the rest
+        self.laid = None  # the only patterns whose uv the game needs (None: all)
         self.round = {}  # material -> f(point): the way it should seem to face (leaves)
 
     def add(self, bm, mat, *places):

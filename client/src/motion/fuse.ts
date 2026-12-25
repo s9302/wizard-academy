@@ -6,8 +6,8 @@
 // with as many orders again for their shadow. So a finished body is poured
 // into one mesh in which every corner knows which joint it hangs from, and the
 // graphics card moves it along with that joint. (That's "skinning", and it's
-// how modeled characters bend too. Near a bend, their corners follow two
-// joints at once; ours are stiff pieces, so one will do.)
+// how people bend too (graphics/figure.ts). Near a bend, their corners follow
+// two joints at once; these are stiff pieces, so one will do.)
 
 import * as THREE from "three";
 
@@ -42,7 +42,7 @@ function isOpen(g: THREE.BufferGeometry): boolean {
 
 // The graphics card's shadow pass, for skinned meshes only (three.js would
 // otherwise prepare its own one again each time a stiff mesh comes between).
-const SHADOW = new THREE.MeshDepthMaterial();
+export const SHADOW = new THREE.MeshDepthMaterial();
 
 export class Skin {
   readonly mesh: THREE.SkinnedMesh<THREE.BufferGeometry, Plain>;
