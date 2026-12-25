@@ -151,7 +151,7 @@ halves your walking speed; you stand back up when there's room.
   where they look and what they hold. A foot on the ground stays put until its
   next step. Blink Dash, Flurry Dash and Charge have a lunge pose. On a broom,
   **Q** rolls the rider and broom together (hold **A** to roll left).
-  `avatarMotion.ts` is for people, `beasts.ts`, `giants.ts` and
+  `avatarMotion.ts` is for people (walking, sitting, asleep in bed), `beasts.ts`, `giants.ts` and
   `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
   joints by name: `group.userData.joints` (people) or the `joints` you get from
   `beast()` (monsters and bosses). What they look like: [People](#people) and
@@ -862,6 +862,34 @@ node client/scripts/walk-lion.ts     # the test of courage, the right way and ev
 GAME_PIN=... node server/scripts/lion-check.ts http://localhost:3000    # who gets carried, who hears the lion
 node client/scripts/willow-poses.ts  # the willow's branches: they land where they should, and hit who's there
 GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its temper, and the knot that calms it
+```
+
+### The people in it
+
+43 people live in the castle, all by names you may know, and each has a day of
+their own: breakfast in the Great Hall, Potions with Professor Snape or Charms
+with Professor Flitwick, practice on the broom pitch, the library, dinner, an
+evening by the fire in their common room, and bed. At night Mr. Filch does his
+rounds, and two Weasleys do theirs. A day takes 24 minutes (see [Day and
+night](#day-and-night)), so an hour of it is a minute. Walk up and press **E**:
+what they say depends on what they're doing.
+
+- **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
+  this seat in Potions, to learn". Names, looks and lines are in
+  `shared/src/npcs.ts`.
+- **Where someone is follows from the server's clock alone**
+  (`npcs/routines.ts`), so everyone sees the same castle, and the server
+  doesn't know they exist. `npcs/Residents.ts` draws them: they stop when you
+  talk to them or stand in their way, and walk faster afterwards to catch up.
+- **The ways they walk** are found beforehand, by A* on a grid of everywhere
+  there's room to stand, and kept in `npcs/castleWays.ts`. They take the pads
+  into their houses, and leave the secret doors and the moving stairs to you.
+
+After changing a timetable, or anything solid in the castle:
+
+```sh
+node client/scripts/npc-ways.ts        # find the ways again (10 s)
+node client/scripts/npc-check.ts       # everyone's day adds up, and a physics bot walks every way
 ```
 
 ## Admin accounts

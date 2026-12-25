@@ -45,6 +45,10 @@ export type Moves = {
   glance?: number; // turn just the head this far (radians, + left)
   maneuver?: Maneuver; // short dash or broom roll
   floor?: Ground; // to put the feet on stairs and slopes
+  sit?: number; // on something this high (m; 0 or left out: standing)
+  lie?: boolean; // flat on their back, where they are, head toward their own +z
+  busy?: "eat" | "read" | "work"; // what their hands do
+  asleep?: boolean; // eyes shut, head down
 };
 
 // Someone who isn't quite a person (a skeleton, a zombie): how they hold
@@ -157,7 +161,11 @@ export class Motion {
   private ladder = 0;
   private broom = 0;
   private armed = 0;
-  private readonly blends = { crouch: new Blend(), air: new Blend(), falling: new Blend(), ladder: new Blend(), broom: new Blend() };
+  private sitting = 0;
+  private seat = 0.5; // how high the last thing they sat on was
+  private nod = 0; // the head, down over a book or in their sleep
+  private hands = { eat: 0, read: 0, work: 0 };
+  private readonly blends = { crouch: new Blend(), air: new Blend(), falling: new Blend(), ladder: new Blend(), broom: new Blend(), sit: new Blend() };
   private climbed = 0; // cycles, up a ladder
   private readonly odd = Math.random() * 100; // so a crowd doesn't breathe in step
   // The pose as numbers (see clips.ts), and the attack playing over it.
@@ -265,6 +273,8 @@ export class Motion {
     this.falling = this.blends.falling.toward(air ? smooth((2 - v.y) / 8) : 0, 26, dt);
     this.ladder = this.blends.ladder.toward(climbing ? 1 : 0, 20, dt);
     this.broom = this.blends.broom.toward(flying ? 1 : 0, 15, dt);
+    this.sitting = this.blends.sit.toward(m.sit ? 1 : 0, 11, dt);
+    if (m.sit) this.seat = m.sit / size;
     this.gait += (speed - this.gait) * easing(18, dt);
     const gait = this.gait;
     const { style } = this;
@@ -278,7 +288,8 @@ export class Motion {
     const walking = onFoot && speed > (this.going ? 0.25 : 0.4);
     this.side += (hold.side - this.side) * easing(8, dt);
     this.stagger += (hold.stagger - this.stagger) * easing(8, dt);
-    if (m.still) this.hips = this.chest = aim;
+    const still = m.still || m.lie;
+    if (still) this.hips = this.chest = aim;
     else if (walking) {
       const way = wrap(Math.atan2(-v.x, -v.z) - aim);
       if (Math.abs(way) > 2) this.backward = true;
@@ -317,7 +328,7 @@ export class Motion {
     if (air) this.fallSpeed = Math.min(0, v.y);
     if (!air && this.wasAir && onFoot) this.land();
     this.wasAir = air;
-    if (m.still) for (const f of this.feet) this.stand(f, p, size);
+    if (still) for (const f of this.feet) this.stand(f, p, size);
     else if (onFoot) this.walk(p, size, cad, dut, gait, m, dt);
     this.plantAnkles(p, sin, cos, size, aim, onFoot);
 
@@ -371,6 +382,7 @@ export class Motion {
       0.03 * wave(1, dut / 2) * go - sway * 0.02 + c.cz + f.z,
     );
     this.offTheGround(j, speed, t, dt, aim);
+    if (this.sitting > 0.002) this.sitDown(j);
 
     // The hips can't be higher than the standing legs reach.
     j.body.updateMatrix();
@@ -394,7 +406,8 @@ export class Motion {
     j.body.updateMatrix();
 
     // ---- The head looks where you look, level ----
-    const eyes = pitch * (1 - this.ladder * 0.3);
+    this.nod += ((m.asleep && !m.lie ? 0.62 + breath * 0.03 : m.busy === "read" ? 0.42 : m.busy ? 0.22 : 0) - this.nod) * easing(m.asleep ? 2 : 5, dt);
+    const eyes = pitch * (1 - this.ladder * 0.3) - this.nod * (1 - Math.min(1, Math.abs(m.glance ?? 0) * 2) * (m.asleep ? 0 : 0.8));
     j.head.rotation.set(
       clamp(eyes - j.chest.rotation.x - j.body.rotation.x + breath * 0.01, -0.95, 0.95) + f.x * 1.3,
       clamp((m.glance ?? 0) - j.chest.rotation.y, -1.2, 1.2),
@@ -422,6 +435,31 @@ export class Motion {
       j.body.position.y += 0.16 * arc;
     }
     this.trail(j, extras, goF, goR, dt);
+    if (m.lie) {
+      // Everything as if standing up straight, and then the whole of it tipped back.
+      j.body.position.applyQuaternion(tipped);
+      j.body.quaternion.premultiply(tipped);
+      j.body.updateMatrix();
+    }
+  }
+
+  // On a chair: the hips down on it, knees bent, feet on the floor in front.
+  private sitDown(j: Joints): void {
+    const w = this.sitting;
+    const hips = FLOOR + this.seat + 0.13;
+    j.body.position.y = mix(j.body.position.y, hips, w);
+    j.body.position.z = mix(j.body.position.z, 0.06, w);
+    j.body.rotation.x *= 1 - w;
+    j.hips.rotation.y *= 1 - w;
+    j.chest.rotation.x += 0.05 * w;
+    // (Legs too short for the chair dangle.)
+    const sole = Math.max(FLOOR + SOLE, hips - 0.56);
+    for (const f of this.feet) {
+      v1.set(f.side * (0.13 + this.nod * 0.04), sole, -0.4 + f.side * 0.03);
+      f.ankle.lerp(v1, w);
+      f.heading = mix(f.heading, -f.side * 0.12, w);
+      f.pitch = mix(f.pitch, 0, w);
+    }
   }
 
   private dashPose(j: Joints, w: number, forward: number, right: number, onFoot: boolean): void {
@@ -776,6 +814,20 @@ export class Motion {
       base.ry = 0.1 + a * 0.2;
       base.le = 0.5 + Math.sin(t * 1.9) * 0.12;
     }
+    // Sitting: hands in the lap. Eating: one of them to the mouth, every so
+    // often. A book is held up in both; work is done in front of them.
+    const lay = (w: number, pose: Partial<Record<Channel, number>>) => {
+      if (w > 0.002) for (const ch of Object.keys(pose) as Channel[]) base[ch] = mix(base[ch] ?? 0, pose[ch]!, w);
+    };
+    for (const what of ["eat", "read", "work"] as const) this.hands[what] += ((m.busy === what && !m.talk ? 1 : 0) - this.hands[what]) * easing(5, dt);
+    if (!m.talk) lay(this.sitting, { rx: 0.42, lx: 0.42, re: 0.75, le: 0.75, ry: 0.12, ly: 0.12, rz: 0.06, lz: 0.06 });
+    if (this.hands.eat > 0.002) {
+      const bite = smooth(Math.sin(t * 1.15) * 2.2 - 0.9);
+      const sip = smooth(Math.sin(t * 0.41 + 2) * 3 - 2.2);
+      lay(this.hands.eat, { rx: mix(0.75, 1.05, bite), re: mix(0.95, 2.05, bite), ry: mix(0.1, 0.35, bite), lx: mix(0.7, 1.05, sip), le: mix(0.9, 2, sip), ly: mix(0.1, 0.35, sip) });
+    }
+    lay(this.hands.read, { rx: 0.62, lx: 0.62, re: 1.35, le: 1.35, ry: 0.2, ly: 0.2, rz: 0.02, lz: 0.02 });
+    if (this.hands.work > 0.002) lay(this.hands.work, { rx: 0.72 + 0.14 * Math.sin(t * 2.6), re: 0.85 + 0.2 * Math.cos(t * 2.6), ry: 0.12 + 0.2 * Math.sin(t * 1.3), lx: 0.55, le: 0.9 + 0.08 * Math.sin(t * 1.7), ly: 0.15 });
     for (const ch of CHANNELS) {
       const b = base[ch] ?? this.hold[ch];
       c[ch] = this.clip && along < 1 ? sample(this.clip, ch, along, b, this.before[ch]) : b;
@@ -896,6 +948,7 @@ export class Motion {
 }
 
 const q1b = new THREE.Quaternion();
+const tipped = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const SHAPES: Leg[] = [0, 1].map(() => ({ hip: new THREE.Vector3(), knee: new THREE.Vector3(), ankle: new THREE.Vector3(), toes: new THREE.Vector3() }));
 
 // Climbing: from 0.5 (just grabbed, high up) to -0.5 (about to let go), then up again.

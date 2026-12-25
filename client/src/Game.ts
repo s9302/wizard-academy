@@ -333,7 +333,7 @@ export class Game {
     if (room.mode === "parkour" && level.course?.tasks?.length) {
       this.trial = new Trial(this.scene, hud, this.clock, level, { send: (msg) => this.net.send(msg), feed: (text) => this.addFeed(text) });
     }
-    if (level.props?.some((p) => p.kind === "npc" || p.kind === "student")) this.npcs = new Npcs(this.scene, level);
+    if (level.peopled || level.props?.some((p) => p.kind === "npc" || p.kind === "student")) this.npcs = new Npcs(this.scene, level);
     if (level.stations) {
       this.hubPanel = new HubPanel(
         this.profile,
@@ -1423,7 +1423,7 @@ export class Game {
     this.trial?.update(now / 1000, this.ground);
     this.bossView?.update(this.ground);
     this.ctfView?.update(now / 1000, this.ground);
-    this.npcs?.update(now / 1000, dt, this.player.position);
+    this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);

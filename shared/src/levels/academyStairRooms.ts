@@ -317,7 +317,6 @@ function rooms(kit: Furnisher, boxes: Box[], props: Prop[], labels: Label[]): vo
     for (const x of [33.2, 38, 42.8, 48.2]) kit.glass(x, y + 1.9, z0, S, 2.1);
     for (const x of [36.6, 47.4]) kit.books(x, -55.9, 4, N, y, 3.6, 0.55, { inside: true });
     for (const x of [37, 45.6]) props.push({ kind: "chandelier", pos: [x, top, -60.4], size: [1.3, 1.9], light: false, inside: true });
-    props.push({ kind: "npc", talk: "featherby", pos: [35.4, y, -59.2], yaw: W });
     labels.push({ pos: [36, y + 5, -60.4], title: "Charms", subtitle: "Mind the feathers", color: "#ff8fb8", near: 11 });
   }
 

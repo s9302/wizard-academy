@@ -240,7 +240,6 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   props.push({ kind: "painting", pos: [X(0), F + 6.3, Z(I - 0.08)], yaw: Math.PI, size: [2.6, 3], name: `crest|${HOUSES.liondor.name}`, color: RED });
   props.push({ kind: "chandelier", pos: [L.x, T - 0.4, L.z], size: [1.7, 2.4], light: false, inside: true });
   for (const [u, w, yaw] of [[-I + 0.08, -4.2, Math.PI / 2], [I - 0.08, -3.6, -Math.PI / 2], [I - 0.08, 3.6, -Math.PI / 2]]) props.push({ kind: "sconce", pos: [X(u), F + 2.6, Z(w)], yaw, light: false });
-  props.push({ kind: "student", pos: [X(-2.8), F, Z(4.4)], yaw: 2, scale: 0.8 });
 
   // ---- Up to the beds ----
   const inner = 3; // the gallery goes round three sides of the room, as far in as this
@@ -318,6 +317,5 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
 
   const house: HouseId = "liondor";
   const stations: Station[] = [{ id: `house:${house}`, kind: "house", pos: [X(4.9), F, Z(-3.55)], label: "Liondor house roll", house }];
-  props.push({ kind: "npc", talk: "corwin", pos: [X(3.7), 0, Z(L.foot.z) + 2.3], yaw: 1.2 });
   return { stations, labels, lights, teleporters, courage };
 }

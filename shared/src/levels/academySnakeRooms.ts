@@ -89,8 +89,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     kit.solid([jx + 2.7, F + 0.4, CELL_BACK - 1.1], [0.9, 0.8, 0.9]);
     light(CELLS[1][0] + 1.8, F + 2.2, -81, "#9ad0ff", 7, 6);
     light(CELLS[0][0] + 1.8, F + 2.4, -81.2, GLOW, 4, 5);
-    // The Damp Baron keeps the middle one. It's not locked. It never was.
-    props.push({ kind: "npc", talk: "baron", pos: [-56.4, F, -80.9], yaw: N, scale: 0.4 });
+    // The Bloody Baron keeps the middle one. It's not locked. It never was.
     void x0;
   }
 
@@ -113,7 +112,6 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     lamp(-71.2, top, DOOR_Z, 1.7, 9);
     light(-73.4, F + 3.4, DOOR_Z, "#b8ffd8", 11, 8); // (so you see who's looking at you)
     labels.push({ pos: [x0 + 0.9, F + 0.95, DOOR_Z], title: "Patience", subtitle: "is a sharper fang", color: GREEN, near: 7, width: 1.5 });
-    props.push({ kind: "npc", talk: "sibyl", pos: [-68.4, F, -81.7], yaw: -2.2 });
   }
 
   // ---- The common room ----
@@ -216,7 +214,6 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
       kit.solid([x, F + 0.8, z], [0.5, 1.6, 0.5]);
     }
     labels.push({ pos: [-86.8, F + 4.6, -88.1 + 3.3], title: "Snakerins", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
-    props.push({ kind: "student", pos: [-88.8, F, -86.2], yaw: 1, scale: 1 }, { kind: "student", pos: [-91.9, F, -90], yaw: 2, scale: 0.9 }, { kind: "student", pos: [-82.4, F, -94.2], yaw: 4, scale: 1 });
   }
 
   // ---- The dormitory: beds along both walls, portholes to fall asleep by ----

@@ -1,7 +1,8 @@
-// People in the world who aren't players: teachers and trial guides you can
-// talk to (props of kind "npc"), and students who wander the academy
-// grounds ("student"). All of it runs in your own browser only; the server
-// never hears about them, so they cost it nothing.
+// People in the world who aren't players: trial guides you can talk to (props
+// of kind "npc"), students who wander about ("student"), and everyone who
+// lives in the castle, who go by a timetable (Residents.ts). All of it runs in
+// your own browser only; the server never hears about them, so they cost it
+// nothing.
 //
 // To keep them cheap for your computer too, anyone far away stops animating
 // and, further still, isn't drawn at all. Those behind a wall or behind your
@@ -16,6 +17,8 @@ import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar } f
 import { sound } from "../audio/Sound.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import { wrap } from "../motion/ease.ts";
+import type { Ground } from "../motion/avatarMotion.ts";
+import { Residents } from "./Residents.ts";
 
 const TALK_REACH = 2.8;
 const ANIMATE_RANGE = 45;
@@ -25,11 +28,10 @@ const STUDENT_SPEED = 1.3;
 const STUDENT_ACCEL = 2.2; // m/s²: they set off and pull up over a step or so
 const NOTICE = 5; // how close you come before they look at you
 
-type Person = {
-  name: string;
-  avatar: THREE.Group;
+// Someone you can talk to.
+export type Speaker = { name: string; avatar: THREE.Group; lines: string[] };
+type Person = Speaker & {
   home: THREE.Vector3; // feet height is home.y
-  lines: string[];
   student: boolean;
   ghost: boolean;
   radius: number; // how far from home a student wanders
@@ -51,7 +53,8 @@ export class Npcs {
   private box: HTMLElement;
   private nameEl: HTMLElement;
   private lineEl: HTMLElement;
-  private talking: { person: Person; line: number } | null = null;
+  private talking: { person: Speaker; lines: string[]; line: number } | null = null;
+  readonly residents: Residents | null; // the castle's
 
   constructor(scene: THREE.Object3D, level: Level) {
     this.scene = scene;
@@ -93,13 +96,14 @@ export class Npcs {
         skipped: this.people.length % 10, // (not all of them in the same frame)
       });
     }
+    this.residents = level.peopled ? new Residents(scene, level) : null;
     this.box = document.getElementById("dialogue")!;
     this.nameEl = document.getElementById("dialogue-name")!;
     this.lineEl = document.getElementById("dialogue-line")!;
   }
 
   get count(): number {
-    return this.people.length;
+    return this.people.length + (this.residents?.people.length ?? 0);
   }
 
   // Who's close enough to talk to (for the "E · Talk to ..." hint), or null.
@@ -108,10 +112,10 @@ export class Npcs {
     return person ? person.name : null;
   }
 
-  private closest(p: THREE.Vector3): Person | null {
-    let best: Person | null = null;
+  private closest(p: THREE.Vector3): Speaker | null {
+    let best: Speaker | null = null;
     let bestD = TALK_REACH;
-    for (const person of this.people) {
+    for (const person of [...this.people, ...(this.residents?.people ?? [])]) {
       const d = Math.hypot(person.avatar.position.x - p.x, person.avatar.position.z - p.z);
       if (d < bestD && Math.abs(person.avatar.position.y - p.y) < 2) {
         best = person;
@@ -130,15 +134,15 @@ export class Npcs {
   interact(p: THREE.Vector3): boolean {
     if (this.talking) {
       this.talking.line++;
-      if (this.talking.line >= this.talking.person.lines.length) this.stop();
+      if (this.talking.line >= this.talking.lines.length) this.stop();
       else this.show();
       sound.play("select", { volume: 0.4 });
       return true;
     }
     const person = this.closest(p);
     if (!person) return false;
-    this.talking = { person, line: 0 };
-    person.target = null; // stop wandering to talk
+    this.talking = { person, lines: this.residents?.says(person) ?? person.lines, line: 0 };
+    if ("target" in person) person.target = null; // stop wandering to talk
     sound.play("bookOpen", { volume: 0.5 });
     this.show();
     return true;
@@ -147,8 +151,8 @@ export class Npcs {
   private show(): void {
     const t = this.talking!;
     this.nameEl.textContent = t.person.name; // textContent: plain text only
-    this.lineEl.textContent = t.person.lines[t.line];
-    const last = t.line === t.person.lines.length - 1;
+    this.lineEl.textContent = t.lines[t.line];
+    const last = t.line === t.lines.length - 1;
     this.box.dataset.more = last ? "E to close" : "E for more";
     this.box.hidden = false;
   }
@@ -158,10 +162,12 @@ export class Npcs {
     this.box.hidden = true;
   }
 
-  update(time: number, dt: number, player: THREE.Vector3): void {
+  // clock: the server's, ms (the castle's people live by it). ground: for their feet, on stairs.
+  update(time: number, dt: number, player: THREE.Vector3, clock = Date.now(), ground?: Ground): void {
     const now = time * 1000;
     // Walked off mid-conversation.
     if (this.talking && this.talking.person.avatar.position.distanceTo(player) > TALK_REACH + 2.5) this.stop();
+    this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground);
     for (const person of this.people) {
       const a = person.avatar;
       const d = a.position.distanceTo(player);
@@ -230,5 +236,6 @@ export class Npcs {
       disposeAvatar(person.avatar);
     }
     this.people = [];
+    this.residents?.dispose();
   }
 }

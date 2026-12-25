@@ -140,7 +140,7 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
     lines: [
       "First: welcome. Second: the stairs in the Grand Staircase like to move. If yours sets off while you're on it, hold on and enjoy the view.",
       "Third: there is nothing on the second floor of the east range, in the long wall opposite the windows. Nothing at all. Would whoever keeps walking past it please stop.",
-      "Fourth: Mr. Grimble, our caretaker, has asked me to say that the fruit in the larder corridor is not to be tickled. Fifth: tuck in!",
+      "Fourth: Mr. Filch, our caretaker, has asked me to say that the fruit in the larder corridor is not to be tickled. Fifth: tuck in!",
     ],
   },
   garden: {
@@ -170,7 +170,7 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
     lines: [
       "Whoever built this academy wrote its first rules in this book, and the first rule is crossed out so hard the page is torn: \"A Headmaster serves for one lifetime.\"",
       "In the margin, in a careful, very old hand: \"Why only one?\"",
-      "Madam Inkwell has added a note underneath: \"Return this book to the Restricted Section. That means you.\"",
+      "Madam Pince has added a note underneath: \"Return this book to the Restricted Section. That means you.\"",
     ],
   },
   office: {

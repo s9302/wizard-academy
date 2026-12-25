@@ -445,7 +445,7 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
     return;
   }
   parts.motion.update(group, parts.rig, parts.extras, now, broom?.visible ? { ...moves, broom: true } : moves, weapon);
-  parts.eyes.update(now, moves.glance ?? 0, false);
+  parts.eyes.update(now, moves.glance ?? 0, !!moves.asleep);
   // (Both hands on the staff for a thrust, too.)
   const swing = parts.motion.attacking(now);
   closeHands(parts, weapon, parts.motion.clinging || (weapon === "staff" && swing !== null && swing > 0.03 && swing < 0.8));

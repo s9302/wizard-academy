@@ -51,7 +51,6 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     const across = Math.abs(Math.cos(yaw)) > 0.7;
     kit.solid([x, 0.25, z], across ? [2, 0.5, 0.7] : [0.7, 0.5, 2]);
   };
-  const student = (x: number, z: number, wander: number) => props.push({ kind: "student", pos: [x, 0, z], yaw: rand(0, 6), scale: wander });
 
   // ---- West: the Thumping Willow ----
   const T = WILLOW;
@@ -73,7 +72,6 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     kit.solid([x, 5.7, z], [2.8, 2, 2.8], yaw);
     lights.push({ pos: [x + 2.6, 2.2, z - 4], color: "#ffb36a", intensity: 9, distance: 9 });
     labels.push({ pos: [x + 1.9, 5.2, z - 3.4], title: "The Groundskeeper", subtitle: "Knock loudly. Mind the dog.", color: "#c98a4a", near: 15 });
-    props.push({ kind: "npc", talk: "barrow", pos: [-83.6, 0, 19.2], yaw: 2.2 });
     // The pumpkin patch, fenced.
     fence([[-82.4, 25.2], [-82.4, 34], [-68.6, 34], [-68.6, 23.6], [-78.4, 23.6]]);
     for (const [px, pz, k] of [[-80, 26.6, 1.1], [-76.6, 25.8, 0.8], [-73.4, 26.9, 1.25], [-70.6, 25.4, 0.7], [-79.6, 30.4, 0.75], [-76, 29.8, 1.4], [-72.3, 30.9, 0.95], [-70.4, 32.4, 0.6], [-78.6, 32.8, 0.55], [-74.2, 33, 0.7]] as [number, number, number][]) {
@@ -101,7 +99,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     steps([[-50, COURT_GATE - 0.6], [-53, -22], [x + 6.4, z]]);
     props.push({ kind: "flowers", pos: [x - 2.4, 0, z + 4.2], size: [5, 1.3] }, { kind: "flowers", pos: [x + 3.2, 0, z + 4.2], size: [4.4, 1.3] });
     for (const dx of [-5, -2.5, 0.4, 4.8]) kit.put("fern", x + dx, 0, z - 3.8, rand(0, 6), { scale: 1.5 });
-    student(x + 9, z + 3.4, 2.5);
+    rand(); // (a turn of the dice somebody used to take: without it, every tree after this would move)
   }
 
   // ---- The Hushed Wood, in the north-west ----
@@ -196,8 +194,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     });
     labels.push({ pos: [cx, 6, z1 + 1.5], title: "The Broom Pitch", subtitle: "House practice, weather and tempers permitting", color: "#ffd25a", near: 26 });
     for (const x of [-20, 8]) bench(x, z1 + 2.6, N);
-    student(cx + 6, z1 - 4, 3);
-    student(cx - 9, z1 - 6, 3);
+    rand(); // (as above)
+    rand(); // (as above)
   }
 
   // ---- East: the orchard, and a quiet place to look out ----
@@ -216,8 +214,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     for (const [x, z, k] of [[41, -11, 1.1], [41, -21, 1.2], [56, -25, 1.3], [66.5, -26, 1.2], [58.6, -44, 1.2], [66, -58, 1.3], [59.4, -72, 1.1], [66.4, -84, 1.4], [57.6, -103, 1.2]]) bush(x, z, k);
     for (const [x, z, k] of [[65.8, -34, 1.5], [62.6, -50, 1.7], [66.4, -68, 1.6], [61, -80, 1.4], [65.6, -98, 1.8], [56.8, -109, 1.5]]) tree(boxes, props, x, z, k, "pine");
     props.push({ kind: "flowers", pos: [57, 0, -39], size: [1.4, 9] }, { kind: "flowers", pos: [44, 0, -24.6], size: [9, 1.3] });
-    student(52, -12, 3);
-    student(63, 4, 3);
+    rand(); // (as above)
+    rand(); // (as above)
   }
 
   // ---- Trees and bushes everywhere else ----
@@ -225,7 +223,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   for (const [x, z, k] of [[-101, -33, 1.6], [-101.6, -7, 1.5], [-100, 32, 1.7], [-94, 35.6, 1.4], [-52, 35.4, 1.5], [-42, 33.6, 1.4], [27.6, -84.6, 1.3], [-39.4, -108, 1.6], [-37, -84.4, 1.2], [23.8, -110, 1.6]]) tree(boxes, props, x, z, k, "pine");
   for (const [x, z, k] of [[-40.6, -11.4, 1.1], [-40.6, -20.6, 1.2], [-54, -9, 1.1], [-66, -17.6, 1.2], [-93, 15, 1.3], [-95.6, 27, 1.1], [-62, 24, 1.2], [-44, 14.4, 1.1], [-48.6, -33.6, 1], [-12, -79.4, 1.1], [14, -79.2, 1.2]]) bush(x, z, k);
   bench(-39.8, -4, W);
-  student(-54, 6, 4);
-  student(-64, -16.4, 3);
+  rand(); // (as above)
+  rand(); // (as above)
   return { labels, ladders, lights };
 }

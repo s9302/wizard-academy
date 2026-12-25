@@ -253,6 +253,7 @@ export type Level = {
   spawnSpread: number; // random offset radius, meters
   spawnYaw?: number; // direction you face on joining, radians (0 = north, -Z)
   spawnPoints?: Vec3[]; // if set, players spawn at a random one of these instead
+  peopled?: boolean; // the castle's people live here, by a timetable (client/src/npcs/castleLife.ts)
   killY: number; // falling below this height means you fell off
   sky: string; // fallback color
   skyStyle?: "day" | "dusk" | "golden" | "night"; // the sky dome preset (client/src/Sky.ts); default day

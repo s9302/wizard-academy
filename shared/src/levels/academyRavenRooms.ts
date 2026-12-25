@@ -174,7 +174,6 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
     kit.potted(x, F, z, 0.8);
   }
   props.push({ kind: "chandelier", pos: [R.x, G + 8.8, R.z], size: [2.3, 5.4], light: false, inside: true });
-  props.push({ kind: "student", pos: [R.x + 1.5, F, R.z + 3.4], yaw: 2, scale: 1.2 }, { kind: "student", pos: [R.x - 3.3, F, R.z - 2.6], yaw: 1, scale: 0.8 });
 
   // ---- The gallery: beds under the windows ----
   for (const side of [4, 6, 8, 10, 12, 14]) {
@@ -206,7 +205,5 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
     kit.potted(ux, F, uz, 0.7);
   }
 
-  // The lady who used to live here still comes to look at the door.
-  props.push({ kind: "npc", talk: "odette", pos: [BRIDGE.x, L3, -90.6], yaw: 0, scale: 0.9 });
   return { labels };
 }

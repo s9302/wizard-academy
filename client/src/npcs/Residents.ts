@@ -1,0 +1,239 @@
+// The people who live in the castle. Where each of them should be right now
+// comes from their timetable (routines.ts); this puts them there and brings
+// them to life: they look up when you come near, stop when you talk to them
+// or stand in their way (and hurry a little afterwards, to catch up), and step
+// aside for each other.
+
+import * as THREE from "three";
+import type { Level } from "../../../shared/src/levels/types.ts";
+import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
+import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar, setAvatarBroom } from "../Avatar.ts";
+import { isHidden } from "../graphics/occlusion.ts";
+import type { Ground, Moves } from "../motion/avatarMotion.ts";
+import { clamp, easing, wrap } from "../motion/ease.ts";
+import { TIMETABLES } from "./castleLife.ts";
+import { CASTLE_WAYS } from "./castleWays.ts";
+import type { Speaker } from "./Npcs.ts";
+import { makeRoutines, type Routine, type Where, whereIs } from "./routines.ts";
+
+const FEET = 0.905;
+const DRAW_RANGE = 80;
+const ANIMATE_RANGE = 55;
+const NOTICE = 5;
+const NAME_RANGE = 8; // students' names, or a full hall would be all labels
+const PATIENCE = 2500; // ms they wait for you to get out of the way
+
+type Resident = Speaker & {
+  who: Npc;
+  routine: Routine;
+  is: Where;
+  tag: THREE.Object3D | null;
+  tagRange: number;
+  size: number;
+  behind: number; // ms late, from talking to you
+  blocked: number; // ms you've been in the way
+  aside: number; // m to the right, to let somebody by
+  company: boolean; // someone to talk to
+  before: THREE.Vector3;
+  turning: number;
+  glance: number;
+  aloft: boolean;
+  skipped: number;
+};
+
+// What they call where they're going.
+const PLACES: [string, string][] = [
+  ["hall.", "the Great Hall"],
+  ["high.", "the Great Hall"],
+  ["potions.", "Potions"],
+  ["charms.", "Charms"],
+  ["library.", "the library"],
+  ["greenhouse.", "the greenhouse"],
+  ["pitch.", "the broom pitch"],
+  ["pumpkins", "Hagrid's pumpkin patch"],
+  ["duel.", "a lesson with Professor Moody"],
+  ["lounge.", "the common room upstairs"],
+  ["lookout.", "the east wall, for the view"],
+  ["plaza.", "the plaza"],
+  ["court.", "the courtyard"],
+  ["infirmary", "the infirmary"],
+  ["office.", "the Headmaster's office"],
+  ["champions", "the Hall of Champions"],
+  ["liondor.", "Liondor's tower"],
+  ["ravenhand.", "Ravenhand's tower"],
+  ["simpletonpuff.", "Simpletonpuff's tower"],
+  ["snakerins.", "the dungeons"],
+];
+
+export class Residents {
+  readonly people: Resident[] = [];
+  pinned: number | null = null; // for tests and pictures: always this moment (ms on the clock)
+  private scene: THREE.Object3D;
+  private frame = 0;
+
+  constructor(scene: THREE.Object3D, level: Level) {
+    this.scene = scene;
+    const routines = makeRoutines(level, CASTLE_WAYS);
+    let n = 0;
+    for (const id of Object.keys(TIMETABLES)) {
+      const who = NPCS[id];
+      const routine = routines.get(id)!;
+      const pupil = who.look.outfit === "uniform";
+      const avatar = createAvatar(6000 + n, who.name, who.look, false, { tagColor: pupil ? "#ffffff" : "#ffe58a" });
+      const size = who.size ?? 1;
+      avatar.scale.setScalar(size);
+      if (who.ghost) {
+        hauntAvatar(avatar);
+        fadeAvatar(avatar, 0.42);
+      }
+      const is = whereIs(routine, Date.now());
+      avatar.position.set(is.at[0], is.at[1] + FEET * size, is.at[2]);
+      avatar.rotation.y = is.yaw;
+      scene.add(avatar);
+      const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
+      tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
+      this.people.push({ name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10 });
+    }
+  }
+
+  // What someone has to say: first about what they're doing. (null: not one of us.)
+  says(someone: Speaker): string[] | null {
+    const p = this.people.find((r) => r === someone);
+    if (!p) return null;
+    const { doing, spot } = p.is;
+    const first = p.who.says?.[doing];
+    if (doing === "sleep") return [first ?? "Zzz..."];
+    if (first) return [first, ...p.lines];
+    if (doing === "walk" && !p.who.ghost) {
+      const place = PLACES.find(([start]) => spot.startsWith(start))?.[1];
+      if (place) return [`Can't stop long, I'm on my way to ${place}.`, ...p.lines];
+    }
+    return p.lines;
+  }
+
+  update(now: number, dt: number, player: THREE.Vector3, clock: number, talkingTo: Speaker | null, ground?: Ground): void {
+    const time = this.pinned ?? clock;
+    this.frame++;
+    for (const [i, p] of this.people.entries()) {
+      const a = p.avatar;
+      const mine = talkingTo === p;
+      const near = a.position.distanceTo(player);
+
+      // ---- When they are ----
+      if (mine) p.behind += dt * 1000;
+      else if (p.is.going && !p.who.ghost && !p.is.flying && this.inTheWay(p, player) && p.blocked < PATIENCE) {
+        p.blocked += dt * 1000;
+        p.behind += dt * 1000;
+      } else if (p.behind > 0) {
+        const there = whereIs(p.routine, time);
+        // (Sitting where they'd be sitting anyway: nobody can tell they're late.)
+        if (!p.is.going && !there.going && there.spot === p.is.spot && there.doing === p.is.doing && !there.flying && !p.who.ghost) p.behind = 0;
+        else p.behind = Math.max(0, p.behind - dt * 550);
+      }
+      if (near > 3) p.blocked = 0;
+      const is = (p.is = whereIs(p.routine, time - p.behind));
+
+      // ---- Where ----
+      const right = is.going && !p.who.ghost && near < 40 ? this.stepAside(p) : 0;
+      p.aside += (right - p.aside) * easing(4, dt);
+      let y = is.at[1] + FEET * p.size;
+      if (is.lie) y = is.at[1] + is.lie + 0.17 * p.size;
+      else if (p.who.ghost) y += 0.25 + 0.09 * Math.sin(now * 0.0011 + p.routine.odd);
+      a.position.set(is.at[0] + Math.cos(is.yaw) * p.aside, y, is.at[2] - Math.sin(is.yaw) * p.aside);
+      const vx = (a.position.x - p.before.x) / Math.max(dt, 1e-3);
+      const vy = (a.position.y - p.before.y) / Math.max(dt, 1e-3);
+      const vz = (a.position.z - p.before.z) / Math.max(dt, 1e-3);
+      const jumped = p.before.distanceToSquared(a.position) > 1.5;
+      p.before.copy(a.position);
+
+      a.visible = near < DRAW_RANGE;
+      if (is.flying !== p.aloft) setAvatarBroom(a, (p.aloft = is.flying));
+      if (near > ANIMATE_RANGE) {
+        a.rotation.y = is.yaw;
+        continue;
+      }
+      if (p.tag) {
+        p.tag.visible = near < p.tagRange && !is.lie;
+        p.tag.position.y = (p.who.look.hat === "none" ? 1.3 : 1.72) - (is.sit ? 0.34 : 0); // (over the hat)
+      }
+
+      // ---- Which way they face ----
+      const settled = !is.going && !is.sit && !is.lie && !is.flying;
+      const asleep = is.doing === "sleep";
+      const toYou = Math.atan2(-(player.x - a.position.x), -(player.z - a.position.z));
+      const noticing = !asleep && !is.flying && (mine || near < NOTICE) && Math.abs(player.y - a.position.y) < 2.5;
+      let yaw = is.yaw;
+      if (mine && !is.sit && !is.lie && !asleep) yaw = toYou;
+      else if (settled && noticing) {
+        const away = wrap(toYou - yaw);
+        if (Math.abs(away) > 0.9) yaw = toYou - Math.sign(away) * 0.45;
+      }
+      if (is.lie || jumped) {
+        a.rotation.y = yaw;
+        p.turning = 0;
+      } else {
+        const quick = is.flying ? 2 : 1;
+        p.turning += (clamp(wrap(yaw - a.rotation.y) * 5.5 * quick, -4.5 * quick, 4.5 * quick) - p.turning) * easing(10, dt);
+        a.rotation.y = wrap(a.rotation.y + p.turning * dt);
+      }
+      const look = wrap(toYou - a.rotation.y);
+      const glance = noticing && Math.abs(look) < 1.7 ? clamp(look, -1.1, 1.1) : 0;
+      p.glance += (glance - p.glance) * easing(5, dt);
+
+      // ---- What they do ----
+      // Out of sight they hardly move, and far away not every frame.
+      const every = isHidden(a) ? 10 : near > 34 ? 3 : near > 20 ? 2 : 1;
+      if (++p.skipped < every) continue;
+      p.skipped = 0;
+      if ((this.frame + i) % 60 < every) p.company = this.people.some((o) => o !== p && o.is.doing === is.doing && !o.is.going && o.avatar.position.distanceToSquared(a.position) < 7);
+      const moves: Moves = p.who.ghost ? { vx: 0, vy: 0, vz: 0 } : jumped ? { vx: 0, vy: 0, vz: 0 } : { vx, vy, vz };
+      moves.glance = p.glance;
+      // (Now and then, and not all of them at once.)
+      const beat = Math.floor(now / 5200 + p.routine.odd * 3.7) % 4;
+      const chats = !is.going && ((is.doing === "teach" && beat !== 2) || (p.company && (is.doing === "rest" || is.doing === "eat") && beat === 0));
+      moves.talk = mine ? !asleep : chats;
+      if (is.sit) moves.sit = is.sit;
+      if (is.lie) moves.lie = true;
+      if (asleep) moves.asleep = true;
+      if (is.doing === "eat" && is.sit) moves.busy = "eat";
+      else if (is.doing === "read") moves.busy = "read";
+      else if (is.doing === "learn" && is.sit && beat < 2) moves.busy = beat ? "read" : "work";
+      else if (is.doing === "work" && beat !== 3) moves.busy = "work";
+      if (is.going && !is.flying && ground && near < 18 && Math.abs(vy) > 0.15) moves.floor = ground;
+      animateAvatar(a, now, moves);
+    }
+  }
+
+  // Are you standing right in front of them?
+  private inTheWay(p: Resident, player: THREE.Vector3): boolean {
+    const a = p.avatar.position;
+    const [dx, dz] = [player.x - a.x, player.z - a.z];
+    const d = Math.hypot(dx, dz);
+    if (d > 1.1 || Math.abs(player.y - a.y) > 1.5) return false;
+    return d < 0.3 || (-Math.sin(p.is.yaw) * dx - Math.cos(p.is.yaw) * dz) / d > 0.5;
+  }
+
+  // Someone coming the other way, or standing about: keep right.
+  private stepAside(p: Resident): number {
+    const a = p.avatar.position;
+    const [fx, fz] = [-Math.sin(p.is.yaw), -Math.cos(p.is.yaw)];
+    for (const o of this.people) {
+      if (o === p || o.is.sit || o.is.lie || o.who.ghost) continue;
+      const [dx, dz] = [o.avatar.position.x - a.x, o.avatar.position.z - a.z];
+      if (Math.abs(dx) > 2.4 || Math.abs(dz) > 2.4 || Math.abs(o.avatar.position.y - a.y) > 1.2) continue;
+      const ahead = dx * fx + dz * fz;
+      if (ahead < -0.4 || ahead > 2.4 || Math.abs(dx * fz - dz * fx) > 0.8) continue;
+      if (o.is.going && Math.cos(o.is.yaw - p.is.yaw) > 0.3) continue; // (the same way: they're walking together)
+      return 0.32;
+    }
+    return 0;
+  }
+
+  dispose(): void {
+    for (const p of this.people) {
+      this.scene.remove(p.avatar);
+      disposeAvatar(p.avatar);
+    }
+    this.people.length = 0;
+  }
+}

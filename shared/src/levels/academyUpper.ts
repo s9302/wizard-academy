@@ -168,7 +168,6 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   for (const [x, z] of [[-inner + 1, sz0 - 1], [-WING - 1.2, zMidN + 1.2]]) kit.potted(x, F, z);
   labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a", near: 24 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
-  props.push({ kind: "student", pos: [-WING - 4, F, CR.z + 3], scale: 2 });
 
   // ---- The Potions Classroom (east wing) ----
   const PC = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
@@ -197,7 +196,6 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
   labels.push({ pos: [PC.x, F + 4.2, PC.z], title: "Potions Classroom", color: "#7dff5a", near: 24 });
   lights.push({ pos: [PC.x, F + 4, PC.z], color: "#c8ffb0", intensity: 26, distance: 18 });
-  props.push({ kind: "npc", talk: "vex", pos: [inner - 4.4, F, PC.z - 2.2], yaw: -Math.PI / 2 });
 
   // ---- The upper floor over the Sanctum ----
   floor(-inner, inner, zBack, zMidS);
@@ -302,8 +300,6 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   props.push({ kind: "globe", pos: [-10.2, F, -58.8] });
   props.push({ kind: "chandelier", pos: [-17.4, CEIL, -64.5], size: [1.6, 1.9], light: false, inside: true });
   for (let z = -58; z > zBack; z -= 4.2) beam(LIB.x0, LIB.x1, z - 0.14, z + 0.14, CEIL);
-  props.push({ kind: "npc", talk: "inkwell", pos: [-16.5, F, -58.8], yaw: 0.4 });
-  props.push({ kind: "student", pos: [-13.2, F, -64.5], scale: 1.5 });
   stations.push({ id: "library", kind: "tablet", pos: [-11, F, RS.z + 2.6], label: "A chained book", tablet: "library" });
   lights.push({ pos: [-18.6, F + 4.6, -64.5], color: "#ffd7a0", intensity: 30, distance: 18 });
 

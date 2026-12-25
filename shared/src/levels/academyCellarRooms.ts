@@ -119,8 +119,6 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
     cask(-46.8, z1 - 0.9);
     for (const x of [-70.4, -59.2]) props.push({ kind: "chandelier", pos: [x, top - 0.34, mid], size: [1.3, 1.1], light: false, inside: true });
     for (const x of [-73.2, -62, -56.4]) for (const [z, yaw] of [[z0 + 0.1, S], [z1 - 0.1, N]]) sconce(x, z, yaw, 2.6);
-    props.push({ kind: "npc", talk: "dumpling", pos: [-57.6, F, mid - 0.3], yaw: E });
-    for (const [x, z, r] of [[-75.5, mid + 1.8, 1], [-65, mid + 1.7, 1.1], [-66, mid - 5, 0.8]]) props.push({ kind: "student", name: "Kitchen hand", pos: [x, F, z], yaw: x % 2, scale: r });
     for (const x of [-73, -62.5, -52]) lights.push({ pos: [x, F + 3.7, mid], color: "#ffc07a", intensity: 34, distance: 17 });
     labels.push({ pos: [x1 - 2.2, F + 3.6, mid], title: "The Kitchens", subtitle: "You didn't see this", color: "#ffb36a", near: 7, width: 1.7 });
   }

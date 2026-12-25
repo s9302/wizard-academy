@@ -464,37 +464,9 @@ for (const z of [12, 19, 25, 32]) for (const x of [-2.2, 2.2]) props.push({ kind
 // Hedges lining the arrival path.
 for (const x of [-3, 3]) for (const z of [16, 22, 28]) hedge(x, z - 2, x, z + 2, false);
 
-// ---- People (Phase 16): teachers to talk to, students wandering about ----
-// (Drawn and moved by your own browser only; see client/src/npcs/Npcs.ts.)
-props.push(
-  { kind: "npc", talk: "thistle", pos: [-7.4, 0, 9.4], yaw: 2.4 },
-  { kind: "npc", talk: "rook", pos: [-12.6, 0, 3.6], yaw: -1.9 },
-  { kind: "npc", talk: "quill", pos: [-7.8, 0, -7.4], yaw: 0.9 },
-  { kind: "npc", talk: "bram", pos: [-20.5, 0, 25], yaw: -1.2 },
-  { kind: "npc", talk: "grimble", pos: [-36.6, 0.04, -40], yaw: 0.5 },
-  { kind: "npc", talk: "ned", pos: [-60, 0.04, HALL.z], yaw: Math.PI / 2, scale: 2 },
-  { kind: "npc", talk: "poultice", pos: [48.9, 0.04, -57.8], yaw: -Math.PI / 2 },
-);
-for (const [x, z, r] of [
-  [-48.4, HALL.z - 1.4, 1.2],
-  [-70, HALL.z + 0.8, 1.4],
-  [-37, -52, 1.6],
-  [36.4, -42.6, 2],
-  [47, -33.6, 2],
-  [8, 20, 4],
-  [-9, 22, 4],
-  [12, -6, 4],
-  [-13, -3, 3],
-  [9, -21, 3],
-  [-10, -20, 3],
-  [20, 20, 5],
-  [-15, 10, 3],
-]) {
-  props.push({ kind: "student", pos: [x, 0, z], scale: r });
-}
-
 export const academy: Level = {
   id: "academy",
+  peopled: true,
   name: "The Academy",
   spawn: [0, 1.2, 25],
   spawnSpread: 1.5,
