@@ -101,7 +101,7 @@ export class Pickups {
     const spark = time - this.lastSpark > 0.1;
     if (spark) this.lastSpark = time;
     for (const { group, baseY, color } of this.items.values()) {
-      if (spark) particles.emit({ at: group.position, count: 1, color, color2: "#ffffff", speed: 0.4, up: 0.6, spread: 0.6, life: 1, size: 0.1 });
+      if (spark) particles.emit({ at: group.position, kind: "star", count: 1, color, color2: "#ffffff", speed: 0.4, up: 0.6, spread: 0.6, life: 1, size: 0.17 });
       const bob = Math.sin(time * 2 + i++) * 0.12;
       group.position.y = baseY + bob;
       for (const child of group.children) {

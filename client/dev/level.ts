@@ -18,6 +18,7 @@ import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
 import { addFeatures } from "../src/levels/Features.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
+import { addOutskirts } from "../src/levels/outskirts.ts";
 import { levelParts, type LevelParts } from "../src/levels/parts.ts";
 import { Portals } from "../src/levels/Portals.ts";
 import { addProps } from "../src/levels/Props.ts";
@@ -78,6 +79,7 @@ function build(o: View): void {
   buildLevel(root, { createCollider: () => {} } as never, level, parts, unlocked);
   decor = fancy() ? addDecor(root, level) : null;
   sky = new Sky(root, scene, level.skyStyle ?? "day", fancy());
+  addOutskirts(root, level, sky);
   sun.color.copy(sky.sunColor);
   sun.intensity = sky.preset.sunIntensity;
   sun.castShadow = o.sun ?? true;

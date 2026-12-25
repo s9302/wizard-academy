@@ -832,6 +832,52 @@ plain boxes in `shared/src/levels/`. Colors and patterns (stone, wood, cloth)
 are drawn by the graphics card (`graphics/surface.ts`), so there are almost no
 picture files to download.
 
+### Maps
+
+The arenas, trials and chase maps are still lists of plain boxes, and those are
+what you bump into, stand on and hide behind. Two things turn them into places:
+
+- **Dressing** (`levels/dress.ts`) looks at each box's material (its color) and
+  shape, and draws something fitting in its place. A stone block gets a
+  footing, corner stones, a coping and maybe windows and ivy. A thin wooden one
+  becomes a deck of boards on beams, a cube a stack of crates, a tall one a
+  scaffold. The wall round a map gets battlements, buttresses, torches and
+  banners. Rock is worn round, tilted boxes become ramps with cleats and
+  posts. New maps get all of this without doing anything; a color that isn't
+  recognized goes into `KNOWN` in `graphics/surface.ts` (or `MADE_OF` in
+  `dress.ts`). Nothing may stick out more than a hand's width from its box, or
+  it would look like cover that isn't there.
+- **Scenery** (`levels/outskirts.ts`) is the country past the walls: woods and
+  mountains, desert mesas, a sea with islands, snow, lava fields, a floor of
+  clouds, the lake below the academy. `WHERE` says which map gets which.
+
+`levels/Decor.ts` plants the grass, pebbles and dry tufts near you. To look at
+a map without playing it, run the dev server and open
+`/dev/level.html?level=canyon`.
+
+### Spell effects
+
+Fire, smoke, sparks, ice and magic are drawn by code too:
+
+- **Particles** (`graphics/Particles.ts`) are small pictures, painted once
+  when you arrive (`graphics/effectAtlas.ts`). The game only says how each one
+  starts: where, how fast, what pulls on it. The graphics card works out where
+  it has got to since, so an explosion costs nothing after the moment it goes
+  off, and thousands of particles are drawn in two calls.
+- **Recipes** (`graphics/effects.ts`) stack them in layers. An explosion is a
+  flash, a blast ring, rolling fire, smoke, sparks, stones and a scorch mark,
+  each at its own speed.
+- **Spells in flight** are all drawn in one call (`graphics/Comets.ts`);
+  arrows, knives, thorns and ice are solid (`royale/darts.ts`).
+- **Magic that stays a while** (`graphics/magic.ts`): rune circles, the
+  Tornado, the Null Zone's dome, the storm's wall, barriers. The Black Hole
+  follows each line of sight as gravity bends it, so you see the glowing disc
+  behind it, too.
+
+With the dev server running, open `/dev/effects.html` and call, say,
+`show({ play: ["hit fireball", "field tornado 4 5"] })` in the browser's
+console to see effects frame by frame.
+
 ### What keeps it running smoothly
 
 A browser game is held back by the number of separate things it asks the
@@ -1072,7 +1118,7 @@ client/src/levels/    turns level data into what you see
 client/src/models/    model packs, built by models/
 client/src/      game client (Game.ts is the main loop)
 client/dev/      viewers for models and levels (dev server only)
-models/          Blender scripts for the castle, furniture and plants
+models/          Blender scripts for the castle, furniture, plants and crates
 Caddyfile        static files, /ws proxy, security headers
 ```
 

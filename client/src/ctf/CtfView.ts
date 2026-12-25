@@ -4,7 +4,7 @@
 import * as THREE from "three";
 import type { CtfFlag, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
-import { particles } from "../graphics/Particles.ts";
+import { celebrate } from "../graphics/effects.ts";
 
 const COLORS = ["#ff4a4a", "#4a8cff"];
 const NAMES = ["Red", "Blue"];
@@ -51,7 +51,7 @@ export class CtfView {
     msg.flags.forEach((f, team) => {
       const v = this.flags[team];
       if (f.state === "carried" && v.state.state !== "carried") sound.fx("sting", { rate: 1.3, volume: 0.6 });
-      if (f.state === "home" && v.state.state !== "home") particles.emit({ at: f.p, count: 40, color: COLORS[team], color2: "#ffffff", speed: 3, up: 2, life: 0.9, size: 0.2 });
+      if (f.state === "home" && v.state.state !== "home") celebrate([f.p[0], f.p[1] + 1.2, f.p[2]], COLORS[team], "#ffffff", 1.5);
       v.state = f;
     });
     this.show(msg.score, msg.toWin);

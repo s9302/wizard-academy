@@ -62,7 +62,6 @@ export class View {
 
   private scene: THREE.Object3D;
   private camera: THREE.PerspectiveCamera;
-  private onFov: () => void;
 
   private body: THREE.Group | null = null;
   private facing = 0; // which way your body faces in third person
@@ -93,10 +92,9 @@ export class View {
   private wasAir = false;
   private fallSpeed = 0;
 
-  constructor(scene: THREE.Object3D, camera: THREE.PerspectiveCamera, onFov: () => void) {
+  constructor(scene: THREE.Object3D, camera: THREE.PerspectiveCamera) {
     this.scene = scene;
     this.camera = camera;
-    this.onFov = onFov;
   }
 
   // Your own body, once the server has said who you are.
@@ -259,7 +257,6 @@ export class View {
     if (Math.abs(fov - camera.fov) > 0.02) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
-      this.onFov();
     }
 
     if (this.body) this.moveBody(this.body, dt, s, now, out, gone);

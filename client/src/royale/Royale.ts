@@ -40,8 +40,7 @@ import { Decoys } from "./Decoys.ts";
 import { setAvatarWeapon } from "../Avatar.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
-import { particles } from "../graphics/Particles.ts";
-import { glowMat } from "../bosses/BossView.ts";
+import { blessing, burn, explosion, flash, flurry, freeze, frostNova, holyNova, lightning, rubble, shockwave, soul, sparks, ward, whirl } from "../graphics/effects.ts";
 import { isMonsterId } from "../../../shared/src/monsters.ts";
 import { sound } from "../audio/Sound.ts";
 import type { SynthId } from "../audio/synth.ts";
@@ -251,8 +250,9 @@ export class Royale {
             this.dyingUntil.set(id, now + DEATH_SHOW_MS);
             const at = this.remotes.positionOf(id);
             if (at) {
-              particles.emit({ at, count: 30, color: "#e6d4ff", color2: "#7a4fd0", speed: 1.5, up: 2, spread: 0.4, life: 1.4, size: 0.2, gravity: -1 });
-              setTimeout(() => particles.emit({ at, count: 40, color: "#c58fff", color2: "#ffffff", speed: 0.6, up: 2.5, spread: 0.6, life: 1.6, size: 0.25, gravity: -1.5 }), DEATH_SHOW_MS - 900);
+              flash(at, "#e6d4ff", 0.8, 14, 320);
+              sparks(at, "#ffffff", "#9a6ae0", { count: 18, spread: 0.6, speed: 3.5 });
+              setTimeout(() => soul([at[0], at[1] - 0.6, at[2]]), DEATH_SHOW_MS - 900);
             }
           }
         }
@@ -556,7 +556,7 @@ export class Royale {
   private powerupEffect(mine: boolean, id: number, kind: "haste" | "quadjump" | "fury", ms: number, where: Vec3 | null): void {
     const color = { haste: "#ffe14a", quadjump: "#dff3ff", fury: "#ff3b3b" }[kind];
     sound.fx(kind === "fury" ? "fortify" : "blink", { at: mine ? null : where, rate: kind === "haste" ? 1.5 : 1.1 });
-    if (where) particles.emit({ at: where, count: 35, color, color2: "#ffffff", speed: 3, up: 2, life: 0.7, size: 0.18 });
+    if (where) blessing(where, "#ffffff", color);
     this.glow(id, color, ms);
     if (!mine) return;
     if (kind === "haste") this.boost("haste", ms);
@@ -569,7 +569,7 @@ export class Royale {
   private rocks = new Map<number, number>(); // id -> until (performance.now)
   private rockEffect(mine: boolean, id: number, ms: number, where: Vec3 | null): void {
     sound.play(["mining0", "mining1"], { at: mine ? null : where, rate: 0.7 });
-    if (where) particles.emit({ at: [where[0], where[1] - 0.4, where[2]], count: 30, color: "#a8a3b5", color2: "#6b6577", speed: 2.5, up: 2, life: 0.6, size: 0.22 });
+    if (where) rubble(where);
     if (mine) {
       this.rockUntil = ms > 0 ? performance.now() + ms : 0;
       this.boosts.rock = this.rockUntil;
@@ -594,25 +594,6 @@ export class Royale {
   private dragonUntil = 0;
   private dragons = new Map<number, DragonForm>();
 
-  // A ring blasting outward from a spot, `radius` wide in the end.
-  private ringBurst(from: Vec3, radius: number, color: string, ms = 380, y = -0.6): void {
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.22, 6, 48), glowMat(color, 2.5));
-    ring.rotation.x = Math.PI / 2;
-    ring.position.set(from[0], from[1] + y, from[2]);
-    this.scene.add(ring);
-    const start = performance.now();
-    const grow = () => {
-      const k = (performance.now() - start) / ms;
-      ring.scale.setScalar(0.5 + k * radius);
-      if (k < 1) requestAnimationFrame(grow);
-      else {
-        this.scene.remove(ring);
-        ring.geometry.dispose();
-      }
-    };
-    grow();
-  }
-
   // The level 15/20/25 abilities' effects.
   private legendEffect(mine: boolean, id: number, kind: string, ms: number, at: Vec3 | null, from?: Vec3, to?: Vec3): boolean {
     const where = from ?? at ?? (mine ? null : this.remotes.positionOf(id));
@@ -625,34 +606,25 @@ export class Royale {
           this.hud.callout("Frozen solid!");
         }
         this.chill(id, ms);
-        if (where) particles.emit({ at: where, count: 25, color: "#e6fbff", color2: "#8fe3ff", speed: 1.5, life: 0.8, size: 0.2 });
+        if (where) freeze(where);
         return true;
       case "frostnova":
-        if (where) {
-          this.ringBurst(where, FROSTNOVA.radius, "#bff4ff");
-          particles.emit({ at: where, count: 80, color: "#ffffff", color2: "#8fe3ff", speed: 9, up: 1, life: 0.7, size: 0.25 });
-        }
+        if (where) frostNova(where, FROSTNOVA.radius, this.spells.surface([where[0], where[1] - 0.85, where[2]]));
         sound.fx("frost", { at, rate: 0.6 });
         sound.play("glass", { at });
         return true;
       case "whirlwind":
       case "cyclone":
-        if (where) {
-          this.ringBurst(where, kind === "cyclone" ? CYCLONE.radius : WHIRLWIND.radius, kind === "cyclone" ? "#bff5ff" : "#e6e0cc", 260, -0.2);
-          particles.emit({ at: where, count: 40, color: "#e6e6f0", color2: "#9aa3b8", speed: 6, up: 1.5, life: 0.5, size: 0.2 });
-        }
+        if (where) whirl(where, kind === "cyclone" ? CYCLONE.radius : WHIRLWIND.radius, kind === "cyclone" ? "#bff5ff" : "#e6e0cc", kind === "cyclone");
         sound.fx("heavySwing", { at, rate: 0.8 });
         sound.fx("rumble", { at, volume: 0.5 });
         return true;
       case "holynova":
-        if (where) {
-          this.ringBurst(where, HOLYNOVA.radius, "#ffe9a0", 420);
-          particles.emit({ at: where, count: 70, color: "#fff6c8", color2: "#ffd25a", speed: 6, up: 2, life: 0.8, size: 0.25 });
-        }
+        if (where) holyNova(where, HOLYNOVA.radius);
         sound.fx("levelUp", { at, volume: 0.7 });
         return true;
       case "fists":
-        if (to) particles.emit({ at: to, count: 50, color: "#fff2c8", color2: "#ffb347", speed: 5, up: 0.5, spread: 1.5, life: 0.4, size: 0.18 });
+        if (to) flurry(to);
         sound.play(["punch0", "punch1", "punch2"], { at, rate: 1.4 });
         setTimeout(() => sound.play(["punch0", "punch1", "punch2"], { at, rate: 1.6 }), 90);
         setTimeout(() => sound.play(["punch0", "punch1", "punch2"], { at, rate: 1.5 }), 180);
@@ -669,7 +641,7 @@ export class Royale {
           this.hud.callout("Transcendence!");
         }
         this.glow(id, "#fff2a8", ms);
-        if (where) particles.emit({ at: where, count: 60, color: "#fff6c8", color2: "#bff5ff", speed: 3, up: 3, life: 1, size: 0.2 });
+        if (where) blessing(where, "#fff6d8", "#9fe6ff", { strong: 2 });
         return true;
       case "rock":
         this.rockEffect(mine, id, ms, where);
@@ -682,7 +654,10 @@ export class Royale {
       case "dragon": {
         sound.fx("rumble", { at, rate: 1.3 });
         sound.fx("fireball", { at });
-        if (where) particles.emit({ at: where, count: 90, color: "#ffb347", color2: "#a8241c", speed: 5, up: 2, life: 1, size: 0.35 });
+        if (where) {
+          explosion(where, 1.8, null);
+          burn(where, 1.5);
+        }
         if (mine) {
           this.dragonUntil = performance.now() + ms;
           this.viewmodel.setHidden(true);
@@ -731,7 +706,7 @@ export class Royale {
     } else if (kind === "burn") {
       sound.fx("fireball", { at, volume: 0.6 });
       if (mine) this.hud.callout("Too hot!");
-      if (where) particles.emit({ at: where, count: 25, color: "#ffb347", color2: "#ff3a1a", speed: 3, up: 3, life: 0.6, size: 0.25, gravity: -1 });
+      if (where) burn(where);
     } else if (kind === "windstep") {
       sound.fx("blink", { at, rate: 1.4, volume: 0.6 });
       if (mine && ms > 0) {
@@ -739,54 +714,38 @@ export class Royale {
         this.hud.callout("Windstep!");
       }
       this.glow(id, "#bff5ff", ms);
-      if (where) particles.emit({ at: where, count: 20, color: "#e6fbff", speed: 2.5, up: 0.5, life: 0.5, size: 0.15 });
+      if (where) whirl(where, 0.9, "#cfeeff", true);
     } else if (kind === "glide") {
       sound.fx("blink", { at, rate: 0.7 });
       if (mine) this.hooks.onGlide(ms / 1000);
-      if (where) particles.emit({ at: where, count: 30, color: "#d8d0ff", speed: 3, up: 2, life: 0.7, size: 0.2 });
+      if (where) blessing(where, "#ffffff", "#a99bff", { strong: 0.8 });
     } else if (kind === "shockwave" && from) {
-      // A ring blasting outward.
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(1, 0.25, 6, 40), glowMat("#9fdcff", 2.5));
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(from[0], from[1] - 0.6, from[2]);
-      this.scene.add(ring);
-      const start = performance.now();
-      const grow = () => {
-        const k = (performance.now() - start) / 350;
-        ring.scale.setScalar(1 + k * SHOCKWAVE.radius);
-        (ring.material as THREE.MeshBasicMaterial).opacity = 1 - k;
-        (ring.material as THREE.MeshBasicMaterial).transparent = true;
-        if (k < 1) requestAnimationFrame(grow);
-        else {
-          this.scene.remove(ring);
-          ring.geometry.dispose();
-        }
-      };
-      requestAnimationFrame(grow);
-      particles.emit({ at: from, count: 60, color: "#9fdcff", color2: "#ffffff", speed: 9, life: 0.5, size: 0.25 });
+      flash(from, "#dff4ff", 1.1, 26, 300);
+      shockwave([from[0], from[1] - 0.85, from[2]], SHOCKWAVE.radius, "#f2fbff", "#5ab8ff", 0.38);
+      sparks(from, "#ffffff", "#7accff", { count: 40, speed: 10, up: 1, gravity: 4, life: 0.5 });
       sound.fx("explosion", { at: mine ? null : from, volume: 0.8 });
     } else if (kind === "heal" || kind === "aegis") {
-      // Gold sparkles rising (heal), or a blue flash (a shield).
+      // Green and gold light rising (heal), or a blue shell (a shield).
       const heal = kind === "heal";
-      if (where) particles.emit({ at: where, count: 26, color: heal ? "#fff2a8" : "#7fd8ff", color2: heal ? "#8fff9f" : "#ffffff", speed: 1, up: 2.2, spread: 0.5, life: 0.9, size: 0.18, gravity: -1 });
+      if (where && heal) blessing(where, "#fff6c8", "#5fe07a", { strong: 1.3 });
+      else if (where) ward(where);
       sound.fx(heal ? "levelUp" : "ward", { at, volume: 0.5 });
       if (mine) this.hud.callout(heal ? "Healed!" : "Shielded!");
     } else if (kind === "judgment") {
       sound.fx("sting", { at, rate: 1.4, volume: 0.6 });
+      if (where) lightning([where[0], where[1] + 7, where[2]], [where[0], where[1] + 0.6, where[2]], "#fffbe6", "#ffb52a", 0.16, 0.4, 9, 2);
       if (mine) this.hud.callout("Judged!");
       this.glow(id, "#ffd25a", ms);
     } else if (kind === "chain" && from && to) {
       // A chain from the Knight to whoever they hooked, for a moment.
-      const a = new THREE.Vector3(from[0], from[1] + 0.3, from[2]);
-      const b = new THREE.Vector3(to[0], to[1] + 0.3, to[2]);
-      const len = a.distanceTo(b);
-      const link = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, len, 5), new THREE.MeshLambertMaterial({ color: "#8a8a96" }));
-      link.position.copy(a).add(b).multiplyScalar(0.5);
-      link.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
-      this.scene.add(link);
+      const chain = chainBetween(new THREE.Vector3(from[0], from[1] + 0.3, from[2]), new THREE.Vector3(to[0], to[1] + 0.3, to[2]));
+      this.scene.add(chain);
+      sparks([to[0], to[1] + 0.3, to[2]], "#ffffff", "#ffb35a", { count: 14, speed: 4 });
       setTimeout(() => {
-        this.scene.remove(link);
-        link.geometry.dispose();
+        this.scene.remove(chain);
+        chain.geometry.dispose();
+        chain.material.dispose();
+        chain.dispose();
       }, Math.max(250, ms));
       sound.play("chop", { at: mine ? null : to });
       if (mine) this.hud.callout("Hooked!");
@@ -936,14 +895,31 @@ export class Royale {
 
   dispose(): void {
     window.removeEventListener("keydown", this.onKey);
-    this.spells.clear();
+    this.spells.dispose();
     this.monsters.clear();
-    this.fields.clear();
+    this.fields.dispose();
     this.decoys.clear();
     this.viewmodel.dispose();
     this.hud.dispose();
     this.hooks.onSpeed(1);
   }
+}
+
+// An iron chain, pulled tight: links, each a quarter turn from the last.
+function chainBetween(a: THREE.Vector3, b: THREE.Vector3): THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> {
+  const LINK = 0.13;
+  const n = Math.min(240, Math.max(2, Math.round(a.distanceTo(b) / LINK)));
+  const chain = new THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>(new THREE.TorusGeometry(0.055, 0.016, 6, 12).scale(1, 1.55, 1), new THREE.MeshStandardMaterial({ color: "#8d8f9c", roughness: 0.45, metalness: 0.6 }), n);
+  const along = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
+  const quarter = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI / 2);
+  const m = new THREE.Matrix4();
+  const one = new THREE.Vector3(1, 1, 1);
+  for (let i = 0; i < n; i++) {
+    m.compose(a.clone().lerp(b, (i + 0.5) / n), i % 2 ? along.clone().multiply(quarter) : along, one);
+    chain.setMatrixAt(i, m);
+  }
+  chain.frustumCulled = false;
+  return chain;
 }
 
 // A Wizard in Rock Disguise: a grey boulder like the arenas' own, sitting on

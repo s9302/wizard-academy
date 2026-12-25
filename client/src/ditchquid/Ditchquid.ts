@@ -9,6 +9,8 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import type { RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import { BotControls } from "../BotControls.ts";
+import { type Comet, Comets } from "../graphics/Comets.ts";
+import { celebrate, impact, SPARKS } from "../graphics/effects.ts";
 import { particles } from "../graphics/Particles.ts";
 import { Track } from "../motion/Track.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
@@ -27,6 +29,12 @@ const clockText = (ms: number) => {
   const s = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
+
+// A jinx on its way.
+function jinx(o: Vec3, d: Vec3): Comet {
+  const [core, edge] = SPARKS.hex;
+  return { at: new THREE.Vector3(...o), going: new THREE.Vector3(...d).multiplyScalar(DQ.jinx.speed), gravity: 0, radius: 0.24, tail: 0.14, age: 0, core: new THREE.Color(core), edge: new THREE.Color(edge), stuff: "hex", seed: Math.random() };
+}
 
 function el(tag: string, id: string, parent: HTMLElement, className = ""): HTMLElement {
   const node = document.createElement(tag);
@@ -51,7 +59,8 @@ export class Ditchquid {
   private score: [number, number] = [0, 0];
   private state: RoundState = "waiting";
   private endsAt: number | null = null;
-  private jinxes = new Map<number, { mesh: THREE.Mesh; o: Vec3; d: Vec3; time: number }>();
+  private jinxes = new Map<number, { o: Vec3; d: Vec3; time: number; comet: Comet }>();
+  private comets: Comets;
   private jinxReadyAt = 0;
   private scoreEl: HTMLElement;
   private timerEl: HTMLElement;
@@ -68,6 +77,7 @@ export class Ditchquid {
     this.remotes = remotes;
     this.hooks = hooks;
     this.level = level;
+    this.comets = new Comets(scene);
     this.bots = new BotControls((action) => hooks.send({ t: "bots", action }));
 
     const panel = el("div", "run", hud);
@@ -162,25 +172,17 @@ export class Ditchquid {
         this.bannerEl.style.color = team.color;
         sound.fx(mine ? "levelUp" : "sting", { volume: 0.8 });
         const hoop = this.level.ditchquid?.hoops[msg.hoop];
-        if (hoop) particles.emit({ at: hoop.pos, count: 80, color: team.color, color2: "#ffe58a", speed: 7, up: 3, life: 1.4, size: 0.3 });
+        if (hoop) celebrate(hoop.pos, team.color, "#ffe58a", 4);
         return true;
       }
       case "dqJinxCast": {
-        const mesh = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), new THREE.MeshBasicMaterial({ color: "#c58fff", toneMapped: false }));
-        mesh.position.set(...msg.o);
-        this.scene.add(mesh);
-        this.jinxes.set(msg.id, { mesh, o: msg.o, d: msg.d, time: msg.time });
+        this.jinxes.set(msg.id, { o: msg.o, d: msg.d, time: msg.time, comet: jinx(msg.o, msg.d) });
         sound.fx("blink", { at: msg.by === me ? null : msg.o, rate: 1.6, volume: 0.5 });
         return true;
       }
       case "dqJinxEnd": {
-        const j = this.jinxes.get(msg.id);
-        if (j) {
-          this.scene.remove(j.mesh);
-          j.mesh.geometry.dispose();
-          this.jinxes.delete(msg.id);
-        }
-        particles.emit({ at: msg.p, count: msg.hit ? 30 : 10, color: "#c58fff", color2: "#ffffff", speed: 3, life: 0.6, size: 0.2 });
+        this.jinxes.delete(msg.id);
+        impact("hex", msg.p, null);
         if (msg.hit === me) {
           this.hooks.slow(DQ.jinx.slowMs / 1000, DQ.jinx.slowFactor);
           this.banner("Jinxed! Slowed for a moment", 1500);
@@ -235,11 +237,15 @@ export class Ditchquid {
     (this.ballGlow.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.sin(now / 200) * 0.08;
     if (this.carrier === null && Math.random() < 0.3) particles.emit({ at: [this.ball.position.x, this.ball.position.y, this.ball.position.z], count: 1, color: "#ffb84a", speed: 0.3, life: 0.6, size: 0.12 });
     // Jinx bolts fly straight.
+    this.comets.begin(now / 1000);
     for (const j of this.jinxes.values()) {
       const t = Math.max(0, (this.clock.now() - j.time) / 1000);
       const m = Math.min(DQ.jinx.range, t * DQ.jinx.speed);
-      j.mesh.position.set(j.o[0] + j.d[0] * m, j.o[1] + j.d[1] * m, j.o[2] + j.d[2] * m);
+      j.comet.at.set(j.o[0] + j.d[0] * m, j.o[1] + j.d[1] * m, j.o[2] + j.d[2] * m);
+      j.comet.age = t;
+      this.comets.add(j.comet);
     }
+    this.comets.end();
   }
 
   private showScore(): void {
@@ -273,8 +279,8 @@ export class Ditchquid {
 
   dispose(): void {
     this.scene.remove(this.ball);
-    for (const j of this.jinxes.values()) this.scene.remove(j.mesh);
     this.jinxes.clear();
+    this.comets.dispose();
     for (const node of this.hud) node.remove();
   }
 }

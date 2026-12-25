@@ -72,14 +72,16 @@ export class PostFX {
     this.gtao.blendIntensity = 1;
     // three leaves only points and lines out of the occlusion pass. Signs, name
     // tags and see-through effects aren't solid either: with them in, signs
-    // come out black.
+    // come out black. And things that place their own corners (grass, the far
+    // scenery) would all be drawn in one heap in the middle of the map.
     const pass = this.gtao as unknown as { _overrideVisibility(): void; _visibilityCache: THREE.Object3D[] };
     pass._overrideVisibility = () => {
       scene.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
         const seeThrough = !!m && !Array.isArray(m) && m.transparent && !m.depthWrite;
-        const kind = o as { isPoints?: boolean; isLine?: boolean; isSprite?: boolean };
-        if (o.visible && (kind.isPoints || kind.isLine || kind.isSprite || seeThrough)) {
+        const kind = o as { isPoints?: boolean; isLine?: boolean; isSprite?: boolean; isInstancedMesh?: boolean; geometry?: { isInstancedBufferGeometry?: boolean } };
+        const placesItself = (!!kind.geometry?.isInstancedBufferGeometry && !kind.isInstancedMesh) || o.name === "outskirts";
+        if (o.visible && (kind.isPoints || kind.isLine || kind.isSprite || seeThrough || placesItself)) {
           o.visible = false;
           pass._visibilityCache.push(o);
         }

@@ -1,5 +1,5 @@
-// Small things that cover the ground: grass on lawns and pebbles on sand.
-// Decoration only (no colliders).
+// Small things that cover the ground: grass on lawns, pebbles and dry tufts on
+// sand and rock. Decoration only (no colliders).
 //
 // Game-dev note: a lawn has tens of thousands of blades, so only the ones
 // near you exist. The ground is cut into squares; a square is planted the
@@ -11,13 +11,12 @@
 import * as THREE from "three";
 import { BoxGrid } from "../graphics/boxGrid.ts";
 import { noiseTexture } from "../graphics/noiseTexture.ts";
+import { family } from "../graphics/surface.ts";
 import { withWorldLight } from "../graphics/worldLight.ts";
 import { ultra } from "../quality.ts";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 
-export const GRASS = new Set(["#6fae5c", "#4f7d45", "#6f8f4f", "#7c9a5a"]);
-const SAND = new Set(["#b9a27a"]);
-const SQUARE = 9; // meters
+const GRASS = new Set(["#6fae5c", "#4f7d45", "#6f8f4f", "#7c9a5a", "#5f9e4f"]);
 
 // Is the ground at (x, y, z) a lawn? (For footstep sounds.)
 export function onGrass(level: Level, x: number, y: number, z: number): boolean {
@@ -29,14 +28,17 @@ export function onGrass(level: Level, x: number, y: number, z: number): boolean 
 }
 
 // The top of a flat, unrotated box, if it's big enough to decorate.
-type Top = { box: Box; x0: number; x1: number; z0: number; z1: number; y: number; grass: boolean };
+type Top = { box: Box; x0: number; x1: number; z0: number; z1: number; y: number; lawn: boolean };
 function topOf(box: Box): Top | null {
   if (box.rot || box.gate || box.invisible) return null;
   const [w, h, d] = box.size;
   if (w * d < 6 || Math.min(w, d) < 1.2) return null;
-  const color = box.color.toLowerCase();
-  if (!GRASS.has(color) && !SAND.has(color)) return null;
-  return { box, x0: box.pos[0] - w / 2, x1: box.pos[0] + w / 2, z0: box.pos[2] - d / 2, z1: box.pos[2] + d / 2, y: box.pos[1] + h / 2, grass: GRASS.has(color) };
+  const kind = family(box.color);
+  if (kind !== "grass" && kind !== "sand" && (kind !== "rock" || w * d < 24)) return null;
+  // (Rocks and mounds are worn round at the edge: see dress.ts.)
+  const rim = kind === "rock" ? 0.8 : h >= 0.9 && h < 6 ? 0.35 : 0.1;
+  const [x, z] = [w / 2 - rim, d / 2 - rim];
+  return { box, x0: box.pos[0] - x, x1: box.pos[0] + x, z0: box.pos[2] - z, z1: box.pos[2] + z, y: box.pos[1] + h / 2, lawn: kind === "grass" };
 }
 
 // A tuft: a few curved blades leaning out from one spot, 1 unit tall. `aBend`
@@ -74,15 +76,21 @@ function tuftShape(blades: number): THREE.BufferGeometry {
 }
 
 function pebbleShape(): THREE.BufferGeometry {
-  const g = new THREE.IcosahedronGeometry(1, 1);
-  const p = g.getAttribute("position");
+  const ball = new THREE.IcosahedronGeometry(1, ultra() ? 1 : 0).getAttribute("position");
+  // (The half that's in the ground isn't drawn.)
+  const kept: number[] = [];
+  for (let i = 0; i < ball.count; i += 3) {
+    if (Math.max(ball.getY(i), ball.getY(i + 1), ball.getY(i + 2)) > 0.05) for (let k = i * 3; k < i * 3 + 9; k++) kept.push(ball.array[k]);
+  }
+  const g = new THREE.BufferGeometry();
+  const p = new THREE.Float32BufferAttribute(kept, 3);
+  g.setAttribute("position", p);
   for (let i = 0; i < p.count; i++) {
     // Uneven, but the same for corners in the same place.
     const k = 0.85 + 0.3 * Math.abs(Math.sin(p.getX(i) * 9.1 + p.getY(i) * 5.3 + p.getZ(i) * 7.7));
     p.setXYZ(i, p.getX(i) * k, p.getY(i) * k * 0.6, p.getZ(i) * k);
   }
   g.computeVertexNormals();
-  g.deleteAttribute("uv");
   return g;
 }
 
@@ -92,7 +100,13 @@ export function addDecor(parent: THREE.Object3D, level: Level): Decor {
   const tops = level.boxes.map(topOf).filter((t) => t !== null);
   const grid = new BoxGrid(level.boxes.filter((b) => !b.gate));
   const range = ultra() ? 28 : 19; // how far off grass is drawn
+  const SQUARE = tops.some((t) => t.lawn) ? 9 : 18; // meters (where little grows, a few big ones do)
   const perMeter = ultra() ? 9 : 5; // tufts per square meter
+  // Nothing grows on lava or a void.
+  const pools = (level.pits ?? []).map((p) => ({ x: p.pos[0], y: p.pos[1], z: p.pos[2], w: p.size[0] / 2 + 0.12, d: p.size[1] / 2 + 0.12 }));
+  const inPool = (x: number, y: number, z: number) => pools.some((p) => Math.abs(x - p.x) < p.w && Math.abs(z - p.z) < p.d && Math.abs(y - p.y) < 0.8);
+  // Dry grass stands in patches.
+  const patch = (x: number, z: number) => Math.sin(x * 0.37 + 1.7 * Math.sin(z * 0.23)) + Math.sin(z * 0.41 + 1.3 * Math.sin(x * 0.19 + 2));
   const uniforms = { time: { value: 0 }, uRange: { value: range }, uFeet: { value: new THREE.Vector3() }, uNoise: { value: noiseTexture() } };
 
   const grassMaterial = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
@@ -140,17 +154,20 @@ export function addDecor(parent: THREE.Object3D, level: Level): Decor {
       .replace("#include <normal_fragment_begin>", "vec3 normal = normalize(vNormal);\nvec3 nonPerturbedNormal = normal;\nfloat faceDirection = 1.0;");
   };
   grassMaterial.customProgramCacheKey = () => "grass2";
-  const pebbleMaterial = new THREE.MeshLambertMaterial({ color: "#8e8170" });
+  const pebbleMaterial = new THREE.MeshLambertMaterial();
   pebbleMaterial.onBeforeCompile = (shader) => {
     withWorldLight(shader);
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nattribute vec4 aAt;\nattribute vec4 aLook;")
-      .replace("#include <begin_vertex>", "vec3 transformed = vec3(cos(aAt.w) * position.x + sin(aAt.w) * position.z, position.y, cos(aAt.w) * position.z - sin(aAt.w) * position.x) * aLook.w + aAt.xyz;");
+      .replace("#include <common>", "#include <common>\nattribute vec4 aAt;\nattribute vec4 aLook;\nvarying vec3 vTint;")
+      .replace("#include <begin_vertex>", "vec3 transformed = vec3(cos(aAt.w) * position.x + sin(aAt.w) * position.z, position.y, cos(aAt.w) * position.z - sin(aAt.w) * position.x) * aLook.w + aAt.xyz;\nvTint = aLook.rgb;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vTint;").replace("#include <color_fragment>", "diffuseColor.rgb *= vTint;");
   };
-  pebbleMaterial.customProgramCacheKey = () => "pebbles1";
+  pebbleMaterial.customProgramCacheKey = () => "pebbles2";
 
   const shapes = { grass: tuftShape(ultra() ? 6 : 5), sand: pebbleShape() };
   const c = new THREE.Color();
+  const straw = new THREE.Color("#b89a55");
+  const dust = new THREE.Color("#8e8170");
 
   // Plant one square.
   const plant = (i: number, k: number): THREE.Mesh[] => {
@@ -164,25 +181,29 @@ export function addDecor(parent: THREE.Object3D, level: Level): Decor {
       let low = Infinity;
       let high = -Infinity;
       for (const t of tops) {
-        if (t.grass !== (kind === "grass")) continue;
-        const ax = Math.max(t.x0 + 0.1, x0);
-        const bx = Math.min(t.x1 - 0.1, x0 + SQUARE);
-        const az = Math.max(t.z0 + 0.1, z0);
-        const bz = Math.min(t.z1 - 0.1, z0 + SQUARE);
+        if (t.lawn && kind === "sand") continue;
+        const ax = Math.max(t.x0, x0);
+        const bx = Math.min(t.x1, x0 + SQUARE);
+        const az = Math.max(t.z0, z0);
+        const bz = Math.min(t.z1, z0 + SQUARE);
         if (ax >= bx || az >= bz) continue;
-        const n = Math.round((bx - ax) * (bz - az) * (kind === "grass" ? perMeter : 0.35));
+        const n = Math.round((bx - ax) * (bz - az) * (kind === "sand" ? 0.36 : t.lawn ? perMeter : perMeter * 0.5));
         for (let q = 0; q < n; q++) {
           const x = ax + rand() * (bx - ax);
           const z = az + rand() * (bz - az);
-          if (grid.covered(t.box, x, t.y + 0.06, z, 0.05) || grid.covered(t.box, x, t.y + 0.5, z, 0.05)) continue;
-          if (kind === "grass") {
+          if (kind === "grass" && !t.lawn && patch(x, z) < 0.75 + rand() * 0.9) continue;
+          if (grid.covered(t.box, x, t.y + 0.06, z, 0.05) || grid.covered(t.box, x, t.y + 0.5, z, 0.05) || inPool(x, t.y, z)) continue;
+          if (kind === "sand") {
+            c.set(t.box.color).lerp(dust, 0.3).multiplyScalar((0.62 + rand() * 0.5) * (ultra() ? 0.75 : 1));
+            look.push(c.r, c.g, c.b, 0.03 + rand() ** 2 * 0.12 + rand() ** 12 * 0.16);
+          } else if (t.lawn) {
             c.set(t.box.color).offsetHSL(rand() * 0.03 - 0.015, rand() * 0.08 - 0.02, rand() * 0.05 - 0.02);
-            at.push(x, t.y - 0.02, z, rand() * Math.PI * 2);
             look.push(c.r, c.g, c.b, 0.2 + rand() * rand() * 0.28);
           } else {
-            at.push(x, t.y, z, rand() * Math.PI * 2);
-            look.push(1, 1, 1, 0.03 + rand() * rand() * 0.14);
+            c.set(t.box.color).lerp(straw, 0.75).offsetHSL(rand() * 0.02 - 0.01, 0, rand() * 0.08 - 0.04);
+            look.push(c.r, c.g, c.b, 0.16 + rand() * rand() * 0.3);
           }
+          at.push(x, kind === "sand" ? t.y : t.y - 0.02, z, rand() * Math.PI * 2);
           low = Math.min(low, t.y);
           high = Math.max(high, t.y);
         }
