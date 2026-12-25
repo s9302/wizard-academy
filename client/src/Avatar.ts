@@ -13,10 +13,10 @@ import { HOUSES } from "../../shared/src/houses.ts";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
-import { HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
+import { type Hair, HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
-import { model } from "./graphics/models.ts";
+import { hasModel, model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
 import { Eyes } from "./motion/eyes.ts";
@@ -80,7 +80,10 @@ const HAT_COLORS: Record<Hat, string> = {
 };
 
 // Outfits with something round the neck: long hair goes inside it.
-const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true };
+const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true, winter: true, traveler: true, duelist: true, ranger: true, gravecaller: true };
+const LONG: Partial<Record<Hair, true>> = { long: true, wavy: true, halfup: true, locs: true };
+// Robes and gowns: the trousers under them are of the same cloth.
+const ROBED: Partial<Record<Outfit, true>> = { robe: true, archmage: true, monk: true, druid: true, gown: true, wrap: true, gravecaller: true, stargazer: true };
 const TUCKED = -0.17; // from there down (from the middle of the head)
 
 type V3 = [number, number, number];
@@ -118,7 +121,7 @@ function partsOf(look: Look): FigurePart[] {
   if (hat) parts.push({ model: hat.name, at: HEAD, press: hat.skin && look.outfit === "battlemage" ? overArmor : undefined, cut: hat.skin && COLLARS[look.outfit] ? (v) => v.y < TUCKED : undefined });
   if (look.hair !== "bald") {
     const hood = look.hat === "hood"; // all of it goes inside, and stays there
-    const tucked = !hood && look.hair === "long" && COLLARS[look.outfit];
+    const tucked = !hood && LONG[look.hair] && COLLARS[look.outfit];
     parts.push({ model: `hair_${look.hair}`, on: hood ? "head" : undefined, at: HEAD, press: hat?.extra.press ? pressed(hat.extra.press as number[]) : undefined, cut: tucked ? (v) => v.y < TUCKED : undefined });
   }
   for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD });
@@ -190,8 +193,7 @@ export function setAvatarStatus(group: THREE.Group, status: AvatarStatus): void 
   figure.paint("hat", look?.hat ?? HAT_COLORS[worn.hat] ?? HAT_COLORS.classic);
   figure.paint("main", main);
   figure.paint("dark", shade.copy(main).multiplyScalar(0.45));
-  const own = worn.outfit === "robe" || worn.outfit === "archmage" || worn.outfit === "monk" || worn.outfit === "druid";
-  figure.paint("pants", own ? shade.copy(main).multiplyScalar(0.62) : "#4a4252");
+  figure.paint("pants", ROBED[worn.outfit] ? shade.copy(main).multiplyScalar(0.62) : "#4a4252");
 }
 const shade = new THREE.Color();
 
@@ -223,6 +225,9 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
 // colors and the weapon in hand.
 export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): void {
   const look = { ...DEFAULT_LOOK, ...rawLook };
+  // (Something newer than this page: it was open during an update.)
+  if (!hasModel(`outfit_${look.outfit}`)) look.outfit = DEFAULT_LOOK.outfit;
+  if (look.hair !== "bald" && !hasModel(`hair_${look.hair}`)) look.hair = DEFAULT_LOOK.hair;
   const parts = group.userData.parts as AvatarParts;
   const oldWeapon = group.userData.weapon as WeaponId | null | undefined;
   // Throw away the old body (the hands go with it).

@@ -1,5 +1,6 @@
-# The nine outfits, sewn from the same few parts: a top, sleeves, a skirt or
+# Outfits, sewn from the same few parts: a top, sleeves, a skirt or
 # robe, trousers, boots, belts and trims. See body.py for how they bend.
+# (More of them, made with what's here: wardrobe.py.)
 
 import math
 
@@ -197,11 +198,12 @@ def sorted_faces(bm, cols, kind):
     return out
 
 
-def skirt(p, mat, length, flare, folds=0.024, seed=0.0, hem=None, hem_wide=0.05, n=64, rows=12, inside=SHADE, panel=None):
+def skirt(p, mat, length, flare, folds=0.024, seed=0.0, hem=None, hem_wide=0.05, n=64, rows=12, inside=SHADE, panel=None, split_=False, deep=0.011):
     """From the waist down. Its cloth is moved by the game (skirt.ts). panel:
     (half its share of the way round, its edge's, its material, its edge's): a
     strip down the front. Trims are part of the cloth, not laid on it: however
-    it folds, nothing can come through them."""
+    it folds, nothing can come through them. split_: no panel, but a gap there.
+    deep: how far its lining keeps from the cloth."""
     top_y = HIP.y + 0.05
     p.extra["skirt"] = [0.05, length, flare]
     at = skirt_at(top_y, length, flare, folds, seed)
@@ -226,15 +228,22 @@ def skirt(p, mat, length, flare, folds=0.024, seed=0.0, hem=None, hem_wide=0.05,
         off = abs((us[i] + us[(i + 1) % cols] + (1 if i == cols - 1 else 0)) / 2 - 0.5)
         return mat if not panel or off > half + edge else panel_mat if off < half else edge_mat
 
-    for m, part in sorted_faces(fix_out(grid(cols, len(vs) - 1, lay)), cols, kind).items():
+    gap = panel[0] if split_ else 0
+    for m, part in sorted_faces(fix_out(grid(cols, len(vs) - 1, lay)), cols, lambda i, j: None if gap and abs((us[i] + us[(i + 1) % cols] + (1 if i == cols - 1 else 0)) / 2 - 0.5) < gap else kind(i, j)).items():
+        if m is None:
+            part.free()
+            continue
         p.add(weigh(part, "skirt", 0), m)
     inner = skirt_at(top_y, length, flare, 0.0, seed)
 
     def within(u, v):
         q = inner(u, 0.03 / length + v * (0.995 - 0.03 / length))
-        return q - Vector((math.sin(u * TAU), 0, math.cos(u * TAU))) * 0.011
+        return q - Vector((math.sin(u * TAU), 0, math.cos(u * TAU))) * deep
 
-    p.add(weigh(fix_out(grid(28, 6, within), inward=True), "skirt", 0), inside)
+    lined = fix_out(grid(28, 6, within), inward=True)
+    if gap:
+        bmesh.ops.delete(lined, geom=[f for f in lined.faces if (c := f.calc_center_median()).z < 0 and abs(math.atan2(c.x, -c.z)) < gap * TAU], context="FACES")
+    p.add(weigh(lined, "skirt", 0), inside)
     return at
 
 
@@ -759,17 +768,8 @@ def fix_cape(bm, inside=False):
     return bm
 
 
-def scholar():
-    p = outfit("scholar", 5800)
-    shirt = "#e9e2d2:cloth"
-    under = top(0.010, seed=4.0, loose=0.8)
-    s0 = Surface(under)
-    neck, cloth, _ = cut(under, vee(0.480, 0.042, 9))
-    p.add(neck, SKIN)
-    p.add(split(cloth, lambda c: c.y > 0.20)[0], shirt)
-    neck_hole(p, mat="#cfc8b8:cloth")
-
-    # A folded collar, its points in front.
+def shirt_collar(p, s0, shirt):
+    """A folded collar, its points in front."""
     for sx in (1, -1):
 
         def fold(u, v, off=0.0):
@@ -795,6 +795,19 @@ def scholar():
         p.add(weigh(bm, "spine", 1), shirt)
         edge = [(fold(0, v / 8), Vector((0, 0.2, -1)).normalized()) for v in range(3, 9)] + [(fold(u / 16, 1.0), Vector((math.sin(lerp(math.pi, 0, u / 16) * sx), 0.3, math.cos(lerp(math.pi, 0, u / 16) * sx))).normalized()) for u in range(1, 17)]
         p.add(weigh(ribbon(edge, 0.005, 0.0022), "spine", 1), shirt)
+
+
+def scholar():
+    p = outfit("scholar", 5800)
+    shirt = "#e9e2d2:cloth"
+    under = top(0.010, seed=4.0, loose=0.8)
+    s0 = Surface(under)
+    neck, cloth, _ = cut(under, vee(0.480, 0.042, 9))
+    p.add(neck, SKIN)
+    p.add(split(cloth, lambda c: c.y > 0.20)[0], shirt)
+    neck_hole(p, mat="#cfc8b8:cloth")
+
+    shirt_collar(p, s0, shirt)
 
     # The vest: buttoned, open at the neck, cut out round the arms.
     def body(u, v):

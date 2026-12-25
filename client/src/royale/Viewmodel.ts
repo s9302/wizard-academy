@@ -58,9 +58,11 @@ type Arm = { on: THREE.Object3D; wrist: THREE.Vector3; side: 1 | -1; sleeve: THR
 const UP = new THREE.Vector3(0, 1, 0);
 
 // Your arms, dressed like the rest of you.
-const ARMS: Partial<Record<Look["outfit"], Dress["arm"]>> = { monk: "armBare", rogue: "bracer", battlemage: "bracer", tunic: "bracer" };
+const ARMS: Partial<Record<Look["outfit"], Dress["arm"]>> = { monk: "armBare", rogue: "bracer", ranger: "bracer", traveler: "bracer", gown: "armBare", battlemage: "bracer", tunic: "bracer" };
+// Sleeves that aren't in your robe's color.
+const SLEEVES: Partial<Record<Look["outfit"], string>> = { rogue: "#3b3442", ranger: "#5f6b4a", traveler: "#8a7a62" };
 export function dressFor(id: number, look: Look): Dress {
-  const cloth = look.outfit === "rogue" ? "#3b3442" : `#${robeColor(id, look).getHexString()}`;
+  const cloth = SLEEVES[look.outfit] ?? `#${robeColor(id, look).getHexString()}`;
   return { skin: SKIN_COLORS[look.skin], cloth, trim: "#e8c547", arm: ARMS[look.outfit] ?? "sleeve" };
 }
 

@@ -34,13 +34,16 @@ export const UNLOCKS: Unlock[] = [
   { id: "perk:doubleJump", name: "Double Jump", kind: "perk", requires: { level: 3 }, description: "Press Space again in mid-air." },
   { id: "outfit:rogue", name: "Rogue's leathers", kind: "outfit", requires: { level: 3 }, description: "Dark leather, a hood, and a strap of throwing knives." },
   { id: "robe:emerald", name: "Emerald robe", kind: "robe", requires: { level: 4 }, description: "A green robe." },
+  { id: "outfit:duelist", name: "Duelist's coat", kind: "outfit", requires: { level: 4 }, description: "A long open coat with gold buttons, and lace at the neck and cuffs." },
   { id: "outfit:druid", name: "Druid's leaf mantle", kind: "outfit", requires: { level: 5 }, description: "A robe under a mantle of living leaves, belted with a vine." },
   { id: "perk:dash", name: "Blink Dash", kind: "perk", requires: { level: 5 }, description: "Press Q for a quick burst forward (every 2 s)." },
   { id: "hat:tall", name: "Tall hat", kind: "hat", requires: { level: 6 }, description: "More hat." },
+  { id: "outfit:ranger", name: "Ranger's cowl", kind: "outfit", requires: { level: 6 }, description: "A laced leather jerkin, a cowl, and a quiver on the back." },
   { id: "robe:midnight", name: "Midnight robe", kind: "robe", requires: { level: 7 }, description: "A robe the color of the night sky." },
   { id: "outfit:monk", name: "Monk's wraps", kind: "outfit", requires: { level: 7 }, description: "Bare-chested, all muscle: a sash, loose trousers and hand wraps." },
   { id: "outfit:battlemage", name: "Battlemage armor", kind: "outfit", requires: { level: 8 }, description: "Plate shoulders and a belted coat." },
   { id: "robe:gold", name: "Gold robe", kind: "robe", requires: { level: 10 }, description: "For the truly dedicated." },
+  { id: "outfit:stargazer", name: "Stargazer's regalia", kind: "outfit", requires: { level: 12 }, description: "A robe sewn with stars and moons, and a golden ring behind the shoulders." },
   // Extra E/R abilities, one at a time (pick them in the arena's Esc panel).
   ...Object.entries(CLASS_ABILITY_POOL).flatMap(([cls, pool]) =>
     pool.slice(2).map((id): Unlock => ({
@@ -64,6 +67,7 @@ export const UNLOCKS: Unlock[] = [
   { id: "outfit:archmage", name: "Archmage regalia", kind: "outfit", requires: { chapter: 4 }, description: "A high collar and a long mantle." },
   { id: "area:trial6", name: "Trial VI", kind: "area", requires: { chapter: 5 }, description: "The portal to the Eye of the Storm." },
   { id: "robe:ember", name: "Ember robe", kind: "robe", requires: { chapter: 5 }, description: "Still warm from the hollow." },
+  { id: "outfit:gravecaller", name: "Gravecaller's rags", kind: "outfit", requires: { chapter: 5 }, description: "Tattered cloth, ribs and horns of bone, and small green lights." },
   { id: "hat:storm", name: "Stormcaller's hat", kind: "hat", requires: { chapter: 6 }, description: "It crackles." },
   { id: "hat:tyrant", name: "Tyrant's crown", kind: "hat", requires: { chapter: 7 }, description: "Taken off the Storm Tyrant." },
   { id: "area:trial7", name: "Trial VII", kind: "area", requires: { chapter: 6 }, description: "The portal to the Tyrant's Crown." },
