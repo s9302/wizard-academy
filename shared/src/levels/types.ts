@@ -7,6 +7,7 @@ import type { HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import type { BossKind } from "../bosses.ts";
 import type { Vigil } from "./vigil.ts";
+import type { Willow } from "./willow.ts";
 
 export type Box = {
   pos: Vec3; // center
@@ -271,6 +272,7 @@ export type Level = {
   pits?: Pit[];
   jumpPads?: JumpPad[];
   movingStairs?: MovingStair[];
+  willow?: Willow; // the tree that hits (willow.ts)
   doors?: Door[];
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;

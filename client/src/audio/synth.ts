@@ -9,7 +9,8 @@
 export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
-  | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither";
+  | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
+  | "branch" | "thump";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -138,6 +139,15 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       for (let i = 0; i < 7; i++) hiss(ctx, out, "bandpass", (420 + 160 * Math.sin(i * 2.1)) * r, 260 * r, 2.2, t + i * 0.17, 0.16, 0.5, 0.05);
       hiss(ctx, out, "lowpass", 180, 90, 1, t, 1.2, 0.7, 0.2);
       return 1.6;
+    case "branch": // a big branch comes down through the air, leaves and all
+      hiss(ctx, out, "bandpass", 260 * r, 1100 * r, 0.8, t, 0.12, 0.6, 0.24);
+      hiss(ctx, out, "highpass", 3000, 5200, 0.5, t, 0.2, 0.12, 0.2);
+      return 0.5;
+    case "thump": // and hits the lawn
+      tone(ctx, out, "sine", 110 * r, 34, t, 0.42, 0.95, 0.004);
+      hiss(ctx, out, "lowpass", 900, 90, 0.8, t, 0.28, 0.9, 0.004);
+      hiss(ctx, out, "highpass", 2600, 4200, 0.5, t + 0.05, 0.5, 0.1, 0.05); // its leaves settle
+      return 0.8;
     case "jump":
       hiss(ctx, out, "bandpass", 700, 1500, 1, t, 0.1, 0.12, 0.02);
       return 0.15;

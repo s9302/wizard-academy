@@ -54,6 +54,7 @@ import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
 import { Lake } from "./levels/Lake.ts";
 import { Serpent } from "./levels/Serpent.ts";
+import { Willow } from "./levels/Willow.ts";
 import { SecretsFound } from "./hub/secrets.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
@@ -98,6 +99,7 @@ const HELP: Record<string, string> = {
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
 const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
+const THUMPED = ["The willow thumps you.", "Thump! The willow doesn't like visitors.", "The willow sends you off its lawn."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
 const GRASS_STEPS = ["stepGrass0", "stepGrass1", "stepGrass2", "stepGrass3"] as const;
@@ -139,8 +141,10 @@ export class Game {
   private crowd: Crowd;
   private decor: Decor | null = null;
   private features: Features | null = null;
-  // The academy's: flights of stairs that swing round, doors with a secret.
+  // The academy's: flights of stairs that swing round, doors with a secret,
+  // a tree that hits.
   private stairs: MovingStairs | null = null;
+  private willow: Willow | null = null;
   private doors: Doors | null = null;
   private serpent: Serpent | null = null; // the one over Snakerins' door,
   private lake: Lake | null = null; // and what's outside their windows
@@ -401,6 +405,7 @@ export class Game {
     this.serpent = level.vigil ? this.wakeSerpent(new Serpent(level.vigil, moving.serpent)) : null;
     this.lake = level.lake ? new Lake(level.lake) : null;
     if (this.lake) this.levelRoot.add(this.lake.root, this.lake.light);
+    this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
     // Everything's been added: turn it into meshes, and work out its light.
@@ -415,6 +420,8 @@ export class Game {
       });
     }
     for (const it of [this.serpent, this.lake]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
+    const whips = this.willow?.mesh;
+    if (whips) this.occlusion.watch(this.willow!.box, (on) => hideMeshes(whips, on));
     parts.glow.build(this.levelRoot);
     parts.clear.build(this.levelRoot, this.sky.sunDirection, this.sky.horizon);
     parts.flames.build(this.levelRoot);
@@ -726,6 +733,9 @@ export class Game {
         this.serpent?.hear(msg, this.clock.now());
         if (msg.by === this.myId) this.addFeed(msg.until ? "The stone serpent has noticed you. Don't move." : FLINCHED[Math.floor(Math.random() * FLINCHED.length)]);
         break;
+      case "whip":
+        this.willow?.strike(msg, this.clock.now());
+        break;
       case "riddle":
         this.hubPanel?.riddle(msg, (answer) => this.net.send({ t: "useDoor", id: msg.id, answer }));
         sound.play(msg.wrong ? "bell" : "bookOpen", { volume: msg.wrong ? 0.35 : 0.7 });
@@ -923,6 +933,29 @@ export class Game {
       else sound.fx("hiss", { at, volume: 1, rate: 0.9 });
     };
     return s;
+  }
+
+  // What the Thumping Willow sounds like, what it stirs up, and what it does to you.
+  private plantWillow(w: Willow): Willow {
+    w.onRear = (at) => sound.play("wood0", { at, volume: 0.9, rate: 0.42 });
+    w.onSwing = (at) => sound.fx("branch", { at, volume: 1 });
+    w.onThump = (at, ground) => {
+      sound.fx("thump", { at, volume: 1 });
+      const leaves = { kind: "leaf", color: "#6f8f3a", color2: "#a8ad4c", solid: 1, lit: 1, gravity: 2.2, drag: 1.4, wander: 1.2, swirl: 1.5, spin: 3, size: 0.13, life: 2.4 } as const;
+      particles.emit({ ...leaves, at: [at[0], at[1] + 0.8, at[2]], count: 26, spread: 1.1, speed: 2.6, up: 2.4 });
+      if (!ground) return;
+      const y = at[1] + 0.25;
+      particles.emit({ at: [at[0], y, at[2]], kind: "smoke", count: 22, color: "#8d7a5c", color2: "#5f5a3c", solid: 1, lit: 1, alpha: 0.5, ring: 0.8, out: 4.2, up: 0.7, gravity: 0.3, drag: 3, size: 0.55, grow: 2.6, spin: 0.6, life: 1.1 });
+      particles.emit({ at: [at[0], y, at[2]], kind: "leaf", count: 16, color: "#4a3a26", color2: "#2f4a1e", solid: 1, lit: 1, ring: 0.7, out: 2.6, up: 4.2, gravity: 12, size: 0.12, spin: 6, life: 0.8 }); // turf
+    };
+    w.onHit = ([x, z]) => {
+      const rode = this.player.broom;
+      if (rode) this.player.setBroom(false);
+      this.player.knock(x * 9.5, 6.4, z * 9.5, 0.5);
+      sound.play("punchHeavy0", { volume: 0.9, rate: 0.8 });
+      this.addFeed(rode ? "The willow swats you off your broom." : THUMPED[Math.floor(Math.random() * THUMPED.length)]);
+    };
+    return w;
   }
 
   // Somewhere you're not supposed to know about? It goes on your map.
@@ -1313,6 +1346,7 @@ export class Game {
     this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
     this.serpent?.update(this.clock.now(), dt, this.doors?.isOpen(this.serpent.def.door) ?? false);
     this.lake?.update(this.clock.now());
+    this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false);
     this.lookForSecrets();
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();

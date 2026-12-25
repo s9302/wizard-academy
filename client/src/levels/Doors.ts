@@ -53,6 +53,11 @@ export class Doors {
     return (this.doors.find((x) => x.def.id === id)?.open ?? 0) > LETS_THROUGH;
   }
 
+  // Has someone just got it open? (It may still be on its way.)
+  isCalled(id: string, now: number): boolean {
+    return (this.doors.find((x) => x.def.id === id)?.until ?? 0) > now || this.isOpen(id);
+  }
+
   // The door you could use from here, and from which side.
   near(p: Vec3): { door: Door; side: "front" | "back" } | null {
     for (const d of this.doors) {

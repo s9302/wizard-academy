@@ -810,8 +810,12 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 - **The Owlery**, in the tower Snakerins used to have.
 - **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
-- **The grounds**: a willow, a groundskeeper's hut, a greenhouse, a wood with
-  a ring of standing stones, and a broom pitch.
+- **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
+  standing stones, a broom pitch, and on the west lawn the **Thumping Willow**.
+  Come within ten meters and it swings at you: the branch rears up, comes down
+  about a second later where you're heading, and throws you off its lawn (or
+  off your broom). Keep changing direction, or run for the knot on its trunk:
+  press that, and it holds still for eight seconds.
 
 How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
@@ -826,6 +830,10 @@ How it works:
   (`client/src/levels/Serpent.ts`), so everyone watching sees the same. The
   lake outside the windows is a shallow bowl with shaders that make it look
   endless (`client/src/levels/Lake.ts`).
+- **The willow's blows** come from the server (`rooms/Willow.ts`): which
+  branch, where and when, so everyone sees the same one. The branches move in
+  each player's own game (`levels/Willow.ts`), which also decides if you were
+  hit. It costs you nothing but your dignity.
 - **It's drawn in blocks** (`graphics/staticBatch.ts`), and blocks behind a
   wall are left out (`graphics/occlusion.ts`), so it costs about as much to
   draw as the much smaller castle before it.
@@ -833,6 +841,8 @@ How it works:
 ```sh
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
+node client/scripts/willow-poses.ts  # the willow's branches: they land where they should, and hit who's there
+GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its temper, and the knot that calms it
 ```
 
 ## Admin accounts

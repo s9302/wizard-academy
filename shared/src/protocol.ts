@@ -257,6 +257,9 @@ export type DoorMsg = { t: "door"; id: string; until: number; by?: number };
 // The stone serpent over Snakerins' door looks at someone standing at p, from
 // one moment until another (server clock, ms; levels/vigil.ts). Until 0: they moved.
 export type VigilMsg = { t: "vigil"; by: number; p: Vec3; from: number; until: number };
+// The Thumping Willow strikes: this branch lands there, at that moment (server
+// clock, ms; see levels/willow.ts).
+export type WhipMsg = { t: "whip"; limb: number; to: Vec3; at: number };
 // To one player: the door's riddle. wrong: that's what your answer was. hint: a
 // nudge, after a wrong one.
 export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
@@ -342,5 +345,6 @@ export type ServerMsg =
   | TaskMsg
   | DoorMsg
   | VigilMsg
+  | WhipMsg
   | RiddleMsg
   | XpMsg;
