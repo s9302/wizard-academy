@@ -1,15 +1,15 @@
-// Surface detail for level blocks, drawn by the GPU instead of textures.
+// What the still world is made of, drawn by the graphics card.
 //
-// Every block face gets two extra vertex attributes: where on the face each
-// corner is, in meters (aFace = u, v, width, height), and which pattern to
-// draw (aPattern: bricks, planks, grass...). A few lines of shader code then
-// draw mortar lines, plank gaps, grass speckle and a darker bevel along each
-// face's edges, and bend the lighting along those lines ("bump mapping"), so
-// a flat-colored box reads as a stone wall or a wooden ramp.
+// Every corner of every block and prop carries where it is on its surface in
+// meters (aUv) and what it's made of (aSurf: cut stone, planks, slate...). A
+// few lines of shader code then draw mortar lines, plank gaps, bark or moss
+// there, and bend the light along them ("bump mapping"), so one plain color
+// reads as a stone wall or a wooden door.
 //
-// No image files: the patterns are math on those meter coordinates, so they
-// are the same size on every block and cost no downloads. The other texture
-// set (textures.ts) swaps in real tiling textures, picked per face (aTex).
+// The patterns are math on those meters plus a small noise image
+// (noiseTexture.ts), so they're the same size everywhere and cost no
+// downloads. The other texture set (textures.ts) swaps in real tiling
+// textures, picked per face.
 //
 // Ultra goes further ("pbr"): proper normal, roughness and occlusion maps
 // (detailMaps.ts) on top of the patterns' own relief, and sky reflections.
@@ -17,27 +17,48 @@
 import * as THREE from "three";
 import type { Box } from "../../../shared/src/levels/types.ts";
 import { DETAIL_METERS, detailMaps } from "./detailMaps.ts";
+import { noiseTexture } from "./noiseTexture.ts";
 import type { TexFamily } from "./textureAtlas.ts";
 import { textureLayer, textureUniforms } from "./textures.ts";
+import { quality } from "../quality.ts";
+import { withWorldLight } from "./worldLight.ts";
 
-export const Pattern = { Plain: 0, Grass: 1, Brick: 2, Wood: 3, Sand: 4, Slab: 5, Roof: 6 } as const;
-type PatternId = (typeof Pattern)[keyof typeof Pattern];
+export const Pattern = {
+  Plain: 0, // plaster, porcelain, anything smooth
+  Grass: 1,
+  Brick: 2, // cut stone blocks
+  Wood: 3, // planks
+  Sand: 4,
+  Slab: 5, // floor stones
+  Roof: 6, // slate shingles
+  Grain: 7, // one piece of wood
+  Rock: 8, // rough stone, nobody cut it
+  Metal: 9,
+  Cloth: 10,
+  Leaf: 11,
+  Bark: 12,
+  Foliage: 13, // single leaves and petals, moving in the wind (uv: how much, and its turn)
+} as const;
+export type PatternId = (typeof Pattern)[keyof typeof Pattern];
 
-type Family = "grass" | "wood" | "stone" | "sand" | "roof" | "plain";
+export type Family = "grass" | "wood" | "stone" | "sand" | "rock" | "roof" | "hedge" | "metal" | "plain";
 
 // The levels' palettes, by name; anything else is guessed from its color.
 const KNOWN: Record<string, Family> = {
-  "#6fae5c": "grass", "#4f7d45": "grass", "#6f8f4f": "grass", "#7c9a5a": "grass", "#3f8a4a": "grass",
-  "#a8744f": "wood", "#7a5236": "wood", "#6b4a30": "wood", "#5a3e28": "wood",
-  "#b9a27a": "sand", "#c98f5f": "sand", "#d9c79a": "sand", "#a4573c": "sand", "#7f4330": "sand",
-  "#8d8aa6": "stone", "#6c6889": "stone", "#57536f": "stone", "#a5a2bb": "stone", "#9c9384": "stone",
+  "#6fae5c": "grass", "#6f8f4f": "grass", "#7c9a5a": "grass",
+  "#4f7d45": "hedge", "#3f8a4a": "hedge",
+  "#a8744f": "wood", "#7a5236": "wood", "#6b4a30": "wood", "#5a3e28": "wood", "#4e3322": "wood",
+  "#b9a27a": "sand", "#c98f5f": "sand", "#d9c79a": "sand",
+  "#a4573c": "rock", "#7f4330": "rock",
+  "#8d8aa6": "stone", "#6c6889": "stone", "#57536f": "stone", "#a5a2bb": "stone", "#857f99": "stone", "#9c9384": "stone",
   "#9c8f7a": "stone", "#8f8a7a": "stone", "#9a7b6a": "stone",
   "#3b2a6b": "roof", "#8a6f8f": "roof",
+  "#e8c547": "metal", "#c9ccd8": "metal", "#b0723a": "metal", "#2e2b38": "metal", "#b8923a": "metal",
 };
 
 // Which family a color belongs to: known palette colors, else a guess from
 // its hue, saturation and lightness (as you'd pick them in a paint program).
-function family(color: string): Family {
+export function family(color: string): Family {
   const known = KNOWN[color.toLowerCase()];
   if (known) return known;
   const hsl = { h: 0, s: 0, l: 0 };
@@ -49,10 +70,22 @@ function family(color: string): Family {
   return "plain";
 }
 
-// The pattern for one face of a box. Small things (books, chairs) stay plain.
-function facePattern(box: Box, kind: Family, up: boolean, faceW: number, faceH: number): PatternId {
+// What a prop of this color is made of (no boards or blocks: it's one piece).
+const PROP_PATTERN: Record<Family, PatternId> = {
+  grass: Pattern.Leaf, hedge: Pattern.Leaf, wood: Pattern.Grain, stone: Pattern.Rock, sand: Pattern.Sand, rock: Pattern.Rock, roof: Pattern.Roof, metal: Pattern.Metal, plain: Pattern.Plain,
+};
+export const propPattern = (color: string): PatternId => PROP_PATTERN[family(color)];
+
+// The pattern for one face of a box (turn: 1 = its top, -1 = its underside,
+// 0 = a side). Small things (books, chairs) are one piece of whatever they're
+// made of.
+export type Turn = -1 | 0 | 1;
+export function facePattern(box: Box, kind: Family, turn: Turn, faceW: number, faceH: number): PatternId {
   const small = Math.min(...box.size) < 0.25 && Math.max(...box.size) < 3;
-  if (faceW * faceH < 1.5 || small) return Pattern.Plain;
+  if (kind === "metal") return Pattern.Metal;
+  if (kind === "hedge") return Pattern.Leaf;
+  if (kind === "rock") return Pattern.Rock;
+  if (faceW * faceH < 1.5 || small) return kind === "wood" ? Pattern.Grain : kind === "stone" && !small ? Pattern.Rock : Pattern.Plain;
   switch (kind) {
     case "grass":
       return Pattern.Grass;
@@ -61,9 +94,10 @@ function facePattern(box: Box, kind: Family, up: boolean, faceW: number, faceH: 
     case "sand":
       return Pattern.Sand;
     case "roof":
-      return up ? Pattern.Roof : Pattern.Brick;
+      return turn > 0 ? Pattern.Roof : Pattern.Brick;
     case "stone":
-      return up ? Pattern.Slab : Pattern.Brick;
+      if (turn < 0 && faceW * faceH > 16) return Pattern.Plain; // a plastered ceiling
+      return turn > 0 ? Pattern.Slab : Pattern.Brick;
     default:
       return Pattern.Plain;
   }
@@ -72,19 +106,23 @@ function facePattern(box: Box, kind: Family, up: boolean, faceW: number, faceH: 
 // Which texture a face gets in the OpenGameArt set (null: none, the plain
 // color). Stone and roofs are walls on their sides; very light, unsaturated
 // blocks are marble and very dark ones metal.
-function textureFamily(box: Box, kind: Family, up: boolean, faceW: number, faceH: number): TexFamily | null {
+function textureFamily(box: Box, kind: Family, turn: Turn, faceW: number, faceH: number): TexFamily | null {
   const small = Math.min(...box.size) < 0.25 && Math.max(...box.size) < 3; // books, chairs, sticks
   if (faceW * faceH < 0.3 || small) return null;
+  const up = turn > 0;
   switch (kind) {
     case "grass":
-      return up ? "grass" : "earth";
+    case "hedge":
+      return up || kind === "hedge" ? "grass" : "earth";
     case "wood":
       return "planks";
     case "sand":
+    case "rock":
       return "sand";
     case "roof":
       return up ? "roof" : "wall";
     case "stone":
+      if (turn < 0 && faceW * faceH > 16) return null;
       return up ? "floor" : "wall";
   }
   const hsl = { h: 0, s: 0, l: 0 };
@@ -93,33 +131,15 @@ function textureFamily(box: Box, kind: Family, up: boolean, faceW: number, faceH
   if (hsl.s < 0.3 && hsl.l < 0.3) return "metal";
   return null;
 }
+export const faceTexture = (box: Box, kind: Family, turn: Turn, w: number, h: number, levelId: string): [number, number] =>
+  textureLayer(textureFamily(box, kind, turn, w, h), levelId, box.color);
 
-// Adds aFace and aPattern to a BoxGeometry made for `box` (before it's moved
-// into place). BoxGeometry's faces come in the order +x, -x, +y, -y, +z, -z,
-// four corners each, with uv running 0..1 across every face.
-export function addSurfaceAttributes(geometry: THREE.BufferGeometry, box: Box, levelId: string): void {
-  const [w, h, d] = box.size;
-  const uv = geometry.getAttribute("uv");
-  const count = uv.count;
-  const face = new Float32Array(count * 4);
-  const pattern = new Float32Array(count);
-  const tex = new Float32Array(count * 2);
-  const kind = family(box.color);
-  const dims: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  const perFace = count / 6;
-  for (let i = 0; i < count; i++) {
-    const f = Math.floor(i / perFace);
-    const [fw, fh] = dims[f];
-    face.set([uv.getX(i) * fw, uv.getY(i) * fh, fw, fh], i * 4);
-    pattern[i] = facePattern(box, kind, f === 2, fw, fh);
-    tex.set(textureLayer(textureFamily(box, kind, f === 2, fw, fh), levelId, box.color), i * 2);
-  }
-  geometry.setAttribute("aFace", new THREE.BufferAttribute(face, 4));
-  geometry.setAttribute("aPattern", new THREE.BufferAttribute(pattern, 1));
-  geometry.setAttribute("aTex", new THREE.BufferAttribute(tex, 2));
-}
+// The texture for a prop's or model's pattern in the OpenGameArt set.
+const PATTERN_TEXTURE: Partial<Record<PatternId, TexFamily>> = { [Pattern.Brick]: "wall", [Pattern.Wood]: "planks", [Pattern.Slab]: "floor", [Pattern.Roof]: "roof" };
+export const patternTexture = (pattern: PatternId, levelId: string, color: string): [number, number] => textureLayer(PATTERN_TEXTURE[pattern] ?? null, levelId, color);
 
 const NOISE_FUNCTIONS = /* glsl */ `
+uniform sampler2D uNoise; // noiseTexture.ts
 float sHash(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
   p3 += dot(p3, p3.yzx + 33.33);
@@ -128,186 +148,221 @@ float sHash(vec2 p) {
 vec2 sHash2(vec2 p) {
   return vec2(sHash(p), sHash(p + 17.31));
 }
-float sNoise(vec2 p) {
-  vec2 i = floor(p);
-  vec2 f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(sHash(i), sHash(i + vec2(1.0, 0.0)), u.x), mix(sHash(i + vec2(0.0, 1.0)), sHash(i + vec2(1.0, 1.0)), u.x), u.y);
-}
-// Four octaves of noise (0..1), for weathering and patches.
-float sFbm(vec2 p) {
-  float v = 0.0;
-  float a = 0.5;
-  for (int i = 0; i < 4; i++) {
-    v += a * sNoise(p);
-    p = p * 2.03 + 7.1;
-    a *= 0.5;
-  }
-  return v / 0.9375;
-}
 // Distance to the nearest grout line of rows h tall, each row's blocks a
-// different width (w, +-40%) and offset, edges wobbled by noise. Sets cell.
-float sBlocks(vec2 uv, float w, float h, float wobble, out vec2 cell) {
+// different width (w, +-40%) and offset. Sets cell.
+float sBlocks(vec2 uv, float w, float h, out vec2 cell) {
   float row = floor(uv.y / h);
   float rw = w * (0.75 + 0.5 * sHash(vec2(row, 4.0)));
   float x = uv.x / rw + sHash(vec2(row, 9.0));
   cell = vec2(floor(x), row);
-  float bw = rw;
-  vec2 f = vec2(fract(x) * bw, fract(uv.y / h) * h);
-  float d = min(min(f.x, bw - f.x), min(f.y, h - f.y));
-  return d + (sNoise(uv * 9.0) - 0.5) * wobble;
+  vec2 f = vec2(fract(x) * rw, fract(uv.y / h) * h);
+  return min(min(f.x, rw - f.x), min(f.y, h - f.y));
 }
 `;
 
+// Game-dev note: every texture lookup counts, on a weak graphics card most
+// of all. The noise image holds four kinds of noise in its four channels, so
+// each pattern gets by with two or three lookups, using several channels of each.
 const SHADER_FUNCTIONS = /* glsl */ `
-varying vec4 vFace;
-varying float vPattern;
+varying vec2 vSurfUv; // meters along the surface
+varying vec4 vSurf; // pattern, texture layer + 1, meters per tile x 16, openness
 varying float vSurfY; // world height (grime near the ground, moss low on walls)
-varying vec2 vTex; // texture layer (-1: none) and meters per tile
 uniform float uTexOn;
 uniform sampler2DArray uTex;
 float surfHeight = 1.0;
 float surfCracks = 1.0; // how dark cracks are drawn
+float surfWobble = 0.0; // how far mortar lines stray from straight, meters
 
 ${NOISE_FUNCTIONS}
 // How to tint this spot (a color multiplier), and its "height" for the bump
 // (surfHeight). Fine detail fades with distance (detail), so far-off walls
 // don't shimmer.
 vec3 surfaceShade() {
-  vec2 uv = vFace.xy;
-  vec2 size = vFace.zw;
-  int pattern = int(vPattern + 0.5);
-  vec2 e = min(uv, size - uv);
-  float edge = min(e.x, e.y);
+  vec2 uv = vSurfUv;
+  int pattern = int(vSurf.x + 0.5);
   float footprint = length(fwidth(uv));
   float detail = 1.0 - smoothstep(0.03, 0.2, footprint);
-  vec3 tint = vec3(mix(0.8, 1.0, smoothstep(0.0, 0.09, edge))); // a bevel at every block edge
-  float n = sFbm(uv * 1.3);
-  float fine = mix(0.5, sNoise(uv * 23.0), detail);
-  surfHeight = smoothstep(0.0, 0.05, edge);
+  vec3 tint = vec3(1.0);
+  vec4 near = texture(uNoise, uv * 0.0406);
+  float n = near.g; // blotches under a meter across
+  float fine = mix(0.5, near.a, detail); // 10 grains a meter
   // Ground grime: a little darker and browner low down on everything.
   float low = 1.0 - smoothstep(0.0, 1.4, vSurfY);
   vec2 cell;
   if (pattern == 1) {
     // Grass: patches from yellow-green to deep green, blade speckle, bare earth.
-    float meadow = sFbm(uv * 0.35);
-    tint *= mix(vec3(0.82, 0.9, 0.7), vec3(1.08, 1.06, 0.95), meadow);
-    tint *= 0.9 + 0.2 * mix(0.5, sHash(floor(uv * 34.0)), detail);
-    float dirt = smoothstep(0.62, 0.72, sFbm(uv * 0.6 + 11.0));
-    tint = mix(tint, vec3(0.95, 0.78, 0.6), dirt * 0.45);
-    surfHeight = n * 0.6 + fine * 0.4;
+    vec4 far = texture(uNoise, uv * 0.0109);
+    tint *= mix(vec3(0.84, 0.72, 0.56), vec3(1.26, 0.9, 0.8), far.g);
+    float blades = mix(0.5, texture(uNoise, uv * 0.31).a, detail);
+    tint *= 0.82 + 0.36 * blades;
+    float dirt = smoothstep(0.62, 0.76, far.r * 0.45 + n * 0.55);
+    tint = mix(tint, vec3(1.0, 0.76, 0.56), dirt * 0.4);
+    surfHeight = n * 0.6 + blades * 0.4;
   } else if (pattern == 2) {
-    // Cut stone: uneven blocks, chipped edges, rounded bevels, tones per
-    // block, hairline cracks, moss in the mortar near the ground.
-    float d = sBlocks(uv, 1.0, 0.5, 0.025 * detail, cell);
-    float bevel = smoothstep(0.0, 0.07, d);
-    float mortar = 1.0 - smoothstep(0.008, 0.03, d);
+    // Cut stone: uneven blocks, chipped edges, tones per block, hairline
+    // cracks, rain streaks, moss in the mortar near the ground.
+    surfWobble = (near.a - 0.5) * 0.035 * detail;
+    float d = sBlocks(uv, 1.0, 0.5, cell) + surfWobble;
+    float bevel = smoothstep(-footprint * 0.4, 0.06 + footprint, d);
+    float mortar = 1.0 - smoothstep(0.006, 0.026, d);
     float tone = sHash(cell);
-    tint *= mix(vec3(0.92, 0.94, 1.02), vec3(1.06, 1.0, 0.92), tone) * (0.86 + 0.24 * sHash(cell + 3.0));
-    tint *= mix(0.62, 1.0, bevel) * (0.88 + 0.18 * n) * (0.94 + 0.08 * fine);
-    float crack = (1.0 - smoothstep(0.0, 0.02, abs(sNoise(uv * 3.0 + cell * 5.0) - 0.5))) * step(0.72, sHash(cell + 7.0)) * detail;
-    tint *= 1.0 - crack * 0.35 * surfCracks;
-    float moss = mortar * (0.35 + 0.65 * low) * smoothstep(0.45, 0.7, sFbm(uv * 1.7 + 3.0));
-    tint = mix(tint, tint * vec3(0.72, 1.05, 0.62), moss);
-    tint *= 1.0 - low * 0.12 * (1.0 - smoothstep(0.0, 0.5, uv.y));
-    surfHeight = bevel * (0.85 + 0.15 * n) - crack * 0.3;
+    vec4 own = texture(uNoise, uv * 0.069 + cell * 0.31); // each block its own piece
+    float streaks = texture(uNoise, vec2(uv.x * 0.028, uv.y * 0.0037)).g;
+    tint *= mix(vec3(0.9, 0.93, 1.03), vec3(1.08, 1.0, 0.9), tone) * (0.84 + 0.28 * fract(tone * 7.13));
+    tint *= mix(0.6, 1.0, bevel) * (0.8 + 0.34 * mix(n, own.g, 0.5)) * (0.93 + 0.12 * fine) * (0.9 + 0.2 * streaks);
+    float crack = own.b * step(0.74, fract(tone * 3.71)) * detail;
+    tint *= 1.0 - crack * 0.4 * surfCracks;
+    float moss = (0.25 + 0.75 * mortar) * low * smoothstep(0.5, 0.75, n);
+    tint = mix(tint, vec3(0.5, 0.66, 0.36) * (0.8 + 0.4 * own.g), moss * 0.55);
+    surfHeight = bevel * (0.8 + 0.2 * own.g) + (tone - 0.5) * 0.12 - crack * 0.3;
   } else if (pattern == 3) {
     // Planks: staggered boards with end seams, wavy grain and rings, knots,
     // a nail at each board end.
     float bh = 0.26;
     float row = floor(uv.y / bh);
     float fy = fract(uv.y / bh);
-    float len = 1.4 + sHash(vec2(row, 1.0)) * 1.2;
-    float bx = uv.x / len + sHash(vec2(row, 2.0));
+    vec2 rnd = sHash2(vec2(row, 1.0));
+    float len = 1.4 + rnd.x * 1.2;
+    float bx = uv.x / len + rnd.y;
     float fx = fract(bx);
-    float board = floor(bx);
-    float seam = smoothstep(0.0, 0.05, min(fy, 1.0 - fy)) * smoothstep(0.0, 0.01, min(fx, 1.0 - fx) * len);
+    float tone = sHash(vec2(floor(bx), row));
+    float seam = smoothstep(-footprint * 1.5, 0.05 + footprint * 3.0, min(fy, 1.0 - fy)) * smoothstep(-footprint * 0.4, 0.01 + footprint, min(fx, 1.0 - fx) * len);
     vec2 bp = vec2(fx * len, fy * bh);
-    float warp = sNoise(vec2(bp.x * 0.8, board * 3.1 + row)) * 6.0;
-    float grain = sin((bp.y * 90.0 + warp + sin(bp.x * 3.0 + row) * 1.5));
-    float rings = sin(length(vec2(bp.x * 0.15, bp.y * 2.5) - vec2(0.2, 0.15 + sHash(vec2(board, row)) * 0.3)) * 60.0 + warp);
-    tint *= (0.86 + 0.24 * sHash(vec2(board, row))) * mix(0.55, 1.0, seam);
-    tint *= 0.94 + 0.06 * mix(0.0, grain * 0.6 + rings * 0.4, detail);
-    vec2 knotAt = vec2(sHash(vec2(board, row + 5.0)) * len, bh * (0.3 + 0.4 * sHash(vec2(row, board))));
-    float knot = (1.0 - smoothstep(0.02, 0.05, length((bp - knotAt) * vec2(0.6, 1.0)))) * step(0.6, sHash(vec2(board + 2.0, row)));
+    vec4 wood = texture(uNoise, vec2(uv.x * 0.055, uv.y * 1.2) + tone * 5.3);
+    float streak = wood.g;
+    float hair = mix(0.5, wood.a, detail);
+    tint *= (0.8 + 0.3 * tone) * mix(0.42, 1.0, seam) * (0.72 + 0.5 * streak) * (0.9 + 0.2 * hair);
+    vec2 knotAt = vec2(fract(tone * 5.7) * len, bh * (0.3 + 0.4 * fract(tone * 9.1)));
+    float knot = (1.0 - smoothstep(0.02, 0.05, length((bp - knotAt) * vec2(0.6, 1.0)))) * step(0.6, fract(tone * 13.3));
     tint *= 1.0 - knot * 0.45;
     float nail = (1.0 - smoothstep(0.008, 0.014, min(length(bp - vec2(0.06, bh * 0.5)), length(bp - vec2(len - 0.06, bh * 0.5))))) * detail;
-    tint = mix(tint, vec3(0.35, 0.33, 0.32), nail);
-    surfHeight = seam - knot * 0.2 - nail * 0.5;
+    tint = mix(tint, vec3(0.3, 0.28, 0.27), nail);
+    surfHeight = seam * (0.85 + 0.15 * streak) - knot * 0.2 - nail * 0.5;
   } else if (pattern == 4) {
     // Sand / earth: wind ripples, pebbles, darker patches.
-    float ripple = sin(uv.x * 5.5 + uv.y * 1.2 + sFbm(uv * 0.5) * 6.0) * 0.5 + 0.5;
-    tint *= (0.86 + 0.18 * n) * (0.95 + 0.06 * ripple);
-    // Pebbles: a few cells of a jittered grid get a small filled stone at their point.
+    vec4 far = texture(uNoise, uv * 0.0066 + 0.16);
+    float ripple = sin(uv.x * 5.5 + uv.y * 1.2 + far.r * 11.0) * 0.5 + 0.5;
+    tint *= (0.8 + 0.3 * n) * (0.94 + 0.08 * ripple) * (0.86 + 0.24 * far.g) * (0.92 + 0.16 * fine);
+    // Pebbles: some cells of a jittered grid get a small stone.
     vec2 pg = uv * 3.2;
-    vec2 pi = floor(pg);
-    vec2 pid = pi;
-    float pd = 8.0;
-    for (int y = -1; y <= 1; y++) {
-      for (int x = -1; x <= 1; x++) {
-        vec2 o = vec2(float(x), float(y));
-        float d = length(o + sHash2(pi + o) * 0.8 + 0.1 - fract(pg));
-        if (d < pd) {
-          pd = d;
-          pid = pi + o;
-        }
-      }
-    }
-    float pebble = (1.0 - smoothstep(0.1, 0.17, pd * (0.8 + 0.5 * sHash(pid + 5.0)))) * step(0.8, sHash(pid)) * detail;
-    tint *= 1.0 + (sHash(pid + 2.0) - 0.5) * 0.4 * pebble;
-    tint *= 0.95 + 0.1 * mix(0.5, sHash(floor(uv * 45.0)), detail);
+    vec2 pid = floor(pg);
+    vec2 rnd = sHash2(pid);
+    float pd = length(fract(pg) - 0.25 - 0.5 * rnd);
+    float pebble = (1.0 - smoothstep(0.08, 0.15, pd * (0.8 + 0.5 * rnd.y))) * step(0.8, rnd.x) * detail;
+    tint *= 1.0 + (rnd.y - 0.5) * 0.4 * pebble;
     surfHeight = ripple * 0.5 + n * 0.5 + pebble * 0.3;
   } else if (pattern == 5) {
     // Floor slabs: uneven sizes, worn middles, cracks, dirt in the seams.
-    float d = sBlocks(uv + 0.3, 1.6, 1.25, 0.02 * detail, cell);
-    float line = smoothstep(0.012, 0.05, d);
-    float worn = sFbm(uv * 0.8 + cell);
-    tint *= (0.88 + 0.16 * sHash(cell)) * (0.88 + 0.18 * worn) * (0.95 + 0.07 * fine);
-    tint *= mix(vec3(0.62, 0.58, 0.52), vec3(1.0), line);
-    float crack = (1.0 - smoothstep(0.0, 0.018, abs(sNoise(uv * 2.2 + cell * 3.0) - 0.5))) * step(0.65, sHash(cell + 11.0)) * detail;
-    tint *= 1.0 - crack * 0.3 * surfCracks;
-    surfHeight = line * (0.8 + 0.2 * worn) - crack * 0.25;
+    surfWobble = (near.a - 0.5) * 0.024 * detail;
+    float d = sBlocks(uv + 0.3, 1.6, 1.25, cell) + surfWobble;
+    float line = smoothstep(0.01 - footprint * 0.4, 0.045 + footprint, d);
+    float tone = sHash(cell);
+    vec4 own = texture(uNoise, uv * 0.05 + cell * 0.19);
+    tint *= (0.84 + 0.24 * tone) * (0.8 + 0.34 * mix(own.g, n, 0.4)) * (0.94 + 0.1 * fine);
+    tint *= mix(vec3(0.55, 0.5, 0.43), vec3(1.0), line);
+    float crack = own.b * step(0.68, fract(tone * 7.7)) * detail;
+    tint *= 1.0 - crack * 0.35 * surfCracks;
+    surfHeight = line * (0.8 + 0.2 * own.g) + (tone - 0.5) * 0.1 - crack * 0.25;
   } else if (pattern == 6) {
-    // Roof shingles: rows overlapping, rounded bottoms, a shadow under each.
+    // Roof slates: rows overlapping, a shadow under each, weathered unevenly.
     float sh = 0.3;
     float row = floor(uv.y / sh);
-    float x = uv.x / 0.42 + 0.5 * mod(row, 2.0);
+    float x = uv.x / 0.34 + 0.5 * mod(row, 2.0) + (sHash(vec2(row, 3.0)) - 0.5) * 0.2;
     vec2 sc = vec2(floor(x), row);
     vec2 f = vec2(fract(x), fract(uv.y / sh));
-    float roundness = length(vec2((f.x - 0.5) * 1.6, f.y * 1.1));
-    float bottom = smoothstep(0.0, 0.25, f.y);
-    float sides = smoothstep(0.0, 0.06, min(f.x, 1.0 - f.x));
-    tint *= (0.82 + 0.26 * sHash(sc)) * mix(0.55, 1.0, bottom * sides) * (0.9 + 0.12 * n);
-    tint *= 1.0 - 0.15 * smoothstep(0.75, 0.95, roundness) * detail;
-    surfHeight = bottom * sides;
+    float tone = sHash(sc);
+    float lip = 0.05 * (fract(tone * 9.7) - 0.5);
+    float bottom = smoothstep(-footprint * 1.5, 0.16 + footprint * 3.0, f.y + lip);
+    float sides = smoothstep(-footprint * 1.5, 0.07 + footprint * 3.0, min(f.x, 1.0 - f.x));
+    tint *= (0.72 + 0.46 * tone) * mix(0.45, 1.0, bottom * sides) * (0.8 + 0.36 * n);
+    tint *= 1.0 + 0.12 * (1.0 - f.y);
+    float lichen = smoothstep(0.62, 0.8, near.r * 0.5 + n * 0.5);
+    tint = mix(tint, vec3(1.15, 1.2, 0.95), lichen * 0.3);
+    surfHeight = bottom * sides * (1.0 - 0.6 * f.y);
+  } else if (pattern == 7) {
+    // One piece of wood: long wavy streaks and fine hairs.
+    vec4 wood = texture(uNoise, vec2(uv.x * 0.06, uv.y * 1.3) + 0.3);
+    float hair = mix(0.5, wood.a, detail);
+    tint *= (0.7 + 0.55 * wood.g) * (0.88 + 0.24 * hair);
+    surfHeight = wood.g * 0.7 + hair * 0.3;
+  } else if (pattern == 8) {
+    // Rough stone: broad stains, chips, veins, moss where it's low.
+    vec4 far = texture(uNoise, uv * 0.0141 + 0.22);
+    float broad = far.g;
+    float crack = near.b * detail;
+    tint *= (0.68 + 0.36 * broad + 0.3 * n) * (0.9 + 0.18 * fine);
+    tint *= mix(vec3(0.95, 0.97, 1.04), vec3(1.05, 1.0, 0.93), broad);
+    tint *= 1.0 - crack * 0.4 * surfCracks;
+    float moss = low * smoothstep(0.52, 0.75, far.r * 0.4 + n * 0.6);
+    tint = mix(tint, vec3(0.5, 0.66, 0.36), moss * 0.4);
+    surfHeight = broad * 0.5 + n * 0.5 - crack * 0.35;
+  } else if (pattern == 9) {
+    // Metal: faint scratches and tarnish.
+    float scratch = mix(0.5, texture(uNoise, vec2(uv.x * 0.3, uv.y * 4.0)).a, detail);
+    tint *= (0.8 + 0.34 * n) * (0.95 + 0.1 * scratch);
+    surfHeight = n * 0.15;
+  } else if (pattern == 10) {
+    // Cloth: a fine weave, and light wear.
+    float weave = mix(0.5, 0.5 + 0.25 * (sin(uv.x * 420.0) + sin(uv.y * 420.0)), 1.0 - smoothstep(0.002, 0.008, footprint));
+    tint *= (0.86 + 0.24 * n) * (0.9 + 0.2 * weave);
+    surfHeight = n * 0.4 + weave * 0.05;
+  } else if (pattern == 11) {
+    // Leaves: small overlapping clumps, dark between them.
+    surfWobble = (near.r - 0.5) * 1.6;
+    vec2 lg = uv * 7.0 + surfWobble;
+    vec2 li = floor(lg);
+    vec2 rnd = sHash2(li);
+    float ld = length(fract(lg) - 0.3 - 0.4 * rnd) * 1.35;
+    float leaf = 1.0 - smoothstep(0.25, 0.75, ld);
+    tint *= mix(0.5, 1.12, mix(0.6, leaf, detail)) * (0.62 + 0.7 * n) * (0.85 + 0.3 * rnd.x);
+    tint *= mix(vec3(0.85, 1.0, 0.8), vec3(1.12, 1.05, 0.8), rnd.y);
+    surfHeight = leaf * 0.7 + n * 0.6;
+  } else if (pattern == 12) {
+    // Bark: long furrows running up the trunk.
+    float furrow = texture(uNoise, vec2(uv.x * 0.10, uv.y * 0.75)).g;
+    float ridge = smoothstep(0.38, 0.62, furrow);
+    tint *= mix(0.5, 1.12, ridge) * (0.82 + 0.3 * n);
+    tint = mix(tint, vec3(0.55, 0.68, 0.4), low * 0.35 * smoothstep(0.45, 0.7, n));
+    surfHeight = ridge;
+  } else if (pattern == 13) {
+    // A sprig: small leaves on it, a little yellower or bluer than the next.
+    float turn = vSurfY - 100.0;
+    vec2 lg = uv * 9.0 + (near.r - 0.5) * 1.4;
+    vec2 rnd = sHash2(floor(lg));
+    float leaf = 1.0 - smoothstep(0.25, 0.75, length(fract(lg) - 0.3 - 0.4 * rnd) * 1.35);
+    tint = mix(vec3(0.88, 1.0, 0.86), vec3(1.18, 1.05, 0.8), turn);
+    surfHeight = 0.5;
+    return tint * mix(0.62, 1.14, mix(0.68, leaf, detail)) * (0.88 + 0.24 * rnd.x);
   } else {
-    tint *= (0.93 + 0.1 * n) * (0.97 + 0.04 * fine);
+    tint *= (0.9 + 0.18 * n) * (0.96 + 0.06 * fine);
   }
-  tint *= mix(vec3(1.0), vec3(0.9, 0.86, 0.8), low * 0.35);
+  tint *= mix(vec3(1.0), vec3(0.88, 0.84, 0.78), low * 0.4);
   return tint;
 }
 
 // The OpenGameArt set: the face's texture, leaning toward the block's own
 // color (so team colors and each map's palette still show) and as bright as
-// it, with the same edge bevel and ground grime as the patterns.
+// it, with the same ground grime as the patterns.
 vec3 textureShade(vec3 base) {
-  vec3 t = texture(uTex, vec3(vFace.xy / vTex.y, vTex.x)).rgb;
+  vec3 t = texture(uTex, vec3(vSurfUv / (vSurf.z / 16.0), vSurf.y - 1.0)).rgb;
   float m = max(base.r, max(base.g, base.b));
   float lum = dot(base, vec3(0.2126, 0.7152, 0.0722));
   vec3 c = t * mix(vec3(1.0), base / max(m, 0.001), 0.35) * clamp(0.55 + 1.6 * lum, 0.6, 1.25);
-  vec2 e = min(vFace.xy, vFace.zw - vFace.xy);
-  c *= mix(0.85, 1.0, smoothstep(0.0, 0.06, min(e.x, e.y)));
   float low = 1.0 - smoothstep(0.0, 1.4, vSurfY);
   c *= mix(vec3(1.0), vec3(0.9, 0.86, 0.8), low * 0.35);
   surfHeight = dot(t, vec3(0.3333)) * 0.35;
   return c;
 }
 
-// Bend the normal along the pattern (three.js's bump-map math).
+// Bend the normal along the pattern: its height is a few centimeters, so
+// this is the real slope. Too far off to make out the shape, it fades away
+// (neighboring pixels would land on wildly different slopes and sparkle).
 vec3 surfacePerturb(vec3 surfPos, vec3 surfNorm, float faceDirection) {
-  vec2 dHdxy = vec2(dFdx(surfHeight), dFdy(surfHeight)) * 0.7;
-  vec3 sx = normalize(dFdx(surfPos));
-  vec3 sy = normalize(dFdy(surfPos));
+  float keep = 1.0 - smoothstep(0.012, 0.05, length(fwidth(vSurfUv)));
+  if (keep <= 0.0) return surfNorm;
+  vec2 dHdxy = vec2(dFdx(surfHeight), dFdy(surfHeight)) * 0.03 * keep;
+  vec3 sx = dFdx(surfPos);
+  vec3 sy = dFdy(surfPos);
   vec3 r1 = cross(sy, surfNorm);
   vec3 r2 = cross(surfNorm, sx);
   float det = dot(sx, r1) * faceDirection;
@@ -316,54 +371,67 @@ vec3 surfacePerturb(vec3 surfPos, vec3 surfNorm, float faceDirection) {
 }
 `;
 
-// Ultra: relief, roughness and occlusion, worked out in the face's own frame
-// (meters along it), so nothing depends on the screen's pixel grid.
+// Ultra: relief, roughness and occlusion, worked out in the surface's own
+// frame (meters along it), so nothing depends on the screen's pixel grid.
 const PBR_FUNCTIONS = /* glsl */ `
 uniform sampler2DArray uDetail; // detailMaps.ts
 float pbrRough = 1.0;
+float pbrMetal = 0.0;
 float pbrAO = 1.0;
 vec2 pbrSlope = vec2(0.0);
 
-// The patterns' big shapes as a height in meters: mortar, seams, bevels.
-float reliefAt(int pattern, vec2 uv, vec2 size, float detail) {
-  vec2 e = min(uv, size - uv);
-  float h = 0.014 * smoothstep(0.0, 0.05, min(e.x, e.y));
+// The patterns' big shapes as a height in meters: mortar, seams.
+float reliefAt(int pattern, vec2 uv) {
   vec2 cell;
-  if (pattern == 2) {
-    h += 0.024 * smoothstep(0.0, 0.07, sBlocks(uv, 1.0, 0.5, 0.025 * detail, cell));
-  } else if (pattern == 3) {
+  if (pattern == 2) return 0.024 * smoothstep(0.0, 0.07, sBlocks(uv, 1.0, 0.5, cell) + surfWobble);
+  if (pattern == 3) {
     float row = floor(uv.y / 0.26);
     float fy = fract(uv.y / 0.26);
-    float len = 1.4 + sHash(vec2(row, 1.0)) * 1.2;
-    float fx = fract(uv.x / len + sHash(vec2(row, 2.0)));
-    h += 0.01 * smoothstep(0.0, 0.08, min(fy, 1.0 - fy)) * smoothstep(0.0, 0.015, min(fx, 1.0 - fx) * len);
-  } else if (pattern == 5) {
-    h += 0.014 * smoothstep(0.0, 0.05, sBlocks(uv + 0.3, 1.6, 1.25, 0.02 * detail, cell));
-  } else if (pattern == 6) {
-    // Each shingle row lifts toward its lower edge, over the row below.
-    float row = floor(uv.y / 0.3);
-    float fx = fract(uv.x / 0.42 + 0.5 * mod(row, 2.0));
-    float fy = fract(uv.y / 0.3);
-    h += 0.03 * smoothstep(0.0, 0.12, fy) * (1.0 - 0.7 * fy) * smoothstep(0.0, 0.06, min(fx, 1.0 - fx));
+    vec2 rnd = sHash2(vec2(row, 1.0));
+    float len = 1.4 + rnd.x * 1.2;
+    float fx = fract(uv.x / len + rnd.y);
+    return 0.01 * smoothstep(0.0, 0.08, min(fy, 1.0 - fy)) * smoothstep(0.0, 0.015, min(fx, 1.0 - fx) * len);
   }
-  return h;
+  if (pattern == 5) return 0.014 * smoothstep(0.0, 0.05, sBlocks(uv + 0.3, 1.6, 1.25, cell) + surfWobble);
+  if (pattern == 6) {
+    // Each row of slates lifts toward its lower edge, over the row below.
+    float row = floor(uv.y / 0.3);
+    float fx = fract(uv.x / 0.34 + 0.5 * mod(row, 2.0) + (sHash(vec2(row, 3.0)) - 0.5) * 0.2);
+    float fy = fract(uv.y / 0.3);
+    return 0.03 * smoothstep(0.0, 0.1, fy) * (1.0 - 0.7 * fy) * smoothstep(0.0, 0.06, min(fx, 1.0 - fx));
+  }
+  if (pattern == 8) return 0.05 * texture(uNoise, uv * 0.0406).g;
+  if (pattern == 11) {
+    vec2 lg = uv * 7.0 + surfWobble;
+    float ld = length(fract(lg) - 0.3 - 0.4 * sHash2(floor(lg))) * 1.35;
+    return 0.035 * (1.0 - smoothstep(0.25, 0.75, ld)) + 0.05 * texture(uNoise, uv * 0.0406).g;
+  }
+  if (pattern == 12) return 0.03 * smoothstep(0.38, 0.62, texture(uNoise, vec2(uv.x * 0.10, uv.y * 0.75)).g);
+  return 0.0;
 }
 
 // Two sizes of the same maps, the second turned, so the tiling doesn't show.
 void addDetail(int pattern, vec2 uv, float strength) {
-  float layer = float(pattern);
+  // Which of the maps suits it (metal: plaster's, but fainter and shinier).
+  int map = pattern < 7 ? pattern : pattern == 7 || pattern == 12 ? 3 : pattern == 8 ? 2 : pattern == 11 ? 1 : 0;
+  if (pattern == 9 || pattern == 10 || pattern == 13) strength *= 0.3;
+  float layer = float(map);
   vec4 a = texture(uDetail, vec3(uv / ${DETAIL_METERS.toFixed(1)}, layer));
-  bool grained = pattern == 3; // wood grain only runs one way
+  bool grained = map == 3; // wood grain only runs one way
   vec2 turned = grained ? uv : vec2(0.8 * uv.x - 0.6 * uv.y, 0.6 * uv.x + 0.8 * uv.y);
   vec4 b = texture(uDetail, vec3(turned / ${(DETAIL_METERS * 3.7).toFixed(1)}, layer));
   vec2 nb = b.xy * 2.0 - 1.0;
   if (!grained) nb = vec2(0.8 * nb.x + 0.6 * nb.y, -0.6 * nb.x + 0.8 * nb.y);
   pbrSlope += ((a.xy * 2.0 - 1.0) + nb * 0.6) * strength;
   pbrRough = clamp(a.z + (b.z - 0.7) * 0.4, 0.3, 1.0);
+  if (pattern == 9) {
+    pbrRough = 0.3 + 0.3 * texture(uNoise, uv * 0.0406).g;
+    pbrMetal = 0.85;
+  } else if (pattern == 10) pbrRough = 0.95;
   pbrAO *= mix(1.0, a.w * mix(1.0, b.w, 0.5), strength);
 }
 
-// n leaned by pbrSlope, given which way the face's u and v run.
+// n leaned by pbrSlope, given which way the surface's u and v run.
 vec3 leanNormal(vec3 n, vec3 t, vec3 b) {
   return normalize(n + t * pbrSlope.x + b * pbrSlope.y);
 }
@@ -371,37 +439,41 @@ vec3 leanNormal(vec3 n, vec3 t, vec3 b) {
 
 const PBR_LEVEL_FUNCTIONS = /* glsl */ `
 void surfacePbr() {
-  vec2 uv = vFace.xy;
-  int pattern = int(vPattern + 0.5);
+  vec2 uv = vSurfUv;
+  int pattern = int(vSurf.x + 0.5);
   float footprint = length(fwidth(uv));
-  if (uTexOn > 0.5 && vTex.x > -0.5) {
+  if (uTexOn > 0.5 && vSurf.y > 0.5) {
     // The OpenGameArt textures: read brightness as height.
     float px = 1.5 / 256.0;
-    vec2 tuv = uv / vTex.y;
+    float layer = vSurf.y - 1.0;
+    vec2 tuv = uv / (vSurf.z / 16.0);
     vec3 w = vec3(0.3333);
-    float h = dot(texture(uTex, vec3(tuv, vTex.x)).rgb, w);
-    float hu = dot(texture(uTex, vec3(tuv + vec2(px, 0.0), vTex.x)).rgb, w);
-    float hv = dot(texture(uTex, vec3(tuv + vec2(0.0, px), vTex.x)).rgb, w);
+    float h = dot(texture(uTex, vec3(tuv, layer)).rgb, w);
+    float hu = dot(texture(uTex, vec3(tuv + vec2(px, 0.0), layer)).rgb, w);
+    float hv = dot(texture(uTex, vec3(tuv + vec2(0.0, px), layer)).rgb, w);
     addDetail(pattern, uv, 0.35);
     pbrSlope -= clamp(vec2(hu - h, hv - h) * 2.2, -0.6, 0.6);
     pbrAO *= mix(0.7, 1.0, smoothstep(0.0, 0.35, h));
     return;
   }
-  float near = 1.0 - smoothstep(0.03, 0.2, footprint);
   float keep = 1.0 - smoothstep(0.04, 0.3, footprint);
-  float eps = max(0.004, footprint * 0.5);
-  float h = reliefAt(pattern, uv, vFace.zw, near);
-  float hu = reliefAt(pattern, uv + vec2(eps, 0.0), vFace.zw, near);
-  float hv = reliefAt(pattern, uv + vec2(0.0, eps), vFace.zw, near);
-  pbrSlope = -clamp(vec2(hu - h, hv - h) / eps, -1.2, 1.2) * keep;
+  bool shaped = pattern == 2 || pattern == 3 || pattern == 5 || pattern == 6 || pattern == 8 || pattern == 11 || pattern == 12;
+  if (shaped && keep > 0.0) {
+    float eps = max(0.004, footprint * 0.5);
+    float h = reliefAt(pattern, uv);
+    float hu = reliefAt(pattern, uv + vec2(eps, 0.0));
+    float hv = reliefAt(pattern, uv + vec2(0.0, eps));
+    pbrSlope = -clamp(vec2(hu - h, hv - h) / eps, -1.2, 1.2) * keep;
+    // Seams see less of the sky.
+    float deep = pattern == 2 ? 0.024 : pattern == 5 ? 0.014 : pattern == 3 ? 0.01 : 0.03;
+    if (pattern != 6) pbrAO *= mix(1.0, mix(0.5, 1.0, clamp(h / deep, 0.0, 1.0)), keep);
+  }
   addDetail(pattern, uv, 1.0);
-  // Seams see less of the sky; and stones aren't laid perfectly level.
-  float deep = pattern == 2 ? 0.038 : pattern == 5 ? 0.028 : pattern == 3 ? 0.024 : 0.014;
-  if (pattern != 6) pbrAO *= mix(1.0, mix(0.5, 1.0, clamp(h / deep, 0.0, 1.0)), keep);
-  vec2 cell = vec2(0.0);
-  if (pattern == 2) sBlocks(uv, 1.0, 0.5, 0.0, cell);
-  else if (pattern == 5) sBlocks(uv + 0.3, 1.6, 1.25, 0.0, cell);
   if (pattern == 2 || pattern == 5) {
+    // Stones aren't laid perfectly level.
+    vec2 cell = vec2(0.0);
+    if (pattern == 2) sBlocks(uv, 1.0, 0.5, cell);
+    else sBlocks(uv + 0.3, 1.6, 1.25, cell);
     pbrSlope += (sHash2(cell + 21.0) - 0.5) * (pattern == 2 ? 0.14 : 0.05) * keep;
     pbrRough = clamp(pbrRough + (sHash(cell + 31.0) - 0.5) * 0.2, 0.3, 1.0);
   }
@@ -410,26 +482,16 @@ void surfacePbr() {
 vec3 surfacePbrNormal(vec3 n) {
   vec3 px = dFdx(-vViewPosition);
   vec3 py = dFdy(-vViewPosition);
-  vec2 ux = dFdx(vFace.xy);
-  vec2 uy = dFdy(vFace.xy);
+  vec2 ux = dFdx(vSurfUv);
+  vec2 uy = dFdy(vSurfUv);
   float det = ux.x * uy.y - ux.y * uy.x;
   if (abs(det) < 1e-12) return n;
   return leanNormal(n, normalize((px * uy.y - py * ux.y) / det), normalize((py * ux.x - px * uy.x) / det));
 }
 `;
 
-// The parts of three.js's Standard shader the maps feed into. The sky's
-// reflection (scene.environment) is used for shine only: its soft light
-// already comes from the hemisphere light.
-const applyPbr = (fragment: string, compute: string, normal: string) =>
-  fragment
-    .replace("#include <roughnessmap_fragment>", `${compute}\nfloat roughnessFactor = pbrRough;`)
-    .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\nnormal = ${normal};`)
-    .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\niblIrradiance = vec3(0.0);\n#endif")
-    .replace(
-      "#include <aomap_fragment>",
-      "#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= pbrAO;\nreflectedLight.indirectSpecular *= pbrAO * pbrAO;\nreflectedLight.directDiffuse *= mix(1.0, pbrAO, 0.35);",
-    );
+// Seconds, for leaves in the wind.
+export const wind = { value: 0 };
 
 // Teach a Lambert or Standard material to draw the patterns (procedural:
 // false on low quality, where only the OpenGameArt textures are drawn).
@@ -437,59 +499,76 @@ const applyPbr = (fragment: string, compute: string, normal: string) =>
 export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.MeshStandardMaterial>(material: T, relief: "none" | "bump" | "pbr", procedural = true): T {
   const pbr = relief === "pbr";
   material.onBeforeCompile = (shader) => {
+    withWorldLight(shader);
     shader.uniforms.uTexOn = textureUniforms.uTexOn;
     shader.uniforms.uTex = textureUniforms.uTex;
+    shader.uniforms.uNoise = { value: noiseTexture() };
+    shader.uniforms.uWind = wind;
     if (pbr) shader.uniforms.uDetail = { value: detailMaps() };
     shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nattribute vec2 aUv;\nattribute vec4 aSurf;\nvarying vec2 vSurfUv;\nvarying vec4 vSurf;\nvarying float vSurfY;\nuniform float uWind;")
       .replace(
-        "#include <common>",
-        "#include <common>\nattribute vec4 aFace;\nattribute float aPattern;\nattribute vec2 aTex;\nvarying vec4 vFace;\nvarying float vPattern;\nvarying float vSurfY;\nvarying vec2 vTex;",
-      )
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFace = aFace;\nvPattern = aPattern;\nvTex = aTex;\nvSurfY = (modelMatrix * vec4(transformed, 1.0)).y;");
-    shader.fragmentShader = shader.fragmentShader
+        "#include <begin_vertex>",
+        `#include <begin_vertex>
+        vSurfUv = aUv;
+        vSurf = aSurf;
+        vSurfY = (modelMatrix * vec4(transformed, 1.0)).y;
+        if (aSurf.x > 12.5) {
+          vSurfUv = vec2(position.x + position.z * 0.8, position.y + position.z * 0.35);
+          vSurfY = 100.0 + fract(aUv.y * 0.37);
+          // Leaves sway in slow gusts, each a little out of step, and flutter.
+          float slow = sin(uWind * 0.9 + (position.x + position.z) * 0.11) * 0.5 + 0.6;
+          transformed.xz += aUv.x * slow * vec2(0.075, 0.05) * (0.6 + 0.4 * sin(uWind * 1.7 + position.y * 0.6 + position.x * 0.5));
+          transformed += aUv.x * 0.022 * sin(uWind * vec3(4.1, 5.3, 4.7) + aUv.y * vec3(3.0, 7.0, 5.0));
+        }`,
+      );
+    let f = shader.fragmentShader
       .replace("#include <common>", "#include <common>\n" + SHADER_FUNCTIONS + (pbr ? PBR_FUNCTIONS : ""))
       .replace(
         "#include <color_fragment>",
-        `#include <color_fragment>${pbr ? "\nsurfCracks = 0.35;" : ""}\nif (uTexOn > 0.5 && vTex.x > -0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade();" : ""}`,
-      )
-      .replace(
-        "#include <normal_fragment_maps>",
-        relief === "bump" ? "#include <normal_fragment_maps>\nnormal = surfacePerturb(-vViewPosition, normal, faceDirection);" : "#include <normal_fragment_maps>",
+        `#include <color_fragment>${pbr ? "\nsurfCracks = 0.35;" : ""}\nif (uTexOn > 0.5 && vSurf.y > 0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade();" : ""}`,
       );
-    if (pbr) {
-      // After three's own declarations, for vViewPosition.
-      shader.fragmentShader = applyPbr(shader.fragmentShader, "surfacePbr();", "surfacePbrNormal(normal)").replace("void main() {", PBR_LEVEL_FUNCTIONS + "\nvoid main() {");
+    // How open to the sky each corner is (nooks modeled into a shape).
+    let shade = "float open = vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.4);";
+    if (relief === "bump") {
+      f = f.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePerturb(-vViewPosition, normal, faceDirection);");
+      // Metal mirrors what's around it, which High doesn't work out: it gets
+      // the idea of it instead, bright sky over a dark horizon.
+      shade += `
+      if (abs(vSurf.x - 9.0) < 0.5) {
+        vec3 view = normalize(vViewPosition);
+        float up = dot(reflect(-view, normal), viewMatrix[1].xyz);
+        float shine = mix(0.5, 1.35, smoothstep(-0.12, 0.3, up)) + 0.75 * smoothstep(0.55, 0.95, up) + 0.25 * smoothstep(-0.3, -0.9, up);
+        reflectedLight.directDiffuse *= shine;
+        reflectedLight.indirectDiffuse *= shine;
+      }`;
     }
+    if (pbr) {
+      // The parts of three.js's Standard shader the maps feed into. The sky's
+      // reflection (scene.environment) is used for shine only: its soft light
+      // already comes from the hemisphere light.
+      f = f
+        .replace("#include <roughnessmap_fragment>", "surfacePbr();\nfloat roughnessFactor = pbrRough;")
+        .replace("#include <metalnessmap_fragment>", "float metalnessFactor = pbrMetal;")
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePbrNormal(normal);")
+        .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\niblIrradiance = vec3(0.0);\n#endif")
+        .replace("void main() {", PBR_LEVEL_FUNCTIONS + "\nvoid main() {");
+      shade = "float open = pbrAO * vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.indirectSpecular *= open * open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.35);";
+    }
+    shader.fragmentShader = f.replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + shade);
   };
-  material.customProgramCacheKey = () => `surface4-${relief}-${procedural}`;
+  material.customProgramCacheKey = () => `surface10-${relief}-${procedural}`;
   return material;
 }
 
-const FAMILY_PATTERN: Record<Family, PatternId> = { grass: Pattern.Grass, wood: Pattern.Wood, stone: Pattern.Brick, sand: Pattern.Sand, roof: Pattern.Roof, plain: Pattern.Plain };
-
-// The same maps for props (trees, rocks, lamps...), which have no face
-// coordinates: laid on along whichever world axis each facet mostly faces.
-export function withPropDetail(material: THREE.MeshStandardMaterial, color: string): THREE.MeshStandardMaterial {
-  const pattern = FAMILY_PATTERN[family(color)];
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uDetail = { value: detailMaps() };
-    shader.uniforms.uPattern = { value: pattern };
-    shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vPropPos;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvPropPos = (modelMatrix * vec4(transformed, 1.0)).xyz;");
-    shader.fragmentShader = applyPbr(
-      shader.fragmentShader.replace("#include <common>", `#include <common>\n${NOISE_FUNCTIONS}\n${PBR_FUNCTIONS}\nvarying vec3 vPropPos;\nuniform int uPattern;\nvec3 propT;\nvec3 propB;`),
-      /* glsl */ `
-      vec3 facet = abs(cross(dFdx(vPropPos), dFdy(vPropPos)));
-      vec2 propUv;
-      if (facet.y > facet.x && facet.y > facet.z) { propUv = vPropPos.xz; propT = vec3(1.0, 0.0, 0.0); propB = vec3(0.0, 0.0, 1.0); }
-      else if (facet.x > facet.z) { propUv = vPropPos.yz; propT = vec3(0.0, 1.0, 0.0); propB = vec3(0.0, 0.0, 1.0); }
-      else { propUv = vPropPos.yx; propT = vec3(0.0, 1.0, 0.0); propB = vec3(1.0, 0.0, 0.0); }
-      addDetail(uPattern, propUv, 0.8);
-      diffuseColor.rgb *= 0.86 + 0.24 * sFbm(propUv * 2.5);`,
-      "leanNormal(normal, (viewMatrix * vec4(propT, 0.0)).xyz, (viewMatrix * vec4(propB, 0.0)).xyz)",
-    );
-  };
-  material.customProgramCacheKey = () => "prop1";
-  return material;
+// The one material everything still in a level is drawn with.
+export function levelMaterial(): THREE.Material {
+  switch (quality()) {
+    case "ultra":
+      return withSurfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), "pbr");
+    case "high":
+      return withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), "bump");
+    case "low":
+      return withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), "none", false); // the OpenGameArt textures only
+  }
 }

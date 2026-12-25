@@ -1,0 +1,19 @@
+// What a level is drawn from. Whoever builds a piece of the level (blocks,
+// props, ladders...) adds its shapes to these, and Game.ts turns each into a
+// few big meshes at the end.
+
+import type { Object3D, Vector3 } from "three";
+import { Flames } from "../graphics/Flames.ts";
+import { GlowBatch } from "../graphics/glowBatch.ts";
+import { StaticBatch } from "../graphics/staticBatch.ts";
+
+export type LevelParts = {
+  still: StaticBatch; // solid, lit things that never move
+  glow: GlowBatch; // things that shine on their own and never move
+  flames: Flames;
+  // Separate things only drawn when you're within `reach` meters of them (and
+  // no more than `floor` meters above or below).
+  small: { obj: Object3D; pos: Vector3; reach: number; floor?: number }[];
+};
+
+export const levelParts = (levelId: string): LevelParts => ({ still: new StaticBatch(levelId), glow: new GlowBatch(), flames: new Flames(), small: [] });

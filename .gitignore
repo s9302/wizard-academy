@@ -9,3 +9,6 @@ dist/
 *.json.cred
 cloudflared/
 .DS_Store
+client/dev/tmp
+models/.cache
+__pycache__/

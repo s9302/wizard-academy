@@ -1,47 +1,17 @@
-// Turns level data (shared/src/levels) into three.js meshes and matching
-// Rapier colliders. Every piece is a box with a flat color, except magic
-// barriers (gates), which are see-through and left out entirely once the
-// player has the unlock that opens them.
+// Turns level data (shared/src/levels) into shapes to draw and matching
+// Rapier colliders. Every piece is a box with a color; what it looks like
+// (stone, planks, grass) comes from graphics/surface.ts. Magic barriers
+// (gates) are see-through, and left out entirely once the player has the
+// unlock that opens them.
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { requirementText, UNLOCKS } from "../../../shared/src/unlocks.ts";
 import { Sign } from "./Sign.ts";
-import { addSurfaceAttributes, withSurfaceDetail } from "../graphics/surface.ts";
-import { quality } from "../quality.ts";
-import { pick, place } from "../graphics/ogaAssets.ts";
-import { swapLook } from "../graphics/textures.ts";
-
-const WINDOW = "#f2d98a"; // the academy's lit windows (shared/src/levels/academy.ts)
-
-// A stable pseudo-random number for a box (so colors don't change between visits).
-function hash(box: Box): number {
-  const v = Math.sin(box.pos[0] * 12.9898 + box.pos[1] * 78.233 + box.pos[2] * 37.719) * 43758.5453;
-  return v - Math.floor(v);
-}
-
-// Cheap shading per box: a touch darker toward the bottom (like the shadow
-// where things meet the ground) and a slight random tint, so big walls of the
-// same color don't look flat. The box's color is baked into its vertex
-// colors, and the box is moved into place, so that every solid box in the
-// level can be merged into ONE mesh (see buildLevel).
-function shadedBox(box: Box, matrix: THREE.Matrix4, levelId: string): THREE.BufferGeometry {
-  const [w, h, d] = box.size;
-  const geometry = new THREE.BoxGeometry(w, h, d);
-  addSurfaceAttributes(geometry, box, levelId);
-  const base = new THREE.Color(box.color).multiplyScalar(0.95 + hash(box) * 0.1);
-  const pos = geometry.getAttribute("position");
-  const colors = new Float32Array(pos.count * 3);
-  for (let i = 0; i < pos.count; i++) {
-    const k = pos.getY(i) > 0 ? 1 : h > 0.6 ? 0.74 : 0.9;
-    colors.set([base.r * k, base.g * k, base.b * k], i * 3);
-  }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-  geometry.applyMatrix4(matrix);
-  return geometry;
-}
+import { worldLight } from "../graphics/worldLight.ts";
+import type { LevelParts } from "./parts.ts";
+import { plant } from "./plants.ts";
 
 // Where a box sits and how it's turned.
 function boxMatrix(box: Box): THREE.Matrix4 {
@@ -59,13 +29,37 @@ function addCollider(world: RAPIER.World, box: Box): void {
 }
 
 // A magic barrier: see-through, its own mesh.
-function addBarrier(scene: THREE.Object3D, box: Box): void {
+function addBarrier(parent: THREE.Object3D, box: Box): void {
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(...box.size),
-    new THREE.MeshBasicMaterial({ color: box.color, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide }),
+    // forceSinglePass: three.js would otherwise draw see-through two-sided
+    // things twice, and check their shader again both times.
+    new THREE.MeshBasicMaterial({ color: box.color, transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }),
   );
   mesh.applyMatrix4(boxMatrix(box));
-  scene.add(mesh);
+  parent.add(mesh);
+}
+
+// The light a glowing block sheds: one lamp for something small, a row of
+// them for a long pool or strip.
+function shine(box: Box): void {
+  const [w, h, d] = box.size;
+  const sides = [w, h, d].sort((a, b) => b - a);
+  const area = Math.min(9, sides[0] * sides[1]);
+  if (area < 0.06) return;
+  const m = boxMatrix(box);
+  const nx = Math.min(5, Math.ceil(w / 5));
+  const nz = Math.min(5, Math.ceil(d / 5));
+  for (let i = 0; i < nx; i++) {
+    for (let k = 0; k < nz; k++) {
+      worldLight.add({
+        pos: new THREE.Vector3(((i + 0.5) / nx - 0.5) * w, 0, ((k + 0.5) / nz - 0.5) * d).applyMatrix4(m),
+        color: box.color,
+        intensity: 1.1 * (box.glow ?? 1) * Math.sqrt(area),
+        distance: 3.5 + 2.5 * Math.sqrt(area),
+      });
+    }
+  }
 }
 
 const MARKER_IDLE = new THREE.Color("#b48cff");
@@ -111,105 +105,24 @@ export class CheckpointMarkers {
 }
 
 // unlocked: what this player has opened (barriers they've earned are left out).
-export function buildLevel(scene: THREE.Object3D, world: RAPIER.World, level: Level, unlocked = new Set<string>()): CheckpointMarkers {
-  // Game-dev note: drawing each box separately costs one "draw call" each
-  // (twice, with shadows), and a level has hundreds. Merged into one mesh,
-  // the whole level is a single draw call.
-  //
-  // Glowing boxes (windows, crystals, lava) are a second merged mesh, drawn
-  // unlit and extra bright. On High and Ultra, solid boxes get surface
-  // detail (bricks, planks, grass; see graphics/surface.ts); on every
-  // Ultra adds normal, roughness and occlusion maps. On every
-  // quality, the OpenGameArt texture set if it's chosen (graphics/textures.ts).
-  const q = quality();
-  const solid: THREE.BufferGeometry[] = [];
-  const glowing: THREE.BufferGeometry[] = [];
-  const treeParts: THREE.BufferGeometry[] = []; // block trees: swapped for models in the OpenGameArt look
-  const trunks: Box[] = [];
-  const windows: Box[] = []; // lit windows: the OpenGameArt look puts a window frame over them
-  for (const box of level.boxes) {
-    if (box.gate && unlocked.has(box.gate)) continue; // opened: not there at all
+export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: Level, parts: LevelParts, unlocked = new Set<string>()): CheckpointMarkers {
+  const solid: Box[] = [];
+  const here = level.boxes.filter((b) => !(b.gate && unlocked.has(b.gate))); // opened barriers aren't there at all
+  for (const box of here) {
     addCollider(world, box);
     if (box.invisible) continue;
-    if (box.gate) addBarrier(scene, box);
+    if (box.gate) addBarrier(parent, box);
     else if (box.glow) {
-      const g = new THREE.BoxGeometry(...box.size);
-      g.deleteAttribute("uv");
-      const c = new THREE.Color(box.color).multiplyScalar(q === "ultra" ? box.glow : 1);
-      const colors = new Float32Array(g.getAttribute("position").count * 3);
-      for (let i = 0; i < colors.length; i += 3) colors.set([c.r, c.g, c.b], i);
-      g.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-      g.applyMatrix4(boxMatrix(box));
-      glowing.push(g);
-      if (box.color.toLowerCase() === WINDOW && !box.rot) windows.push(box);
-    } else if (box.part) {
-      treeParts.push(shadedBox(box, boxMatrix(box), level.id));
-      if (box.part === "trunk") trunks.push(box);
-    } else solid.push(shadedBox(box, boxMatrix(box), level.id));
+      parts.glow.add(new THREE.BoxGeometry(...box.size), boxMatrix(box), box.color, box.glow);
+      shine(box);
+    } else if (box.part === "trunk") {
+      // An arena's tree: as tall as its blocks (4.95 m at scale 1), which are
+      // what you bump into.
+      const s = box.size[1] / 2.4;
+      plant(parts, "tree", box.pos[0], box.pos[1] - box.size[1] / 2, box.pos[2], 0.8 * s, "#3f8a4a");
+    } else if (!box.part) solid.push(box);
   }
-  const material = () =>
-    q === "ultra"
-      ? withSurfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, metalness: 0 }), "pbr")
-      : q === "high"
-        ? withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), "bump")
-        : withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), "none", false); // the OpenGameArt textures only
-  if (solid.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(solid), material());
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    scene.add(mesh);
-    for (const g of solid) g.dispose();
-  }
-  if (treeParts.length) {
-    const blocks = new THREE.Mesh(mergeGeometries(treeParts), material());
-    blocks.castShadow = blocks.receiveShadow = true;
-    scene.add(blocks);
-    for (const g of treeParts) g.dispose();
-    // A Nature Kit tree standing on each trunk, as tall as the block tree.
-    swapLook(blocks, [blocks], (a) => [
-      place(
-        scene,
-        trunks.map((t) => {
-          const s = t.size[1] / 2.4;
-          const [x, y, z] = t.pos;
-          return { model: pick(a.trees, x, z), matrix: new THREE.Matrix4().compose(new THREE.Vector3(x, y - t.size[1] / 2, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), x * 1.7 + z), new THREE.Vector3(5 * s, 5 * s, 5 * s)) };
-        }),
-      ),
-    ]);
-  }
-  if (windows.length) {
-    // A mullioned window frame over each lit window, on both faces.
-    const marker = new THREE.Group();
-    scene.add(marker);
-    swapLook(marker, [], (a) => {
-      const group = new THREE.Group();
-      const m = new THREE.MeshLambertMaterial({ map: a.frame, color: "#4a3a2e", alphaTest: 0.5, side: THREE.DoubleSide });
-      for (const b of windows) {
-        const [w, h, d] = b.size;
-        const thin = d <= w && d <= h ? 2 : w <= h ? 0 : -1; // which axis is the window's thickness
-        if (thin < 0) continue;
-        const pw = thin === 2 ? w : d;
-        for (const side of [-1, 1]) {
-          const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pw, h), m);
-          mesh.position.set(...b.pos);
-          if (thin === 2) mesh.position.z += side * (d / 2 + 0.01);
-          else {
-            mesh.position.x += side * (w / 2 + 0.01);
-            mesh.rotation.y = Math.PI / 2;
-          }
-          group.add(mesh);
-        }
-      }
-      scene.add(group);
-      return [group];
-    });
-  }
-  if (glowing.length) {
-    const mesh = new THREE.Mesh(mergeGeometries(glowing), new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
-    mesh.castShadow = true;
-    scene.add(mesh);
-    for (const g of glowing) g.dispose();
-  }
+  parts.still.boxes(solid, here);
   for (const label of level.labels ?? []) {
     const locked = label.unlock && !unlocked.has(label.unlock);
     if (label.onlyLocked && !locked) continue;
@@ -220,12 +133,9 @@ export function buildLevel(scene: THREE.Object3D, world: RAPIER.World, level: Le
       color: locked ? "#9a93b0" : label.color,
     }, 4.2);
     sign.sprite.position.set(...label.pos);
-    scene.add(sign.sprite);
+    parent.add(sign.sprite);
+    if (label.near) parts.small.push({ obj: sign.sprite, pos: sign.sprite.position, reach: label.near, floor: 5.5 });
   }
-  for (const l of level.lights ?? []) {
-    const light = new THREE.PointLight(l.color, l.intensity, l.distance);
-    light.position.set(...l.pos);
-    scene.add(light);
-  }
-  return new CheckpointMarkers(scene, level);
+  for (const l of level.lights ?? []) worldLight.add(l);
+  return new CheckpointMarkers(parent, level);
 }

@@ -7,7 +7,10 @@ import { findRoom, HUB_ROOM, ROOMS, type RoomInfo } from "../../shared/src/rooms
 import { CHAPTERS, chaptersDone } from "../../shared/src/story.ts";
 import { type Loadout, UNLOCKS, unlocksFor } from "../../shared/src/unlocks.ts";
 import { Game } from "./Game.ts";
-import { QUALITIES, QUALITY_NAMES, quality, setQuality } from "./quality.ts";
+import { graphicsCard, softwareDrawn } from "./graphics/Governor.ts";
+import { QUALITIES, QUALITY_NAMES, quality, RESOLUTION_NAMES, RESOLUTIONS, resolution, setQuality, setResolution, setShowFps, showFps } from "./quality.ts";
+import { loadModels } from "./graphics/models.ts";
+import { worldLight } from "./graphics/worldLight.ts";
 import { initTextures, setTextureSet, TEXTURE_SET_NAMES, textureSet } from "./graphics/textures.ts";
 import { Input } from "./Input.ts";
 import { formatTime } from "./ParkourHud.ts";
@@ -154,11 +157,12 @@ let game: Game | null = null;
 let current: RoomInfo | null = null;
 let switching = false;
 let rapierReady: Promise<void> | null = null;
+loadModels().catch(() => {}); // starts right away; the Enter button waits for it
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // Dev server only (stripped from production builds): lets browser tests
 // reach the running game, e.g. to put the player next to a portal.
-if (import.meta.env.DEV) Object.assign(window, { wa: { get game() { return game; }, sound } });
+if (import.meta.env.DEV) Object.assign(window, { wa: { get game() { return game; }, sound, worldLight } });
 
 // Show the pause panel whenever the mouse is released (Esc), hide it when
 // captured. Not while a hub station's window is open: that freed the mouse.
@@ -227,7 +231,7 @@ async function switchRoom(roomId: string): Promise<void> {
   game = null;
   if (room.id === HUB_ROOM) await fetchProfile(); // fresh XP and best times for the signs
   const next = startGame(room, from);
-  if (next) await Promise.race([next.ready, sleep(5000)]);
+  if (next) await Promise.race([next.ready, sleep(8000)]);
   fade.classList.remove("show");
   // The mouse may have been captured (or released) while no game was running.
   if (game) overlay.hidden = input.locked;
@@ -300,12 +304,42 @@ async function backToMenu(reason = ""): Promise<void> {
 const qualityButton = $<HTMLButtonElement>("quality-button");
 const showQuality = (note = "") => (qualityButton.textContent = `Graphics: ${QUALITY_NAMES[quality()]}${note}`);
 showQuality();
-qualityButton.title = "Low: fastest. High: detailed surfaces, clouds, grass. Ultra: textured relief and shine, glow, soft shadows, ambient occlusion, torchlight (needs a good graphics card).";
+qualityButton.title = "Low: fastest. High: detailed surfaces, clouds, grass. Ultra: textured relief and shine, glow, soft shadows, ambient occlusion (needs a good graphics card).";
 qualityButton.addEventListener("click", (e) => {
   e.stopPropagation();
   setQuality(QUALITIES[(QUALITIES.indexOf(quality()) + 1) % QUALITIES.length]);
   showQuality(game ? " (from the next room)" : "");
 });
+
+// Resolution of the 3D picture: automatic, or fixed. Changes at once.
+const resolutionButton = $<HTMLButtonElement>("resolution-button");
+const showResolution = () => (resolutionButton.textContent = `Resolution: ${RESOLUTION_NAMES[resolution()]}`);
+showResolution();
+resolutionButton.title = "Auto: draws fewer pixels when your graphics card can't keep up. A lower number is smoother but blurrier.";
+resolutionButton.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setResolution(RESOLUTIONS[(RESOLUTIONS.indexOf(resolution()) + 1) % RESOLUTIONS.length]);
+  showResolution();
+  game?.resize();
+});
+
+const fpsButton = $<HTMLButtonElement>("fps-button");
+const showCounter = () => (fpsButton.textContent = `Frame rate counter: ${showFps() ? "On" : "Off"}`);
+showCounter();
+fpsButton.title = "Shows frames per second and the resolution in use, at the top of the screen. 60 is smooth; below 30 is choppy.";
+fpsButton.addEventListener("click", (e) => {
+  e.stopPropagation();
+  setShowFps(!showFps());
+  showCounter();
+});
+
+// Which graphics card the browser is using. The usual reason for a slow game
+// is a browser that isn't using one at all.
+const cardLine = $("graphics-card");
+cardLine.textContent = softwareDrawn()
+  ? "Your browser isn't using your graphics card, so the game will be slow. In its settings, search for \"graphics acceleration\", turn it on, and restart the browser."
+  : graphicsCard() && `Graphics card: ${graphicsCard()}`;
+cardLine.classList.toggle("warning", softwareDrawn());
 
 // Texture set: the classic patterns or OpenGameArt textures. Switches at once
 // (the textures download the first time).
@@ -357,7 +391,14 @@ joinForm.addEventListener("submit", async (event) => {
   resumeHint.hidden = false;
 
   rapierReady ??= RAPIER.init(); // loads the physics engine (WebAssembly) once
-  await rapierReady;
+  try {
+    await Promise.all([rapierReady, loadModels()]);
+  } catch {
+    switching = false;
+    document.exitPointerLock();
+    await backToMenu("Couldn't load the game's models. Check your connection and try again.");
+    return;
+  }
   startGame(hub);
   overlay.hidden = input.locked;
   switching = false;

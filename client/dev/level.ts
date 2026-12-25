@@ -1,0 +1,163 @@
+// A viewer for whole levels while building them (dev server only: it isn't
+// part of the built game). It draws a level just as the game does, without
+// logging in, the server or physics:
+//   /dev/level.html?level=academy
+//
+// window.view({...}) draws one picture (used by the preview script).
+
+import * as THREE from "three";
+import { LEVELS } from "../../shared/src/levels/index.ts";
+import { LightPool, lights } from "../src/graphics/lightPool.ts";
+import { loadModels } from "../src/graphics/models.ts";
+import { Particles, particles } from "../src/graphics/Particles.ts";
+import { PostFX } from "../src/graphics/PostFX.ts";
+import { installSoftShadows, softenShadow } from "../src/graphics/softShadows.ts";
+import { levelMaterial } from "../src/graphics/surface.ts";
+import { initTextures } from "../src/graphics/textures.ts";
+import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
+import { addDecor, type Decor } from "../src/levels/Decor.ts";
+import { addFeatures } from "../src/levels/Features.ts";
+import { buildLevel } from "../src/levels/buildLevel.ts";
+import { levelParts, type LevelParts } from "../src/levels/parts.ts";
+import { Portals } from "../src/levels/Portals.ts";
+import { addProps } from "../src/levels/Props.ts";
+import { Npcs } from "../src/npcs/Npcs.ts";
+import { fancy, quality, type Quality, setQuality, ultra } from "../src/quality.ts";
+import { Sky } from "../src/Sky.ts";
+
+export type View = {
+  level?: string;
+  quality?: Quality;
+  at?: [number, number, number, number, number]; // x, y (feet), z, yaw, pitch: like a player
+  width?: number;
+  height?: number;
+  fov?: number;
+  people?: boolean;
+  unlocked?: string[];
+  shadow?: number; // shadow map size
+  range?: number; // how far shadows reach
+  sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
+};
+
+let made = "";
+let renderer: THREE.WebGLRenderer;
+let scene: THREE.Scene;
+let camera: THREE.PerspectiveCamera;
+let post: PostFX | null = null;
+let sky: Sky;
+let sun: THREE.DirectionalLight;
+let props: ReturnType<typeof addProps>;
+let decor: Decor | null = null;
+let parts: LevelParts;
+let portals: Portals | null = null;
+let pool: LightPool;
+let npcs: Npcs | null = null;
+
+function build(o: View): void {
+  const level = LEVELS[o.level ?? "academy"];
+  installWorldLight();
+  renderer = new THREE.WebGLRenderer({ antialias: quality() === "high", preserveDrawingBuffer: true });
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = ultra() ? THREE.BasicShadowMap : THREE.PCFShadowMap;
+  if (ultra()) installSoftShadows();
+  document.body.appendChild(renderer.domElement);
+  scene = new THREE.Scene();
+  camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
+  camera.rotation.order = "YXZ";
+  const ps = new Particles(scene);
+  particles.set(ps);
+  pool = new LightPool(scene);
+  lights.set(pool);
+  const root = new THREE.Group();
+  sun = new THREE.DirectionalLight("#fff", 1);
+  const hemi = new THREE.HemisphereLight("#fff", "#444", 1);
+  scene.add(root, sun, sun.target, hemi);
+  worldLight.begin();
+  const unlocked = new Set(o.unlocked ?? []);
+  parts = levelParts(level.id);
+  buildLevel(root, { createCollider: () => {} } as never, level, parts, unlocked);
+  decor = fancy() ? addDecor(root, level) : null;
+  sky = new Sky(root, scene, level.skyStyle ?? "day", fancy());
+  sun.color.copy(sky.sunColor);
+  sun.intensity = sky.preset.sunIntensity;
+  sun.castShadow = o.sun ?? true;
+  const r = o.range ?? 40;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, far: 200 });
+  sun.shadow.mapSize.setScalar(o.shadow ?? 2048);
+  if (ultra()) {
+    softenShadow(sun.shadow);
+    scene.environment = sky.reflection(renderer).texture;
+    scene.environmentIntensity = 0.6;
+    post = new PostFX(renderer, scene, camera);
+  }
+  hemi.color.set(sky.preset.hemiSky);
+  hemi.groundColor.set(sky.preset.hemiGround);
+  hemi.intensity = sky.preset.hemi;
+  addFeatures(root, level, parts);
+  props = addProps(root, level, parts, { sunDir: sky.sunDirection, sky: sky.horizon });
+  portals = level.portals ? new Portals(root, level.portals, {}) : null;
+  parts.still.build(root, levelMaterial());
+  parts.glow.build(root);
+  parts.flames.build(root);
+  worldLight.bake(level, { toSun: sky.sunDirection, sun: sun.color, sunIntensity: sun.intensity, hemi: hemi.color, hemiIntensity: hemi.intensity }, (b) => !!b.gate && unlocked.has(b.gate));
+  if (o.people) npcs = new Npcs(scene, level);
+}
+
+async function view(o: View): Promise<string> {
+  const key = `${o.level}|${o.quality}|${o.people}|${o.unlocked}|${o.range}`;
+  const t0 = performance.now();
+  if (made && made !== key) throw new Error("reload the page to see another level");
+  if (!made) {
+    made = key;
+    setQuality(o.quality ?? "high");
+    initTextures();
+    await loadModels();
+    build(o);
+    while (!worldLight.ready) {
+      worldLight.update(1);
+      await new Promise((r) => setTimeout(r, 30));
+    }
+  }
+  const t1 = performance.now();
+  const [x, y, z, yaw, pitch] = o.at ?? [0, 0, 30, 0, 0.1];
+  const [w, h] = [o.width ?? innerWidth, o.height ?? innerHeight];
+  renderer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.fov = o.fov ?? 75;
+  camera.updateProjectionMatrix();
+  post?.setPixelRatio(1);
+  post?.setSize(w, h);
+  camera.position.set(x, y + 1.6, z);
+  camera.rotation.set(pitch, yaw, 0);
+  sun.target.position.set(x, y, z);
+  sun.position.copy(sky.sunDirection).multiplyScalar(90).add(sun.target.position);
+  const feet = new THREE.Vector3(x, y + 0.9, z);
+  for (let i = 0; i < 60; i++) decor?.update(1, camera, feet);
+  for (let i = 0; i < 4; i++) worldLight.update(1);
+  sky.update(camera, 0.016);
+  for (let i = 0; i < 20; i++) props.update(1 + i * 0.05, 0.05, camera);
+  parts.flames.update(1.3);
+  parts.still.update(camera.position);
+  portals?.update(1.3);
+  npcs?.update(1.3, 0.016, feet);
+  camera.updateMatrixWorld();
+  pool.update(camera, 0.5);
+  renderer.info.autoReset = false;
+  renderer.info.reset();
+  if (post) post.render(0.016);
+  else renderer.render(scene, camera);
+  let all = 0;
+  scene.traverse((m) => {
+    if (m instanceof THREE.Mesh && !(m.geometry instanceof THREE.InstancedBufferGeometry)) all += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3;
+  });
+  return JSON.stringify({ calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, inScene: Math.round(all), building: Math.round(t1 - t0), drawing: Math.round(performance.now() - t1) });
+}
+
+declare global {
+  interface Window {
+    view: typeof view;
+  }
+}
+window.view = view;
+const asked = new URLSearchParams(location.search).get("level");
+if (asked) void view({ level: asked });

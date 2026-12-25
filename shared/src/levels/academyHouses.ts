@@ -9,6 +9,8 @@
 
 import { HOUSES, type HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
+import { houseTower } from "./academyCastle.ts";
+import { Furnisher, type Gap } from "./furnish.ts";
 import type { Box, Label, Prop, Station, Teleporter } from "./types.ts";
 
 export const TOWER_FLOOR = 15; // the common room's floor (above the academy's roof)
@@ -21,15 +23,12 @@ const INNER_EDGE = 29.5; // |x| of the tower's side against the academy
 const DOOR_W = 3.4; // the broom arch
 const DOOR_H = 3.8;
 
-const STONE = "#57536f";
+const STONE = "#857f99";
 const STONE_LIGHT = "#a5a2bb";
 const FLOOR = "#8d8aa6";
-const WOOD = "#7a5236";
 const WOOD_DARK = "#4e3322";
-const ROOF = "#3b2a6b";
-const WINDOW = "#f2d98a";
-const LINEN = "#efe6cf";
-const BOOKS = ["#7a3b9e", "#2f6fa8", "#a8483b", "#3b8c5a", "#c9a227", "#5b3a2a"];
+// What the rooms' walls are painted in, by house.
+const PAINT: Record<HouseId, string> = { liondor: "#b27e6c", snakerins: "#7d9a80", ravenhand: "#7f93b5", simpletonpuff: "#d2b680" };
 
 // Each tower's middle, and which way its arch faces (+1: south, toward the
 // plaza; -1: north, over the back of the grounds). `pad`: where its pad on
@@ -45,6 +44,7 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
   const stations: Station[] = [];
   const labels: Label[] = [];
   const teleporters: Teleporter[] = [];
+  const kit = new Furnisher(boxes, props);
   const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string, extra: Partial<Box> = {}) =>
     boxes.push({ pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], size: [Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)], color, ...extra });
 
@@ -71,11 +71,12 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     const toFront = d > 0 ? 0 : Math.PI;
     const toOuter = (sx * Math.PI) / 2;
     const toInner = (-sx * Math.PI) / 2;
-    // A rotated piece of furniture: yaw is the way its front faces.
+    // A spot in the room.
     const at = (u: number, w: number): [number, number] => [X(u), Z(w)];
-    const piece = (u: number, y: number, w: number, size: Vec3, color: string, yaw: number) => {
-      const [x, z] = at(u, w);
-      boxes.push({ pos: [x, y, z], size, color, rot: [0, yaw, 0] });
+    // Beams across the room, under a ceiling (not over the staircase: you'd
+    // bump your head).
+    const beams = (top: number, stairwell = false) => {
+      for (let w = 1.4; w < W; w += 2.2) lbox(0, stairwell && w < 9 ? U - 1.9 : U, top - 0.3, top, w - 0.12, w + 0.12, WOOD_DARK);
     };
 
     // ---- The tower ----
@@ -87,88 +88,104 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     box(cx - DOOR_W / 2, cx + DOOR_W / 2, F1 + DOOR_H, ROOM_TOP, zf - d * WALL, zf, STONE);
     box(xi, xo, F1 - 0.2, F1, zf, zb, FLOOR); // the common room's floor
     box(xi, xo, ROOM_TOP, ROOM_TOP + 0.5, zf, zb, STONE); // the roof
-    // Lit windows on the outside: the stone below, both rooms above.
-    for (const y of [5, 10, F1 + 2.5, F2 + 2.5]) {
-      box(xo - sx * 0.05, xo + sx * 0.1, y - 1.1, y + 1.1, cz - 0.8, cz + 0.8, WINDOW, { glow: 2.2 });
-      if (y > F1 + 3) for (const s of [-1, 1]) box(cx + s * 3.2 - 0.6, cx + s * 3.2 + 0.6, y - 1, y + 1, zf - d * 0.05, zf + d * 0.1, WINDOW, { glow: 2.2 });
-    }
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      boxes.push({ pos: [cx + Math.cos(a) * 5.2, ROOM_TOP + 0.9, cz + Math.sin(a) * 5.6], size: [1, 0.8, 1], color: STONE, rot: [0, -a, 0] });
-    }
-    props.push({ kind: "cone", pos: [cx, ROOM_TOP + 0.5, cz], size: [7, 13], color: ROOF });
-    // The arch's frame in house colors, and the balcony to land on.
-    for (const s of [-1, 1]) box(cx + s * (DOOR_W / 2 + 0.15) - 0.15, cx + s * (DOOR_W / 2 + 0.15) + 0.15, F1, F1 + DOOR_H, zf - d * 0.1, zf + d * 0.2, H.color);
-    box(cx - DOOR_W / 2 - 0.3, cx + DOOR_W / 2 + 0.3, F1 + DOOR_H, F1 + DOOR_H + 0.35, zf - d * 0.1, zf + d * 0.2, H.trim);
-    box(cx - 2.4, cx + 2.4, F1 - 0.3, F1, zf, zf + d * 2.6, STONE_LIGHT);
-    for (const s of [-1, 1]) box(cx + s * 2.4 - 0.1, cx + s * 2.4 + 0.1, F1, F1 + 1, zf, zf + d * 2.6, STONE_LIGHT);
-    for (const s of [-1, 1]) props.push({ kind: "banner", pos: [cx + s * 3.6, F1 - 0.6, zf + d * 0.15], yaw: toFront, size: [1.8, 6], color: H.color, name: H.emblem });
+    // Windows, battlements, the great roof, the arch and the balcony to land
+    // on, all one model.
+    houseTower(props, cx, cz, d, H.color);
+    box(cx - 2.55, cx + 2.55, F1 - 0.3, F1, zf, zf + d * 2.75, STONE_LIGHT, { invisible: true });
+    for (const s of [-1, 1]) box(cx + s * 2.35 - 0.16, cx + s * 2.35 + 0.16, F1, F1 + 1.05, zf, zf + d * 2.75, STONE_LIGHT, { invisible: true });
+    for (const s of [-1, 1]) props.push({ kind: "banner", pos: [cx + s * 3.05, F1 - 0.9, zf + d * 0.2], yaw: toFront, size: [1.5, 5], color: H.color, name: H.emblem });
     labels.push({ pos: [cx, ROOM_TOP + 1.6, zf + d * 2.6], title: H.name, subtitle: H.motto, color: H.color });
 
-    // ---- The common room (lower floor) ----
-    lbox(1.2, 7, F1, F1 + 0.03, 6.2, 10.4, H.color); // rug by the fire
-    // The fireplace on the back wall, the crest over it.
-    lbox(2.6, 3.3, F1, F2 - 0.4, 10.2, W, STONE);
-    lbox(4.7, 5.4, F1, F2 - 0.4, 10.2, W, STONE);
-    lbox(3.3, 4.7, F1 + 1.8, F2 - 0.4, 10.2, W, STONE);
-    lbox(3.3, 4.7, F1, F1 + 1.8, 10.7, W, "#1d1822");
-    lbox(2.4, 5.6, F1 + 1.8, F1 + 2.05, 9.9, W, WOOD_DARK);
-    const [fx, fz] = at(4, 10.5);
-    props.push({ kind: "fire", pos: [fx, F1, fz], light: true });
-    for (const u of [2.8, 5.2]) {
-      const [x, z] = at(u, 10.1);
-      props.push({ kind: "candle", pos: [x, F1 + 2.05, z], scale: 1.2 });
+    // ---- Paneled walls and wooden floors on both floors ----
+    // (Local walls, left to right as you look at them; which end is left
+    // depends on which way round the tower is.)
+    const paint = PAINT[house];
+    const wall = (u0: number, w0: number, u1: number, w1: number, y: number, top: number, gaps: Gap[] = []) => {
+      const [a, b] = [at(u0, w0), at(u1, w1)];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (sx * d < 0) kit.wall(a[0], a[1], b[0], b[1], y, top, paint, 1.15, gaps);
+      else kit.wall(b[0], b[1], a[0], a[1], y, top, paint, 1.15, gaps.map(([p, q, high]): Gap => [len - q, len - p, high]).reverse());
+    };
+    for (const [y, top] of [[F1, F2 - 0.4], [F2, ROOM_TOP]] as const) {
+      const low = y === F1;
+      wall(0, W, 0, 0, y, top); // the academy side
+      wall(U, W, 0, W, y, top, low ? [[U - 5.6, U - 2.4]] : []); // the back (its fireplace)
+      if (!low) wall(U, 0, U, W, y, top); // the outer side (downstairs it's the staircase)
+      wall(0, 0, U, 0, y, top, low ? [[3.05, 6.95, 4.05]] : []); // the front (the broom arch)
+      if (low) kit.planks(X(0), X(U - 1.8), Z(0), Z(W), F1);
+      else {
+        kit.planks(X(0), X(U - 1.8), Z(0), Z(W), F2);
+        kit.planks(X(U - 1.8), X(U), Z(8.6), Z(W), F2);
+      }
     }
+
+    // ---- The common room (lower floor) ----
     {
-      const [x, z] = at(4, 10.12);
-      props.push({ kind: "painting", pos: [x, F1 + 3.3, z], yaw: toFront, size: [1.6, 1.9], name: `crest|${H.name}`, color: H.color });
+      const [x, z] = at(4.1, 7.9);
+      kit.rug(x, F1, z, 5.8, 4, H.color);
+    }
+    // The fireplace on the back wall, the crest over it.
+    const [fx, fz] = at(4, W);
+    kit.fireplace(fx, F1, fz, toFront, 0.74);
+    {
+      const [x, z] = at(4, W - 0.92);
+      props.push({ kind: "painting", pos: [x, F1 + 2.55, z], yaw: toFront, size: [1.3, 1.55], name: `crest|${H.name}`, color: H.color });
     }
     // A sofa facing the fire, armchairs either side, a low table.
-    piece(4, F1 + 0.25, 7.3, [3, 0.5, 0.9], H.color, toBack);
-    piece(4, F1 + 0.75, 6.9, [3, 1, 0.2], H.color, toBack);
-    for (const [u, yaw] of [[1.6, toOuter], [6.6, toInner]] as const) {
-      piece(u, F1 + 0.25, 9, [1, 0.5, 1], H.color, yaw);
-      const [x, z] = at(u - Math.sin(yaw) * sx * 0.42, 9);
-      boxes.push({ pos: [x, F1 + 0.75, z], size: [0.22, 1, 1], color: H.color });
+    {
+      const [x, z] = at(4, 6.8);
+      kit.armchair(x, F1, z, toBack, H.color, 3);
+      for (const [u, yaw] of [[1.7, toOuter], [6.4, toInner]] as const) {
+        const [ax, az] = at(u, 8.9);
+        kit.armchair(ax, F1, az, yaw, H.color);
+      }
+      const [tx, tz] = at(4, 8.3);
+      kit.table(tx, F1, tz, 1.5, 0.8, 0.45);
+      props.push({ kind: "candle", pos: [tx + 0.4, F1 + 0.45, tz], scale: 1 });
+      kit.in("openBook", tx - 0.3, F1 + 0.45, tz, toFront + 0.3, { color: H.color });
     }
-    lbox(3.3, 4.7, F1, F1 + 0.45, 8.2, 9, WOOD_DARK);
     // Bookshelves on the academy-side wall.
-    lbox(0, 0.5, F1, F1 + 3.4, 5.8, 10, WOOD);
-    for (let r = 0; r < 4; r++) for (let i = 0; i < 7; i++) lbox(0.5, 0.6, F1 + 0.3 + r * 0.8, F1 + 0.85 + r * 0.8, 6 + i * 0.57, 6.5 + i * 0.57, BOOKS[(i + r * 3 + (house.length % 3)) % BOOKS.length]);
-    // A study table with chairs, candles and open books, by the front.
-    lbox(1, 3.8, F1 + 0.75, F1 + 0.85, 2.8, 4.2, WOOD_DARK);
-    for (const [u, w] of [[1.2, 3], [3.6, 3], [1.2, 4], [3.6, 4]]) lbox(u - 0.06, u + 0.06, F1, F1 + 0.75, w - 0.06, w + 0.06, WOOD_DARK);
-    for (const u of [1.5, 3.2]) {
-      piece(u, F1 + 0.25, 2.2, [0.5, 0.5, 0.5], WOOD, toBack);
-      piece(u, F1 + 0.25, 4.8, [0.5, 0.5, 0.5], WOOD, toFront);
+    {
+      const [x, z] = at(0.28, 7.2);
+      kit.books(x, z, 3.2, toOuter, F1, 3.6, 0.56, { inside: true });
     }
+    // A study table with chairs, a candle and an open book, by the front.
     {
       const [x, z] = at(2.4, 3.5);
-      props.push({ kind: "candle", pos: [x, F1 + 0.85, z], scale: 1 });
-      const [bx, bz] = at(1.7, 3.4);
-      boxes.push({ pos: [bx, F1 + 0.87, bz], size: [0.5, 0.03, 0.35], color: LINEN, rot: [0, 0.3, 0] });
+      kit.table(x, F1, z, 2.8, 1.4);
+      for (const u of [1.7, 3.1]) {
+        const [ax, az] = at(u, 2.4);
+        kit.chair(ax, F1, az, toBack, H.color);
+        const [bx, bz] = at(u, 4.6);
+        kit.chair(bx, F1, bz, toFront, H.color);
+      }
+      props.push({ kind: "candle", pos: [x, F1 + 0.85, z], scale: 1.1 });
+      const [bx, bz] = at(1.7, 3.3);
+      kit.in("openBook", bx, F1 + 0.85, bz, toBack + 0.2, { color: H.color });
     }
+    beams(F2 - 0.4, true);
     // A notice board by the arch, banners, plants, a chandelier.
     {
       const [x, z] = at(1.6, 0.06);
       props.push({ kind: "painting", pos: [x, F1 + 2.1, z], yaw: toBack, size: [2, 1.3], name: `notices|${H.name}`, color: H.color });
       const [bx, bz] = at(0.06, 3.5);
       props.push({ kind: "banner", pos: [bx, F2 - 0.6, bz], yaw: toOuter, size: [1.4, 3.4], color: H.color, name: H.emblem });
-      for (const [u, w] of [[0.6, 0.6], [7.4, 10.4]]) {
+      for (const [u, w] of [[0.6, 0.6], [7.5, 10.4]]) {
         const [px, pz] = at(u, w);
-        props.push({ kind: "bush", pos: [px, F1, pz], scale: 0.55 });
+        kit.potted(px, F1, pz, 0.6);
       }
       const [cx2, cz2] = at(4.2, 6);
-      props.push({ kind: "chandelier", pos: [cx2, F2 - 0.4, cz2], size: [1.3, 1.1], light: false });
-      for (const w of [5.2, 10.6]) {
+      props.push({ kind: "chandelier", pos: [cx2, F2 - 0.4, cz2], size: [1.1, 1.25], light: false, inside: true });
+      for (const w of [5.1, 9.6]) {
         const [sx2, sz2] = at(0.08, w);
         props.push({ kind: "sconce", pos: [sx2, F1 + 2.4, sz2], yaw: toOuter, light: false });
       }
     }
     // The house roll on its lectern: E to join.
-    lbox(6.5, 7.2, F1, F1 + 1.1, 4.3, 4.9, WOOD_DARK);
-    lbox(6.45, 7.25, F1 + 1.1, F1 + 1.16, 4.25, 4.95, LINEN);
     {
+      const [lx, lz] = at(6.85, 4.6);
+      kit.in("lectern", lx, F1, lz, toOuter, { color: H.color }); // (you read it from the academy's side)
+      kit.solid([lx, F1 + 0.6, lz], [0.8, 1.2, 0.8]);
       const [x, z] = at(5.8, 4.6);
       stations.push({ id: `house:${house}`, kind: "house", pos: [x, F1, z], label: `${H.name} house roll`, house });
     }
@@ -181,65 +198,67 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     const rise = (F2 - F1) / STEPS;
     const UST = U - 1.8; // the stairs are u from here to the outer wall
     for (let i = 0; i < STEPS; i++) lbox(UST, U, F1, F1 + rise * (i + 1), S0 + i * run, S1, STONE_LIGHT);
-    // A banister on the open side, and a rail round the hole upstairs.
-    for (let i = 0; i <= 6; i++) {
-      const w = S0 + ((S1 - S0) * i) / 6;
-      const y = F1 + ((w - S0) / (S1 - S0)) * (F2 - F1);
-      lbox(UST - 0.06, UST + 0.06, y, y + 1, w - 0.06, w + 0.06, WOOD_DARK);
-    }
+    // A stone banister on the open side.
     {
       const len = Math.hypot(S1 - S0, F2 - F1);
       const slope = Math.atan2(F2 - F1, S1 - S0);
-      const [x, z] = at(UST, (S0 + S1) / 2);
-      boxes.push({ pos: [x, (F1 + F2) / 2 + 1, z], size: [0.12, 0.12, len], color: WOOD_DARK, rot: [d * slope, 0, 0] });
+      const [x, z] = at(UST - 0.02, (S0 + S1) / 2);
+      boxes.push({ pos: [x, (F1 + F2) / 2 + 0.55, z], size: [0.22, 0.9, len], color: STONE_LIGHT, rot: [d * slope, 0, 0], invisible: true });
+      // (The model climbs toward its own +x; here that's into the room.)
+      const [rx, rz] = at(UST - 0.02, S0);
+      kit.put("stairRail", rx, F1, rz, (d * Math.PI) / 2, { stretch: [(S1 - S0 - 0.3) / 10.21, (F2 - F1) / 7.6, 0.8], inside: true });
     }
 
     // ---- The dormitory (upper floor) ----
     // Its floor, leaving the stairwell open (u past UST, w up to S1).
     lbox(0, UST, F2 - 0.4, F2, 0, W, FLOOR);
     lbox(UST, U, F2 - 0.4, F2, S1, W, FLOOR);
-    for (let i = 0; i <= 8; i++) lbox(UST - 0.2, UST - 0.08, F2, F2 + 1, (S1 * i) / 8 - 0.06, (S1 * i) / 8 + 0.06, WOOD_DARK);
-    lbox(UST - 0.22, UST - 0.06, F2 + 0.94, F2 + 1.06, 0, S1, WOOD_DARK);
-    lbox(1.5, 6.8, F2, F2 + 0.03, 2.5, 7.5, H.color); // rug
-    // Four-poster beds: four along the academy-side wall, two on the back wall.
-    const bed = (u0: number, u1: number, w0: number, w1: number) => {
-      lbox(u0, u1, F2, F2 + 0.45, w0, w1, WOOD_DARK); // frame
-      lbox(u0 + 0.05, u1 - 0.05, F2 + 0.45, F2 + 0.65, w0 + 0.05, w1 - 0.05, LINEN); // mattress
-      for (const [u, w] of [[u0, w0], [u0, w1], [u1, w0], [u1, w1]]) lbox(u - 0.06, u + 0.06, F2, F2 + 2.4, w - 0.06, w + 0.06, WOOD_DARK); // posts
-      lbox(u0, u1, F2 + 2.35, F2 + 2.45, w0, w1, H.color); // canopy
-    };
-    for (const w of [0.4, 2.5, 4.6, 6.7]) {
-      bed(0.05, 2.25, w, w + 1.4);
-      lbox(0.45, 2.25, F2 + 0.66, F2 + 0.72, w + 0.08, w + 1.32, H.color); // blanket
-      lbox(0.1, 0.5, F2 + 0.66, F2 + 0.82, w + 0.25, w + 1.15, LINEN); // pillow
-      lbox(2.35, 2.95, F2, F2 + 0.5, w + 0.2, w + 1.2, WOOD); // trunk at its foot
+    {
+      const [x, z0] = at(UST - 0.14, 0);
+      const [, z1] = at(UST - 0.14, S1);
+      kit.rail(x, z0, x, z1, F2);
+      const [rx, rz] = at(4.5, 5);
+      kit.rug(rx, F2, rz, 4.4, 5, H.color);
     }
-    for (const u of [2.8, 5.3]) {
-      bed(u, u + 1.4, W - 2.2, W - 0.05);
-      lbox(u + 0.08, u + 1.32, F2 + 0.66, F2 + 0.72, W - 2.2, W - 0.45, H.color);
-      lbox(u + 0.25, u + 1.15, F2 + 0.66, F2 + 0.82, W - 0.5, W - 0.1, LINEN);
+    // Four-poster beds: four along the academy-side wall, two on the back
+    // wall, a trunk at each foot. (A bed's head is toward (-cos yaw, sin yaw).)
+    for (const w of [0.9, 3.1, 5.3, 7.5]) {
+      const [x, z] = at(1.15, w);
+      kit.bed(x, F2, z, sx > 0 ? 0 : Math.PI, H.color);
+      const [tx, tz] = at(2.6, w);
+      kit.in("trunk", tx, F2, tz, toOuter, { scale: 0.95 });
+      kit.solid([tx, F2 + 0.24, tz], [0.6, 0.48, 1]);
     }
+    for (const u of [3.9, 6.1]) {
+      const [x, z] = at(u, W - 1.15);
+      kit.bed(x, F2, z, (-d * Math.PI) / 2, H.color);
+    }
+    beams(ROOM_TOP);
     // A wardrobe and a desk by the front wall, windows, a banner.
-    lbox(4.2, 5.8, F2, F2 + 2.4, 0, 0.6, WOOD);
-    lbox(5, 5.04, F2 + 0.3, F2 + 2.1, 0.6, 0.62, WOOD_DARK);
-    lbox(6.2, 7.6, F2 + 0.75, F2 + 0.82, 0.1, 0.9, WOOD_DARK);
-    for (const [u, w] of [[6.3, 0.2], [7.5, 0.2], [6.3, 0.8], [7.5, 0.8]]) lbox(u - 0.05, u + 0.05, F2, F2 + 0.75, w - 0.05, w + 0.05, WOOD_DARK);
-    piece(6.9, F2 + 0.25, 1.4, [0.5, 0.5, 0.5], WOOD, toFront);
+    {
+      const [x, z] = at(4.6, 0.32);
+      kit.in("wardrobe", x, F2, z, toBack);
+      kit.solid([x, F2 + 1.3, z], [1.7, 2.6, 0.6]);
+      const [tx, tz] = at(6.7, 0.5);
+      kit.table(tx, F2, tz, 1.4, 0.8, 0.82);
+      const [ax, az] = at(6.7, 1.4);
+      kit.chair(ax, F2, az, toFront, H.color);
+    }
     {
       const [x, z] = at(6.6, 0.5);
       props.push({ kind: "candle", pos: [x, F2 + 0.82, z], scale: 1 });
-      for (const u of [1.6, 3.2]) {
-        const [wx, wz] = at(u, 0.02);
-        props.push({ kind: "window", pos: [wx, F2 + 2.6, wz], yaw: toBack, size: [1.2, 2] });
+      for (const u of [2.7]) {
+        const [wx, wz] = at(u, 0);
+        kit.glass(wx, F2 + 1.4, wz, toBack, 1.7);
       }
-      const [ox, oz] = at(U - 0.02, 9.8);
-      props.push({ kind: "window", pos: [ox, F2 + 2.6, oz], yaw: toInner, size: [1.6, 1.6] });
+      const [ox, oz] = at(U, 9.8);
+      kit.glass(ox, F2 + 1.4, oz, toInner, 1.8);
       const [bx, bz] = at(4, W - 0.06);
       props.push({ kind: "banner", pos: [bx, ROOM_TOP - 0.4, bz], yaw: toFront, size: [1.4, 2.4], color: H.color, name: H.emblem });
       const [cx3, cz3] = at(4.5, 5);
-      props.push({ kind: "chandelier", pos: [cx3, ROOM_TOP, cz3], size: [1.1, 1.4], light: false });
+      props.push({ kind: "chandelier", pos: [cx3, ROOM_TOP, cz3], size: [1.1, 1.5], light: false, inside: true });
       const [lx, lz] = at(4.5, 5);
-      labels.push({ pos: [lx, F2 + 4.2, lz], title: `${H.name} Dormitory`, color: H.color });
+      labels.push({ pos: [lx, F2 + 4.2, lz], title: `${H.name} Dormitory`, color: H.color, near: 12 });
     }
 
     // ---- Up and down on foot ----
@@ -252,13 +271,11 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     teleporters.push({ pos: [up[0], F1 + 0.05, up[1]], to: outside, yaw: Math.PI, color: H.color });
     if (pad) {
       // An archway in house colors around the pad on the front lawn.
-      for (const s of [-1, 1]) box(pad[0] + s * 1.7 - 0.3, pad[0] + s * 1.7 + 0.3, 0, 4, pad[2] - 0.3, pad[2] + 0.3, STONE);
-      box(pad[0] - 2.1, pad[0] + 2.1, 4, 4.6, pad[2] - 0.35, pad[2] + 0.35, H.color);
-      props.push({ kind: "banner", pos: [pad[0], 4, pad[2] + 0.4], yaw: 0, size: [1.2, 1.8], color: H.color, name: H.emblem });
-      labels.push({ pos: [pad[0], 5.8, pad[2]], title: `To ${H.name} Tower`, subtitle: "Step on the pad, or fly round the back on a broom (B)", color: H.color });
+      props.push({ kind: "model", name: "gateArch", pos: [pad[0], 0, pad[2]], yaw: 0, color: H.color });
+      for (const s of [-1, 1]) box(pad[0] + s * 1.82 - 0.42, pad[0] + s * 1.82 + 0.42, 0, 4.4, pad[2] - 0.4, pad[2] + 0.4, STONE, { invisible: true });
+      labels.push({ pos: [pad[0], 7.2, pad[2]], title: `To ${H.name} Tower`, subtitle: "Step on the pad, or fly round the back on a broom (B)", color: H.color });
     } else {
-      box(cx - 1.2, cx + 1.2, 0, 3.2, zf, zf + d * 0.15, "#241c3a"); // the door
-      box(cx - 1.5, cx + 1.5, 3.2, 3.5, zf, zf + d * 0.25, H.color);
+      props.push({ kind: "model", name: "towerDoor", pos: [cx, 0, zf], yaw: toFront, color: H.color });
       labels.push({ pos: [cx, 4.6, zf + d * 1.6], title: `${H.name} Tower`, subtitle: "Step on the pad, or fly in on a broom (B)", color: H.color });
     }
   }

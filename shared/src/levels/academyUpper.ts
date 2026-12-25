@@ -6,28 +6,24 @@
 // Library, the Hall of Champions (the leaderboards) and the Headmaster's
 // Office. None of it is gated: it's somewhere to explore and hang out.
 //
-// Everything is level data like the rest of the hub; academy.ts calls
-// upperFloor() with its own boxes and props.
+// Everything is level data like the rest of the hub (its furniture comes from
+// furnish.ts); academy.ts calls upperFloor() with its own boxes and props.
 
-import type { Vec3 } from "../protocol.ts";
+import { Furnisher, type Gap } from "./furnish.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
 
 export const UPPER = 7.6; // the upper floor's walking height
 const SLAB = 0.4;
 const CEIL = 14; // underside of the academy's roof
 
-const WALL = "#6c6889";
+const WALL = "#857f99";
 const STONE = "#8d8aa6";
 const STONE_DARK = "#57536f";
-const STONE_LIGHT = "#a5a2bb";
-const WOOD = "#7a5236";
 const WOOD_DARK = "#4e3322";
 const GOLD = "#e8c547";
 const SILVER = "#c9ccd8";
 const BRONZE = "#b0723a";
 const CARPET = "#8c2a3c";
-const IRON = "#2e2b38";
-const BOOKS = ["#7a3b9e", "#2f6fa8", "#a8483b", "#3b8c5a", "#c9a227", "#5b3a2a", "#2a5b5b"];
 
 export type AcademyFrame = {
   front: number; // z of the facade (its inside face is 0.6 further in)
@@ -51,77 +47,10 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   const box = (x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, color: string, extra: Partial<Box> = {}) =>
     boxes.push({ pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], size: [Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)], color, ...extra });
   const floor = (x0: number, x1: number, z0: number, z1: number) => box(x0, x1, F - SLAB, F, z0, z1, STONE);
-  // A rail along a floor edge: posts and a handrail, 1 m high.
-  const rail = (x0: number, z0: number, x1: number, z1: number) => {
-    const len = Math.hypot(x1 - x0, z1 - z0);
-    const yaw = Math.atan2(x1 - x0, z1 - z0);
-    boxes.push({ pos: [(x0 + x1) / 2, F + 1, (z0 + z1) / 2], size: [0.16, 0.12, len], color: WOOD_DARK, rot: [0, yaw, 0] });
-    boxes.push({ pos: [(x0 + x1) / 2, F + 0.1, (z0 + z1) / 2], size: [0.2, 0.2, len], color: STONE_DARK, rot: [0, yaw, 0] });
-    const n = Math.max(1, Math.round(len / 1.2));
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      boxes.push({ pos: [x0 + (x1 - x0) * t, F + 0.5, z0 + (z1 - z0) * t], size: [0.12, 0.9, 0.12], color: STONE_LIGHT });
-    }
-  };
-  // A bookcase against a wall, books on its shelves. Runs along x (facing
-  // +z or -z) or along z (facing +x or -x); `face` is the side the books are on.
-  let bookSeed = 7;
-  const bookRand = () => ((bookSeed = (bookSeed * 16807) % 2147483647) / 2147483647);
-  const bookcase = (cx: number, cz: number, len: number, along: "x" | "z", face: 1 | -1, h = 4.4, depth = 0.6, shelf = true, y0 = F) => {
-    const rows = Math.floor((h - 0.3) / 0.75);
-    if (!shelf) {
-      // (the other side of a double-sided stack: its books only)
-    } else if (along === "x") box(cx - len / 2, cx + len / 2, y0, y0 + h, cz - depth / 2, cz + depth / 2, WOOD);
-    else box(cx - depth / 2, cx + depth / 2, y0, y0 + h, cz - len / 2, cz + len / 2, WOOD);
-    for (let r = 0; r < rows; r++) {
-      let t = -len / 2 + 0.15;
-      while (t < len / 2 - 0.35) {
-        const w = Math.min(0.3 + bookRand() * 0.5, len / 2 - 0.15 - t);
-        const bh = 0.45 + bookRand() * 0.2;
-        const y = y0 + 0.3 + r * 0.75 + bh / 2;
-        const color = BOOKS[Math.floor(bookRand() * BOOKS.length)];
-        const out = face * (depth / 2 + 0.04);
-        if (along === "x") boxes.push({ pos: [cx + t + w / 2, y, cz + out], size: [w - 0.04, bh, 0.1], color });
-        else boxes.push({ pos: [cx + out, y, cz + t + w / 2], size: [0.1, bh, w - 0.04], color });
-        t += w;
-      }
-    }
-  };
-  // A chair (seat, back, legs as one block), facing yaw (its front).
-  const chair = (x: number, z: number, yaw: number, color = WOOD, high = false) => {
-    const back: Vec3 = [x - Math.sin(yaw) * 0.25, F + (high ? 1.15 : 0.8), z - Math.cos(yaw) * 0.25];
-    boxes.push({ pos: [x, F + 0.25, z], size: [0.55, 0.5, 0.55], color, rot: [0, yaw, 0] });
-    boxes.push({ pos: back, size: [0.55, high ? 1.3 : 0.6, 0.1], color, rot: [0, yaw, 0] });
-  };
-  // A padded armchair.
-  const armchair = (x: number, z: number, yaw: number, color: string) => {
-    const r: Vec3 = [0, yaw, 0];
-    const off = (dx: number, dz: number): [number, number] => [x + dx * Math.cos(yaw) + dz * Math.sin(yaw), z - dx * Math.sin(yaw) + dz * Math.cos(yaw)];
-    boxes.push({ pos: [x, F + 0.25, z], size: [1.1, 0.5, 1], color, rot: r });
-    const [bx, bz] = off(0, -0.42);
-    boxes.push({ pos: [bx, F + 0.75, bz], size: [1.1, 1, 0.22], color, rot: r });
-    for (const s of [-1, 1]) {
-      const [ax, az] = off(s * 0.5, 0);
-      boxes.push({ pos: [ax, F + 0.6, az], size: [0.18, 0.4, 1], color, rot: r });
-    }
-  };
-  const table = (x: number, z: number, w: number, d: number, h = 0.85, color = WOOD) => {
-    box(x - w / 2, x + w / 2, F + h - 0.1, F + h, z - d / 2, z + d / 2, color);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(x + sx * (w / 2 - 0.15) - 0.06, x + sx * (w / 2 - 0.15) + 0.06, F, F + h - 0.1, z + sz * (d / 2 - 0.15) - 0.06, z + sz * (d / 2 - 0.15) + 0.06, color);
-  };
-  // A fireplace in a wall: hearth, a dark firebox, a mantel and a chimney
-  // breast up to the roof. `face` is the direction into the room (+-x).
-  const fireplace = (wallX: number, z: number, face: 1 | -1) => {
-    const x = (d: number) => wallX + face * d;
-    box(Math.min(x(0), x(0.9)), Math.max(x(0), x(0.9)), F, CEIL, z - 1.9, z - 1.2, STONE_DARK);
-    box(Math.min(x(0), x(0.9)), Math.max(x(0), x(0.9)), F, CEIL, z + 1.2, z + 1.9, STONE_DARK);
-    box(Math.min(x(0), x(0.9)), Math.max(x(0), x(0.9)), F + 1.8, CEIL, z - 1.2, z + 1.2, STONE_DARK);
-    box(Math.min(x(0), x(0.3)), Math.max(x(0), x(0.3)), F, F + 1.8, z - 1.2, z + 1.2, "#1d1822");
-    box(Math.min(x(0), x(1.2)), Math.max(x(0), x(1.2)), F + 1.8, F + 2.05, z - 2.1, z + 2.1, WOOD_DARK); // mantel
-    box(Math.min(x(0.9), x(1.9)), Math.max(x(0.9), x(1.9)), F, F + 0.12, z - 2, z + 2, STONE_LIGHT); // hearth
-    props.push({ kind: "fire", pos: [x(0.6), F, z], light: true });
-    for (const s of [-1.6, 1.6]) props.push({ kind: "candle", pos: [x(0.8), F + 2.05, z + s], scale: 1.2 });
-  };
+  const kit = new Furnisher(boxes, props);
+  const rail = (x0: number, z0: number, x1: number, z1: number) => kit.rail(x0, z0, x1, z1, F);
+  // A beam under a ceiling.
+  const beam = (x0: number, x1: number, z0: number, z1: number, top: number, deep = 0.34) => box(x0, x1, top - deep, top, z0, z1, WOOD_DARK);
   const sconce = (x: number, y: number, z: number, yaw: number) => props.push({ kind: "sconce", pos: [x, y, z], yaw, light: false });
   const painting = (x: number, y: number, z: number, yaw: number, w: number, h: number, subject: string, color?: string) =>
     props.push({ kind: "painting", pos: [x, y, z], yaw, size: [w, h], name: subject, color });
@@ -131,11 +60,8 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     boxes.push({ pos: [x, F + 1.5, z], size: [0.7, 2.4, 0.6], color: STONE_DARK, invisible: true });
     props.push({ kind: "armor", pos: [x, F + 0.3, z], yaw, color: plume });
   };
-  // A doorway's stone frame (on both faces of a wall along x at z).
-  const doorFrame = (x: number, z: number, w: number, h = 3.4) => {
-    for (const s of [-1, 1]) box(x + s * (w / 2 + 0.15) - 0.15, x + s * (w / 2 + 0.15) + 0.15, F, F + h, z - 0.45, z + 0.45, STONE_LIGHT);
-    box(x - w / 2 - 0.3, x + w / 2 + 0.3, F + h, F + h + 0.4, z - 0.45, z + 0.45, STONE_LIGHT);
-  };
+  // The carved stone arch in a doorway (in a wall along x at z).
+  const doorFrame = (x: number, z: number, w: 3 | 4) => kit.put(`doorway${w}`, x, F, z);
 
   // ---- The grand staircase ----
   // Two flights up from either side of the great doors, along the facade,
@@ -154,24 +80,22 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
       const b = s * X1; // each step runs on to the top, so it's solid underneath
       box(Math.min(a, b), Math.max(a, b), 0, top, sz0, zFront, STONE);
     }
-    // A carpet runner laid over the steps' edges, from the first step to
-    // the top one (it's solid, so going up feels like a smooth ramp).
+    // What you walk on is a smooth slope over the steps' edges, from the
+    // first step to the top one; what you see is a carpet up the steps.
     const nx0 = X0;
     const nx1 = X1 - run;
     const slope = Math.atan2(F - rise, nx1 - nx0);
     const len = Math.hypot(F - rise, nx1 - nx0);
     const cx = s * (nx0 + nx1) / 2;
     const cy = (rise + F) / 2 + 0.01;
-    boxes.push({ pos: [cx, cy, (sz0 + zFront) / 2], size: [len, 0.02, 1.6], color: CARPET, rot: [0, 0, s * slope] });
-    // The banister on the open side, with balusters, and a newel post.
-    boxes.push({ pos: [cx, cy + 1, sz0 + 0.1], size: [len, 0.14, 0.14], color: WOOD_DARK, rot: [0, 0, s * slope] });
-    for (let i = 0; i <= 9; i++) {
-      const xx = nx0 + ((nx1 - nx0) * i) / 9;
-      const y = rise + ((xx - nx0) / (nx1 - nx0)) * (F - rise);
-      box(s * xx - 0.05, s * xx + 0.05, y - rise, y + 1, sz0 + 0.05, sz0 + 0.15, STONE_LIGHT);
-    }
-    box(s * X0 - 0.2, s * X0 + 0.2, 0, 1.4, sz0 - 0.1, sz0 + 0.3, STONE_DARK);
-    props.push({ kind: "candle", pos: [s * X0, 1.4, sz0 + 0.1], scale: 1.6 });
+    boxes.push({ pos: [cx, cy, (sz0 + zFront) / 2], size: [len, 0.02, 1.6], color: CARPET, rot: [0, 0, s * slope], invisible: true });
+    kit.put("stairCarpet", s * X0, 0, (sz0 + zFront) / 2, 0, { stretch: [s, 1, 1], color: CARPET });
+    // The stone banister on the open side, a lamp at each end.
+    boxes.push({ pos: [cx, cy + 0.5, sz0 + 0.12], size: [len, 0.9, 0.26], color: STONE, rot: [0, 0, s * slope], invisible: true });
+    kit.put("stairRail", s * X0, 0, sz0 + 0.12, 0, { stretch: [s, 1, 1] });
+    kit.solid([s * (X0 - 0.12), 0.7, sz0 + 0.12], [0.44, 1.4, 0.44]);
+    kit.solid([s * (X0 + 10.41), F + 0.6, sz0 + 0.12], [0.44, 1.2, 0.44]);
+    for (const [x, y] of [[X0 - 0.12, 1.81], [X0 + 10.41, F + 1.66]]) lights.push({ pos: [s * x, y, sz0 + 0.12], color: "#ffd08a", intensity: 5, distance: 9 });
   }
 
   // ---- The gallery over the Hall of Trials ----
@@ -182,82 +106,96 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     const hi = (a: number, b: number) => Math.max(s * a, s * b);
     floor(lo(WING, inner), hi(WING, inner), zMidN, sz0); // the wing
     floor(lo(X1, inner), hi(X1, inner), sz0, zFront); // the landing at the top of the stairs
-    rail(s * WING, sz0, s * X1, sz0); // beside the top of the flight
+    rail(s * WING, sz0 + 0.12, s * (X1 - 0.2), sz0 + 0.12); // beside the top of the flight
     rail(s * WING, sz0, s * WING, BRIDGE); // the atrium's edge
+    // Columns and arches down both sides of the atrium, holding up the
+    // gallery and the ceiling over it.
+    const line: [number, number][] = [0, 1, 2, 3].map((i) => [s * WING, sz0 + ((BRIDGE - sz0) * i) / 3]);
+    for (const [x, z] of line) {
+      kit.pier("pierLow", x, 0, z, 5);
+      kit.pier("pierUp", x, F, z, 4.2);
+    }
+    kit.arches(line, 5, "#4a2a9e");
+    kit.arches(line, F + 4.2, "#4a2a9e");
+    kit.pier("pierLow", s * 4.2, 0, BRIDGE, 5);
+    // Banners down the columns either side of the Sanctum's doors.
+    props.push({ kind: "banner", pos: [s * 4.2, 5, BRIDGE + 0.62], yaw: 0, size: [0.95, 3.2], color: "#4a2a9e" });
+    props.push({ kind: "banner", pos: [s * WING, 5, BRIDGE + 0.62], yaw: 0, size: [0.95, 3.2], color: s > 0 ? "#7a1f4a" : "#1f4f8f" });
+    // Beams under the gallery's floor and its ceiling.
+    for (let z = BRIDGE + 2.6; z < sz0; z += 2.57) {
+      beam(lo(WING, inner), hi(WING, inner), z - 0.14, z + 0.14, F - SLAB);
+      beam(lo(WING, inner), hi(WING, inner), z - 0.14, z + 0.14, CEIL);
+    }
   }
+  kit.arches([[-WING, BRIDGE], [-4.2, BRIDGE], [4.2, BRIDGE], [WING, BRIDGE]], 5, "#4a2a9e");
   floor(-WING, WING, zMidN, BRIDGE);
   rail(-WING, BRIDGE, WING, BRIDGE);
-  // Chandeliers over the atrium, and the gallery's light.
-  for (const z of [front - 8, front - 15]) props.push({ kind: "chandelier", pos: [0, CEIL, z], size: [2.2, 1.8], light: true });
-  // Banners hanging down into the atrium from the bridge.
-  for (const [x, color] of [[-6, "#4a2a9e"], [-2.2, "#1f4f8f"], [2.2, "#7a1f4a"], [6, "#4a2a9e"]] as const) {
-    props.push({ kind: "banner", pos: [x, F - 0.5, BRIDGE + 0.15], yaw: 0, size: [1.4, 3.6], color });
-  }
+  // Chandeliers over the atrium, on long chains from the roof's timbers.
+  for (const z of [front - 7.4, front - 15.8]) props.push({ kind: "chandelier", pos: [0, 23, z], size: [2.2, 11], light: true });
 
   // ---- The Common Room (west wing) ----
   const CR = { x: -(WING + inner) / 2, z: (sz0 + zMidN) / 2 };
-  fireplace(-inner, CR.z, 1);
-  painting(-inner + 0.98, F + 3.6, CR.z, Math.PI / 2, 2.2, 1.7, "landscape|The Academy in Spring");
-  box(-inner + 2.5, -inner + 8.5, F, F + 0.03, CR.z - 3.5, CR.z + 3.5, "#6a2a4a"); // rug
-  armchair(-inner + 4, CR.z - 2.4, -1.03, "#7a1f3a"); // facing the fire
-  armchair(-inner + 4, CR.z + 2.4, -2.11, "#1f3a7a");
+  kit.planks(-inner, -WING - 0.75, zMidN, sz0, F);
+  kit.planks(-inner, -X1, sz0, zFront, F);
+  {
+    const paint = "#b08d62";
+    kit.wall(-inner, zFront, -inner, zMidN, F, CEIL, paint, 1.2, [[zFront - CR.z - 2, zFront - CR.z + 2]]);
+    kit.wall(-X1 - 0.1, zFront, -inner, zFront, F, CEIL, paint);
+    kit.wall(-inner, zMidN, -WING - 0.6, zMidN, F, CEIL, paint, 1.2, [[2.1, 7.9, 4.3], [7.9, 11.2, 3.6]]);
+  }
+  kit.fireplace(-inner, F, CR.z, Math.PI / 2);
+  painting(-inner + 0.9, F + 3.55, CR.z, Math.PI / 2, 2.2, 1.7, "landscape|The Academy in Spring");
+  kit.rug(-inner + 5.6, F, CR.z, 6, 7.4, "#6a2a4a");
+  kit.armchair(-inner + 4, F, CR.z - 2.4, -1.03, "#7a1f3a"); // facing the fire
+  kit.armchair(-inner + 4, F, CR.z + 2.4, -2.11, "#1f3a7a");
   // A sofa facing the fire, and a low table.
-  box(-inner + 7.4, -inner + 8.3, F, F + 0.5, CR.z - 2, CR.z + 2, "#3a5a2a");
-  box(-inner + 8.1, -inner + 8.5, F, F + 1.2, CR.z - 2, CR.z + 2, "#3a5a2a");
-  table(-inner + 5.6, CR.z, 1.6, 1, 0.5, WOOD_DARK);
+  kit.armchair(-inner + 8, F, CR.z, -Math.PI / 2, "#3a5a2a", 3.6);
+  kit.table(-inner + 5.6, F, CR.z, 1.6, 1, 0.5);
   props.push({ kind: "candle", pos: [-inner + 5.6, F + 0.5, CR.z], scale: 1 });
+  kit.in("openBook", -inner + 5.9, F + 0.5, CR.z + 0.1, 0.5, { color: "#7a3b9e" });
   // A chess table by the railing.
   const CH = { x: -WING - 3.2, z: front - 17 };
-  table(CH.x, CH.z, 1.6, 1.6, 0.8, WOOD_DARK);
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) {
-    const x = CH.x - 0.6 + i * 0.15 + 0.075;
-    const z = CH.z - 0.6 + j * 0.15 + 0.075;
-    boxes.push({ pos: [x, F + 0.81, z], size: [0.15, 0.02, 0.15], color: (i + j) % 2 ? "#e8e0d0" : "#2a2230" });
+  kit.in("chessTable", CH.x, F, CH.z);
+  kit.solid([CH.x, F + 0.4, CH.z], [1.4, 0.8, 1.4]);
+  kit.chair(CH.x, F, CH.z - 1.15, 0, "#7a1f3a");
+  kit.chair(CH.x, F, CH.z + 1.15, Math.PI, "#1f3a7a");
+  // Bookshelves on the inner wall, banners, a window, and plants in urns.
+  kit.books(-inner + 5, zMidN + 0.3, 6, 0, F, 4.4);
+  for (const [z, color] of [[front - 7.2, "#7a1f4a"], [front - 20.9, "#1f4f8f"]] as const) {
+    props.push({ kind: "banner", pos: [-inner + 0.15, F + 5.4, z], yaw: Math.PI / 2, size: [1.2, 3.4], color });
   }
-  for (const [dx, dz, c] of [[-0.45, -0.52, "#e8e0d0"], [0.15, -0.52, "#e8e0d0"], [0.3, 0.4, "#2a2230"], [-0.15, 0.52, "#2a2230"], [0.45, 0.52, "#2a2230"]] as const) {
-    boxes.push({ pos: [CH.x + dx, F + 0.92, CH.z + dz], size: [0.07, 0.2, 0.07], color: c });
-  }
-  chair(CH.x, CH.z - 1.2, 0);
-  chair(CH.x, CH.z + 1.2, Math.PI);
-  // Bookshelves on the inner wall, banners and a portrait.
-  bookcase(-inner + 5, zMidN + 0.3, 6, "x", 1, 3.6, 0.6);
-  for (const [z, color] of [[front - 7.2, "#7a1f4a"], [front - 19.5, "#1f4f8f"]] as const) {
-    props.push({ kind: "banner", pos: [-inner + 0.15, F + 5.4, z], yaw: Math.PI / 2, size: [1.4, 3.6], color });
-  }
-  for (const [x, z] of [[-inner + 1, sz0 - 1], [-WING - 1, zMidN + 1.2]]) props.push({ kind: "bush", pos: [x, F, z], scale: 0.6, color: "#4f8a45" });
-  labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a" });
+  kit.glass(-inner, F + 1.5, front - 17.3, Math.PI / 2, 2.2);
+  for (const [x, z] of [[-inner + 1, sz0 - 1], [-WING - 1.2, zMidN + 1.2]]) kit.potted(x, F, z);
+  labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a", near: 24 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
   props.push({ kind: "student", pos: [-WING - 4, F, CR.z + 3], scale: 2 });
 
   // ---- The Potions Classroom (east wing) ----
   const PC = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
   // A blackboard on the outer wall, and the teacher's desk in front of it.
-  box(inner - 0.1, inner, F + 1.2, F + 4.2, PC.z - 3.5, PC.z + 3.5, WOOD_DARK);
-  painting(inner - 0.12, F + 2.7, PC.z, -Math.PI / 2, 6.6, 2.8, "blackboard");
-  table(inner - 3, PC.z, 1.2, 3, 0.9, WOOD_DARK);
+  painting(inner - 0.05, F + 2.7, PC.z, -Math.PI / 2, 6.6, 2.8, "blackboard");
+  kit.table(inner - 3, F, PC.z, 1.2, 3, 0.9);
   props.push({ kind: "cauldron", pos: [inner - 3, F + 0.9, PC.z + 0.9], scale: 0.6, color: "#c45aff" });
   props.push({ kind: "candle", pos: [inner - 3, F + 0.9, PC.z - 1], scale: 1 });
+  kit.in("openBook", inner - 3, F + 0.9, PC.z - 0.2, Math.PI / 2, { color: "#3b8c5a" });
   // Six benches, each with a bubbling cauldron.
   const brews = ["#7dff5a", "#ff5a8b", "#5ad1ff", "#ffd25a", "#ff8a3a", "#b48cff"];
   let n = 0;
   for (const x of [PC.x - 3.2, PC.x + 0.6]) {
     for (const z of [PC.z - 5, PC.z, PC.z + 5]) {
-      table(x, z, 1.6, 2.2, 0.8, WOOD);
+      kit.table(x, F, z, 1.6, 2.2, 0.8);
       props.push({ kind: "cauldron", pos: [x, F + 0.8, z], scale: 0.55, color: brews[n++ % brews.length] });
-      chair(x - 1.2, z, Math.PI / 2); // facing the blackboard
+      kit.in("openBook", x - 0.35, F + 0.8, z - 0.72, Math.PI / 2 + 0.2, { color: "#5b3a2a" });
+      kit.chair(x - 1.2, F, z, Math.PI / 2, "#2a5b5b"); // facing the blackboard
     }
   }
   // Ingredient shelves on the inner wall, either side of the gallery door.
   for (const cx of [14.6, 25.4]) {
-    box(cx - 2.6, cx + 2.6, F, F + 3.6, zMidN, zMidN + 0.5, WOOD_DARK);
-    for (let r = 0; r < 4; r++) {
-      for (let i = 0; i < 9; i++) {
-        const hue = brews[(i * 3 + r) % brews.length];
-        boxes.push({ pos: [cx - 2.3 + i * 0.57, F + 0.55 + r * 0.85, zMidN + 0.62], size: [0.26, 0.38, 0.22], color: hue, glow: i % 3 === 0 ? 1.4 : undefined });
-      }
-    }
+    for (const dx of [-1.32, 1.32]) kit.in("potionShelf", cx + dx, F, zMidN + 0.24, 0);
+    kit.solid([cx, F + 1.8, zMidN + 0.24], [5.3, 3.6, 0.48]);
   }
-  labels.push({ pos: [PC.x, F + 4.2, PC.z], title: "Potions Classroom", color: "#7dff5a" });
+  kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
+  labels.push({ pos: [PC.x, F + 4.2, PC.z], title: "Potions Classroom", color: "#7dff5a", near: 24 });
   lights.push({ pos: [PC.x, F + 4, PC.z], color: "#c8ffb0", intensity: 26, distance: 18 });
   props.push({ kind: "npc", talk: "vex", pos: [inner - 4.4, F, PC.z - 2.2], yaw: -Math.PI / 2 });
 
@@ -265,7 +203,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   floor(-inner, inner, zBack, zMidS);
   const CORR = zMidS - 5; // the Portrait Gallery is between the inner wall and here
   const ROOMS = CORR - 0.4; // rooms start behind the gallery's back wall
-  const doors: [number, number][] = [[-18, 3], [0, 4], [19, 3]]; // library, champions, office
+  const doors: [number, 3 | 4][] = [[-18, 3], [0, 4], [19, 3]]; // library, champions, office
   // The gallery's back wall, with three doorways.
   {
     let x = -inner;
@@ -284,6 +222,14 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
 
   // ---- The Portrait Gallery ----
   box(-inner + 1, inner - 1, F, F + 0.03, CORR + 1.6, zMidS - 1.6, CARPET);
+  for (const z of [CORR + 1.72, zMidS - 1.72]) box(-inner + 1, inner - 1, F + 0.03, F + 0.036, z - 0.04, z + 0.04, GOLD);
+  for (let x = -27; x <= 27; x += 4.5) beam(x - 0.14, x + 0.14, CORR, zMidS, CEIL);
+  {
+    const door = (x: number, w: number): Gap => [x - w / 2 - 0.34, x + w / 2 + 0.34, 3.6];
+    const plum = "#6e4256";
+    kit.wall(-inner, CORR, inner, CORR, F, CEIL, plum, 1, doors.map(([x, w]) => door(x + inner, w)));
+    kit.wall(inner, zMidS, -inner, zMidS, F, CEIL, plum, 1, [20, 0, -20].map((x) => door(inner - x, 3)));
+  }
   const portraits: [number, string][] = [
     [-25.4, "portrait|Orrin Vale|#4a2a9e"],
     [-14, "dragon|The Wyrm of the Long Winter"],
@@ -304,47 +250,53 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     painting(x, F + 4.6, CORR + 0.08, 0, 2.6, 1.7, subject);
   }
   for (const x of [-22, -9, 9, 22]) sconce(x, F + 2.6, zMidS - 0.35, Math.PI);
-  for (const s of [-1, 1]) props.push({ kind: "window", pos: [s * (inner - 0.04), F + 3.4, (CORR + zMidS) / 2], yaw: -s * Math.PI / 2, size: [1.8, 3] });
+  for (const s of [-1, 1]) kit.glass(s * inner, F + 1.3, (CORR + zMidS) / 2, -s * Math.PI / 2, 2.4);
   labels.push(
-    { pos: [-18, F + 4.4, CORR + 0.6], title: "The Library", color: "#8fb8ff" },
-    { pos: [0, F + 4.4, CORR + 0.6], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD },
-    { pos: [19, F + 4.4, CORR + 0.6], title: "The Headmaster's Office", color: "#ff8fb8" },
+    { pos: [-18, F + 4.5, (CORR + zMidS) / 2], title: "The Library", color: "#8fb8ff", near: 14 },
+    { pos: [0, F + 4.5, (CORR + zMidS) / 2], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD, near: 14 },
+    { pos: [19, F + 4.5, (CORR + zMidS) / 2], title: "The Headmaster's Office", color: "#ff8fb8", near: 14 },
   );
   lights.push({ pos: [0, F + 4.5, (CORR + zMidS) / 2], color: "#ffd7a0", intensity: 30, distance: 32 });
 
   // ---- The Library (west) ----
   const LIB = { x0: -inner, x1: -8.2, z0: zBack, z1: ROOMS };
+  kit.planks(LIB.x0, LIB.x1, LIB.z0, LIB.z1, F, "#6b4a30");
+  kit.wall(LIB.x1, LIB.z0 + 3.4, LIB.x1, LIB.z1, F, CEIL, "#4f6152"); // (the side without bookcases)
   // Tall bookcases round the walls (the back wall, the outer wall, and the
   // gallery wall either side of the door).
-  for (const cx of [-26, -20.5]) bookcase(cx, LIB.z0 + 0.3, 5.2, "x", 1, 5.2);
-  for (const cz of [-61, -66.3]) bookcase(LIB.x0 + 0.3, cz, 5, "z", 1, 5.2);
-  bookcase(-24.5, LIB.z1 - 0.3, 8, "x", -1, 4.4);
-  bookcase(-11.5, LIB.z1 - 0.3, 6, "x", -1, 4.4);
-  // Two freestanding double-sided stacks.
+  for (const cx of [-26, -20.5]) kit.books(cx, LIB.z0 + 0.3, 5.2, 0, F, 5.2, 0.6, { inside: true });
+  for (const cz of [-61.2, -66.4]) kit.books(LIB.x0 + 0.3, cz, 5, Math.PI / 2, F, 5.2, 0.6, { inside: true });
+  kit.books(-24.5, LIB.z1 - 0.3, 8, Math.PI, F, 4.4, 0.6, { inside: true });
+  kit.books(-11.5, LIB.z1 - 0.3, 6, Math.PI, F, 4.4, 0.6, { inside: true });
+  kit.glass(LIB.x0, F + 1.5, -57.4, Math.PI / 2, 2.1);
+  // Two freestanding stacks, books on both sides.
   for (const x of [-24, -20.5]) {
-    bookcase(x, -64.5, 5, "z", 1, 3.6, 0.8);
-    bookcase(x, -64.5, 5, "z", -1, 3.6, 0.8, false);
+    for (const s of [-1, 1]) kit.books(x + s * 0.22, -64.5, 5, (s * Math.PI) / 2, F, 3.6, 0.44, { inside: true });
   }
   // The reading tables, with candles and open books.
   for (const z of [-61.5, -67.5]) {
-    table(-13.2, z, 4.2, 1.5, 0.85, WOOD_DARK);
-    for (const s of [-1, 1]) for (const dx of [-1.3, 0, 1.3]) chair(-13.2 + dx, z + s * 1.15, s > 0 ? Math.PI : 0);
-    props.push({ kind: "candle", pos: [-14.4, F + 0.85, z], scale: 1 });
-    props.push({ kind: "candle", pos: [-12, F + 0.85, z], scale: 1 });
-    boxes.push({ pos: [-13.2, F + 0.87, z + 0.3], size: [0.7, 0.04, 0.45], color: "#efe6cf", rot: [0, 0.3, 0] });
+    for (const s of [-1, 1]) kit.table(-13.2 + s * 1.05, F, z, 2.1, 1.5);
+    for (const s of [-1, 1]) for (const dx of [-1.3, 0, 1.3]) kit.chair(-13.2 + dx, F, z + s * 1.15, s > 0 ? Math.PI : 0, "#1f4f8f");
+    for (const dx of [-1.2, 1.2]) props.push({ kind: "candle", pos: [-13.2 + dx, F + 0.85, z], scale: 1.1 });
+    kit.in("openBook", -13.4, F + 0.85, z + 0.35, Math.PI + 0.3, { color: "#2f6fa8" });
+    kit.in("openBook", -11.9, F + 0.85, z - 0.4, -0.2, { color: "#a8483b" });
   }
-  // The Restricted Section: an iron grille across the back corner.
+  // The Restricted Section: an iron grille across the back corner, and
+  // behind it shelves where some of the books shine.
   const RS = { x: -15.4, z: LIB.z0 + 3.4 };
-  for (let x = RS.x - 2; x <= -8.6; x += 0.35) box(x - 0.04, x + 0.04, F, F + 4, RS.z - 0.04, RS.z + 0.04, IRON);
-  box(RS.x - 2, -8.4, F + 3.9, F + 4.1, RS.z - 0.1, RS.z + 0.1, IRON);
-  box(RS.x - 2.1, RS.x - 1.9, F, F + 4.1, LIB.z0 + 0.6, RS.z, IRON);
-  box(RS.x - 1.8, -8.6, F, F + 5.2, LIB.z0, LIB.z0 + 0.6, WOOD_DARK); // its shelves: glowing books
-  for (let x = RS.x - 1.6; x < -8.8; x += 0.9) boxes.push({ pos: [x, F + 1.2 + (Math.abs(x * 7) % 3) * 0.75, LIB.z0 + 0.66], size: [0.5, 0.5, 0.08], color: "#9a5aff", glow: 1.8 });
-  box(-11.4, -10.6, F, F + 1.1, RS.z + 1.1, RS.z + 1.9, WOOD_DARK); // a lectern outside it, a book chained to it
-  boxes.push({ pos: [-11, F + 1.2, RS.z + 1.5], size: [0.6, 0.1, 0.45], color: "#5a1f7a", glow: 1.6, rot: [-0.3, 0, 0] });
-  labels.push({ pos: [-12, F + 5, RS.z], title: "Restricted Section", subtitle: "Absolutely no students", color: "#c58fff" });
+  kit.row("grille", 2, RS.x - 2, RS.z, -8.4, RS.z, F, [1, 1], { inside: true });
+  kit.solid([(RS.x - 10.4) / 2, F + 2, RS.z], [Math.abs(RS.x - 2 + 8.4), 4, 0.12]);
+  kit.row("grille", 2, RS.x - 2, LIB.z0 + 0.1, RS.x - 2, RS.z, F, [1, 1], { inside: true });
+  kit.solid([RS.x - 2, F + 2, (LIB.z0 + RS.z) / 2], [0.12, 4, RS.z - LIB.z0]);
+  kit.row("bookcase3", 2, RS.x - 1.8, LIB.z0 + 0.3, -8.4, LIB.z0 + 0.3, F, [1.18, 1.03], { inside: true });
+  kit.solid([(RS.x - 10.2) / 2, F + 2.6, LIB.z0 + 0.3], [8.8, 5.2, 0.6]);
+  lights.push({ pos: [-12, F + 2.4, LIB.z0 + 1.4], color: "#9a5aff", intensity: 9, distance: 9 });
+  kit.in("lectern", -11, F, RS.z + 1.5, Math.PI, { color: "#5a1f7a" }); // outside it, a book chained to it
+  kit.solid([-11, F + 0.6, RS.z + 1.5], [0.8, 1.2, 0.8]);
+  labels.push({ pos: [-12, F + 5, RS.z], title: "Restricted Section", subtitle: "Absolutely no students", color: "#c58fff", near: 14 });
   props.push({ kind: "globe", pos: [-10.2, F, -58.8] });
-  props.push({ kind: "chandelier", pos: [-18.6, CEIL, -64.5], size: [1.8, 1.8], light: false });
+  props.push({ kind: "chandelier", pos: [-17.4, CEIL, -64.5], size: [1.6, 1.9], light: false, inside: true });
+  for (let z = -58; z > zBack; z -= 4.2) beam(LIB.x0, LIB.x1, z - 0.14, z + 0.14, CEIL);
   props.push({ kind: "npc", talk: "inkwell", pos: [-16.5, F, -58.8], yaw: 0.4 });
   props.push({ kind: "student", pos: [-13.2, F, -64.5], scale: 1.5 });
   stations.push({ id: "library", kind: "tablet", pos: [-11, F, RS.z + 2.6], label: "A chained book", tablet: "library" });
@@ -352,6 +304,9 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
 
   // ---- The Hall of Champions (middle) ----
   const HC = { z0: zBack, z1: ROOMS };
+  for (const s of [-1, 1]) kit.wall(s * 7.8, s > 0 ? HC.z0 : HC.z1, s * 7.8, s > 0 ? HC.z1 : HC.z0, F, CEIL, "#47508a", 1);
+  kit.wall(-7.8, HC.z0, 7.8, HC.z0, F, CEIL, "#47508a", 1);
+  kit.wall(7.8, HC.z1, -7.8, HC.z1, F, CEIL, "#47508a", 1, [[5.4, 10.2, 3.6]]);
   box(-1.3, 1.3, F, F + 0.03, HC.z0 + 2, HC.z1, CARPET);
   // The leaderboards: the most XP on the back wall, the trial records on the
   // side walls (drawn from /api/halloffame by the client).
@@ -361,56 +316,65 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // A podium for the top three.
   const POD = HC.z0 + 5.4;
   for (const [x, h, color] of [[0, 0.9, GOLD], [-1.7, 0.6, SILVER], [1.7, 0.4, BRONZE]] as const) {
-    box(x - 0.8, x + 0.8, F, F + h, POD - 0.8, POD + 0.8, color);
+    kit.in("podium", x, F, POD, 0, { stretch: [1, h, 1], color });
+    kit.solid([x, F + h / 2, POD], [1.5, h, 1.5]);
   }
   // Trophies on pedestals down both sides.
   for (const s of [-1, 1]) {
     for (const z of [-59, -63, -70]) {
       const x = s * 5.6;
-      box(x - 0.45, x + 0.45, F, F + 1.1, z - 0.45, z + 0.45, STONE_LIGHT);
-      box(x - 0.18, x + 0.18, F + 1.1, F + 1.2, z - 0.18, z + 0.18, GOLD);
-      box(x - 0.05, x + 0.05, F + 1.2, F + 1.45, z - 0.05, z + 0.05, GOLD);
-      boxes.push({ pos: [x, F + 1.7, z], size: [0.42, 0.5, 0.42], color: z === -63 ? SILVER : GOLD, glow: 1.2 });
+      kit.in("trophy", x, F, z, (s * Math.PI) / 2 + Math.PI / 2, { color: z === -63 ? SILVER : GOLD });
+      kit.solid([x, F + 0.9, z], [0.8, 1.8, 0.8]);
     }
   }
   for (const x of [-4, 4]) props.push({ kind: "banner", pos: [x, CEIL - 0.6, HC.z0 + 0.25], yaw: 0, size: [1.6, 4.4], color: "#7a5a12" });
-  props.push({ kind: "chandelier", pos: [0, CEIL, -65], size: [1.6, 1.6], light: false });
+  props.push({ kind: "chandelier", pos: [0, CEIL, -65], size: [1.6, 1.9], light: false, inside: true });
+  for (let z = -58; z > zBack; z -= 4.2) beam(-7.8, 7.8, z - 0.14, z + 0.14, CEIL);
   stations.push({ id: "champions", kind: "leaderboard", pos: [0, F, HC.z0 + 2.4], label: "Hall of Champions" });
   lights.push({ pos: [0, F + 4.8, -65], color: "#ffe2a8", intensity: 30, distance: 16 });
 
   // ---- The Headmaster's Office (east) ----
   const OF = { x0: 8.2, x1: inner, z0: zBack, z1: ROOMS };
   const DESK = { x: 19, z: -70.2 };
-  box(OF.x0 + 3, OF.x1 - 3, F, F + 0.03, -73, -60, "#5a1f3a"); // rug
-  // The desk: a big one, papers, an inkwell and a quill, and his chair.
-  box(DESK.x - 2, DESK.x + 2, F, F + 1, DESK.z - 0.8, DESK.z + 0.8, WOOD_DARK);
-  box(DESK.x - 2.1, DESK.x + 2.1, F + 1, F + 1.08, DESK.z - 0.9, DESK.z + 0.9, WOOD);
-  boxes.push({ pos: [DESK.x - 0.6, F + 1.1, DESK.z + 0.1], size: [0.6, 0.02, 0.45], color: "#f4efe6", rot: [0, 0.2, 0] });
-  boxes.push({ pos: [DESK.x - 0.2, F + 1.11, DESK.z - 0.1], size: [0.6, 0.02, 0.45], color: "#ebe2cc", rot: [0, -0.15, 0] });
-  box(DESK.x + 1.1, DESK.x + 1.3, F + 1.08, F + 1.25, DESK.z - 0.1, DESK.z + 0.1, "#1d1822");
-  boxes.push({ pos: [DESK.x + 1.25, F + 1.45, DESK.z], size: [0.03, 0.5, 0.08], color: "#f4efe6", rot: [0, 0, 0.35] });
-  props.push({ kind: "candle", pos: [DESK.x - 1.6, F + 1.08, DESK.z - 0.4], scale: 1.2 });
-  chair(DESK.x, DESK.z - 1.4, 0, CARPET, true);
-  for (const s of [-1.3, 1.3]) chair(DESK.x + s, DESK.z + 2.2, Math.PI, "#3a2a5a");
+  kit.planks(OF.x0, OF.x1, OF.z0, OF.z1, F, "#5a3e28");
+  {
+    const paint = "#3f5f52";
+    kit.wall(OF.x0, OF.z1, OF.x0, OF.z0, F, CEIL, paint);
+    kit.wall(OF.x0, OF.z0, OF.x1, OF.z0, F, CEIL, paint, 1.1, [[0.8, 6, 4.9], [15.8, 21, 4.9]]);
+    kit.wall(OF.x1, OF.z0, OF.x1, OF.z1, F, CEIL, paint, 1.2, [[-64.5 - 2 - OF.z0, -64.5 + 2 - OF.z0]]);
+    kit.wall(OF.x1, OF.z1, OF.x0, OF.z1, F, CEIL, paint, 1.2, [[inner - 19 - 1.84, inner - 19 + 1.84, 3.6]]);
+  }
+  kit.rug((OF.x0 + OF.x1) / 2, F, -65.6, 13, 9.6, "#5a1f3a");
+  // The desk: a big one, papers, an inkwell and a quill, and his chair; a
+  // tall window behind.
+  kit.in("desk", DESK.x, F, DESK.z, 0, { color: "#2a4a3a" });
+  kit.solid([DESK.x, F + 0.51, DESK.z], [4.1, 1.02, 1.7]);
+  kit.in("deskSet", DESK.x, F + 1.03, DESK.z, Math.PI);
+  props.push({ kind: "candle", pos: [DESK.x + 1.65, F + 1.02, DESK.z - 0.35], scale: 1.2 });
+  kit.chair(DESK.x, F, DESK.z - 1.4, 0, CARPET, true);
+  for (const s of [-1.3, 1.3]) kit.chair(DESK.x + s, F, DESK.z + 2.2, Math.PI, "#3a2a5a");
+  kit.glass(DESK.x, F + 1.2, OF.z0, 0, 2.7);
+  for (const s of [-1, 1]) kit.glass(DESK.x + s * 2.9, F + 1.5, OF.z0, 0, 1.9);
   stations.push({ id: "office", kind: "tablet", pos: [DESK.x, F, DESK.z + 1.6], label: "Vale's journal", tablet: "office" });
   // The fireplace, with Vale's portrait over it.
-  fireplace(inner, -64.5, -1);
-  painting(inner - 0.98, F + 3.8, -64.5, -Math.PI / 2, 1.9, 2.4, "portrait|Orrin Vale|#4a2a9e");
-  armchair(inner - 4, -62, 2.1, "#4a2a6a"); // facing the fire
+  kit.fireplace(inner, F, -64.5, -Math.PI / 2);
+  painting(inner - 0.9, F + 3.62, -64.5, -Math.PI / 2, 1.5, 1.95, "portrait|Orrin Vale|#4a2a9e");
+  kit.armchair(inner - 4, F, -62, 2.1, "#4a2a6a"); // facing the fire
   // Bookcases on the back wall; past headmasters on the west wall (the first
   // one's face has been scratched out).
-  for (const cx of [11.6, 26.2]) bookcase(cx, OF.z0 + 0.3, 5, "x", 1, 5);
+  for (const cx of [11.6, 26.6]) kit.books(cx, OF.z0 + 0.3, 5, 0, F, 5, 0.6, { inside: true });
+  for (let z = -58; z > zBack; z -= 4.2) beam(OF.x0, OF.x1, z - 0.14, z + 0.14, CEIL);
   for (const [z, subject, color] of [[-60, "portrait|Aldous Thorne", "#7a1f3a"], [-65.5, "portrait|Seraphine Ashdown", "#1f6f5a"], [-71, "portrait|The First Headmaster", "#3a1f4a"]] as const) {
     painting(OF.x0 + 0.08, F + 3, z, Math.PI / 2, 1.8, 2.3, subject, color);
   }
   // A brass orrery, the scrying basin, and a phoenix on its perch.
-  table(12.4, -60.5, 1.4, 1.4, 0.9, WOOD_DARK);
+  kit.table(12.4, F, -60.5, 1.4, 1.4, 0.9);
   props.push({ kind: "orrery", pos: [12.4, F + 0.9, -60.5] });
-  box(24.5 - 0.6, 24.5 + 0.6, F, F + 0.8, -59.2 - 0.6, -59.2 + 0.6, STONE_DARK);
-  box(24.5 - 0.75, 24.5 + 0.75, F + 0.8, F + 1, -59.2 - 0.75, -59.2 + 0.75, STONE_LIGHT);
-  boxes.push({ pos: [24.5, F + 1.02, -59.2], size: [1.2, 0.04, 1.2], color: "#9ad8ff", glow: 1.8 });
+  kit.in("basin", 24.5, F, -59.2);
+  kit.solid([24.5, F + 0.5, -59.2], [1.2, 1, 1.2]);
+  lights.push({ pos: [24.5, F + 1.7, -59.2], color: "#9ad8ff", intensity: 7, distance: 8 });
   props.push({ kind: "phoenix", pos: [14.2, F, -71.5], yaw: 0.6 });
-  props.push({ kind: "window", pos: [inner - 0.04, F + 3.4, -58.4], yaw: -Math.PI / 2, size: [1.6, 1.6] });
+  kit.glass(inner, F + 1.5, -57.4, -Math.PI / 2, 2.1);
   lights.push({ pos: [19, F + 4.6, -65], color: "#ffd0a0", intensity: 30, distance: 18 });
 
   return { stations, labels, lights };

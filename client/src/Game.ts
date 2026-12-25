@@ -28,9 +28,19 @@ import { DRAGON, GLIDE } from "../../shared/src/abilities.ts";
 import { HubPanel, type PanelProfile } from "./hub/HubPanel.ts";
 import { Portals } from "./levels/Portals.ts";
 import { StoryCard } from "./StoryCard.ts";
-import { addDecor, onGrass } from "./levels/Decor.ts";
-import { installSoftShadows, softenShadow } from "./graphics/softShadows.ts";
-import { fancy, quality, ultra } from "./quality.ts";
+import { addDecor, type Decor, onGrass } from "./levels/Decor.ts";
+import { levelParts } from "./levels/parts.ts";
+import { Governor } from "./graphics/Governor.ts";
+import { LightPool, lights } from "./graphics/lightPool.ts";
+import { Crowd, hideMeshes, Occlusion } from "./graphics/occlusion.ts";
+import { discard, keepShaders, openScreen } from "./graphics/screen.ts";
+import { setStill, shadowsMoved } from "./graphics/shadowCache.ts";
+import { softenShadow } from "./graphics/softShadows.ts";
+import { StaticBatch } from "./graphics/staticBatch.ts";
+import { levelMaterial } from "./graphics/surface.ts";
+import { forgetLooks } from "./graphics/textures.ts";
+import { installWorldLight, worldLight } from "./graphics/worldLight.ts";
+import { fancy, quality, resolution, showFps, ultra } from "./quality.ts";
 import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
 import { addProps } from "./levels/Props.ts";
@@ -61,6 +71,7 @@ const FEED_MESSAGE_MS = 6000;
 // The sun's shadow camera covers this many meters around the player.
 const SHADOW_RANGE = 40;
 const SUN_DISTANCE = 45; // the shadow-casting light sits this far toward the sun
+const SUN_STEP = 3; // meters you walk before the shadow map is moved after you
 
 // The controls line at the bottom left, per mode.
 const MOVE_HELP = "WASD move \u00b7 Shift (or W W) run \u00b7 Space jump \u00b7 C crouch";
@@ -104,7 +115,18 @@ export class Game {
   private sky!: Sky;
   private postfx: PostFX | null = null;
   private particleSystem: Particles;
-  private props: { update(time: number, dt: number): void } | null = null;
+  private lightPool: LightPool;
+  private governor = new Governor(() => this.resize());
+  private fpsEl: HTMLElement;
+  private fpsClock = 0;
+  private fpsFrames = 0;
+  private compiled: Promise<unknown> = Promise.resolve();
+  private props: { update(time: number, dt: number, camera: THREE.Camera): void } | null = null;
+  private flames: { update(time: number): void } | null = null;
+  private still: StaticBatch | null = null; // the level's solid parts
+  private occlusion: Occlusion;
+  private crowd: Crowd;
+  private decor: Decor | null = null;
   private features: Features | null = null;
   private trial: Trial | null = null;
   private bossView: BossView | null = null; // Trial VII
@@ -143,7 +165,8 @@ export class Game {
   private perkEl: HTMLElement | null = null;
   private onPortal: (roomId: string) => void;
   private resolveReady!: () => void;
-  // Resolves once the server has welcomed us into the room (or hung up).
+  // Resolves once the server has welcomed us into the room and there's a
+  // picture to show (or it hung up).
   readonly ready = new Promise<void>((resolve) => (this.resolveReady = resolve));
   private net: Net;
   private input: Input;
@@ -189,25 +212,24 @@ export class Game {
     this.showXp();
     sound.music(moodFor(room.mode));
 
-    // Ultra anti-aliases in its post-processing chain instead (PostFX.ts).
-    this.renderer = new THREE.WebGLRenderer({ antialias: !ultra(), powerPreference: "high-performance" });
-    // Low quality draws at 1 pixel per CSS pixel (much less work on high-DPI
-    // screens); Ultra caps at 1.5 because its extra passes cost per pixel.
-    const dpr = window.devicePixelRatio;
-    this.renderer.setPixelRatio(quality() === "high" ? Math.min(dpr, 2) : ultra() ? Math.min(dpr, 1.5) : 1);
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = ultra() ? THREE.BasicShadowMap : THREE.PCFShadowMap;
-    if (ultra()) installSoftShadows(); // gives BasicShadowMap soft edges
+    installWorldLight(); // teaches every material the level's own light
+    this.renderer = openScreen();
     container.appendChild(this.renderer.domElement);
+    this.fpsEl = document.createElement("div");
+    this.fpsEl.id = "fps";
+    hud.appendChild(this.fpsEl);
     this.particleSystem = new Particles(this.scene);
     particles.set(this.particleSystem);
+    this.lightPool = new LightPool(this.scene);
+    lights.set(this.lightPool);
+    this.occlusion = new Occlusion(this.renderer, this.scene);
+    this.crowd = new Crowd(this.occlusion, [this.scene, this.levelRoot]);
 
     this.camera.rotation.order = "YXZ"; // yaw first, then pitch: standard FPS camera
     this.setupScene();
 
     this.loadLevel(level);
     this.view = new View(this.scene, this.camera, () => this.particleSystem.resize(window.innerHeight * this.renderer.getPixelRatio(), this.camera.fov));
-    if (level.portals) this.portals = new Portals(this.scene, level.portals, this.profile.bestTimes);
     this.remotes = new RemotePlayers(this.scene, this.clock);
     if (room.mode === "parkour" && level.course) {
       this.parkour = new ParkourHud(hud, this.clock, level.course.checkpoints.length, room.name);
@@ -297,6 +319,9 @@ export class Game {
     if (ultra()) this.postfx = new PostFX(this.renderer, this.scene, this.camera);
     this.resize();
     window.addEventListener("resize", this.onResize);
+    // Build the shaders in the background while we wait for the server, so
+    // the first frames don't stutter.
+    this.compiled = this.postfx ? this.postfx.compile() : this.renderer.compileAsync(this.scene, this.camera);
 
     this.net = new Net({
       onMessage: (msg) => this.onServerMessage(msg),
@@ -317,23 +342,19 @@ export class Game {
   // grass, the sky. The player keeps their place, perks and speed.
   private loadLevel(level: Level): void {
     this.level = level;
-    this.levelRoot.traverse((obj) => {
-      if (obj instanceof THREE.Mesh || obj instanceof THREE.Sprite || obj instanceof THREE.InstancedMesh) {
-        obj.geometry.dispose();
-        for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) {
-          (m as THREE.Material & { map?: THREE.Texture }).map?.dispose();
-          m.dispose();
-        }
-      }
-    });
+    discard(this.levelRoot);
     this.levelRoot.clear();
+    this.lightPool.clear(); // the old level's torches
+    worldLight.begin();
     this.conjured?.clear(); // they were in the old world
     const old = this.player as PlayerController | undefined;
     this.world?.free();
     this.world = new RAPIER.World({ x: 0, y: -GRAVITY, z: 0 });
     // The player's own world: barriers they've opened are left out.
-    this.markers = buildLevel(this.levelRoot, this.world, level, unlocksFor(this.profile));
-    if (fancy()) addDecor(this.levelRoot, level);
+    const unlocked = unlocksFor(this.profile);
+    const parts = levelParts(level.id);
+    this.markers = buildLevel(this.levelRoot, this.world, level, parts, unlocked);
+    this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
     const style = level.skyStyle ?? "day";
     this.sky = new Sky(this.levelRoot, this.scene, style, fancy());
     this.sun.color.copy(this.sky.sunColor);
@@ -349,12 +370,30 @@ export class Game {
     this.hemi.color.set(this.sky.preset.hemiSky);
     this.hemi.groundColor.set(this.sky.preset.hemiGround);
     this.hemi.intensity = this.sky.preset.hemi;
-    this.features = addFeatures(this.levelRoot, level);
-    this.props = addProps(this.levelRoot, level, {
-      sunDir: this.sky.sunDirection,
-      sky: this.sky.horizon,
-      lightBudget: 16 - (level.lights?.length ?? 0) - (level.portals?.length ?? 0),
-    });
+    this.features = addFeatures(this.levelRoot, level, parts);
+    this.props = addProps(this.levelRoot, level, parts, { sunDir: this.sky.sunDirection, sky: this.sky.horizon });
+    this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
+    // Everything's been added: turn it into meshes, and work out its light.
+    parts.still.build(this.levelRoot, levelMaterial());
+    setStill(parts.still.meshes);
+    this.crowd.clear();
+    this.occlusion.clear();
+    for (const { near, far, box } of parts.still.cells) {
+      this.occlusion.watch(box, (on) => {
+        if (near) hideMeshes(near, on);
+        if (far) hideMeshes(far, on);
+      });
+    }
+    parts.glow.build(this.levelRoot);
+    parts.flames.build(this.levelRoot);
+    this.flames = parts.flames;
+    this.still = parts.still;
+    worldLight.bake(
+      level,
+      { toSun: this.sky.sunDirection, sun: this.sun.color, sunIntensity: this.sun.intensity, hemi: this.hemi.color, hemiIntensity: this.hemi.intensity },
+      (box) => !!box.gate && unlocked.has(box.gate),
+    );
+    this.sunAt = null;
     this.world.step(); // builds the collision lookup structures before the first move
     this.player = new PlayerController(this.world, level.killY);
     this.player.ladders = level.ladders ?? [];
@@ -370,16 +409,16 @@ export class Game {
 
   // ---- Conjured walls and pillars (battle royale) ----
 
-  private conjured = new Map<number, { mesh: THREE.Mesh; collider: RAPIER.Collider; box: Box; born: number }>();
+  private conjured = new Map<number, { mesh: THREE.Group; collider: RAPIER.Collider; box: Box; born: number }>();
 
   private addConjured(id: number, box: Box): void {
     this.removeConjured(id);
-    const mesh = new THREE.Mesh(new THREE.BoxGeometry(...box.size), new THREE.MeshLambertMaterial({ color: box.color, flatShading: true }));
-    mesh.position.set(...box.pos);
-    if (box.rot) mesh.rotation.set(...box.rot);
-    mesh.castShadow = mesh.receiveShadow = true;
+    const mesh = new THREE.Group();
+    const block = new StaticBatch(this.level.id);
+    block.boxes([box], [box]);
+    block.build(mesh, levelMaterial());
     this.levelRoot.add(mesh);
-    const q = mesh.quaternion;
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(box.rot ?? [0, 0, 0])));
     const collider = this.world.createCollider(
       RAPIER.ColliderDesc.cuboid(box.size[0] / 2, box.size[1] / 2, box.size[2] / 2)
         .setTranslation(...box.pos)
@@ -396,8 +435,10 @@ export class Game {
     if (!c) return;
     this.conjured.delete(id);
     this.levelRoot.remove(c.mesh);
-    c.mesh.geometry.dispose();
-    (c.mesh.material as THREE.Material).dispose();
+    for (const m of c.mesh.children as THREE.Mesh[]) {
+      m.geometry.dispose();
+      (m.material as THREE.Material).dispose();
+    }
     this.world.removeCollider(c.collider, false);
     this.royale?.setBoxes([...this.level.boxes, ...[...this.conjured.values()].map((x) => x.box)]);
   }
@@ -407,9 +448,9 @@ export class Game {
     const now = performance.now();
     for (const c of this.conjured.values()) {
       const k = Math.min(1, (now - c.born) / 250);
-      const h = c.box.size[1];
+      const foot = c.box.pos[1] - c.box.size[1] / 2;
       c.mesh.scale.y = Math.max(0.05, k);
-      c.mesh.position.y = c.box.pos[1] - (h * (1 - c.mesh.scale.y)) / 2;
+      c.mesh.position.y = foot * (1 - c.mesh.scale.y);
     }
   }
 
@@ -431,28 +472,66 @@ export class Game {
     this.scene.add(this.sun, this.sun.target);
   }
 
-  // Move the shadow map only in whole pixels of itself, so shadow edges
-  // don't crawl while you walk.
-  private snapSun(): void {
-    const texel = (SHADOW_RANGE * 2) / this.sun.shadow.mapSize.x;
-    const right = new THREE.Vector3(0, 1, 0).cross(this.sunOffset).normalize();
-    const up = this.sunOffset.clone().cross(right).normalize();
+  // The sun's shadow map covers an area around you and has to come along when
+  // you walk. It moves a few meters at a time, and only in whole pixels of
+  // itself, so shadow edges don't crawl. What stands still is only drawn into
+  // it then (shadowCache.ts); what moves, every frame (every other on Low).
+  private sunAt: THREE.Vector3 | null = null;
+  private shadowTurn = 0;
+  private moveSun(pos: THREE.Vector3): void {
     const t = this.sun.target.position;
-    for (const axis of [right, up]) {
-      const d = t.dot(axis);
-      t.addScaledVector(axis, Math.round(d / texel) * texel - d);
+    const moved = !this.sunAt || this.sunAt.distanceTo(pos) > SUN_STEP;
+    if (moved) {
+      this.sunAt = pos.clone();
+      shadowsMoved();
+      t.copy(pos);
+      const texel = (SHADOW_RANGE * 2) / this.sun.shadow.mapSize.x;
+      const right = new THREE.Vector3(0, 1, 0).cross(this.sunOffset).normalize();
+      const up = this.sunOffset.clone().cross(right).normalize();
+      for (const axis of [right, up]) {
+        const d = t.dot(axis);
+        t.addScaledVector(axis, Math.round(d / texel) * texel - d);
+      }
+      this.sun.position.copy(t).add(this.sunOffset);
     }
+    this.shadowTurn = (this.shadowTurn + 1) % (fancy() ? 1 : 2);
+    this.renderer.shadowMap.needsUpdate = moved || this.shadowTurn === 0;
   }
 
-  private resize(): void {
+  // How many pixels to draw per CSS pixel. Low draws at 1 (much less work on
+  // high-DPI screens); Ultra caps at 1.5 because its extra passes cost per
+  // pixel. On top of that, the resolution setting.
+  private pixelRatio(): number {
+    const dpr = window.devicePixelRatio;
+    const full = quality() === "high" ? Math.min(dpr, 2) : ultra() ? Math.min(dpr, 1.5) : 1;
+    const r = resolution();
+    return full * (r === "auto" ? this.governor.scale : Number(r) / 100);
+  }
+
+  // Fit the window (or a new resolution).
+  resize(): void {
     const w = window.innerWidth;
     const h = window.innerHeight;
+    const ratio = this.pixelRatio();
+    this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    this.postfx?.setPixelRatio(this.renderer.getPixelRatio());
+    this.postfx?.setPixelRatio(ratio);
     this.postfx?.setSize(w, h);
-    this.particleSystem.resize(h * this.renderer.getPixelRatio(), this.camera.fov);
+    this.particleSystem.resize(h * ratio, this.camera.fov);
+  }
+
+  // The frames-per-second counter, when it's on.
+  private countFrame(dt: number): void {
+    this.fpsEl.hidden = !showFps();
+    if (!showFps()) return;
+    this.fpsClock += dt;
+    this.fpsFrames++;
+    if (this.fpsClock < 0.5) return;
+    const share = Math.round((this.pixelRatio() / window.devicePixelRatio) * 100);
+    this.fpsEl.textContent = `${Math.round(this.fpsFrames / this.fpsClock)} fps \u00b7 ${share}%`;
+    this.fpsClock = this.fpsFrames = 0;
   }
 
   private onServerMessage(msg: ServerMsg): void {
@@ -480,7 +559,6 @@ export class Game {
           this.royale?.onRemoteAdded(info.id);
         }
         this.start();
-        this.resolveReady();
         break;
       case "join":
         this.clock.note(msg.time);
@@ -788,8 +866,8 @@ export class Game {
   }
 
   // Leave the room (Exit) and free everything this game created: the socket,
-  // the WebGL context, the physics world, and the mode's HUD elements. The
-  // page can then start a new Game in another room.
+  // what it had on the graphics card, the physics world, and the mode's HUD
+  // elements. The page can then start a new Game in another room.
   async dispose(): Promise<void> {
     if (this.disposed) return;
     this.disposed = true;
@@ -809,20 +887,19 @@ export class Game {
     this.postfx?.dispose();
     this.reflection?.dispose();
     this.particleSystem.dispose();
+    this.crowd.clear();
+    this.occlusion.dispose();
+    this.lightPool.dispose();
+    lights.set(null);
+    worldLight.dispose();
     particles.set(null);
     this.hubPanel?.close();
     this.remotes.clear();
     this.view.dispose();
-    this.scene.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        for (const m of Array.isArray(obj.material) ? obj.material : [obj.material]) m.dispose();
-      }
-    });
-    this.renderer.dispose();
-    // Browsers cap live WebGL contexts (~16); release ours now, not at GC.
-    this.renderer.forceContextLoss();
-    this.renderer.domElement.remove();
+    discard(this.scene);
+    forgetLooks();
+    setStill([]);
+    this.renderer.domElement.remove(); // (kept for the next room: screen.ts)
     this.world.free();
 
     const hud = document.getElementById("hud")!;
@@ -879,7 +956,7 @@ export class Game {
     const len = Math.hypot(dx, dz) || 1;
     // A portal's front is (-sin yaw, -cos yaw): point it back toward `from`.
     const yaw = Math.atan2(-dx / len, -dz / len);
-    this.portals = new Portals(this.scene, [{ room: HUB_ROOM, pos, yaw, color: "#ffd25a" }], this.profile.bestTimes);
+    this.portals = new Portals(this.levelRoot, [{ room: HUB_ROOM, pos, yaw, color: "#ffd25a" }], this.profile.bestTimes, true);
     this.addFeed("A portal home has opened. Walk through it to return to the Academy.");
   }
 
@@ -978,16 +1055,25 @@ export class Game {
   private start(): void {
     if (this.running) return;
     this.running = true;
-    this.lastFrame = performance.now();
-    requestAnimationFrame((t) => this.frame(t));
+    // Wait for the shaders (but not forever): drawing with one that isn't
+    // built yet would freeze the page until it is.
+    Promise.race([this.compiled, new Promise((done) => setTimeout(done, 6000))]).finally(() => {
+      this.resolveReady();
+      if (!this.running) return;
+      this.lastFrame = performance.now();
+      requestAnimationFrame((t) => this.frame(t));
+    });
   }
 
   private frame(now: number): void {
     if (!this.running) return;
     requestAnimationFrame((t) => this.frame(t));
 
-    const dt = Math.min((now - this.lastFrame) / 1000, MAX_FRAME_DT);
+    const gap = now - this.lastFrame;
+    const dt = Math.min(gap / 1000, MAX_FRAME_DT);
     this.lastFrame = now;
+    if (resolution() === "auto") this.governor.frame(gap);
+    this.countFrame(gap / 1000);
 
     // R: restart a trial run; in the battle royale, E and R are abilities.
     const r = this.input.consumeRestart();
@@ -1075,9 +1161,8 @@ export class Game {
     if (performance.now() < this.spinUntil) this.input.yaw += 9 * dt;
     this.changeView();
     this.updateSelf(dt);
-    this.sun.target.position.copy(pos);
-    if (ultra()) this.snapSun();
-    this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
+    this.moveSun(pos);
+    worldLight.update(dt);
     this.sky.update(this.camera, dt);
     this.movementSounds(dt);
 
@@ -1128,7 +1213,10 @@ export class Game {
       this.statusEl.textContent = `${this.name}${where} \u00b7 ${total} wizard${total === 1 ? "" : "s"} here`;
     }
 
-    this.props?.update(now / 1000, dt);
+    this.props?.update(now / 1000, dt, this.camera);
+    this.flames?.update(now / 1000);
+    this.still?.update(this.camera.position);
+    this.decor?.update(now / 1000, this.camera, this.player.position);
     this.trial?.update(now / 1000, this.ground);
     this.bossView?.update(this.ground);
     this.ctfView?.update(now / 1000);
@@ -1137,7 +1225,12 @@ export class Game {
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);
     this.particleSystem.update(dt);
+    this.camera.updateMatrixWorld();
+    this.crowd.update(this.sky.sunDirection);
+    this.occlusion.update(this.camera);
+    this.lightPool.update(this.camera, dt);
     if (this.postfx) this.postfx.render(dt);
     else this.renderer.render(this.scene, this.camera);
+    keepShaders();
   }
 }

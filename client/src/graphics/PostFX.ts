@@ -56,7 +56,14 @@ export class PostFX {
   private gtao: GTAOPass;
   private bloom: UnrealBloomPass;
 
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private camera: THREE.PerspectiveCamera;
+
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) {
+    this.renderer = renderer;
+    this.scene = scene;
+    this.camera = camera;
     const size = renderer.getSize(new THREE.Vector2());
     const target = new THREE.WebGLRenderTarget(size.x, size.y, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(renderer, target);
@@ -81,7 +88,7 @@ export class PostFX {
     this.gtao.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1, thickness: 1.2, scale: 1.5, samples: 16 });
     this.gtao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.composer.addPass(this.gtao);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.55, 0.45, 0.82);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 0.38, 0.4, 0.92);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new ShaderPass(GradeShader));
     this.composer.addPass(new OutputPass());
@@ -95,6 +102,15 @@ export class PostFX {
 
   setPixelRatio(r: number): void {
     this.composer.setPixelRatio(r);
+  }
+
+  // Build the scene's shaders in the background. (A shader depends on what
+  // it's drawn into: here, the off-screen image.)
+  async compile(): Promise<void> {
+    this.renderer.setRenderTarget(this.composer.readBuffer);
+    const done = this.renderer.compileAsync(this.scene, this.camera);
+    this.renderer.setRenderTarget(null);
+    await done;
   }
 
   render(dt: number): void {

@@ -15,12 +15,12 @@ export class Storm {
   constructor(scene: THREE.Scene) {
     this.wall = new THREE.Mesh(
       new THREE.CylinderGeometry(1, 1, WALL_HEIGHT, 64, 1, true),
-      new THREE.MeshBasicMaterial({ color: "#b04dff", transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: "#b04dff", transparent: true, opacity: 0.28, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     this.wall.position.y = WALL_HEIGHT / 2 - 2;
     this.next = new THREE.Mesh(
       new THREE.RingGeometry(0.985, 1, 96),
-      new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.7, side: THREE.DoubleSide, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity: 0.7, side: THREE.DoubleSide, forceSinglePass: true, depthWrite: false }),
     );
     this.next.rotation.x = -Math.PI / 2;
     this.next.position.y = 0.08;
