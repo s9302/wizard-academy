@@ -42,7 +42,7 @@ const input = {
   strafe: 0,
   running: false,
   consumeJump: () => false,
-  consumeRestart: () => false,
+  consumeRestart: () => false, consumeManeuver: () => false,
 };
 const DT = 1 / 60;
 // The portals: everything opened (the Sanctum's are behind its doors).

@@ -30,7 +30,7 @@ const doors = new Doors(world, academy.doors!);
 world.step();
 const player = new PlayerController(world, academy.killY);
 player.ladders = academy.ladders ?? [];
-const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: true, ascend: false, descend: false, crouch: false, consumeJump: () => false, consumeDash: () => false };
+const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: true, ascend: false, descend: false, crouch: false, consumeJump: () => false, consumeManeuver: () => false };
 const DT = 1 / 60;
 const FEET = 0.9;
 let failures = 0;

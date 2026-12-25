@@ -21,7 +21,7 @@ for (const box of academy.boxes) {
 }
 world.step();
 const player = new PlayerController(world, academy.killY);
-const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: false, ascend: false, descend: false, crouch: false, consumeJump: () => false, consumeDash: () => false };
+const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: false, ascend: false, descend: false, crouch: false, consumeJump: () => false, consumeManeuver: () => false };
 const DT = 1 / 60;
 let failures = 0;
 const check = (ok: boolean, what: string) => {

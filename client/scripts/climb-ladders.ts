@@ -19,7 +19,7 @@ for (const [i, l] of (level.ladders ?? []).entries()) {
   const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
   for (const box of level.boxes) world.createCollider(RAPIER.ColliderDesc.cuboid(box.size[0] / 2, box.size[1] / 2, box.size[2] / 2).setTranslation(...box.pos));
   world.step();
-  const input = { yaw: l.yaw, pitch: 0, forward: 1, strafe: 0, running: false, jump: false, consumeJump() { const j = this.jump; this.jump = false; return j; }, consumeRestart: () => false };
+  const input = { yaw: l.yaw, pitch: 0, forward: 1, strafe: 0, running: false, jump: false, consumeJump() { const j = this.jump; this.jump = false; return j; }, consumeRestart: () => false, consumeManeuver: () => false };
   const player = new PlayerController(world, level.killY);
   player.ladders = level.ladders ?? [];
   const ox = Math.sin(l.yaw), oz = Math.cos(l.yaw);

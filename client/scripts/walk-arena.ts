@@ -62,7 +62,7 @@ function collider(world: RAPIER.World, box: Box): RAPIER.Collider {
 const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
 for (const box of arena.boxes) collider(world, box);
 world.step();
-const input = { yaw: 0, pitch: 0, forward: 1, strafe: 0, running: false, consumeJump: () => false, consumeRestart: () => false };
+const input = { yaw: 0, pitch: 0, forward: 1, strafe: 0, running: false, consumeJump: () => false, consumeRestart: () => false, consumeManeuver: () => false };
 const player = new PlayerController(world, arena.killY);
 const DT = 1 / 60;
 

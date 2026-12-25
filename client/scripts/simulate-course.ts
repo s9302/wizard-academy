@@ -48,7 +48,7 @@ const input = {
     this.jump = false;
     return j;
   },
-  consumeRestart: () => false,
+  consumeRestart: () => false, consumeManeuver: () => false,
 };
 
 const player = new PlayerController(world, level.killY);
