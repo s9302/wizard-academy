@@ -9,6 +9,7 @@
 import type { HouseId } from "../houses.ts";
 import { BRIDGE, L3, RAVEN } from "./academyPlan.ts";
 import type { Vec3 } from "../protocol.ts";
+import { GALLERY_WELL, ravenRooms, STAIR } from "./academyRavenRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import type { Box, Door, Label, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
 
@@ -19,6 +20,7 @@ const STONE_LIGHT = "#a5a2bb";
 export const SIDES = 16; // the tower's walls: this many flat ones
 export const DOOR_SIDE = 4; // to the east, into the turret (they count from the south, by way of the east)
 export const BALCONY_SIDE = 14; // south-west: what you see from the plaza
+const BLIND = [5, 8, 10, 11, 12]; // no window in the common room: books, the fireplace, the statue
 
 export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; doors: Door[] } {
   const kit = new Furnisher(boxes, props);
@@ -36,9 +38,13 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
   const around = (cx: number, cz: number, a: number, r: number, y0: number, y1: number, wide: number, deep: number, color: string, extra: Partial<Box> = {}) =>
     boxes.push({ pos: [cx + Math.sin(a) * r, (y0 + y1) / 2, cz + Math.cos(a) * r], size: [wide, y1 - y0, deep], color, rot: [0, a, 0], ...extra });
   // A solid round thing: a few long blocks across each other.
+  // (Each a hair lower than the one before, or their tops would flicker.)
   const drum = (cx: number, cz: number, r: number, y0: number, y1: number, color: string, sides = SIDES, extra: Partial<Box> = {}) => {
     const wide = 2 * r * Math.tan(Math.PI / sides);
-    for (let i = 0; i < sides / 2; i++) boxes.push({ pos: [cx, (y0 + y1) / 2, cz], size: [wide, y1 - y0, 2 * r], color, rot: [0, (i * 2 * Math.PI) / sides, 0], ...extra });
+    for (let i = 0; i < sides / 2; i++) {
+      const top = y1 - i * 0.003;
+      boxes.push({ pos: [cx, (y0 + top) / 2, cz], size: [wide, top - y0, 2 * r], color, rot: [0, (i * 2 * Math.PI) / sides, 0], ...extra });
+    }
   };
 
   // ---- The tower, solid up to the common room ----
@@ -57,7 +63,8 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
         boxes.push({ pos: [x, F + 1.45, z], size: [(wide - open) / 2, 2.9, R.wall], color: WALL, rot: [0, a, 0] });
       }
       piece(F + 2.9, R.gallery + 1);
-    } else {
+    } else if (BLIND.includes(i)) piece(F, R.gallery + 1);
+    else {
       piece(F, F + 0.9);
       piece(F + 0.9, F + 3.9, { clear: true });
       piece(F + 3.9, R.gallery + 1);
@@ -65,13 +72,34 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
     piece(R.gallery + 1, R.gallery + 4.2, { clear: true });
     piece(R.gallery + 4.2, R.top + 1);
   }
-  drum(R.x, R.z, R.r, R.top + 0.6, R.top + 1.2, WALL); // the ceiling, over the dome
+  // Over the dome a lid, up inside the roof. Then the roof itself, and the
+  // turret's, for whoever flies into them.
+  const lid = R.gallery + 4.2 + 4.8;
+  for (let i = 0; i < SIDES; i++) around(R.x, R.z, (i * 2 * Math.PI) / SIDES, 7.74, R.top + 0.98, lid, 2 * 7.92 * Math.tan(Math.PI / SIDES) + 0.02, 0.36, WALL);
+  drum(R.x, R.z, 7.6, lid, lid + 0.5, WALL, 8);
+  const hidden = { invisible: true };
+  for (const [r, y0, y1] of [[6.6, lid + 0.5, 63], [4.8, 63, 70], [2.6, 70, 77], [0.9, 77, 86]]) drum(R.x, R.z, r, y0, y1, WALL, 8, hidden);
+  for (let i = 0; i < SIDES; i++) around(R.x, R.z, (i * 2 * Math.PI) / SIDES, R.r + 0.1, R.top + 1, R.top + 2, wide, 0.7, WALL, hidden);
+  for (const [r, y0, y1] of [[3, F + 5.5, F + 10], [1.8, F + 10, F + 15.5], [0.6, F + 15.5, F + 21]]) drum(T.x, R.z, r, y0, y1, WALL, 8, hidden);
+  // The feet of both, where they flare out.
+  drum(R.x, R.z, R.r + 1.1, 0, 2.2, WALL, SIDES, hidden);
+  drum(T.x, R.z, T.r + 0.5, 0, 1.5, WALL, 8, hidden);
 
   // The gallery round the common room.
   const inside = R.r - R.wall;
   for (let i = 0; i < SIDES; i++) {
     const a = (i * 2 * Math.PI) / SIDES;
-    around(R.x, R.z, a, inside - 1.5, R.gallery - 0.4, R.gallery, 2 * inside * Math.tan(Math.PI / SIDES), 3, STONE);
+    // (Over the stair it's narrower.)
+    const outer = GALLERY_WELL.includes(i) ? STAIR.r : inside;
+    around(R.x, R.z, a, (inside - 3 + outer) / 2, R.gallery - 0.4 - (i % 2) * 0.004, R.gallery - (i % 2) * 0.004, 2 * outer * Math.tan(Math.PI / SIDES), outer - inside + 3, STONE);
+  }
+  // The stair up to it, along the wall.
+  for (let i = 0; i < STAIR.n; i++) {
+    const step = (STAIR.to - STAIR.from) / STAIR.n;
+    const y = F + ((R.gallery - F) * (i + 1)) / STAIR.n;
+    const w = 2 * inside * Math.tan(Math.abs(step) / 2) + 0.06;
+    around(R.x, R.z, STAIR.from + (i + 0.5) * step, (STAIR.r + inside) / 2, y - 0.32, y - (i === STAIR.n - 1 ? 0.006 : 0), w, inside - STAIR.r, "#7a5236");
+    around(R.x, R.z, STAIR.from + (i + 0.5) * step, STAIR.r + 0.06, y, y + 1, w * 0.84, 0.12, WALL, hidden); // (the banister)
   }
 
   // ---- The turret with the winding stair ----
@@ -89,6 +117,8 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
     else at(L3, F + 5);
   }
   drum(T.x, R.z, T.r, F + 5, F + 5.5, WALL, 8);
+  // (Where its walls meet the tower's, a pier either side closes the gap.)
+  for (const s of [-1, 1]) boxes.push({ pos: [R.x + 9.15, (L3 + F + 5) / 2, R.z + s * 2.85], size: [1.9, F + 5 - L3, 0.7], color: WALL });
   // The steps: thin blocks fanning out from a post in the middle.
   const n = 76;
   const from = 0.75; // radians, just past the way in
@@ -100,7 +130,7 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
   }
   boxes.push({ pos: [T.x, (L3 + F + 5) / 2, R.z], size: [0.6, F + 5 - L3, 0.6], color: STONE_LIGHT });
   // The landing at the top, before the door.
-  for (let i = -1; i <= 1; i++) around(T.x, R.z, 1.5 * Math.PI + i * 0.48, inT / 2 + 0.05, F - 0.3, F, 2 * inT * Math.tan(0.26), inT - 0.1, STONE_LIGHT);
+  for (let i = -1; i <= 1; i++) around(T.x, R.z, 1.5 * Math.PI + i * 0.48, inT / 2 + 0.05, F - 0.3, F - Math.abs(i) * 0.004 - (i > 0 ? 0.002 : 0), 2 * inT * Math.tan(0.26), inT - 0.1, STONE_LIGHT);
 
   // ---- The balcony ----
   {
@@ -142,8 +172,10 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
   for (const s of [-1, 1]) kit.solid([lawn[0] + s * 1.82, 2.2, lawn[2]], [0.84, 4.4, 0.8]);
   labels.push({ pos: [lawn[0], 7.2, lawn[2]], title: "To Ravenhand Tower", subtitle: "The pad takes you to the bridge. The door is up to you.", color: "#1f4f9e" });
 
-  lights.push({ pos: [R.x, F + 4, R.z], color: "#cfe0ff", intensity: 60, distance: 20 }, { pos: [R.x, R.gallery + 3, R.z], color: "#ffd7a0", intensity: 40, distance: 18 });
+  lights.push({ pos: [R.x, F + 3.4, R.z], color: "#cfe0ff", intensity: 34, distance: 18 }, { pos: [R.x, R.gallery + 4, R.z], color: "#ffd7a0", intensity: 34, distance: 18 });
   for (const y of [L3 + 3, L3 + 8, L3 + 14, F + 3]) lights.push({ pos: [T.x + 1.5, y, R.z + 1], color: "#ffb36a", intensity: 14, distance: 9 });
+  // The winding stair's angle at a height, for what hangs along it.
+  labels.push(...ravenRooms(boxes, props, (y) => from + (turn * (y - L3)) / (F - L3)).labels);
   const house: HouseId = "ravenhand";
   stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenhand house roll", house });
   return { stations, labels, lights, teleporters, doors };

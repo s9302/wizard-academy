@@ -697,6 +697,14 @@ def eagle_figure(mat=BRONZE, eyes="#8fd0ff:plain+glow"):
     return p
 
 
+def rib(w, y0, y1, z0, z1):
+    """An upright strip of stone on a wall. Its ends are buried in other
+    stone, so it has rings of corners a little way in from them: shade is
+    worked out at the corners, and the dark ends would darken all of it."""
+    ys = [y0, y0 + 0.7, (y0 + y1) / 2, y1 - 1.0, y1]
+    return slope_uv(fix_normals(loft([[(-w, y, z0), (w, y, z0), (w, y, z1), (-w, y, z1)] for y in ys])))
+
+
 def raven_shaft(name="ravenShaft"):
     """What dresses the tower up to the common room: a flared foot, a rib up
     every corner, bands, windows, and the brackets that carry its top."""
@@ -710,7 +718,7 @@ def raven_shaft(name="ravenShaft"):
     for i in range(SIDES):
         m = rot("Y", 360 * (i + 0.5) / SIDES)
         for y0, y1, o in ((3.4, 23.2, 0.3), (23.2, 40.4, 0.17)):
-            p.add(box(-0.34, 0.34, y0, y1, R * k - 0.3, R * k + o, 0.04), WALL, m)
+            p.add(rib(0.34, y0, y1, R * k - 0.3, R * k + o), WALL, m)
             p.add(transform(prism([(0, y1), (o + 0.36, y1), (o + 0.36, y1 + 0.08), (0.2, y1 + 0.6), (0, y1 + 0.6)], -0.4, 0.4), move(0, 0, R * k - 0.3) @ rot("Y", -90)), TRIM, m)
     big = tall_window("w", 1.5, 3.4, 2, frame=0.85, transoms=())
     small = lancet(w=0.8, spring=1.9, frame=0.75)
@@ -749,7 +757,7 @@ def raven_top(name="ravenTop"):
     k = 1 / math.cos(math.pi / SIDES)
     for i in range(SIDES):
         m = rot("Y", 360 * (i + 0.5) / SIDES)
-        p.add(box(-0.3, 0.3, RF, RT + 0.3, R * k - 0.25, R * k + 0.16, 0.035), WALL, m)
+        p.add(rib(0.3, RF, RT + 0.3, R * k - 0.25, R * k + 0.16), WALL, m)
     top = RT + 1.0
     arch.ring_top(p, R, top, SIDES, 0.5, 0.75)
     # The roof, kicking out at its foot, gold lines up it.
@@ -1231,7 +1239,7 @@ def dresser(name="dresser", w=2.4, h=3.2):
     return p
 
 
-def sacks(name="sacks"):
+def sacks(name="larderSacks"):
     """Flour, three sacks of it, one open. Against a wall."""
     p = Piece(name, smooth=60)
     for x, z, k, turn, open_ in ((-0.42, 0.05, 1.0, 10, False), (0.42, 0.0, 0.92, -25, False), (0.05, 0.5, 0.84, 40, True)):
@@ -1247,7 +1255,7 @@ def sacks(name="sacks"):
     return p
 
 
-def crate(name="crate", what="apples", seed=1):
+def crate(name="larderCrate", what="apples", seed=1):
     """A slatted box of something good."""
     p = Piece(name, smooth=45)
     w, d, h = 0.95, 0.66, 0.44
@@ -1688,11 +1696,12 @@ def hut(name="hut", r=3.3):
         y = (3.16, 4.86, 6.18)[i]
         p.add(tube([(math.cos(TAU * j / 28) * q, y + 0.05 * math.sin(j * 2.0), math.sin(TAU * j / 28) * q) for j in range(29)], 0.045, 5, caps=False), "#7a5c34:plain")
     # The door, tall enough for its owner, and round windows with a light on.
-    p.put(arch.plank_door(1.3, 1.7, 0.62, 0.08, 6), move(-0.65, 0.1, r - 0.06))
+    # (Set forward: the wall leans out at its foot.)
+    p.put(arch.plank_door(1.3, 1.7, 0.62, 0.08, 6), move(-0.65, 0.1, r + 0.18))
     frame = pointed(1.34, 1.7, 8, 0.62)
-    p.add(mould(frame, [(-0.02, 0), (-0.02, 0.16), (0.06, 0.24), (0.2, 0.24), (0.26, 0.14), (0.26, -0.1)]), OAK, move(0, 0.1, r - 0.08))
-    p.add(tube([(0.36, 1.05, r + 0.03), (0.42, 1.1, r + 0.1), (0.36, 1.22, r + 0.03)], 0.022, 6), IRON)
-    p.add(box(-0.95, 0.95, 0, 0.1, r - 0.1, r + 0.95, 0.03), "#8a8078:rock")
+    p.add(mould(frame, [(-0.02, 0), (-0.02, 0.16), (0.06, 0.24), (0.2, 0.24), (0.26, 0.14), (0.26, -0.35)]), OAK, move(0, 0.1, r + 0.14))
+    p.add(tube([(0.36, 1.05, r + 0.25), (0.42, 1.1, r + 0.32), (0.36, 1.22, r + 0.25)], 0.022, 6), IRON)
+    p.add(box(-0.95, 0.95, 0, 0.1, r - 0.1, r + 1.15, 0.03), "#8a8078:rock")
     for a in (52, -52, 128, -150):
         m = rot("Y", a) @ move(0, 1.45, r - 0.05)
         p.add(prism(circle(0, 0, 0.42, 16), 0.02, 0.05, back=False), "#ffc46a:plain+glow", m)
@@ -1835,6 +1844,35 @@ STAIR = (76.0, 11.25)  # (academyRaven.ts: from here to there, up along the wall
 WELL = 6.4  # and how far out the opening over it starts)
 
 
+def ring_floor(p, mat, r0, r1, y, sides=range(SIDES), n=SIDES):
+    """A flat ring round the middle, a piece for each side of the tower, so
+    its boards or slabs run along the walls."""
+    t = math.tan(math.pi / n)
+    for i in sides:
+        w0, w1 = r0 * t, r1 * t
+        flat = prism([(-w1, -r1), (w1, -r1), (w0, -r0), (-w0, -r0)], 0, y, back=False)
+        p.add(transform(flat, rot("Y", 360 * i / n) @ rot("X", -90)), mat)
+
+
+def raven_floor(name="ravenFloor"):
+    """The common room's floor: pale stone, with a great compass star let into
+    it that shows round the carpet."""
+    p = Piece(name, on="floor", smooth=20)
+    r = 7.98
+    ring_floor(p, "#aab4cc:slab", 0.4, 3.0, 0.008)
+    ring_floor(p, "#aab4cc:slab", 3.0, 5.5, 0.008)
+    ring_floor(p, "#9aa6c4:slab", 5.5, r, 0.008)
+    for a, b in ((5.05, 4.9), (7.75, 7.6)):
+        p.add(lathe([(a, 0.009), (a, 0.014), (b, 0.014), (b, 0.009)], 48, cap=False), "#b8863c:metal")
+    for i in range(16):
+        long = 2.35 if i % 4 == 0 else 1.9 if i % 2 == 0 else 1.2
+        w = 0.42 if i % 2 == 0 else 0.26
+        for s, col in ((-1, "#7f90bc:plain"), (1, "#c6cfe4:plain")):
+            half = [(0, -5.15), (s * w, -5.15 - long * 0.3), (0, -5.15 - long)]
+            p.add(transform(prism(half if s < 0 else half[::-1], 0.008, 0.013, back=False), rot("Y", 360 * i / 16) @ rot("X", -90)), col)
+    return p
+
+
 def raven_gallery(name="ravenGallery"):
     """The gallery round Ravenhand's common room, with the stair up to it
     along the wall. (y = 0 is the common room's floor.)"""
@@ -1857,6 +1895,12 @@ def raven_gallery(name="ravenGallery"):
             for s in (-1, 1):
                 p.add(tube([(0, up - 1.3, 0), (s * 0.32, up - 1.05, 0), (s * 0.62, up - 0.68, -0.05)], [0.05, 0.055, 0.075], 6), OAK, c @ rot("Y", s * -11))
         p.add(cube(0.17, 1.1, 0.17, 0.015), TRIM, rot("Y", 360 * (i + 0.5) / SIDES) @ move(0, up, (inner + 0.13) * k))
+    # Its floorboards.
+    m = move(0, up, 0)
+    q = Piece("boards", on=None)
+    ring_floor(q, "#7a5236:wood", inner + 0.02, WELL, 0.012)
+    ring_floor(q, "#7a5236:wood", WELL, 7.98, 0.012, [i for i in range(SIDES) if i not in (1, 2)])
+    p.put(q, m)
     # Beams under its floor (not where the stair comes up).
     for i in range(SIDES * 2):
         a = 360 * i / SIDES / 2
@@ -1909,7 +1953,10 @@ def build():
         (raven_door(), 0.2, 24),
         (raven_portal(), 0.4, 24),
         (raven_dome(), 0.4, 20),
+        (raven_floor(), 0.05, 8),
         (star_carpet(), 0.05, 12),
+        (nature.pine("tallPine1", 43, 13.5, 2.9, 11, 0.36, 0.4), 1.2, 14),
+        (nature.pine("tallPine2", 58, 11.6, 2.6, 10, 0.4, 0.34), 1.2, 14),
         (silk(), 0.25, 20),
         (raven_statue(), 0.45, 24),
         (raven_gallery(), 0.5, 24),
@@ -1921,9 +1968,9 @@ def build():
         (pan_rack(), 0.2, 16),
         (dresser(), 0.35, 24),
         (sacks(), 0.35, 24),
-        (crate("crate1", "apples", 1), 0.25, 20),
-        (crate("crate2", "roots", 2), 0.25, 20),
-        (crate("crate3", "cabbages", 3), 0.25, 20),
+        (crate("larderCrate1", "apples", 1), 0.25, 20),
+        (crate("larderCrate2", "roots", 2), 0.25, 20),
+        (crate("larderCrate3", "cabbages", 3), 0.25, 20),
         (larder_pole(), 0.2, 16),
         (prep_table("prepTable1", 1), 0.35, 24),
         (prep_table("prepTable2", 2), 0.35, 24),

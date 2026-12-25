@@ -250,7 +250,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         plant(parts, "tree", x, y, z, s, p.color);
         break;
       case "pine":
-        plant(parts, "pine", x, y, z, s, p.color ?? "#2f6a46");
+        plant(parts, p.name === "tall" ? "tallPine" : "pine", x, y, z, s, p.color ?? "#2f6a46");
         break;
       case "bush":
         plant(parts, "bush", x, y, z, s, p.color ?? "#4f8a45");
@@ -460,14 +460,16 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         break;
       }
       case "orrery": {
-        add("#b8923a", new THREE.CylinderGeometry(0.3, 0.35, 0.08, 20), at(x, y + 0.04, z));
-        add("#b8923a", new THREE.CylinderGeometry(0.03, 0.03, 0.5, 10), at(x, y + 0.3, z));
-        for (const tilt of [0.5, -0.4]) add("#b8923a", new THREE.TorusGeometry(0.82, 0.014, 6, 48).rotateX(Math.PI / 2 + tilt), at(x, y + 0.6, z));
-        parts.glow.add(new THREE.SphereGeometry(0.12, 16, 12), at(x, y + 0.6, z), "#ffd25a", 2.4);
+        const k = p.scale ?? 1;
+        add("#b8923a", new THREE.CylinderGeometry(0.3 * k, 0.35 * k, 0.08 * k, 20), at(x, y + 0.04 * k, z));
+        add("#b8923a", new THREE.CylinderGeometry(0.03 * k, 0.03 * k, 0.5 * k, 10), at(x, y + 0.3 * k, z));
+        for (const tilt of [0.5, -0.4]) add("#b8923a", new THREE.TorusGeometry(0.82 * k, 0.014 * k, 6, 48).rotateX(Math.PI / 2 + tilt), at(x, y + 0.6 * k, z));
+        parts.glow.add(new THREE.SphereGeometry(0.12 * k, 16, 12), at(x, y + 0.6 * k, z), "#ffd25a", 2.4);
         const brass = new THREE.MeshLambertMaterial({ color: "#b8923a" });
         [[0.3, "#9ad0ff", 0.06, 1.1], [0.5, "#ff8a5a", 0.08, 0.7], [0.7, "#c58fff", 0.07, 0.45]].forEach(([r, color, size, speed]) => {
           const pivot = new THREE.Group();
-          pivot.position.set(x, y + 0.6, z);
+          pivot.position.set(x, y + 0.6 * k, z);
+          pivot.scale.setScalar(k);
           pivot.rotation.y = rand() * 6;
           const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, r as number, 6).rotateZ(Math.PI / 2), brass);
           arm.position.x = (r as number) / 2;

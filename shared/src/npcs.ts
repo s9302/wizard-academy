@@ -121,6 +121,16 @@ export const NPCS: Record<string, Npc> = {
       "Lie down for an hour and don't touch the screens. No, you may not have the pink one. The pink one is for Professor Vex.",
     ],
   },
+  barrow: {
+    name: "Barrow, Groundskeeper",
+    look: L({ hat: "none", robe: "auto", skin: "tan", hair: "long", hairColor: "black", face: "grin", features: ["beard"], outfit: "tunic" }),
+    lines: [
+      "Alright there? Mind the willow. It thumps. Nothing personal, it was planted in a bad mood.",
+      "There's a knot on its trunk, low down, on the south side. Press that and it goes quiet as a lamb. Don't ask me what's inside. I never said there was an inside.",
+      "The Hushed Wood's off limits. That's official. The path starts behind the Great Hall. That's just information.",
+      "The big pumpkin's called Gerald. He's not for eating.",
+    ],
+  },
   dumpling: {
     name: "Mrs. Dumpling, Head Cook",
     look: L({ hat: "none", robe: "auto", skin: "tan", hair: "bun", hairColor: "brown", face: "grin", features: ["blush"], outfit: "tunic" }),

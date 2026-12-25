@@ -152,11 +152,12 @@ def oak(name, seed, h=6.4, spread=2.5, clumps=8, leaf=LEAF):
     return p
 
 
-def pine(name, seed, h=7.5, wide=2.1, rows=12):
-    """A fir: drooping boughs in rings, thick with needles."""
+def pine(name, seed, h=7.5, wide=2.1, rows=12, low=0.17, trunk=0.24):
+    """A fir: drooping boughs in rings, thick with needles. low: how far up
+    they start (a tree in a wood is bare below)."""
     r = Rand(seed)
     p = Piece(name, smooth=60)
-    limb(p, [(0, -0.1, 0), (0.03, h * 0.4, 0), (0, h * 0.95, 0)], [0.24, 0.15, 0.02], 7, 0.12, seed)
+    limb(p, [(0, -0.1, 0), (0.03, h * 0.4, 0), (0, h * 0.95, 0)], [trunk, trunk * 0.625, 0.02], 7, 0.12, seed)
     bm, extra = new(), new()
     up = Vector((0, 1, 0))
     step, big = 0.32, 1.0
@@ -164,7 +165,7 @@ def pine(name, seed, h=7.5, wide=2.1, rows=12):
         rows, step, big = round(rows * 0.75), 0.62, 1.7
     for j in range(rows):
         t = j / (rows - 1)
-        y = lerp(h * 0.17, h * 0.97, t ** 0.94)
+        y = lerp(h * low, h * 0.97, t ** 0.94)
         reach = wide * (1 - t) ** 0.9 + 0.16
         n = max(5, round(lerp(13, 5, t) * (0.62 if is_far() else 1)))
         for i in range(n):
@@ -195,7 +196,7 @@ def pine(name, seed, h=7.5, wide=2.1, rows=12):
     # Its underside, so it isn't hollow from below: a few dark skirts.
     for j in range(6):
         t = j / 6
-        y = lerp(h * 0.14, h * 0.84, t)
+        y = lerp(h * (low - 0.03), h * 0.84, t)
         w = wide * (1 - t) ** 1.25 * 0.56
         skirt = lathe([(w, y - w * 0.28), (0.1, y + h * 0.19)], 9, cap=False)
         tint(skirt, -0.5)

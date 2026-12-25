@@ -14,9 +14,10 @@ import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
 import { castle } from "./academyCastle.ts";
 import { cellars, LIBRARY_DOOR, OPEN, UNDER } from "./academyCellars.ts";
+import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
-import { ANTE, COURT, L1, MAIN, STAIRS } from "./academyPlan.ts";
+import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { grandStairs } from "./academyStairs.ts";
 import { cabinets, secrets } from "./academySecrets.ts";
@@ -43,7 +44,8 @@ const kit = new Furnisher(boxes, props);
 const mason = new Mason(boxes);
 
 // The ground, the walls round the court, the wards outside them.
-const wards = grounds(boxes, props, OPEN, UNDER);
+const court = grounds(boxes, props, OPEN, UNDER);
+const outside = wards(boxes, props);
 
 // ---- The academy building (north) ----
 
@@ -316,7 +318,8 @@ for (const part of [houses, raven, hall, stairs, below]) {
   labels.push(...part.labels);
 }
 for (const part of [raven, hall, stairs, below]) lights.push(...part.lights);
-labels.push(...wards.labels);
+labels.push(...court.labels, ...outside.labels);
+lights.push(...outside.lights);
 
 // ---- Central plaza ----
 
@@ -464,8 +467,16 @@ props.push(
   { kind: "npc", talk: "rook", pos: [-12.6, 0, 3.6], yaw: -1.9 },
   { kind: "npc", talk: "quill", pos: [-7.8, 0, -7.4], yaw: 0.9 },
   { kind: "npc", talk: "bram", pos: [-20.5, 0, 25], yaw: -1.2 },
+  { kind: "npc", talk: "grimble", pos: [-36.6, 0.04, -40], yaw: 0.5 },
+  { kind: "npc", talk: "ned", pos: [-60, 0.04, HALL.z], yaw: Math.PI / 2, scale: 2 },
+  { kind: "npc", talk: "poultice", pos: [48.9, 0.04, -57.8], yaw: -Math.PI / 2 },
 );
 for (const [x, z, r] of [
+  [-48.4, HALL.z - 1.4, 1.2],
+  [-70, HALL.z + 0.8, 1.4],
+  [-37, -52, 1.6],
+  [36.4, -42.6, 2],
+  [47, -33.6, 2],
   [8, 20, 4],
   [-9, 22, 4],
   [12, -6, 4],
@@ -496,7 +507,7 @@ export const academy: Level = {
   labels,
   lights,
   teleporters: [...houses.teleporters, ...raven.teleporters, ...vanishing],
-  ladders: below.ladders,
+  ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...stairs.doors, ...below.doors],
   secrets,

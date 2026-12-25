@@ -112,7 +112,7 @@ go("from the Portrait Gallery onto the bridge", [-25, L1, -52.8], [[-33, -52.8, 
 go("out onto the terrace", [-45, 0, -48], [[-45.1, -38, 0]]);
 
 // ---- The cellars ----
-go("down to the cellars", [-31.6, 0, -54], [[-31.6, -65.5, -6.6], [-43, -66, -6.6], [-43.4, -51.5, -6.6], "pear", [-52, -51.5, -6.6]]);
+go("down to the cellars", [-31.6, 0, -54], [[-31.6, -65.5, -6.6], [-43.9, -66, -6.6], [-44, -51.5, -6.6], "pear", [-52, -51.5, -6.6]]);
 go("into the cider cellar and along the tunnel", [-43.4, -6.6, -52], [[-38, -52, -6.6], [-37.6, -44.5, -6.6], "barrel", [-37.6, -41.7, -6.6], [-37.6, -19, -6.6], [-70, -19, -6.6], [-70, 4.5, -6.6]]);
 
 // ---- Secret passages: shut unless you know how ----
@@ -269,7 +269,17 @@ go("over the roof and the bridge", [BRIDGE.x, L3, S.z - ring], [[BRIDGE.x, -60, 
   for (let a = 0.45; a < end; a += 0.35) route.push([T.x + Math.sin(a) * 2, RAVEN.z + Math.cos(a) * 2]);
   route.push([T.x - 1.6, RAVEN.z, RAVEN.floor]);
   shut("the eagle's door", [T.x - 1.6, RAVEN.floor, RAVEN.z], [RAVEN.x + 5, RAVEN.z]);
-  go("past the eagle into the common room", [T.x - 1.6, RAVEN.floor, RAVEN.z], ["raven", [RAVEN.x + 6, RAVEN.z, RAVEN.floor], [RAVEN.x, RAVEN.z, RAVEN.floor], [RAVEN.x + 7, RAVEN.z]]);
+  go("past the eagle into the common room", [T.x - 1.6, RAVEN.floor, RAVEN.z], ["raven", [RAVEN.x + 6, RAVEN.z, RAVEN.floor], [RAVEN.x + 2.6, RAVEN.z, RAVEN.floor], [RAVEN.x + 7, RAVEN.z]]);
+  // Round the common room, up the stair along its wall, and round the beds.
+  const round = (degrees: number, r: number, y?: number): Spot => [RAVEN.x + Math.sin((degrees * Math.PI) / 180) * r, RAVEN.z + Math.cos((degrees * Math.PI) / 180) * r, y];
+  go("to the house roll", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [round(30, 3.5, RAVEN.floor), round(-30, 3.5), [RAVEN.x - 4, RAVEN.z, RAVEN.floor]]);
+  go("to the pad down to the lawn", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [[RAVEN.x + 4.5, RAVEN.z - 3.4, RAVEN.floor]]);
+  const up: Spot[] = [round(82, 7.2, RAVEN.floor)];
+  for (let a = 74; a > 14; a -= 6) up.push(round(a, 7.25));
+  go("up to the beds", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [...up, round(5, 7, RAVEN.gallery)]);
+  const ring: Spot[] = [];
+  for (let a = -20; a >= -300; a -= 20) ring.push(round(a, 5.85, RAVEN.gallery));
+  go("round the gallery", [RAVEN.x, RAVEN.gallery, RAVEN.z + 6], ring);
   go("out onto the balcony", [RAVEN.x - 3.5, RAVEN.floor, RAVEN.z + 3.5], [[RAVEN.x - 4.7, RAVEN.z + 4.7], "raven-balcony", [RAVEN.x - 7, RAVEN.z + 7, RAVEN.floor]]);
   go("up the winding stair to the eagle's door", [T.x, L3, RAVEN.z + 4.5], route);
 }

@@ -9,6 +9,7 @@ import { PALETTE } from "./palette.ts";
 const KINDS = {
   tree: ["tree1", "tree2", "tree3"],
   pine: ["pine1", "pine2"],
+  tallPine: ["tallPine1", "tallPine2"], // in a wood: bare below, all its boughs up in the light
   bush: ["bush1", "bush2"],
   rock: ["rock1", "rock2", "rock3"],
 };
