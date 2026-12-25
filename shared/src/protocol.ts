@@ -261,6 +261,10 @@ export type WhipMsg = { t: "whip"; limb: number; to: Vec3; at: number };
 // nudge, after a wrong one.
 export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
 
+// ---- Liondor's test of courage ----
+// Someone leapt into the fire, and it's carrying them up: the lion roars.
+export type LeapMsg = { t: "leap"; id: number };
+
 // ---- Looks and loadout ----
 // Someone changed their hat or robe.
 export type LookMsg = { t: "look"; id: number; look: Look };
@@ -343,4 +347,5 @@ export type ServerMsg =
   | DoorMsg
   | WhipMsg
   | RiddleMsg
+  | LeapMsg
   | XpMsg;

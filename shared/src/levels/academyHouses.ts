@@ -1,10 +1,9 @@
-// Three house towers on the main building's corners, each with its house's
+// Two house towers on the main building's corners, each with its house's
 // common room at the top, on two floors: the common room itself (fly in
 // through the arch onto the balcony), and up a staircase inside, the
-// dormitory. On foot, a glowing pad takes you up: at the foot of Liondor's,
-// and for the two back towers, under an archway on the front lawn (so nobody
-// has to walk round the back of the academy). Ravenhand has a tower of its
-// own (academyRaven.ts).
+// dormitory. On foot, a glowing pad takes you up, under an archway on the
+// front lawn (so nobody has to walk round the back of the academy). Liondor
+// and Ravenhand have towers of their own (academyLion.ts, academyRaven.ts).
 //
 // academy.ts calls houseTowers() with its boxes and props.
 
@@ -38,7 +37,6 @@ const PAINT: Record<HouseId, string> = { liondor: "#b27e6c", snakerins: "#7d9a80
 // plaza; -1: north, over the back of the grounds). `pad`: where its pad on
 // the ground is, if not at its own foot.
 export const HOUSE_TOWERS: { house: HouseId; x: number; z: number; face: 1 | -1; pad?: Vec3 }[] = [
-  { house: "liondor", x: -35, z: -31, face: 1 },
   { house: "snakerins", x: -35, z: -72, face: -1, pad: [-23.5, 0.05, -23] },
   { house: "simpletonpuff", x: 35, z: -72, face: -1, pad: [23.5, 0.05, -23] },
 ];

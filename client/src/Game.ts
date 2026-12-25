@@ -49,6 +49,8 @@ import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
 import { addProps } from "./levels/Props.ts";
 import { addFeatures, type Features } from "./levels/Features.ts";
+import { Courage, type CourageEvents } from "./levels/Courage.ts";
+import { CourageLooks } from "./levels/courageLooks.ts";
 import { Doors } from "./levels/Doors.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
@@ -97,6 +99,14 @@ const HELP: Record<string, string> = {
   ditchquid: "Look to steer \u00b7 Space up \u00b7 C down \u00b7 Click throw (or jinx without the ball)",
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
+// Liondor's test: you fell in, or stopped in front of a wall of flame.
+const FELL = [
+  "The fire throws you back. Falling isn't leaping: it knows the difference.",
+  "Singed, but whole. The steps are there: they only show themselves to someone who's nearly on them.",
+  "Back you go. Hardly anyone is brave on their first try.",
+  "The lion yawns. Try again.",
+];
+const BLOWN = ["You stopped. The fire didn't.", "The flames only bow to someone who keeps walking.", "Don't think about it. Walk."];
 const THUMPED = ["The willow thumps you.", "Thump! The willow doesn't like visitors.", "The willow sends you off its lawn."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
@@ -143,6 +153,9 @@ export class Game {
   // a tree that hits.
   private stairs: MovingStairs | null = null;
   private willow: Willow | null = null;
+  private courage: Courage | null = null; // Liondor's test
+  private courageLooks: CourageLooks | null = null;
+  private tries = { fell: 0, blown: 0 };
   private doors: Doors | null = null;
   private secrets: SecretsFound | null = null;
   private trial: Trial | null = null;
@@ -387,6 +400,8 @@ export class Game {
     this.doors = level.doors ? new Doors(this.world, level.doors, moving.door) : null;
     if (this.doors) this.doors.onMove = (d) => (d.sound === "stone" ? sound.fx("rumble", { at: d.pos, volume: 0.7 }) : sound.play("wood0", { at: d.pos, volume: 0.7, rate: 0.55 }));
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
+    this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
+    this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
     // Everything's been added: turn it into meshes, and work out its light.
@@ -642,6 +657,7 @@ export class Game {
         break;
       case "teleport":
         this.teleportCount = msg.tp;
+        this.courage?.letGo();
         this.player.teleport(...msg.p);
         if (msg.yaw !== undefined) {
           this.input.yaw = msg.yaw;
@@ -755,6 +771,11 @@ export class Game {
         if (door) this.hubPanel?.solved(msg.id, msg.by === this.myId);
         break;
       }
+      case "leap":
+        // (You hear it from inside, all round you.)
+        this.courageLooks?.roar();
+        sound.fx("roar", { at: msg.id === this.myId || !this.courage ? null : this.courage.def.up, volume: 1 });
+        break;
       case "whip":
         this.willow?.strike(msg, this.clock.now());
         break;
@@ -967,6 +988,30 @@ export class Game {
     };
     return w;
   }
+
+  // Liondor's test of courage: what you hear and read as it goes.
+  private testEvents: CourageEvents = {
+    caught: (how) => {
+      sound.fx("flare", { volume: 1 });
+      if (how === "leap") sound.fx("charge", { volume: 0.7, rate: 0.7 });
+    },
+    landed: (how, first) => {
+      sound.play("softHeavy", { volume: 0.6 });
+      if (how === "fall") return this.addFeed(FELL[this.tries.fell++ % FELL.length]);
+      if (!first) return;
+      sound.fx("victory", { volume: 0.7 });
+      this.addFeed("You leapt, and the fire carried you up. The lion knows a brave heart: welcome to Liondor.");
+      this.addFeed("From now on, the little door beside its throat takes you straight up here.");
+    },
+    blown: () => {
+      sound.fx("flare", { volume: 0.8, rate: 1.3 });
+      this.addFeed(BLOWN[this.tries.blown++ % BLOWN.length]);
+    },
+    grounded: () => {
+      sound.fx("blink", { rate: 0.8, volume: 0.6 });
+      this.addFeed("No broom will fly over this fire.");
+    },
+  };
 
   // Somewhere you're not supposed to know about? It goes on your map.
   private lookForSecrets(): void {
@@ -1276,7 +1321,10 @@ export class Game {
       while (this.accumulator >= FIXED_DT) {
         time += FIXED_DT * 1000;
         this.stairs?.step(time, this.player);
-        this.player.step(FIXED_DT, this.input);
+        if (this.courage?.step(FIXED_DT, this.player)) {
+          this.input.consumeJump(); // (the fire has you: no jumping, no dashing)
+          this.input.consumeManeuver();
+        } else this.player.step(FIXED_DT, this.input);
         this.accumulator -= FIXED_DT;
       }
     }
@@ -1356,6 +1404,7 @@ export class Game {
     this.features?.update(now / 1000, dt);
     this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false);
+    this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();

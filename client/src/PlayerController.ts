@@ -200,6 +200,26 @@ export class PlayerController {
     this.ladder = null;
   }
 
+  // Something has hold of you and takes you there, through whatever is in the
+  // way, in one step of dt seconds. (levels/Courage.ts)
+  guide(x: number, y: number, z: number, dt: number): void {
+    this.previous.copy(this.current);
+    this.current.set(x, y, z);
+    this.velocity.copy(this.current).sub(this.previous).divideScalar(dt);
+    this.body.setTranslation(this.current, true);
+    this.body.setNextKinematicTranslation(this.current);
+    this.setCrouch(false);
+    this.crouchBlend *= Math.max(0, 1 - dt * 14);
+    this.vel.x = this.vel.z = this.velocityY = this.dashLeft = 0;
+    this.carried.x = this.carried.z = 0;
+    this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
+    this.grounded = false;
+    this.timeSinceGrounded = this.timeSinceJumpPressed = Infinity;
+    this.floor = null;
+    this.ladder = null;
+    this.pose = null;
+  }
+
   // Something you stand on (or that runs into you) moves: you go with it, from
   // the next step on. (levels/MovingStairs.ts)
   private carried = { x: 0, z: 0 };

@@ -92,6 +92,18 @@ export const NPCS: Record<string, Npc> = {
       "Ever notice how the teachers get to the high table before anyone else? They don't come in by the doors. Look for the tapestry, at the back, and walk as if it weren't there. That's how I do it with all the walls.",
     ],
   },
+  corwin: {
+    name: "Sir Corwin the Nearly Brave",
+    look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "short", hairColor: "white", face: "calm", features: ["mustache"], outfit: "robe" }),
+    ghost: true,
+    lines: [
+      "After you. No, really. I've been about to go in for two hundred and six years.",
+      "They say there's a way across the pit that you can't see until you're standing on it. I find that I like to see things first.",
+      "Then the flames. The trick, I'm told, is not to stop in front of them. I stopped in front of the door.",
+      "And at the end you jump into the fire. On purpose! The lion says it's never dropped anyone who jumped. Only the ones who fell.",
+      "Come out on the balcony when you're up there, would you? And wave. I'll feel I had a part in it.",
+    ],
+  },
   odette: {
     name: "The Pale Lady",
     look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "long", hairColor: "white", face: "calm", outfit: "robe" }),

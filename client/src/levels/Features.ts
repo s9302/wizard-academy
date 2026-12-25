@@ -45,7 +45,7 @@ function pad({ still, glow }: LevelParts, pos: readonly [number, number, number]
 
 // Lava: cooling crust drifting over glowing rock. Void: a slow whirl of
 // dark smoke with sparks in it.
-function poolMaterial(kind: Pit["kind"]): THREE.ShaderMaterial {
+export function poolMaterial(kind: Pit["kind"]): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     toneMapped: false,
     uniforms: { time, ultra: { value: quality() === "ultra" ? 1 : 0 }, uNoise: { value: noiseTexture() } },

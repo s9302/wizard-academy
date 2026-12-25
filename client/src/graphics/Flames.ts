@@ -20,6 +20,7 @@ float bob(float phase, float time) {
 const VERTEX = /* glsl */ `
 attribute vec4 aAt; // foot of the flame, and a random phase
 uniform float time;
+uniform float swell;
 attribute vec4 aShape; // width, height, calmness (candles barely move), how much it bobs
 attribute vec3 aColor;
 varying vec2 vUv;
@@ -34,7 +35,7 @@ void main() {
   // Turn around the upright axis to face the camera.
   vec3 to = cameraPosition - aAt.xyz;
   vec3 side = normalize(vec3(to.z, 0.0, -to.x) + vec3(1e-5, 0.0, 0.0));
-  vec3 w = aAt.xyz + side * (uv.x - 0.5) * aShape.x + vec3(0.0, uv.y * aShape.y + aShape.w * bob(aAt.w, time), 0.0);
+  vec3 w = aAt.xyz + side * (uv.x - 0.5) * aShape.x + vec3(0.0, uv.y * aShape.y * swell + aShape.w * bob(aAt.w, time), 0.0);
   vec4 mvPosition = viewMatrix * vec4(w, 1.0);
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
@@ -43,6 +44,7 @@ void main() {
 const FRAGMENT = /* glsl */ `
 uniform float time;
 uniform float boost;
+uniform float core;
 uniform sampler2D uNoise;
 varying vec2 vUv;
 varying vec3 vColor;
@@ -67,7 +69,7 @@ void main() {
   body *= mix(1.0, smoothstep(0.25, 0.6, lick + (1.0 - h) * 0.6), smoothstep(0.3, 0.9, h) * wild);
   float heat = body * (1.15 - h * 0.85);
   vec3 col = mix(vColor * vec3(1.0, 0.42, 0.2), vColor, smoothstep(0.1, 0.55, heat));
-  col = mix(col, vec3(1.0, 0.93, 0.72), smoothstep(0.55, 1.0, heat));
+  col = mix(col, vec3(1.0, 0.93, 0.72), smoothstep(0.55, 1.0, heat) * core);
   // The blue root of the flame, where it meets the wick.
   col = mix(col, vec3(0.25, 0.4, 1.0) * 0.6, (1.0 - smoothstep(0.0, 0.14, h)) * 0.5);
   float a = body * smoothstep(0.0, 0.08, y);
@@ -85,6 +87,15 @@ export class Flames {
   private shape: number[] = [];
   private color: number[] = [];
   private time = { value: 0 };
+  private swell = { value: 1 };
+  private mesh: THREE.Mesh | null = null;
+  private core: number;
+
+  // core: how white they are at heart. Less than 1 for flames that burn close
+  // together: they add up, and would turn plain white.
+  constructor(core = 1) {
+    this.core = core;
+  }
   private c = new THREE.Color();
 
   // foot: the bottom middle of the flame. Returns its phase (0..1), which is
@@ -111,7 +122,7 @@ export class Flames {
     g.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(this.color), 3));
     g.instanceCount = this.at.length / 4;
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: this.time, boost: { value: ultra() ? 2.6 : 1.25 }, uNoise: { value: noiseTexture() } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: this.time, swell: this.swell, boost: { value: (ultra() ? 2.6 : 1.25) * (0.5 + 0.5 * this.core) }, core: { value: this.core }, uNoise: { value: noiseTexture() } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,
@@ -131,9 +142,13 @@ export class Flames {
     mesh.frustumCulled = false;
     mesh.renderOrder = 5;
     parent.add(mesh);
+    this.mesh = mesh;
   }
 
-  update(time: number): void {
+  // swell: how high they all burn (1: as high as they were made; 0: out).
+  update(time: number, swell = 1): void {
     this.time.value = time;
+    this.swell.value = swell;
+    if (this.mesh) this.mesh.visible = swell > 0.01;
   }
 }
