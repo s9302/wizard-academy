@@ -31,6 +31,10 @@ export class DoorKeeper {
     this.broadcast = broadcast;
   }
 
+  isOpen(id: string, now = Date.now()): boolean {
+    return (this.open.get(id) ?? 0) > now;
+  }
+
   // Someone arrived: tell them what's open.
   joined(player: Player, now = Date.now()): void {
     for (const [id, until] of this.open) if (until > now) player.conn.send({ t: "door", id, until });

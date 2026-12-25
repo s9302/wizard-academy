@@ -254,6 +254,9 @@ export type TaskMsg = { t: "task"; id: string; got: number[]; done: boolean; wro
 // ---- The academy's secret doors ----
 // One is open until then (server clock, ms); 0: it's shut again. by: who opened it.
 export type DoorMsg = { t: "door"; id: string; until: number; by?: number };
+// The Thumping Willow strikes: this branch lands there, at that moment (server
+// clock, ms; see levels/willow.ts).
+export type WhipMsg = { t: "whip"; limb: number; to: Vec3; at: number };
 // To one player: the door's riddle. wrong: that's what your answer was. hint: a
 // nudge, after a wrong one.
 export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
@@ -338,5 +341,6 @@ export type ServerMsg =
   | HeartsMsg
   | TaskMsg
   | DoorMsg
+  | WhipMsg
   | RiddleMsg
   | XpMsg;

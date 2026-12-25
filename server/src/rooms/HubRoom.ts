@@ -2,8 +2,8 @@
 // into a portal is detected by the client (it can join any room anyway); the
 // hub's jobs are putting people who come back in front of the portal they
 // used, keeping the portal signs' player counts up to date, saving loadouts
-// from the Spellbook and Wardrobe (only here, where they stand), and the
-// castle's secret doors (DoorKeeper.ts).
+// from the Spellbook and Wardrobe (only here, where they stand), the castle's
+// secret doors (DoorKeeper.ts), and the willow that hits (Willow.ts).
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
@@ -14,6 +14,7 @@ import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants.ts";
 import { DoorKeeper } from "./DoorKeeper.ts";
 import { type Player, Room } from "./Room.ts";
+import { WillowTemper } from "./Willow.ts";
 
 const COUNTS_INTERVAL_MS = 2000;
 const LOADOUT_SAVE_MS = 400; // at most this often per player (each one is a database write)
@@ -32,11 +33,13 @@ export class HubRoom extends Room {
   private nextCountsAt = 0;
   private lastSave = new Map<number, number>();
   private doors: DoorKeeper;
+  private willow: WillowTemper | null;
 
   constructor(info: RoomInfo, level: Level, counts: () => Record<string, number>) {
     super(info, level);
     this.counts = counts;
     this.doors = new DoorKeeper(level.doors ?? [], (msg) => this.broadcast(msg));
+    this.willow = level.willow ? new WillowTemper(level.willow, (msg) => this.broadcast(msg)) : null;
   }
 
   protected override arrivalPoint(from: string): { p: Vec3; yaw: number } | null {
@@ -55,10 +58,12 @@ export class HubRoom extends Room {
   protected override onPlayerLeft(player: Player): void {
     this.lastSave.delete(player.conn.id);
     this.doors.left(player.conn.id);
+    this.willow?.left(player.conn.id);
   }
 
   protected override onPlayerMoved(player: Player, from: Vec3, to: Vec3, now: number): void {
     this.doors.moved(player, from, to, now);
+    this.willow?.moved(player.conn.id, from, to, now);
   }
 
   protected override onMessage(player: Player, msg: ClientMsg): void {
@@ -84,7 +89,9 @@ export class HubRoom extends Room {
   }
 
   protected override onTick(now: number): void {
-    if (now < this.nextCountsAt || this.playerCount === 0) return;
+    if (this.playerCount === 0) return;
+    this.willow?.tick(this.players.values(), this.doors.isOpen(this.level.willow!.door, now), now);
+    if (now < this.nextCountsAt) return;
     this.nextCountsAt = now + COUNTS_INTERVAL_MS;
     const counts = this.counts();
     const text = JSON.stringify(counts);

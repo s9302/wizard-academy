@@ -1522,28 +1522,43 @@ def willow_door(name="willowDoor"):
     return p
 
 
-def willow_whip(name="willowWhip", long=7.2):
-    """One of the willow's branches that thumps: it lies along +z, from the
-    trunk (0, 0, 0) to the fist at its end."""
+def willow_whip(name="willowWhip", long=9.4):
+    """One of the willow's branches that thumps: it lies along +z, from inside
+    the trunk (0, 0, 0) to the fist at its end. The game bends it (WHIP in
+    shared/src/levels/willow.ts has its length), so it has a lot of rings."""
     p = Piece(name, on=None, smooth=65)
     r = Rand(23)
     end = Vector((0, 0, long))
-    nature.limb(p, [Vector((0, 0, 0)), Vector((0.25, 0.7, long * 0.3)), Vector((-0.2, 0.55, long * 0.68)), end], [0.5, 0.36, 0.27, 0.3], 9, 0.36, 5)
-    fist = ball(0.72, 0.66, 0.72, 11, 8)
-    displace(fist, lambda co, n: 0.5 * noise.noise(co * 2.4 + Vector((3, 0, 0))))
-    p.add(fist, nature.BARK, Matrix.Translation(end))
-    leaves = new()
-    for i in range(20):
-        t = 0.34 + 0.66 * i / 19
-        at = Vector((0, 0.45 * (1 - t), long * t))
+    n = 9
+    bends = [Vector((0, 0, -0.35))] + [Vector((0.2 * math.sin(i * 2.1), 0.16 * math.cos(i * 1.7), long * i / n)) for i in range(1, n)] + [end]
+    nature.limb(p, bends, [0.62, 0.55, 0.47, 0.4, 0.35, 0.31, 0.28, 0.26, 0.27, 0.36], 9, 0.5, 5)
+    # The fist: a knotted lump, knuckles in front, a thumb across.
+    fist = ball(0.66, 0.6, 0.62, 12, 9)
+    displace(fist, lambda co, nn: 0.42 * noise.noise(co * 2.4 + Vector((3, 0, 0))))
+    p.add(fist, nature.BARK, Matrix.Translation(end + Vector((0, 0, 0.12))))
+    for i in range(5):
+        a = TAU * i / 5 + 0.3
+        k = 0.3 + 0.05 * math.sin(i * 2.3)
+        knuckle = ball(k, k * 0.95, k * 1.1, 8, 6)
+        displace(knuckle, lambda co, nn: 0.2 * noise.noise(co * 4 + Vector((i * 3.0, 0, 0))))
+        p.add(knuckle, nature.BARK, Matrix.Translation(end + Vector((math.cos(a) * 0.42, math.sin(a) * 0.38, 0.5))))
+    for i in range(7):
+        a = i * TAU / 7 + 0.5
+        out = Vector((math.cos(a), math.sin(a), 0))
+        at = end + Vector((0, 0, -0.5 - 0.35 * (i % 3)))
+        p.add(tube([tuple(at + out * 0.2), tuple(at + out * 0.62 + Vector((0, 0, 0.12))), tuple(at + out * 0.85 + Vector((0, 0, 0.5)))], [0.1, 0.055, 0.012], 5, caps=False), nature.BARK)
+    # Its leaves hang down whichever way the branch goes (the game sees to that).
+    leaves, extra = new(), new()
+    far = is_far()
+    count = 14 if far else 42
+    for i in range(count):
+        t = 0.2 + 0.74 * (i / (count - 1)) ** 0.85
         a = i * 2.4
-        d = Vector((math.cos(a), 0.4, 0.4 + 0.5 * math.sin(a))).normalized()
-        strand(leaves, at, d, r(0.5, 1.1), r(0.7, 1.7), r, 0.36, 0.34)
-    for i in range(6):
-        a = i * TAU / 6
-        p.add(tube([tuple(end), tuple(end + Vector((math.cos(a) * 0.6, math.sin(a) * 0.6, 0.5))), tuple(end + Vector((math.cos(a) * 0.8, math.sin(a) * 0.8, 1.1)))], [0.14, 0.07, 0.015], 5), nature.BARK)
+        d = Vector((math.cos(a), 0.3, 0.5 * math.sin(a))).normalized()
+        strand(extra if i % 2 else leaves, Vector((0, -0.1, long * t)), d, r(0.45, 1.05), r(1.2, 2.7) * (1.1 - 0.35 * t), r, 0.62 if far else 0.54, 0.8 if far else 0.42)
     p.add(leaves, nature.LEAF)
-    p.round[nature.LEAF] = lambda at: Vector((at.x, 1.2, 0.2))
+    p.add(extra, nature.LEAF if far else nature.LEAF + "+fine")
+    p.round[nature.LEAF] = p.round[nature.LEAF + "+fine"] = lambda at: Vector((at.x * 1.2, 0.9, 0.15))
     return p
 
 
@@ -1976,7 +1991,7 @@ def build():
         (prep_table("prepTable2", 2), 0.35, 24),
         (willow(), 1.4, 16),
         (willow_door(), 0.4, 20),
-        (willow_whip(), 0.8, 14),
+        (willow_whip(), 0.8, 24),
         (cabinet(), 0.5, 28),
         (cot(), 0.35, 24),
         (screen(), 0.3, 20),

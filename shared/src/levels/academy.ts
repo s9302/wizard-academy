@@ -13,7 +13,7 @@
 import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
 import { castle } from "./academyCastle.ts";
-import { cellars, LIBRARY_DOOR, OPEN, UNDER } from "./academyCellars.ts";
+import { cellars, LIBRARY_DOOR, OPEN, UNDER, WILLOW } from "./academyCellars.ts";
 import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
@@ -509,6 +509,7 @@ export const academy: Level = {
   teleporters: [...houses.teleporters, ...raven.teleporters, ...vanishing],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
+  willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   doors: [...raven.doors, ...stairs.doors, ...below.doors],
   secrets,
 };

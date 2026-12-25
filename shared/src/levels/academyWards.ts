@@ -56,7 +56,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   // ---- West: the Thumping Willow ----
   const T = WILLOW;
   kit.put("willow", T.x, 0, T.z);
-  labels.push({ pos: [T.x, 6.5, T.z + 5.2], title: "The Thumping Willow", subtitle: "It doesn't like visitors", color: "#7fae5c", near: 16 });
+  // (Its sign's by the path, where the branches don't reach.)
+  labels.push({ pos: [T.x, 2.5, T.z - 11.6], title: "The Thumping Willow", subtitle: "It doesn't like visitors", color: "#7fae5c", near: 22 });
 
   // The way from the court's west gate, past it (not too near), to the hut.
   const gate = -COURT;

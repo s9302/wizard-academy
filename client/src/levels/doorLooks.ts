@@ -1,17 +1,19 @@
-// What the moving parts of the castle look like: its secret doors (Doors.ts)
-// and the Grand Staircase's flights (MovingStairs.ts). They're made of the same
-// stone and wood as the rest of the level, as separate meshes that can move.
+// What the moving parts of the castle look like: its secret doors (Doors.ts),
+// the Grand Staircase's flights (MovingStairs.ts) and the willow's branches
+// (Willow.ts). They're made of the same stone and wood as the rest of the
+// level, as separate meshes that can move.
 
 import * as THREE from "three";
 import type { Door, MovingStair } from "../../../shared/src/levels/types.ts";
 import { GlowBatch } from "../graphics/glowBatch.ts";
 import { hasModel, model } from "../graphics/models.ts";
 import { StaticBatch } from "../graphics/staticBatch.ts";
-import { levelMaterial } from "../graphics/surface.ts";
+import { levelMaterial, Pattern } from "../graphics/surface.ts";
 import { fruit } from "./oils.ts";
 import { painting } from "./paintings.ts";
 import { PALETTE } from "./palette.ts";
 import { frameShape } from "./Props.ts";
+import { branches } from "./Willow.ts";
 
 export class MovingParts {
   private parent: THREE.Object3D;
@@ -45,6 +47,21 @@ export class MovingParts {
     this.model(group, "stairFlight", new THREE.Matrix4());
     this.parent.add(group);
     return group;
+  };
+
+  // The Thumping Willow's branches.
+  whips = (count: number): THREE.SkinnedMesh | null => {
+    if (!hasModel("willowWhip")) return null;
+    const one = new StaticBatch(this.levelId);
+    one.model(model("willowWhip"), new THREE.Matrix4(), PALETTE);
+    const group = new THREE.Group();
+    const material = (this.material ??= levelMaterial());
+    one.build(group, material);
+    const [near, far] = group.children as THREE.Mesh[];
+    far?.geometry.dispose();
+    const mesh = branches(near.geometry, material, count, Pattern.Foliage);
+    this.parent.add(mesh);
+    return mesh;
   };
 
   // Makes a door, and returns the part of it that moves (see pose in Doors.ts).
