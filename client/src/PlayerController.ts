@@ -39,6 +39,7 @@ import * as THREE from "three";
 import {
   BROOM_BOOST,
   BROOM_CLIMB,
+  BROOM_ROLL,
   BROOM_SPEED,
   CROUCH_DROP,
   CROUCH_SPEED,
@@ -135,6 +136,7 @@ export class PlayerController {
   broom = false; // on a broom (the academy, ditchquid): no gravity, walls still count
   sky: FlightRoom | null = null; // how far it can fly (the arenas: flight.ts)
   private broomVel = new THREE.Vector3();
+  private roll = { x: 0, z: 0, done: 1 }; // a barrel roll: which way, and how much of it is over (0..1)
   speedMul = 1; // battle royale class (and the Knight's raised shield)
   private airJumpsUsed = 0;
   private quadLeft = 0; // seconds of Cloud Boots (a powerup) remaining
@@ -232,6 +234,7 @@ export class PlayerController {
     this.carried.x = this.carried.z = 0;
     this.keepUp = true;
     this.pose = null;
+    this.roll.done = 1;
     this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
     this.floor = null;
     this.ladder = null;
@@ -476,7 +479,11 @@ export class PlayerController {
     input.consumeJump();
     if (input.consumeManeuver()) {
       const now = performance.now();
-      if (!this.maneuver(now)) this.pose = { kind: input.strafe < 0 ? "rollLeft" : "rollRight", start: now };
+      if (!this.maneuver(now)) {
+        const side = input.strafe < 0 ? -1 : 1;
+        this.pose = { kind: side < 0 ? "rollLeft" : "rollRight", start: now };
+        this.roll = { x: Math.cos(input.yaw) * side, z: -Math.sin(input.yaw) * side, done: 0 };
+      }
     }
     this.velocityY = 0;
     this.slowLeft = Math.max(0, this.slowLeft - dt);
@@ -495,6 +502,14 @@ export class PlayerController {
     if (want.length() > top) want.setLength(top);
     this.broomVel.lerp(want, Math.min(1, dt * 3.5));
     const desired = { x: this.broomVel.x * dt, y: this.broomVel.y * dt, z: this.broomVel.z * dt };
+    if (this.roll.done < 1) {
+      // (Slowing down evenly to nothing: 1 - (1 - done)^2 of the way.)
+      const left = 1 - this.roll.done;
+      this.roll.done = Math.min(1, this.roll.done + (dt * 1000) / MANEUVER_MS.rollLeft);
+      const step = BROOM_ROLL * (left ** 2 - (1 - this.roll.done) ** 2);
+      desired.x += this.roll.x * step;
+      desired.z += this.roll.z * step;
+    }
     // Brooms don't swim: your toes over the water, no lower.
     const low = this.under + 1.1;
     if (low > 0) {
@@ -521,6 +536,7 @@ export class PlayerController {
     if (on === this.broom) return;
     this.broom = on;
     this.pose = null;
+    this.roll.done = 1;
     if (on) this.broomVel.set(this.vel.x, 0, this.vel.z);
     else {
       const k = Math.min(1, RUN_SPEED / (Math.hypot(this.broomVel.x, this.broomVel.z) || 1));

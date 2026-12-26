@@ -157,7 +157,8 @@ halves your walking speed; you stand back up when there's room.
   recorded animation: every pose is worked out from how fast someone moves,
   where they look and what they hold. A foot on the ground stays put until its
   next step. Blink Dash, Flurry Dash and Charge have a lunge pose. On a broom,
-  **Q** rolls the rider and broom together (hold **A** to roll left).
+  **Q** rolls the rider and broom together (hold **A** to roll left), and the roll
+  takes you 3.5 m to the side: far enough to dodge arrows and spells.
   `avatarMotion.ts` is for people (walking, sitting, asleep in bed), `beasts.ts`, `giants.ts` and
   `fliers.ts` for monsters and bosses. To hang a new model on someone, use the
   joints by name: `group.userData.joints` (people) or the `joints` you get from

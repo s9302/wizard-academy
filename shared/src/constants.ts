@@ -50,3 +50,6 @@ export const TAG_RANGE = 2.2;
 export const BROOM_SPEED = 11; // m/s
 export const BROOM_BOOST = 1.6; // with Shift
 export const BROOM_CLIMB = 7; // m/s straight up or down
+// Q, a barrel roll, takes you this far to the side on top of how you're flying
+// (m), quickest at the start: out of the way of an arrow or a spell.
+export const BROOM_ROLL = 3.5;

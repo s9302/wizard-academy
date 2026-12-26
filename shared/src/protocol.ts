@@ -25,7 +25,8 @@ export type Vec3 = [number, number, number];
 // room's portal.
 export type HelloMsg = { t: "hello"; room: string; from?: string };
 
-// Cosmetic movement poses, sampled alongside position.
+// Movement poses, sampled alongside position (which is what counts: a roll or
+// a dash really moves you).
 export const MANEUVER_MS = { dash: 380, rollLeft: 650, rollRight: 650 } as const;
 export type ManeuverKind = keyof typeof MANEUVER_MS;
 export type Maneuver = { kind: ManeuverKind; ms: number }; // elapsed since it started
