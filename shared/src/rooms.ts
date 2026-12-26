@@ -26,7 +26,7 @@ export const ROOMS: RoomInfo[] = [
   { id: "trial8", name: "Trial VIII: The Frozen Summit", levelId: "trial8", mode: "boss" },
   { id: "trial9", name: "Trial IX: The Hollow Throne", levelId: "trial9", mode: "boss" },
   { id: "chamber", name: "The Chamber of Secrets", levelId: "chamber", mode: "boss", requires: "area:chamber" }, // (hidden: academyBaths.ts)
-  { id: "vault", name: "The Warden's Vault", levelId: "vault", mode: "boss" }, // (next to it)
+  { id: "vault", name: "The Warden's Vault", levelId: "vault", mode: "boss" }, // (the hard way under the trapdoor: academyUnder.ts)
   { id: "tag", name: "Tag: The Clocktower Gardens", levelId: "clocktower", mode: "tag" },
   { id: "infection", name: "Infection: The Moonlit Graveyard", levelId: "graveyard", mode: "infection" },
   { id: "royale", name: "Battle Royale: Last Wizard Standing", levelId: "arena", mode: "royale" },

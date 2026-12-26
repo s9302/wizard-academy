@@ -1,20 +1,24 @@
-// The rooms under the trapdoor, deep below the Cloister. What happens in
-// them: ordeal.ts. From the shaft you drop into the first, and each has a way
-// on into the next:
+// The rooms under the trapdoor, deep below the Cloister. From the shaft you
+// drop into the first, the parting of ways. The hard way on is a portal to the
+// Warden's Vault (a room of its own: vault.ts). The easy way has no fighting:
+// over a ledge onto the plant, and from there each room leads into the next
+// (what happens in them: ordeal.ts):
 //
 //    flasks -> mirror
 //      ^
 //    chess  <-  keys
 //                ^
-//              snare (you land here)
+//    parting -> snare
+//       |
+//       v  the Warden's Vault
 
 import type { Vec3 } from "../protocol.ts";
 import { DOORS } from "./academyCloister.ts";
-import { L1, TRAP, TRIALS_UNDER, UNDER_FLOOR } from "./academyPlan.ts";
+import { L1, PARTING, TRAP, TRIALS_UNDER, UNDER_FLOOR } from "./academyPlan.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
 import { BOARD, CHESS, FLASKS, KEYS, MIRROR, SQUARE } from "./ordeal.ts";
-import type { Box, Label, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
+import { type Box, type Label, type PointLightDef, type Portal, PORTAL_HEIGHT, PORTAL_STEP, type Prop, type Station, type Teleporter } from "./types.ts";
 
 const [S, N, E, W] = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 const F = UNDER_FLOOR;
@@ -23,15 +27,17 @@ const FLOOR = "#4b4956";
 const STONE = "#7d7a8c";
 const T = 0.6;
 const R = TRIALS_UNDER;
+const LEDGE = { z: 28.4, wide: 2.6, high: 3.2 }; // the opening over the plant
+const HARD = 49; // x: the Vault's portal
 
-export function underTrapdoor(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[] } {
+export function underTrapdoor(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; portals: Portal[] } {
   const m = new Mason(boxes);
   const kit = new Furnisher(boxes, props);
   const labels: Label[] = [];
   const lights: PointLightDef[] = [];
   const stations: Station[] = [];
   const light = (x: number, y: number, z: number, intensity: number, distance: number, color = "#ffb878") => lights.push({ pos: [x, F + y, z], color, intensity, distance });
-  const torch = (x: number, z: number, yaw: number, color?: string) => props.push({ kind: "sconce", pos: [x + Math.sin(yaw) * 0.12, F + 2.6, z + Math.cos(yaw) * 0.12], yaw, light: false, color });
+  const torch = (x: number, z: number, yaw: number, color?: string, up = 0) => props.push({ kind: "sconce", pos: [x + Math.sin(yaw) * 0.12, F + up + 2.6, z + Math.cos(yaw) * 0.12], yaw, light: false, color });
   const top = { snare: F + 11, keys: F + 11, chess: F + 8, flasks: F + 5.4, mirror: F + 7 };
   const [s, k, c, f, r] = [R.snare, R.keys, R.chess, R.flasks, R.mirror];
 
@@ -47,7 +53,14 @@ export function underTrapdoor(boxes: Box[], props: Prop[]): { stations: Station[
   lids([r[0], r[1], r[2], r[3]], top.mirror - 0.002, "#565066");
   // The snare's own three; the one to the keys; and so on, round the way.
   m.wallX(s[3], s[3] + T, s[0] - T, s[1] + T, F, top.snare, WALL);
-  m.wallZ(s[0] - T, s[0], s[2], s[3], F, top.snare, WALL);
+  // (Its west wall in courses, not columns: the seams don't show.)
+  {
+    const [low, high] = [PARTING.floor, PARTING.floor + LEDGE.high];
+    m.wallZ(s[0] - T, s[0], s[2], s[3], F, low, WALL);
+    m.wallZ(s[0] - T, s[0], s[2], LEDGE.z - LEDGE.wide / 2, low, high, WALL);
+    m.wallZ(s[0] - T, s[0], LEDGE.z + LEDGE.wide / 2, s[3], low, high, WALL);
+    m.wallZ(s[0] - T, s[0], s[2], s[3], high, top.snare, WALL);
+  }
   m.wallZ(s[1], s[1] + T, s[2], s[3], F, top.snare, WALL);
   m.wallX(k[3], s[2], k[0] - T, k[1] + T, F, top.keys, WALL, [[60.8, 63.2, F, F + 3.2]]);
   m.wallZ(k[1], k[1] + T, k[2] - T, k[3], F, top.keys, WALL);
@@ -71,7 +84,39 @@ export function underTrapdoor(boxes: Box[], props: Prop[]): { stations: Station[
   frame(CHESS.door[0], CHESS.door[2], S, CHESS.wide, CHESS.high, "#d8d4e4");
   frame(FLASKS.ahead.pos[0], FLASKS.ahead.pos[2], W, 2, 3, "#7a4ac8");
 
-  // ---- Where you land ----
+  // ---- Where you land: the parting of ways ----
+  const P = PARTING;
+  {
+    const f = P.floor;
+    m.box(P.x0 - T, P.x1, f - 0.4, f, P.z0 - T, P.z1 + T, FLOOR);
+    m.box(P.x0 - T, P.x1, top.snare, top.snare + 0.4, P.z0 - T, P.z1 + T, WALL);
+    m.wallX(P.z0 - T, P.z0, P.x0 - T, P.x1, f, top.snare, WALL);
+    m.wallX(P.z1, P.z1 + T, P.x0 - T, P.x1, f, top.snare, WALL);
+    m.wallZ(P.x0 - T, P.x0, P.z0, P.z1, f, top.snare, WALL);
+    const up = f - F;
+    // The easy way: over the ledge, onto the plant.
+    kit.in("doorway3", P.x1 + T / 2, f, LEDGE.z, W, { stretch: [LEDGE.wide / 3, LEDGE.high / 3.4, 1.4], color: "#4a7a4a" });
+    for (const s of [-1, 1]) torch(P.x1, LEDGE.z + s * 2.3, W, "#7fd8a0", up);
+    light(P.x1 - 1.6, up + 3.4, LEDGE.z, 12, 9, "#8fd8a0");
+    labels.push({ pos: [P.x1 - 0.6, f + 4.35, LEDGE.z], yaw: W, title: "The Easy Way", subtitle: "Puzzles, and nobody to fight. Mind the drop.", color: "#8fe0a0", near: 14, width: 2.7 });
+    // The hard way: a portal to the Warden's Vault.
+    const [x, z] = [HARD, P.z0];
+    m.box(x - 1.85, x + 1.85, f, f + 4.9, z, z + 0.04, "#140d0a");
+    for (const s of [-1, 1]) m.box(x + s * 1.95 - 0.15, x + s * 1.95 + 0.15, f, f + 4.9, z, z + 0.5, "#a8623a");
+    m.box(x - 2.1, x + 2.1, f + 4.6, f + 5.14, z, z + 0.5, "#a8623a", { overhead: true });
+    m.box(x - 1.8, x + 1.8, f, f + PORTAL_STEP / 2, z, z + 1.5, STONE);
+    m.box(x - 1.8, x + 1.8, f, f + PORTAL_STEP, z, z + 0.95, STONE);
+    light(x, up + 3, z + 2.4, 12, 9, "#ffb070");
+    labels.push({ pos: [x + 4.3, f + 3.1, z + 0.6], yaw: S, title: "The Hard Way", subtitle: "Everything fights back. Opens the Chamber of Secrets.", color: "#ff9a4a", near: 14, width: 3.4 });
+    torch(P.x0, 30, E, undefined, up);
+    torch(51.2, P.z1, N, undefined, up);
+    light(51.2, up + 3.6, 31.6, 13, 11);
+    for (const [bx, bz, a] of [[46.9, 28.4, 0], [55.4, 33.9, 2]]) kit.in("bones", bx, f, bz, a, { scale: 0.9 });
+    labels.push({ pos: [47.4, f + 2.6, 34.4], title: "Back up", subtitle: "No shame in it", color: "#9fc8ff", near: 6, width: 1.4 });
+  }
+  const portals: Portal[] = [{ room: "vault", pos: [HARD, P.floor, P.z0 + 0.42], yaw: N, color: "#ff9a4a", signY: PORTAL_STEP + PORTAL_HEIGHT + 0.66 }];
+
+  // ---- The plant's room ----
   // (The plant itself is the client's: it lets go.)
   for (const [x, z, a] of [[58, 26, 0], [66, 26.4, 1], [65.4, 34, 2], [59.6, 31, 3]]) kit.in("bones", x, F, z, a, { scale: 0.9 });
   for (const [x, z, yaw] of [[s[0], 28, E], [s[1], 28, W], [64.8, s[3], N]]) torch(x, z, yaw, "#7fd8a0");
@@ -157,9 +202,10 @@ export function underTrapdoor(boxes: Box[], props: Prop[]): { stations: Station[
 
   const pads: Teleporter[] = [
     // Through the trapdoor, and down. (Only once you've dropped below the floor.)
-    { pos: [TRAP.x, L1 - 0.66, TRAP.z], to: [62, F + 6.4, 30], yaw: 0, hidden: true },
+    { pos: [TRAP.x, L1 - 0.66, TRAP.z], to: [51.8, P.floor + 1.5, 32.4], yaw: 0, hidden: true },
+    { pos: [47.4, P.floor, 33.6], to: [DOORS.forbidden, L1 + 1, 21.2] as Vec3, yaw: Math.PI / 2, color: "#9fc8ff" },
     { pos: [58.4, F, 33.4], to: [DOORS.forbidden, L1 + 1, 21.2] as Vec3, yaw: Math.PI / 2, color: "#9fc8ff" },
     { pos: [66.4, F, -11], to: [42, 1.1, -60], yaw: Math.PI / 2, color: "#9fc8ff" },
   ];
-  return { stations, labels, lights, teleporters: pads };
+  return { stations, labels, lights, teleporters: pads, portals };
 }

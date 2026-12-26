@@ -708,7 +708,8 @@ Each also gives a robe (Wyrmfrost, Sovereign).
 
 A boss fight that isn't a trial: no portal in the Sanctum leads to it. You find
 the way in (a bathroom; see [The castle](#the-castle)), and its door stays
-sealed until you've beaten [the Warden's Vault](#the-wardens-vault) next to it
+sealed until you've beaten [the Warden's Vault](#the-wardens-vault), the hard way
+under the trapdoor
 (`requires` in `rooms.ts`; the server refuses too, admins excepted). Same
 rules as Trial VII otherwise (`chamber.ts`, 2800 health, 900 XP the first
 time).
@@ -728,8 +729,8 @@ without a server, and checks that it keeps moving and stays out of the walls.
 
 ## The Warden's Vault
 
-Five rooms, one after the other, alone or together; its door is beside the
-Chamber's. Beating it opens the Chamber of Secrets for you (700 XP the first
+Five rooms, one after the other, alone or together. It's the **hard way** under
+the trapdoor in the Forbidden Corridor, past Fluffy. Beating it opens the Chamber of Secrets for you (700 XP the first
 time). `vaultRules.ts` (rooms, doors, waves), `vault.ts` (the level),
 `VaultRoom.ts` (the server runs all of it), `client/src/levels/Vault.ts`.
 
@@ -910,7 +911,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   on it. Whisper to it, and the ring of sinks slides apart for 16 seconds. Jump
   into the pipe, and you land in the tunnels under the dungeons; past the shed
   skin, a door of iron serpents leads to the Basilisk, once you've been through the
-  Warden's Vault beside it. (Fawkes, by his perch,
+  Warden's Vault (the hard way under the trapdoor). (Fawkes, by his perch,
   takes you back up.)
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
 - **The Library**, upstairs behind the Portrait Gallery. Three arches at its far
@@ -944,7 +945,9 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   gargoyle guards its spiral stair and wants a **password**: it's a kind of sweet, and
   there's more than one it takes (`academyHead.ts`, `server/src/riddles.ts`).
 - **Under the trapdoor**: in the Forbidden Corridor sleeps, or doesn't, a dog with
-  three heads. Play it the harp, and jump. Below are the **Devil's Snare** (hold
+  three heads. Play it the harp, and jump. You land where two ways part. The hard
+  one is [the Warden's Vault](#the-wardens-vault), and it opens the Chamber of
+  Secrets. The easy one has no fighting: the **Devil's Snare** (hold
   still), the **winged keys** (catch the right one), a **chess game** with pieces
   taller than you, **seven flasks** and a riddle in logic, and the **Mirror of
   Erised** (`academyUnder.ts`).

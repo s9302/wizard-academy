@@ -115,19 +115,10 @@ function tunnels(m: Mason, kit: Furnisher, props: Prop[], lights: PointLightDef[
   m.box(x0, x0 + 0.95, F, F + PORTAL_STEP, mid - 1.8, mid + 1.8, OLD);
   light(x0 + 2.4, F + 3, mid, "#7dffb0", 12, 9);
   const portals: Portal[] = [{ room: "chamber", pos: [x0 + 0.42, F, mid], yaw: W, color: "#58e07a", signY: PORTAL_STEP + PORTAL_HEIGHT + 0.6 }];
-  // (Sealed, until you've been through the Warden's Vault.)
+  // (Sealed, until you've been through the Warden's Vault: the hard way under the
+  // trapdoor, academyUnder.ts.)
   m.box(x0 + 0.56, x0 + 0.72, F, F + 4.9, mid - 1.85, mid + 1.85, "#2f7a55", { gate: "area:chamber" });
-  labels.push({ pos: [x0 + 1, F + 3.1, mid + 4.4], yaw: E, title: "Sealed", color: "#58e07a", unlock: "area:chamber", onlyLocked: true, near: 24, width: 2.4 });
-
-  // ---- And next to it, the Warden's Vault ----
-  const vx = x0 + 2.35;
-  m.box(vx - 1.85, vx + 1.85, F, F + 4.9, z1 - 0.04, z1, "#140d0a");
-  for (const s of [-1, 1]) m.box(vx + s * 1.95 - 0.15, vx + s * 1.95 + 0.15, F, F + 4.9, z1 - 0.5, z1, "#4c9a86");
-  m.box(vx - 2.1, vx + 2.1, F + 4.6, F + 4.95, z1 - 0.5, z1, "#4c9a86", { overhead: true });
-  m.box(vx - 1.8, vx + 1.8, F, F + PORTAL_STEP / 2, z1 - 1.5, z1, OLD);
-  m.box(vx - 1.8, vx + 1.8, F, F + PORTAL_STEP, z1 - 0.95, z1, OLD);
-  light(vx, F + 3, z1 - 2.4, "#ffb070", 12, 9);
-  portals.push({ room: "vault", pos: [vx, F, z1 - 0.42], yaw: 0, color: "#ff9a4a", signY: PORTAL_STEP + PORTAL_HEIGHT + 0.6 });
+  labels.push({ pos: [x0 + 1, F + 3.1, mid + 4.4], yaw: E, title: "Sealed", subtitle: "Until you've come through the trapdoor the hard way", color: "#58e07a", unlock: "area:chamber", onlyLocked: true, near: 24, width: 2.4 });
 
   // ---- Fawkes, and the way back up ----
   const [fx, , fz] = FAWKES;

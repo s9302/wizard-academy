@@ -125,6 +125,7 @@ export const HEAD = { x: 45, z: 0.6, r: 4.8, wall: 0.7, floor: 22, off: 3.2, off
 // from, z to.
 export const TRAP = { x: 64.8, z: 31.6 };
 export const UNDER_FLOOR = -20;
+export const PARTING = { x0: 46, x1: 56.4, z0: 25, z1: 35, floor: UNDER_FLOOR + 4.9 }; // where you land: the easy way or the hard one
 export const TRIALS_UNDER = {
   snare: [57, 67, 25, 35], keys: [57, 67, 7.4, 24.4], chess: [40.8, 56.4, 3.6, 20.4], flasks: [44, 53.4, -7, 3], mirror: [54.2, 68, -13, 2.4],
 } as Record<"snare" | "keys" | "chess" | "flasks" | "mirror", [number, number, number, number]>;

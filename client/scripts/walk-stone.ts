@@ -8,7 +8,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
-import { L1 } from "../../shared/src/levels/academyPlan.ts";
+import { L1, PARTING } from "../../shared/src/levels/academyPlan.ts";
 import { type Brew, BREWS, keyAt, MEN, ORDERS, squareAt } from "../../shared/src/levels/ordeal.ts";
 import { inZone, onPad, TELEPORT_RADIUS } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
@@ -187,7 +187,9 @@ log.length = 0;
 check("asleep, he lets you by", walk(66.4, 29.6) && !log.includes("bitten"), where());
 walk(tx, tz, 3);
 run(2);
-check("through the trapdoor, and onto the plant", log.some((l) => l.startsWith("warp")) && Math.abs(feet() - def.snare.y) < 0.3, where());
+check("through the trapdoor, to where the ways part", log.some((l) => l.startsWith("warp")) && Math.abs(feet() - PARTING.floor) < 0.1, where());
+check("(the hard way's portal is in the same room)", academy.portals!.some((p) => p.room === "vault" && p.pos[1] === PARTING.floor && p.pos[0] > PARTING.x0 && p.pos[0] < PARTING.x1 && p.pos[2] > PARTING.z0 && p.pos[2] < PARTING.z1));
+check("the easy way: over the ledge, onto the plant", route([54.5, 28.4], [59, 28.4]) && Math.abs(feet() - def.snare.y) < 0.3, where());
 
 // ---- The plant ----
 log.length = 0;
@@ -297,7 +299,12 @@ walk(66.4, -11, 3);
 check("and out, to the infirmary", log.some((l) => l.startsWith("warp to 42")), where());
 run(0.5);
 check("...on its floor", Math.abs(feet()) < 0.2, where());
-// The way up from the plant's floor.
+// The way up from where the ways part, and from the plant's floor.
+start(51, PARTING.floor, 32);
+walk(47.4, 33.6, 3);
+check("the way back up from the parting", log.some((l) => l.startsWith("warp to 5") || l.startsWith("warp to 6")), where());
+run(0.5);
+check("...to the corridor", Math.abs(feet() - L1) < 0.2, where());
 start(61, F, 31);
 walk(58.4, 33.4, 3);
 check("the way back up from the first room", log.some((l) => l.startsWith("warp to 65")), where());

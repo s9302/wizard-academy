@@ -1,4 +1,4 @@
-// The Warden's Vault, deep under the castle, next to the way into the Chamber
+// The Warden's Vault, deep under the castle, the hard way on from under the trapdoor (academyUnder.ts), and what opens the Chamber
 // of Secrets: five rooms in a row (vaultRules.ts says what's asked of you in
 // each), of old brown stone, copper gone green, and lamps the color of embers.
 // The doors themselves, the birds and the vials are the client's (Vault.ts).

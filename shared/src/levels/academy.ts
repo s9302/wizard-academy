@@ -448,7 +448,7 @@ export const academy: Level = {
   shadowReach: 110,
   boxes,
   props,
-  portals: [...portals, ...baths.portals],
+  portals: [...portals, ...baths.portals, ...deepest.portals],
   stations,
   labels,
   lights,

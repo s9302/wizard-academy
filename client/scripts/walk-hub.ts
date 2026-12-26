@@ -10,7 +10,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import { MAZE_WAY } from "../../shared/src/levels/academyMaze.ts";
-import { HEAD, PIPES, SEER, UNDER_FLOOR } from "../../shared/src/levels/academyPlan.ts";
+import { HEAD, PIPES, SEER, TRAP, UNDER_FLOOR } from "../../shared/src/levels/academyPlan.ts";
 import { DOORS as CD } from "../../shared/src/levels/academyCloister.ts";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { inPortal, type Portal, portalPoint } from "../../shared/src/levels/types.ts";
@@ -89,15 +89,20 @@ const toSanctum: [number, number][] = [...toHall, [0, -47], [0, -54], [0, -63]];
 const inAcademy = (p: Portal) => p.pos[2] < -30;
 const inSanctum = (p: Portal) => p.pos[2] < -50.5 || p.room === "trial9";
 
+const trapdoor = academy.teleporters!.find((t) => t.pos[0] === TRAP.x && t.pos[2] === TRAP.z)!.to;
 for (const portal of portals.filter(mine)) {
   // From the spawn to the south edge of the plaza, around it (the pedestal
   // is in the middle) to the portal's path, and in.
-  // (The Chamber's and the Vault's: from where the pipe drops you.)
-  const deep = portal.room === "chamber" || portal.room === "vault";
+  // (The Chamber's: from where the pipe drops you. The Vault's: from where the
+  // trapdoor does.)
+  const hard = portal.room === "vault";
+  const deep = portal.room === "chamber" || hard;
   const { x0, x1, floor, mid, pipe } = PIPES;
-  player.teleport(...(deep ? [x1 + 4.2, floor + 1, pipe] as Vec3 : academy.spawn));
-  const route: [number, number][] = deep
-    ? [[x1 - 1.5, pipe], [x1 - 4, mid], [-61, mid + 1.6], [x0 + 5, mid], ...(portal.room === "vault" ? [[portal.pos[0], portal.pos[2] - 4] as [number, number]] : []), xz(portalPoint(portal, 0, 0, -1))]
+  player.teleport(...(hard ? trapdoor : deep ? [x1 + 4.2, floor + 1, pipe] as Vec3 : academy.spawn));
+  const route: [number, number][] = hard
+    ? [xz(portalPoint(portal, 0, 0, 5)), xz(portalPoint(portal, 0, 0, -1))]
+    : deep
+    ? [[x1 - 1.5, pipe], [x1 - 4, mid], [-61, mid + 1.6], [x0 + 5, mid], xz(portalPoint(portal, 0, 0, -1))]
     : inSanctum(portal)
     ? [...toSanctum, xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]
     : inAcademy(portal)
