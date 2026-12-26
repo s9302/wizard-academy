@@ -13,7 +13,7 @@ import { controls, setControls } from "./controls.ts";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
-import type { MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
+import type { CharmedMsg, MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
 import { ChaseHud } from "./ChaseHud.ts";
 import { Ditchquid } from "./ditchquid/Ditchquid.ts";
@@ -70,9 +70,12 @@ import { BOSSES } from "../../shared/src/bosses.ts";
 import { BossView } from "./bosses/BossView.ts";
 import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
-import { createAvatar } from "./Avatar.ts";
+import { createAvatar, feelAvatar } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
+import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, type CharmId, UPDRAFT } from "../../shared/src/charms.ts";
 import { EMOTE_GAP_MS } from "../../shared/src/emotes.ts";
+import { type Charmable, Charms } from "./hub/Charms.ts";
+import { CharmList } from "./ui/charmList.ts";
 import type { Feeling } from "./motion/face.ts";
 import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
@@ -175,6 +178,8 @@ export class Game {
   private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
   private giantUntil = 0; // your own Giant Form
+  private mySize = 1; // charmed smaller or bigger (the academy)
+  private charms: Charms | null = null;
   private spinUntil = 0; // caught in a tornado: the view turns on its own
   private clickedAt = -Infinity;
   private sunOffset = new THREE.Vector3();
@@ -337,6 +342,7 @@ export class Game {
       this.trial = new Trial(this.scene, hud, this.clock, level, { send: (msg) => this.net.send(msg), feed: (text) => this.addFeed(text) });
     }
     if (level.peopled || level.props?.some((p) => p.kind === "npc" || p.kind === "student")) this.npcs = new Npcs(this.scene, level);
+    if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on));
     if (level.stations) {
       this.hubPanel = new HubPanel(
         this.profile,
@@ -667,7 +673,13 @@ export class Game {
       case "emoted":
         this.remotes.emote(msg.id, msg.e);
         break;
+      case "charmed":
+        if (msg.by && msg.by !== this.myId) this.remotes.swing(msg.by);
+        this.charms?.hear(msg);
+        this.charmNews(msg);
+        break;
       case "leave":
+        this.charms?.free(msg.id);
         this.remotes.remove(msg.id);
         break;
       case "teleport":
@@ -831,9 +843,22 @@ export class Game {
   private emotedAt = 0;
   private updateEmotes(now: number): void {
     const { input, player } = this;
-    if (input.consumeEmotes()) this.emotes.toggle(now);
-    const e = this.emotes.picked(input.consumeEmote());
-    input.choosing = this.emotes.update(now, input.locked);
+    if (input.consumeEmotes()) {
+      this.emotes.toggle(now);
+      this.charmList.close();
+    }
+    if (input.consumeCharms() && this.charms) {
+      this.charmList.toggle(now);
+      this.emotes.close();
+    }
+    const n = input.consumeEmote();
+    const e = this.emotes.picked(n);
+    const target = this.charmList.open ? this.charmTarget() : null;
+    const c = this.charmList.picked(n, now);
+    if (c) this.castCharm(c, target, now);
+    const choosing = this.emotes.update(now, input.locked);
+    input.choosing = this.charmList.update(now, input.locked, target?.name ?? null) || choosing;
+    if (this.charms) this.crosshairEl.classList.toggle("target", target !== null);
     if (!e || now - this.emotedAt < EMOTE_GAP_MS + 50 || this.view.fallen) return;
     if (player.airborne || player.broom || player.ladder || player.flying || player.crouched) return;
     this.emotedAt = now;
@@ -841,6 +866,107 @@ export class Game {
     this.net.send({ t: "emote", e });
     this.npcs?.emoted(e, player.position);
   }
+
+  // ---- Charms (T, in the academy; hub/Charms.ts) ----
+
+  private readonly charmList = new CharmList();
+  private charmedAt = 0;
+
+  // Whoever you're looking at, not through walls.
+  private charmTarget(): { name: string; on?: number; npc?: string } | null {
+    const { origin, dir } = this.aim();
+    const wall = this.world.castRay(new RAPIER.Ray(origin, dir), CHARM_RANGE, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC)?.timeOfImpact ?? CHARM_RANGE;
+    const player = this.remotes.whoAlong(origin, dir, wall, 0.2);
+    const person = this.npcs?.residents?.whoAlong(origin, dir, wall, 0.2);
+    if (person && (!player || person.far < player.far)) return { name: person.who.name, npc: person.who.id };
+    return player ? { name: this.remotes.who(player.id)?.name ?? "them", on: player.id } : null;
+  }
+
+  private castCharm(c: CharmId, target: { on?: number; npc?: string } | null, now: number): void {
+    if (now - this.charmedAt < CHARM_GAP_MS + 50 || this.player.frozen) return;
+    const { on, name } = CHARM_INFO[c];
+    if (on === "others" && !target) return this.addFeed(`${name}: look at someone first.`);
+    this.charmedAt = now;
+    this.view.swing();
+    this.net.send({ t: "charm", c, ...(on === "self" ? {} : { on: target?.on, npc: target?.npc }) });
+  }
+
+  // What happened to you, or didn't to them, in words.
+  private charmNews(msg: CharmedMsg): void {
+    if (!msg.by) return;
+    const { name, does } = CHARM_INFO[msg.c];
+    const called = (id: number | string) => this.charmable(id)?.name ?? "Someone";
+    if (msg.by === this.myId && msg.failed) this.addFeed(msg.failed === "ward" ? `${called(msg.on)}'s Hearthward stops your ${name}.` : `${called(msg.on)} has only just thawed. Give them a moment.`);
+    else if (msg.on === this.myId && msg.by !== this.myId) this.addFeed(msg.failed === "ward" ? `Your Hearthward stops ${called(msg.by)}'s ${name}.` : msg.failed ? `${called(msg.by)} tries to freeze you again.` : `${called(msg.by)} casts ${name} on you (${does}).`);
+  }
+
+  // You, another player, or one of the castle's people.
+  private charmable(on: number | string): Charmable | null {
+    if (on === this.myId) return this.charmableSelf;
+    if (typeof on === "number") {
+      const { remotes } = this;
+      const who = remotes.who(on);
+      if (!who) return null;
+      return {
+        name: who.name,
+        body: () => remotes.who(on)?.avatar ?? null,
+        at: () => who.avatar.position,
+        resize: (size, ms) => remotes.setScale(on, size, ms),
+        hold: (ms) => remotes.hold(on, ms),
+        float: () => {}, // (their own game moves them)
+        shove: () => {},
+        disguise: (model) => remotes.disguise(on, model),
+        feel: (what, ms) => remotes.feel(on, what, ms),
+      };
+    }
+    const residents = this.npcs?.residents;
+    const p = residents?.people.find((x) => x.id === on);
+    if (!residents || !p) return null;
+    return {
+      name: p.name,
+      body: () => p.avatar,
+      at: () => p.avatar.position,
+      resize: (size) => (p.growth = size),
+      hold: (ms) => residents.hold(p, ms, performance.now()),
+      float: (ms) => (p.floats = ms > 0),
+      shove: (away) => {
+        // (Not into a wall.)
+        const far = this.world.castRay(new RAPIER.Ray(p.avatar.position, away), 3, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC)?.timeOfImpact ?? 3;
+        p.pushing.copy(away).multiplyScalar(Math.max(0, far - 0.5));
+      },
+      disguise: (model) => residents.disguise(p, model),
+      feel: (what, ms) => feelAvatar(p.avatar, what, ms),
+    };
+  }
+
+  private readonly charmableSelf: Charmable = {
+    name: "you",
+    body: () => this.view.self,
+    at: () => this.view.middle,
+    resize: (size) => {
+      this.mySize = size;
+      this.player.speedMul = size < 1 ? CHARM_PACE.dwindle! : size > 1 ? CHARM_PACE.loom! : 1;
+    },
+    hold: (ms) => {
+      this.view.hold(ms);
+      if (ms) {
+        this.player.setBroom(false);
+        this.player.freeze(ms / 1000);
+      } else this.player.thaw();
+    },
+    float: (ms) => {
+      if (ms) {
+        this.player.setBroom(false);
+        this.player.glide(ms / 1000, UPDRAFT.lift, UPDRAFT.fall, 1);
+      } else this.player.stopGliding();
+    },
+    shove: () => this.player.setBroom(false),
+    disguise: (model) => {
+      this.view.disguise(model);
+      this.view.showMe = model !== null;
+    },
+    feel: (what, ms) => this.view.feel(what, ms),
+  };
 
   // Something shows on someone's face for a while (yours too, if you can see it).
   private feel(id: number, what: Feeling, ms: number): void {
@@ -942,7 +1068,7 @@ export class Game {
       this.player.perks.dash ? "Q dash" : "",
       this.profile.isAdmin ? "F fly" : "",
     ].filter(Boolean);
-    const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "G emotes", "Esc pause"].join(" \u00b7 ");
+    const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "G emotes", this.charms ? "T charms" : "", "Esc pause"].filter(Boolean).join(" \u00b7 ");
     document.getElementById("help")!.textContent = help;
     // (The pause panel has room for the rest.)
     const more = this.royale ? "Hold click to keep attacking \u00b7 V third person: X other shoulder" : "V third person: X other shoulder, mouse wheel closer or farther";
@@ -1108,6 +1234,8 @@ export class Game {
     window.clearTimeout(this.levelUpTimer);
 
     this.emotes.dispose();
+    this.charmList.dispose();
+    this.charms?.dispose();
     this.royale?.dispose();
     this.chase?.dispose();
     this.dq?.dispose();
@@ -1210,6 +1338,7 @@ export class Game {
       weapon: this.royale?.currentWeapon ?? null,
       upsideDown: now < this.invertUntil,
       giant: now < this.giantUntil,
+      size: this.mySize,
       ground: this.ground,
     });
     this.royale?.setThirdPerson(this.view.outside);
@@ -1236,7 +1365,7 @@ export class Game {
   private aim(): { origin: THREE.Vector3; dir: THREE.Vector3; at: THREE.Vector3 } {
     const camDir = this.camera.getWorldDirection(new THREE.Vector3());
     const p = this.player.interpolate(this.accumulator / FIXED_DT);
-    const origin = new THREE.Vector3(p.x, p.y + this.eyeHeight(), p.z);
+    const origin = new THREE.Vector3(p.x, p.y + this.eyeHeight() + (this.charms ? this.view.raised : 0), p.z);
     // Start level with you: what's between you and the camera doesn't count.
     const from = this.camera.position.clone();
     const aside = from.distanceTo(origin) > 0.4; // (not just the bob of your steps)
@@ -1317,7 +1446,7 @@ export class Game {
         this.royale.ability(e ? 0 : 1, origin, dir, at);
       }
     }
-    if (this.input.consumeBroom() && this.brooms && !this.player.flying) {
+    if (this.input.consumeBroom() && this.brooms && !this.player.flying && !this.player.frozen) {
       this.player.setBroom(!this.player.broom);
       sound.fx("blink", { rate: this.player.broom ? 1.3 : 0.8, volume: 0.6 });
       this.addFeed(this.player.broom ? "On your broom: look where you want to go, Space climbs, C dives, Shift for speed, Q rolls. B to get off." : "Off your broom.");
@@ -1458,6 +1587,7 @@ export class Game {
     this.bossView?.update(this.ground);
     this.ctfView?.update(now / 1000, this.ground);
     this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground);
+    this.charms?.update(dt);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);

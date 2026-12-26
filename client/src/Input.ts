@@ -27,8 +27,9 @@ export class Input {
   private interactQueued = false;
   private flyQueued = false;
   private emotesQueued = false;
+  private charmsQueued = false;
   private emoteQueued: number | null = null;
-  choosing = false; // the list of emotes is up: numbers pick one
+  choosing = false; // the list of emotes or charms is up: numbers pick one
   private handQueued: "main" | "backup" | "toggle" | null = null;
   private lastWheel = 0;
   private element: HTMLElement;
@@ -57,6 +58,7 @@ export class Input {
         this.lastForwardTap = now;
       }
       if (e.code === "KeyG" && !e.repeat && this.locked) this.emotesQueued = true;
+      if (e.code === "KeyT" && !e.repeat && this.locked) this.charmsQueued = true;
       if (this.choosing && this.locked && /^(Digit|Numpad)[1-9]$/.test(e.code)) {
         this.emoteQueued = Number(e.code.slice(-1));
         return;
@@ -202,7 +204,14 @@ export class Input {
     return queued;
   }
 
-  // The number picked from it (1..9), or null.
+  // Returns true once per T press (the list of charms).
+  consumeCharms(): boolean {
+    const queued = this.charmsQueued;
+    this.charmsQueued = false;
+    return queued;
+  }
+
+  // The number picked from either list (1..9), or null.
   consumeEmote(): number | null {
     const queued = this.emoteQueued;
     this.emoteQueued = null;

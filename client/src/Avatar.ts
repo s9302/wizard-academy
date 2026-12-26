@@ -463,11 +463,18 @@ export function setAvatarBroom(group: THREE.Group, on: boolean): void {
   broom.visible = on;
 }
 
+// Stay exactly as they are, like a statue, for a while (0: move again).
+export function holdAvatar(group: THREE.Group, ms: number, now = performance.now()): void {
+  group.userData.heldUntil = now + ms;
+}
+export const isHeld = (group: THREE.Group, now = performance.now()): boolean => now < ((group.userData.heldUntil as number | undefined) ?? 0);
+
 // Called every frame, once the group is where it should be. moves: how fast it's
 // going and what it's doing (see Moves).
 export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}): void {
   const parts = group.userData.parts as AvatarParts | undefined;
   if (!parts) return;
+  if (isHeld(group, now) && !isDead(group)) return;
   // (What's in hand is put away to wave or dance.)
   const emote = parts.motion.emoting(now);
   const weapon = emote ? null : ((group.userData.weapon as WeaponId | null | undefined) ?? null);
