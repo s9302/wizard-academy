@@ -62,6 +62,8 @@ import { HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
 import { SecretsFound } from "./hub/secrets.ts";
+import { Wilds } from "./hub/Wilds.ts";
+import { Forest } from "./levels/Forest.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
 import { Sky } from "./Sky.ts";
@@ -180,6 +182,8 @@ export class Game {
   private stairs: MovingStairs | null = null;
   private hat: SortingHat | null = null;
   private willow: Willow | null = null;
+  private forest: Forest | null = null;
+  private wilds: Wilds | null = null; // its animals
   private courage: Courage | null = null; // Gryffindor's test
   private courageLooks: CourageLooks | null = null;
   private tries = { fell: 0, blown: 0 };
@@ -360,6 +364,10 @@ export class Game {
       this.trial = new Trial(this.scene, hud, this.clock, level, { send: (msg) => this.net.send(msg), feed: (text) => this.addFeed(text) });
     }
     if (level.peopled || level.props?.some((p) => p.kind === "npc" || p.kind === "student")) this.npcs = new Npcs(this.scene, level);
+    if (this.forest && room.mode === "hub") {
+      this.wilds = new Wilds(this.scene, this.world, this.forest);
+      if (this.npcs) this.npcs.others = this.wilds.speakers;
+    }
     if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on));
     if (level.stations) {
       this.hubPanel = new HubPanel(
@@ -450,8 +458,10 @@ export class Game {
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
     // Everything's been added: turn it into meshes, and work out its light.
-    parts.still.build(this.levelRoot, levelMaterial());
-    setStill(parts.still.meshes);
+    const solid = levelMaterial();
+    parts.still.build(this.levelRoot, solid);
+    this.forest = level.wood ? new Forest(this.levelRoot, level, solid, this.sky.daylight) : null;
+    setStill([...parts.still.meshes, ...(this.forest?.shades ?? [])]);
     this.crowd.clear();
     this.occlusion.clear();
     for (const { near, far, box } of parts.still.cells) {
@@ -853,6 +863,16 @@ export class Game {
         this.courageLooks?.roar();
         sound.fx("roar", { at: msg.id === this.myId || !this.courage ? null : this.courage.def.up, volume: 1 });
         break;
+      case "wilds":
+        this.wilds?.hear(msg);
+        break;
+      case "stung":
+        this.addFeed(this.wilds?.news(msg) ?? "");
+        if (msg.n < 0) break;
+        this.view.feel("hurt", 900);
+        sound.play("punchHeavy0", { volume: 0.7, rate: msg.n ? 1.3 : 0.8 });
+        if (msg.n) this.player.slow(1.2, 0.65);
+        break;
       case "whip":
         this.willow?.strike(msg, this.clock.now());
         break;
@@ -923,6 +943,9 @@ export class Game {
     const wall = this.world.castRay(new RAPIER.Ray(origin, dir), CHARM_RANGE, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC)?.timeOfImpact ?? CHARM_RANGE;
     const player = this.remotes.whoAlong(origin, dir, wall, 0.2);
     const person = this.npcs?.residents?.whoAlong(origin, dir, wall, 0.2);
+    const wild = this.wilds?.whoAlong(origin, dir, wall, 0.15);
+    const nearest = Math.min(person?.far ?? Infinity, player?.far ?? Infinity);
+    if (wild && wild.far < nearest) return { name: wild.who.name, npc: wild.who.id };
     if (person && (!player || person.far < player.far)) return { name: person.who.name, npc: person.who.id };
     return player ? { name: this.remotes.who(player.id)?.name ?? "them", on: player.id } : null;
   }
@@ -980,7 +1003,7 @@ export class Game {
     }
     const residents = this.npcs?.residents;
     const p = residents?.people.find((x) => x.id === on);
-    if (!residents || !p) return null;
+    if (!residents || !p) return this.wilds?.charmable(on) ?? null;
     return {
       name: p.name,
       body: () => p.avatar,
@@ -1313,6 +1336,7 @@ export class Game {
     this.emotes.dispose();
     this.charmList.dispose();
     this.charms?.dispose();
+    this.wilds?.dispose();
     this.royale?.dispose();
     this.chase?.dispose();
     this.dq?.dispose();
@@ -1628,6 +1652,8 @@ export class Game {
     this.updateSelf(dt);
     this.passTime(dt);
     this.mere?.update(this.camera.position, this.scene.fog as THREE.Fog | null);
+    this.camera.updateMatrixWorld();
+    this.forest?.update(this.camera, this.camera.position, this.scene.fog as THREE.Fog | null, dt);
     this.showBreath();
     this.moveSun(pos);
     worldLight.update(dt);
@@ -1694,6 +1720,7 @@ export class Game {
     this.bossView?.update(this.ground, this.camera);
     this.ctfView?.update(now / 1000, this.ground);
     this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground, this.player.size);
+    this.wilds?.update(this.clock.now(), this.player.position, this.camera.position);
     this.charms?.update(dt);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);

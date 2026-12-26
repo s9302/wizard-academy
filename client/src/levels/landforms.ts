@@ -4,7 +4,10 @@
 // ground is.
 
 import RAPIER from "@dimforge/rapier3d-compat";
-import type { Box, Level, Mere } from "../../../shared/src/levels/types.ts";
+import { bumps, ramp, rolling } from "../../../shared/src/levels/noise.ts";
+import type { Box, Level, Mere, Wood } from "../../../shared/src/levels/types.ts";
+
+export { bumps, ramp, rolling };
 
 export type Land = {
   // Where it lies: level with the map's floor outside its walls ("beside"),
@@ -50,34 +53,6 @@ export const WHERE: Record<string, Land> = {
 
 // ---- Heights ----
 
-export const ramp = (a: number, b: number, v: number): number => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-// Smooth random hills, -1..1 (Perlin's gradient noise).
-export function bumps(x: number, z: number): number {
-  const [i, k] = [Math.floor(x), Math.floor(z)];
-  const [u, v] = [x - i, z - k];
-  const slope = (a: number, b: number): number => {
-    let h = (Math.imul(i + a, 374761393) + Math.imul(k + b, 668265263)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    const turn = (((h ^ (h >>> 16)) >>> 0) / 4294967296) * Math.PI * 2;
-    return Math.cos(turn) * (u - a) + Math.sin(turn) * (v - b);
-  };
-  const [s, t] = [u * u * (3 - 2 * u), v * v * (3 - 2 * v)];
-  const top = slope(0, 0) + (slope(1, 0) - slope(0, 0)) * s;
-  return (top + (slope(0, 1) + (slope(1, 1) - slope(0, 1)) * s - top) * t) * 1.5;
-}
-export function rolling(x: number, z: number, octaves: number): number {
-  let [sum, size, k] = [0, 1, 1];
-  for (let i = 0; i < octaves; i++) {
-    sum += bumps(x * k + i * 17.3, z * k - i * 9.1) * size;
-    size *= 0.5;
-    k *= 2.03;
-  }
-  return sum;
-}
 // Mountain ridges, 0..1: sharp along their tops.
 function ridges(x: number, z: number): number {
   let [sum, size, k, carry] = [0, 0.54, 1, 1];
@@ -149,11 +124,24 @@ export function lieOf(level: Level): Lie {
   const r = extent(level.boxes, land.lies === "below");
   const shift = [...level.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); // every map has its own
   const base = r.floor;
+  const { wood } = level;
   return {
     land, r, base, shift,
     waterLine: land.water ? base - (land.lies === "beside" ? 0 : land.drop) + (land.waterAt ?? 0) : -Infinity,
-    height: (x, z) => base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift),
+    height: (x, z) => {
+      const y = base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift);
+      return wood ? shoulder(wood, x, z, y) : y;
+    },
   };
+}
+
+// The country falls away from the forest's edges, the way it does from the castle's.
+function shoulder({ area, height }: Wood, x: number, z: number, y: number): number {
+  const [x0, x1, z0, z1] = area;
+  const [nx, nz] = [Math.min(x1, Math.max(x0, x)), Math.min(z1, Math.max(z0, z))];
+  const d = Math.hypot(x - nx, z - nz);
+  if (d >= 38) return y;
+  return y + (height(nx, nz) - y) * (1 - ramp(0, 38, d + 5 * rolling(x / 11, z / 11, 2) * ramp(0, 6, d)));
 }
 
 // ---- The lake you can swim in ----
@@ -164,6 +152,36 @@ const STEP = 1.5; // m
 const EDGE = 9; // m: over the last bit, it turns into the coarser land around it
 const DEEPEST = -24.5; // (any lower and the server takes you for someone falling out of the world)
 
+// Heights on a grid over a piece of land. around: the coarse land's height at a
+// spot, for the `edge` meters along those sides where it has to join up with it.
+function gridOf([x0, x1, z0, z1]: Wood["area"], height: (x: number, z: number) => number, lowest: number, around?: (x: number, z: number) => number, edgeAt?: (x: number, z: number) => number): Bed {
+  const [nx, nz] = [Math.round((x1 - x0) / STEP) + 1, Math.round((z1 - z0) / STEP) + 1];
+  const h = new Float32Array(nx * nz);
+  for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) {
+      const [x, z] = [x0 + i * STEP, z0 + k * STEP];
+      let y = Math.max(lowest, height(x, z));
+      const edge = around && edgeAt ? edgeAt(x, z) : EDGE;
+      if (around && edge < EDGE) y += (Math.max(lowest, around(x, z)) - y) * (1 - ramp(0, EDGE, edge));
+      h[k * nx + i] = y;
+    }
+  }
+  return { x0, z0, step: STEP, nx, nz, h };
+}
+
+// The forest's floor. around: see bedOf.
+const floors = new Map<string, Bed>();
+export function floorOf(level: Level, around?: (x: number, z: number) => number): Bed {
+  const old = floors.get(level.id);
+  if (old && !around) return old;
+  const { area, height } = level.wood!;
+  const [x0, x1, z0, z1] = area;
+  // (Only the last bit: people get within three meters of the edge.)
+  const grid = gridOf(area, height, -30, around, (x, z) => Math.min(x - x0, z - z0, z1 - z) * 3 + (x > x1 - 4 ? EDGE : 0));
+  floors.set(level.id, grid);
+  return grid;
+}
+
 const beds = new Map<string, Bed>();
 // around: the coarse land's height at a spot, as drawn (leave it out for physics
 // alone: nobody gets as far as the edge).
@@ -172,19 +190,8 @@ export function bedOf(level: Level, around?: (x: number, z: number) => number): 
   if (old && !around) return old;
   const m = level.mere!;
   const lie = lieOf(level);
-  const [x0, x1, z0, z1] = m.area;
-  const [nx, nz] = [Math.round((x1 - x0) / STEP) + 1, Math.round((z1 - z0) / STEP) + 1];
-  const h = new Float32Array(nx * nz);
-  for (let k = 0; k < nz; k++) {
-    for (let i = 0; i < nx; i++) {
-      const [x, z] = [x0 + i * STEP, z0 + k * STEP];
-      let y = Math.max(DEEPEST, shaped(m, x, z, lie.height(x, z)));
-      const edge = Math.min(x1 - x, z - z0, z1 - z);
-      if (around && edge < EDGE) y += (Math.max(DEEPEST, around(x, z)) - y) * (1 - ramp(0, EDGE, edge));
-      h[k * nx + i] = y;
-    }
-  }
-  const bed = { x0, z0, step: STEP, nx, nz, h };
+  const [, x1, z0, z1] = m.area;
+  const bed = gridOf(m.area, (x, z) => shaped(m, x, z, lie.height(x, z)), DEEPEST, around, (x, z) => Math.min(x1 - x, z - z0, z1 - z));
   beds.set(level.id, bed);
   return bed;
 }
@@ -224,10 +231,18 @@ export function bedIndex(b: Bed): Uint32Array {
   return new Uint32Array(out);
 }
 
-// Something to stand on.
+// Something to stand on: the lake's bed, and the forest's floor with its trees.
 export function addBed(world: RAPIER.World, level: Level): void {
-  if (!level.mere) return;
-  const b = bedOf(level);
+  if (level.mere) addLand(world, bedOf(level));
+  const { wood } = level;
+  if (!wood) return;
+  addLand(world, floorOf(level));
+  const upright = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+  for (const t of wood.trees) world.createCollider(RAPIER.ColliderDesc.cylinder(4, t.r).setTranslation(t.x, t.y + 3, t.z));
+  for (const { pos, size, yaw } of wood.solids) world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setTranslation(...pos).setRotation(upright(yaw)));
+}
+
+function addLand(world: RAPIER.World, b: Bed): void {
   const at = new Float32Array(b.nx * b.nz * 3);
   for (let n = 0; n < b.h.length; n++) at.set([b.x0 + (n % b.nx) * b.step, b.h[n], b.z0 + Math.floor(n / b.nx) * b.step], n * 3);
   world.createCollider(RAPIER.ColliderDesc.trimesh(at, bedIndex(b), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES));

@@ -42,8 +42,9 @@ type Shape = { solid: Part; clear: Part | null; ball: THREE.Sphere };
 const shapes = new Map<string, Shape>();
 
 // tint: everything takes on some of this color. cloth: moves the points its
-// robe hangs from (they come after the joints).
-export function beast(name: string, tint?: THREE.Color, cloth?: Cloth): Beast {
+// robe hangs from (they come after the joints). colors: what its color names
+// ("coat") stand for.
+export function beast(name: string, tint?: THREE.Color, cloth?: Cloth, colors: Record<string, string> = {}): Beast {
   const m = model(name);
   const list = m.extra.joints as Joint[];
   const joints: Record<string, THREE.Group> = m.extra.person ? (makeJoints() as unknown as Record<string, THREE.Group>) : {};
@@ -57,8 +58,9 @@ export function beast(name: string, tint?: THREE.Color, cloth?: Cloth): Beast {
     if (parent) joints[parent].add(g);
     joints[n] = g;
   }
-  const shape = shapes.get(name) ?? pour(m);
-  shapes.set(name, shape);
+  const key = [name, ...Object.values(colors)].join(" ");
+  const shape = shapes.get(key) ?? pour(m, colors);
+  shapes.set(key, shape);
   const { ball } = shape;
   const big = (m.extra.big as number | undefined) ?? 1;
   const skeleton = new Bones(list.map(([n]) => joints[n]), joints.body, cloth ?? null);

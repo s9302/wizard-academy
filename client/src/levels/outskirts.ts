@@ -14,7 +14,7 @@ import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { chance } from "../graphics/solid.ts";
 import { quality } from "../quality.ts";
 import type { Sky } from "../Sky.ts";
-import { bedIndex, bedOf, bumps, lieOf, ramp, rolling } from "./landforms.ts";
+import { bedIndex, bedOf, bumps, floorOf, lieOf, ramp, rolling } from "./landforms.ts";
 import { underWater, waterTime } from "./water.ts";
 
 // ---- Drawing ----
@@ -63,6 +63,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     uDeep: { value: new THREE.Color(land.water ?? "#000") },
     uNoise: { value: noiseTexture() },
     uHole: { value: new THREE.Vector4(...(level.mere?.area ?? [0, 0, 0, 0])) },
+    uWood: { value: new THREE.Vector4(...(level.wood?.area ?? [0, 0, 0, 0])) },
     time: waterTime,
     uUnder: underWater,
   };
@@ -174,11 +175,12 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
         varying vec3 vNormal;
         #endif
         #ifdef HOLE
-        uniform vec4 uHole;
+        uniform vec4 uHole, uWood;
+        bool within(vec4 r) { return vPos.x > r.x && vPos.x < r.y && vPos.z > r.z && vPos.z < r.w; }
         #endif
         void main() {
           #ifdef HOLE
-          if (vPos.x > uHole.x && vPos.x < uHole.y && vPos.z > uHole.z && vPos.z < uHole.w) discard;
+          if (within(uHole) || within(uWood)) discard;
           #endif
           vec3 to = vPos - cameraPosition;
           vec4 broad = texture2D(uNoise, vPos.xz * 0.0093);
@@ -264,7 +266,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
   const { WATER: _, ...dry } = defines;
   const ground = new THREE.Mesh(
     g,
-    material(level.mere ? { ...dry, HOLE: "" } : defines),
+    material(level.mere || level.wood ? { ...(level.mere ? dry : defines), HOLE: "" } : defines),
   );
   ground.name = "outskirts";
   if (sky.moves) ground.onBeforeRender = relight;
@@ -272,6 +274,60 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
   ground.matrixAutoUpdate = false;
   ground.renderOrder = 80; // after everything that may stand in front of it, before the sky
   parent.add(ground);
+
+  // How high the land is drawn at a spot, between the corners of its triangles: what
+  // fills a hole in it is just as high along the edge.
+  const beside = (x: number, z: number): number => {
+    const turn = ((Math.atan2(z - r.z, x - r.x) / (Math.PI * 2) + 1) % 1) * around;
+    const i = Math.floor(turn) % around;
+    const k = (i + 1) % around;
+    let [best, miss] = [0, Infinity];
+    for (let j = 0; j + 1 < rings.length; j++) {
+      const [a, b, c, d] = [j * around + i, j * around + k, (j + 1) * around + k, (j + 1) * around + i];
+      for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
+        // How much of each corner is in this spot (all of them 0..1: it's in this triangle).
+        const [px, pz, qx, qz, sx, sz] = [pos[p * 3], pos[p * 3 + 2], pos[q * 3], pos[q * 3 + 2], pos[s * 3], pos[s * 3 + 2]];
+        const area = (qz - sz) * (px - sx) + (sx - qx) * (pz - sz);
+        if (Math.abs(area) < 1e-9) continue;
+        const u = ((qz - sz) * (x - sx) + (sx - qx) * (z - sz)) / area;
+        const v = ((sz - pz) * (x - sx) + (px - sx) * (z - sz)) / area;
+        const off = -Math.min(u, v, 1 - u - v);
+        if (off >= miss) continue;
+        miss = off;
+        best = deep[p] * u + deep[q] * v + deep[s] * (1 - u - v) + waterLine;
+      }
+    }
+    return best;
+  };
+
+  // Between the points of a hole's grid the two can still be a hair apart: a
+  // curtain hangs down behind the join.
+  const curtain = (corners: [number, number][]): void => {
+    const way: [number, number][] = [];
+    for (let i = 0; i + 1 < corners.length; i++) {
+      const [[ax, az], [bx, bz]] = [corners[i], corners[i + 1]];
+      const n = Math.ceil(Math.hypot(bx - ax, bz - az));
+      for (let k = 0; k <= n; k++) way.push([ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n]);
+    }
+    const [hang, high_, tris]: [number[], number[], number[]] = [[], [], []];
+    way.forEach(([x, z], i) => {
+      const h = beside(x, z);
+      hang.push(x, h + 0.02, z, x, h - 1.5, z);
+      high_.push(h - waterLine, h - waterLine);
+      if (i) tris.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+    });
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(hang, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(way.flatMap(() => [0, 1, 0, 0, 1, 0]), 3));
+    g.setIndex(tris);
+    paint(g, new Float32Array(hang), new Float32Array(high_));
+    const seam = new THREE.Mesh(g, material(dry));
+    (seam.material as THREE.ShaderMaterial).side = THREE.DoubleSide;
+    seam.name = "seam";
+    seam.matrixAutoUpdate = false;
+    seam.renderOrder = 79;
+    parent.add(seam);
+  };
 
   if (level.mere) {
     // The rest of the lake lies level, and the land rises out of it.
@@ -286,30 +342,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     lake.renderOrder = 79;
     parent.add(lake);
 
-    // The lake's shores and bed. Along the edge of the hole they're as high as the
-    // land around them is drawn, between the corners of its triangles.
-    const beside = (x: number, z: number): number => {
-      const turn = ((Math.atan2(z - r.z, x - r.x) / (Math.PI * 2) + 1) % 1) * around;
-      const i = Math.floor(turn) % around;
-      const k = (i + 1) % around;
-      let [best, miss] = [0, Infinity];
-      for (let j = 0; j + 1 < rings.length; j++) {
-        const [a, b, c, d] = [j * around + i, j * around + k, (j + 1) * around + k, (j + 1) * around + i];
-        for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
-          // How much of each corner is in this spot (all of them 0..1: it's in this triangle).
-          const [px, pz, qx, qz, sx, sz] = [pos[p * 3], pos[p * 3 + 2], pos[q * 3], pos[q * 3 + 2], pos[s * 3], pos[s * 3 + 2]];
-          const area = (qz - sz) * (px - sx) + (sx - qx) * (pz - sz);
-          if (Math.abs(area) < 1e-9) continue;
-          const u = ((qz - sz) * (x - sx) + (sx - qx) * (z - sz)) / area;
-          const v = ((sz - pz) * (x - sx) + (px - sx) * (z - sz)) / area;
-          const off = -Math.min(u, v, 1 - u - v);
-          if (off >= miss) continue;
-          miss = off;
-          best = deep[p] * u + deep[q] * v + deep[s] * (1 - u - v) + waterLine;
-        }
-      }
-      return best;
-    };
+    // The lake's shores and bed.
     const bed = bedOf(level, beside);
     const at = new Float32Array(bed.h.length * 3);
     for (let i = 0; i < bed.h.length; i++) at.set([bed.x0 + (i % bed.nx) * bed.step, bed.h[i], bed.z0 + Math.floor(i / bed.nx) * bed.step], i * 3);
@@ -324,31 +357,13 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     mesh.renderOrder = 78;
     parent.add(mesh);
 
-    // Between the grid's points the two can still be a hair apart: a curtain
-    // hangs down behind the join.
     const [x0, x1, z0, z1] = level.mere.area;
-    const way: [number, number][] = [];
-    for (let x = x0; x < x1; x += 1) way.push([x, z0]);
-    for (let z = z0; z < z1; z += 1) way.push([x1, z]);
-    for (let x = x1; x >= x0; x -= 1) way.push([x, z1]);
-    const [hang, high_, tris]: [number[], number[], number[]] = [[], [], []];
-    way.forEach(([x, z], i) => {
-      const h = beside(x, z);
-      hang.push(x, h + 0.02, z, x, h - 1.5, z);
-      high_.push(h - waterLine, h - waterLine);
-      if (i) tris.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
-    });
-    const curtain = new THREE.BufferGeometry();
-    curtain.setAttribute("position", new THREE.Float32BufferAttribute(hang, 3));
-    curtain.setAttribute("normal", new THREE.Float32BufferAttribute(way.flatMap(() => [0, 1, 0, 0, 1, 0]), 3));
-    curtain.setIndex(tris);
-    paint(curtain, new Float32Array(hang), new Float32Array(high_));
-    const seam = new THREE.Mesh(curtain, material(dry));
-    (seam.material as THREE.ShaderMaterial).side = THREE.DoubleSide;
-    seam.name = "shore seam";
-    seam.matrixAutoUpdate = false;
-    seam.renderOrder = 79;
-    parent.add(seam);
+    curtain([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
+  }
+  if (level.wood) {
+    floorOf(level, beside); // (Forest.ts draws it)
+    const [x0, x1, z0, z1] = level.wood.area;
+    curtain([[x1, z0], [x0, z0], [x0, z1], [x1, z1]]);
   }
 
   // ---- Its trees ----
@@ -364,7 +379,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     const d = edge + 5 + rand() ** 1.6 * 175;
     const [x, z] = [r.x + cos * d, r.z + sin * d];
     if (rand() > 0.12 * land.wood + wooded(x, z)) continue;
-    if (level.mere && x > level.mere.area[0] && x < level.mere.area[1] && z > level.mere.area[2] && z < level.mere.area[3]) continue;
+    if ([level.mere, level.wood].some((it) => it && x > it.area[0] - 1 && x < it.area[1] + 1 && z > it.area[2] - 1 && z < it.area[3] + 1)) continue;
     const y = heights(x, z);
     if (y < waterLine + 0.8 || y - floorY > 52) continue;
     if (Math.abs(heights(x + 1.5, z) - y) > 1.6 || Math.abs(heights(x, z + 1.5) - y) > 1.6) continue; // too steep

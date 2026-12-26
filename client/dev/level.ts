@@ -16,6 +16,7 @@ import { levelMaterial } from "../src/graphics/surface.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
+import { Forest } from "../src/levels/Forest.ts";
 import { Mere } from "../src/levels/Mere.ts";
 import { MovingParts } from "../src/levels/doorLooks.ts";
 import { Lake } from "../src/levels/Lake.ts";
@@ -67,6 +68,8 @@ let pool: LightPool;
 let npcs: Npcs | null = null;
 let lake: Lake | null = null;
 let mere: Mere | null = null;
+let forest: Forest | null = null;
+let plain: { near: number; far: number; color: THREE.Color } | null = null; // the fog, without the forest's mist
 let serpent: Serpent | null = null;
 let system: Particles;
 let courage: Courage | null = null;
@@ -131,6 +134,7 @@ function build(o: View): void {
   if (level.mere) mere = new Mere(root, level, country, sky.daylight, moving.boat);
   if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
+  if (level.wood) forest = new Forest(root, level, levelMaterial(), sky.daylight);
   parts.still.build(root, levelMaterial());
   parts.glow.build(root);
   parts.clear.build(root, sky.sunDirection, sky.horizon);
@@ -173,6 +177,14 @@ async function view(o: View): Promise<string> {
   for (let i = 0; i < 4; i++) worldLight.update(1);
   sky.update(camera, 0.016, o.now ?? 0);
   mere?.update(camera.position, scene.fog as THREE.Fog);
+  camera.updateMatrixWorld();
+  {
+    const fog = scene.fog as THREE.Fog;
+    plain ??= { near: fog.near, far: fog.far, color: fog.color.clone() };
+    Object.assign(fog, { near: plain.near, far: plain.far });
+    fog.color.copy(plain.color);
+    forest?.update(camera, camera.position, fog, 1);
+  }
   for (let i = 0; i < 60; i++) props.update(1 + i * 0.05, 0.05, camera); // (the portraits are painted one a frame)
   parts.flames.update(1.3);
   parts.still.update(camera.position);

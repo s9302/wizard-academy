@@ -31,6 +31,10 @@ const EMPTY_LIGHT = texture3d(new Uint16Array(4), 1, 1, 1);
 const EMPTY_FROM = texture3d(new Uint8Array(4), 1, 1, 1);
 EMPTY_LIGHT.userData.shared = EMPTY_FROM.userData.shared = true; // (screen.ts)
 
+const NO_ROOF = new THREE.DataTexture(new Uint8Array([255, 0, 0, 255]), 1, 1);
+NO_ROOF.needsUpdate = true;
+NO_ROOF.userData.shared = true;
+
 const uniforms = {
   uWorldLight: { value: EMPTY_LIGHT },
   uWorldFrom: { value: EMPTY_FROM },
@@ -43,9 +47,27 @@ const uniforms = {
   uAirSky: { value: new THREE.Color(1, 1, 1) },
   uAirSun: { value: new THREE.Color(1, 1, 1) },
   uToSun: { value: new THREE.Vector3(0, 1, 0) },
+  // A forest's leaves (leafRoof): how much of the sky gets through them, and how
+  // high the ground is below; and where that is (corner x, z, 1 / size).
+  uRoof: { value: NO_ROOF },
+  uRoofAt: { value: new THREE.Vector4() },
 };
 
+const ROOF = /* glsl */ `
+uniform sampler2D uRoof;
+uniform vec4 uRoofAt;
+// How much of the sky's light the leaves over this spot let through.
+float leafRoof( vec3 p ) {
+	if ( uRoofAt.z <= 0.0 ) return 1.0;
+	vec2 t = ( p.xz - uRoofAt.xy ) * uRoofAt.zw;
+	if ( any( lessThan( t, vec2( 0.0 ) ) ) || any( greaterThan( t, vec2( 1.0 ) ) ) ) return 1.0;
+	vec4 r = textureLod( uRoof, t, 0.0 );
+	return mix( r.r, 1.0, smoothstep( 4.0, 13.0, p.y - r.g * 31.875 + 10.0 ) );
+}
+`;
+
 const DECLARE = /* glsl */ `
+${ROOF}
 uniform sampler3D uWorldLight;
 uniform sampler3D uWorldFrom;
 uniform vec3 uWorldMin;
@@ -59,9 +81,12 @@ struct WorldSpot {
 // The light where this pixel is, looked up a little way off its surface.
 WorldSpot worldSpotAt( vec3 viewPos, vec3 viewNormal ) {
 	WorldSpot s = WorldSpot( vec3( 0.0 ), 1.0, 1.0 );
+	vec3 p = cameraPosition + viewPos * mat3( viewMatrix );
+	float leaves = leafRoof( p );
+	s.sky = mix( 0.42, 1.0, leaves );
+	s.sun = mix( 0.10, 1.0, leaves );
 	if ( uWorldOn.x <= 0.0 ) return s;
 	vec3 n = viewNormal * mat3( viewMatrix );
-	vec3 p = cameraPosition + viewPos * mat3( viewMatrix );
 	vec3 t = ( p + n * uWorldOn.y * 0.75 - uWorldMin ) * uWorldInv;
 	if ( any( lessThan( t, vec3( 0.0 ) ) ) || any( greaterThan( t, vec3( 1.0 ) ) ) ) return s;
 	vec4 a = texture( uWorldLight, t );
@@ -69,8 +94,8 @@ WorldSpot worldSpotAt( vec3 viewPos, vec3 viewNormal ) {
 	vec3 from = b.xyz * 2.0 - 1.0;
 	float focus = 0.75 * length( from ); // 1: from one place; 0: from all around
 	s.light = a.rgb * ( ( 1.0 - focus ) * 0.5 + 0.75 * max( dot( n, from ), 0.0 ) ) * uWorldOn.x;
-	s.sky = mix( 1.0, mix( uWorldOn.z, 1.0, a.a ), uWorldOn.x );
-	s.sun = mix( 1.0, b.a, uWorldOn.x );
+	s.sky *= mix( 1.0, mix( uWorldOn.z, 1.0, a.a ), uWorldOn.x );
+	s.sun *= mix( 1.0, b.a, uWorldOn.x );
 	return s;
 }
 `;
@@ -79,6 +104,7 @@ WorldSpot worldSpotAt( vec3 viewPos, vec3 viewNormal ) {
 // use in a hand-written shader's vertex part: how much light reaches a spot
 // from all around it, and how much from the sun. (Divide by pi, as for a wall.)
 export const AIR_LIGHT = /* glsl */ `
+${ROOF}
 uniform highp sampler3D uWorldLight;
 uniform highp sampler3D uWorldFrom;
 uniform vec3 uWorldMin;
@@ -88,13 +114,15 @@ uniform vec3 uAirSky;
 uniform vec3 uAirSun;
 uniform vec3 uToSun;
 void airLight( vec3 p, out vec3 around, out vec3 sun ) {
-  around = uAirSky;
-  sun = uAirSun;
+  float leaves = leafRoof( p );
+  around = uAirSky * mix( 0.42, 1.0, leaves );
+  sun = uAirSun * mix( 0.10, 1.0, leaves );
   vec3 t = ( p - uWorldMin ) * uWorldInv;
   if ( uWorldOn.x <= 0.0 || any( lessThan( t, vec3( 0.0 ) ) ) || any( greaterThan( t, vec3( 1.0 ) ) ) ) return;
   vec4 a = textureLod( uWorldLight, t, 0.0 );
   float sky = mix( 1.0, mix( uWorldOn.z, 1.0, a.a ), uWorldOn.x );
-  around = mix( vec3( dot( uAirSky, vec3( 0.3, 0.59, 0.11 ) ) ), uAirSky, sky ) * sky + a.rgb * 0.6 * uWorldOn.x;
+  around *= sky;
+  around = mix( vec3( dot( around, vec3( 0.3, 0.59, 0.11 ) ) ), around, sky ) + a.rgb * 0.6 * uWorldOn.x;
   sun *= mix( 1.0, textureLod( uWorldFrom, t, 0.0 ).a, uWorldOn.x );
 }
 `;
@@ -146,6 +174,22 @@ export function withWorldLight(shader: { uniforms: Record<string, { value: unkno
   Object.assign(shader.uniforms, uniforms);
 }
 
+// The leaves over a forest. map: for each spot of its area, how much of the sky
+// you see from there, and its height ((m + 10) x 8). null: no forest here.
+export function leafRoof(roof: { map: Uint8Array; w: number; h: number; area: readonly [number, number, number, number] } | null): void {
+  const { uRoof, uRoofAt } = uniforms;
+  if (uRoof.value !== NO_ROOF) uRoof.value.dispose();
+  uRoof.value = NO_ROOF;
+  uRoofAt.value.set(0, 0, 0, 0);
+  if (!roof) return;
+  const [x0, x1, z0, z1] = roof.area;
+  const t = new THREE.DataTexture(roof.map as Uint8Array<ArrayBuffer>, roof.w, roof.h);
+  t.minFilter = t.magFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  uRoof.value = t;
+  uRoofAt.value.set(x0, z0, 1 / (x1 - x0), 1 / (z1 - z0));
+}
+
 // Lamps were set against a sky that shone through walls; now that rooms are
 // really indoors, they have more to do.
 const LAMPS = 1.7;
@@ -174,6 +218,7 @@ class WorldLight {
 
   // A new level: forget the old one's lamps.
   begin(): void {
+    leafRoof(null);
     this.lights = [];
     this.wanted = 0;
     this.fade = 0;

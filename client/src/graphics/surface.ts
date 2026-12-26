@@ -561,13 +561,20 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
         `#include <begin_vertex>
         vSurfUv = aUv;
         vSurf = aSurf;
+        // (One of many, thicket.ts: each stands somewhere else.)
+        #ifdef USE_INSTANCING
+        vec3 where = position + instanceMatrix[3].xyz;
+        vSurfY = (instanceMatrix * vec4(transformed, 1.0)).y;
+        #else
+        vec3 where = position;
         vSurfY = (modelMatrix * vec4(transformed, 1.0)).y;
+        #endif
         if (abs(aSurf.x - 13.0) < 0.5) {
           vSurfUv = vec2(position.x + position.z * 0.8, position.y + position.z * 0.35);
           vSurfY = 100.0 + fract(aUv.y * 0.37);
           // Leaves sway in slow gusts, each a little out of step, and flutter.
-          float slow = sin(uWind * 0.9 + (position.x + position.z) * 0.11) * 0.5 + 0.6;
-          transformed.xz += aUv.x * slow * vec2(0.075, 0.05) * (0.6 + 0.4 * sin(uWind * 1.7 + position.y * 0.6 + position.x * 0.5));
+          float slow = sin(uWind * 0.9 + (where.x + where.z) * 0.11) * 0.5 + 0.6;
+          transformed.xz += aUv.x * slow * vec2(0.075, 0.05) * (0.6 + 0.4 * sin(uWind * 1.7 + where.y * 0.6 + where.x * 0.5));
           transformed += aUv.x * 0.022 * sin(uWind * vec3(4.1, 5.3, 4.7) + aUv.y * vec3(3.0, 7.0, 5.0));
         }`,
       );
@@ -628,7 +635,7 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
     }
     shader.fragmentShader = f.replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + shade);
   };
-  material.customProgramCacheKey = () => `surface14-${relief}-${procedural}`;
+  material.customProgramCacheKey = () => `surface15-${relief}-${procedural}`;
   return material;
 }
 

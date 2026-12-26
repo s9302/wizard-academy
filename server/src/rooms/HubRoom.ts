@@ -4,8 +4,8 @@
 // used, keeping the portal signs' player counts up to date, saving loadouts
 // from the Spellbook and Wardrobe (only here, where they stand), the castle's
 // secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts),
-// Gryffindor's test of courage (Courage.ts), charms (Charms.ts), and deciding
-// for the Sorting Hat.
+// Gryffindor's test of courage (Courage.ts), charms (Charms.ts), the forest's
+// animals (Wilds.ts), and deciding for the Sorting Hat.
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
@@ -19,8 +19,11 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants
 import { CharmKeeper } from "./Charms.ts";
 import { CourageKeeper } from "./Courage.ts";
 import { DoorKeeper } from "./DoorKeeper.ts";
+import type { EmoteId } from "../../../shared/src/emotes.ts";
+import { isWild } from "../../../shared/src/levels/forestLife.ts";
 import { type Player, Room } from "./Room.ts";
 import { VigilKeeper } from "./Vigil.ts";
+import { WildKeeper } from "./Wilds.ts";
 import { WillowTemper } from "./Willow.ts";
 
 const COUNTS_INTERVAL_MS = 2000;
@@ -49,6 +52,7 @@ export class HubRoom extends Room {
   private willow: WillowTemper | null;
   private courage: CourageKeeper | null;
   private charms = new CharmKeeper(this.players, (msg) => this.broadcast(msg));
+  private wilds: WildKeeper | null;
 
   constructor(info: RoomInfo, level: Level, counts: () => Record<string, number>) {
     super(info, level);
@@ -57,6 +61,9 @@ export class HubRoom extends Room {
     const guarded = level.doors?.find((d) => d.id === level.vigil?.door);
     this.vigil = guarded ? new VigilKeeper(guarded, this.doors, (msg) => this.broadcast(msg)) : null;
     this.willow = level.willow ? new WillowTemper(level.willow, (msg) => this.broadcast(msg)) : null;
+    this.wilds = level.wood
+      ? new WildKeeper({ players: this.players, under: (id, c) => this.charms.has(id, c, Date.now()), teleport: (player, p, yaw) => this.teleport(player, p, yaw) })
+      : null;
     this.courage = level.courage ? new CourageKeeper(level.courage, (msg) => this.broadcast(msg)) : null;
   }
 
@@ -83,6 +90,7 @@ export class HubRoom extends Room {
     this.willow?.left(player.conn.id);
     this.courage?.left(player.conn.id);
     this.charms.left(player.conn.id);
+    this.wilds?.left(player.conn.id);
   }
 
   protected override onPlayerMoved(player: Player, from: Vec3, to: Vec3, now: number): void {
@@ -91,10 +99,20 @@ export class HubRoom extends Room {
     this.courage?.moved(player, now);
   }
 
+  protected override emote(player: Player, e: EmoteId, now = Date.now()): void {
+    super.emote(player, e, now);
+    if (e === "bow") this.wilds?.bow(player, now);
+  }
+
   protected override onMessage(player: Player, msg: ClientMsg): void {
     if (msg.t === "useDoor") return this.doors.use(player, msg.id, msg.answer);
     if (msg.t === "sort") return this.sort(player, msg.answers);
-    if (msg.t === "charm") return this.charms.cast(player, msg);
+    if (msg.t === "charm") {
+      const wild = isWild(msg.npc) ? msg.npc : null;
+      if (wild && !this.wilds?.reaches(player, wild)) return;
+      if (this.charms.cast(player, msg) && wild) this.wilds?.charmed(wild, msg.c, player);
+      return;
+    }
     if (msg.t !== "loadout") return;
     const conn = player.conn;
     const account = conn.account;
@@ -137,6 +155,7 @@ export class HubRoom extends Room {
 
   protected override onTick(now: number): void {
     if (this.playerCount === 0) return;
+    this.wilds?.tick(now);
     this.vigil?.tick(this.players.values(), now);
     this.willow?.tick(this.players.values(), this.doors.isOpen(this.level.willow!.door, now), now);
     if (now < this.nextCountsAt) return;

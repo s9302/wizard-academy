@@ -6,15 +6,17 @@ import * as THREE from "three";
 import { BOSSES, type BossKind } from "../../shared/src/bosses.ts";
 import { type MonsterKind, MONSTERS } from "../../shared/src/monsters.ts";
 import { bossBody } from "../src/bosses/bossModels.ts";
-import { type Beast, thing } from "../src/graphics/beast.ts";
+import { type Beast, beast, thing } from "../src/graphics/beast.ts";
 import { redden } from "../src/graphics/creatureFx.ts";
 import { magicTime } from "../src/graphics/magic.ts";
-import { loadArenas } from "../src/graphics/models.ts";
+import { loadArenas, loadModels } from "../src/graphics/models.ts";
 import { discard } from "../src/graphics/screen.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import type { Creature } from "../src/motion/creature.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
+import { type Mood, Horse, moverFor as moverForWild } from "../src/motion/forest.ts";
+import { KINDS, WILDS } from "../../shared/src/levels/forestLife.ts";
 import { moverFor } from "../src/royale/Monsters.ts";
 import { buildMonster } from "../src/royale/monsterModels.ts";
 import { devSky } from "./devSky.ts";
@@ -23,7 +25,10 @@ import { Sky, type SkyStyle } from "../src/Sky.ts";
 type One = {
   kind: MonsterKind | BossKind;
   thing?: string; // instead of one of those: something from models/things.py
+  model?: string; // or a model with joints, as it was made
   colors?: Record<string, string>;
+  wild?: number; // or one of the forest's animals (its number in WILDS),
+  mood?: Partial<Mood>; // and what it's doing
   boss?: boolean; // (there's a golem of either sort)
   speed?: number; // m/s, forward
   climb?: number; // m/s, up
@@ -37,6 +42,7 @@ type One = {
   hurt?: boolean;
   tint?: string;
   fly?: number; // this far above the ground
+  high0?: number; // (a model's middle, above the ground)
   dist?: number; // from the camera, and how high that is and what it looks at (from its middle)
   high?: number;
   aim?: number;
@@ -69,7 +75,7 @@ async function build(o: Sheet): Promise<void> {
   installWorldLight();
   setQuality(o.quality ?? "high");
   initTextures();
-  await loadArenas();
+  await Promise.all([loadArenas(), loadModels()]);
   renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -106,13 +112,19 @@ async function creatures(o: Sheet): Promise<string> {
   camera.updateProjectionMatrix();
   const each: string[] = [];
   for (const [n, one] of o.who.entries()) {
+    const wild = one.wild === undefined ? null : WILDS[one.wild];
     const boss = one.boss || !(one.kind in MONSTERS);
-    const { height } = one.thing ? { height: 0 } : boss ? BOSSES[one.kind as BossKind] : MONSTERS[one.kind as MonsterKind];
-    const { model, mover }: { model: Beast; mover: Creature } = one.thing
+    const { height } = wild ? { height: KINDS[wild.kind].high } : one.thing || one.model ? { height: one.high0 ?? 0 } : boss ? BOSSES[one.kind as BossKind] : MONSTERS[one.kind as MonsterKind];
+    const { model, mover }: { model: Beast; mover: Creature } = wild
+      ? ((m) => ({ model: m, mover: moverForWild(wild.kind, m.joints) }))(beast(wild.model, undefined, undefined, wild.colors))
+      : one.thing
       ? { model: { body: thing(one.thing, one.colors), joints: {}, mats: [] }, mover: null! }
+      : one.model
+      ? { model: beast(one.model, undefined, undefined, one.colors), mover: null! }
       : boss
       ? bossBody(one.kind as BossKind, () => {})
       : ((m) => ({ model: m, mover: moverFor(one.kind as MonsterKind, m.joints, () => {}) }))(buildMonster(one.kind as MonsterKind, one.tint ? new THREE.Color(one.tint) : undefined));
+    if (mover instanceof Horse) Object.assign(mover.mood, one.mood);
     const root = new THREE.Group();
     root.add(model.body);
     scene.add(root);
@@ -132,7 +144,7 @@ async function creatures(o: Sheet): Promise<string> {
     let yaw = Math.PI + (one.turn ?? 0.5);
     let at = new THREE.Vector3();
     const go = (ms: number): void => {
-      if (one.still || one.thing) return;
+      if (one.still || one.thing || one.model) return;
       for (let t = 0; t < ms; t += 16) {
         const dt = Math.min(16, ms - t) / 1000;
         clock += dt * 1000;

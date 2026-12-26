@@ -4,6 +4,7 @@
 
 import type { Vec3 } from "../protocol.ts";
 import { CIDER, KITCHEN, LIBRARY_SHAFT, TAPESTRY_SHAFT, TUNNEL, WILLOW } from "./academyCellars.ts";
+import { HOLLOW_ZONE } from "./academyForest.ts";
 import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
 import { CHAMBER_ZONE } from "./academyBaths.ts";
@@ -103,5 +104,11 @@ export const secrets: Secret[] = [
     name: "The Drowned Circle",
     hint: "The Listening Stones in the wood have sisters. They stand where it's quieter still: north-east of the boathouse, a long breath down.",
     zones: [DROWNED_ZONE],
+  },
+  {
+    id: "hollow",
+    name: "The Hollow",
+    hint: "In the Forbidden Forest, all the spiders go the same way. Follow them, past the centaurs, and don't stop to be polite until you're talking to the big one.",
+    zones: [HOLLOW_ZONE],
   },
 ];

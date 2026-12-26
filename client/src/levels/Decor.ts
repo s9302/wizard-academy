@@ -20,6 +20,8 @@ const GRASS = new Set(["#6fae5c", "#4f7d45", "#6f8f4f", "#7c9a5a", "#5f9e4f"]);
 
 // Is the ground at (x, y, z) a lawn? (For footstep sounds.)
 export function onGrass(level: Level, x: number, y: number, z: number): boolean {
+  const { wood } = level;
+  if (wood && x < wood.area[1] && x > wood.area[0] && z > wood.area[2] && z < wood.area[3]) return Math.abs(wood.height(x, z) - y) < 1;
   for (const b of level.boxes) {
     if (b.rot || Math.abs(x - b.pos[0]) > b.size[0] / 2 || Math.abs(z - b.pos[2]) > b.size[2] / 2) continue;
     if (Math.abs(b.pos[1] + b.size[1] / 2 - y) < 0.3) return GRASS.has(b.color);

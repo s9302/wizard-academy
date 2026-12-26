@@ -21,29 +21,31 @@ export class CharmKeeper {
     this.broadcast = broadcast;
   }
 
-  private has(who: Subject, c: CharmId, now: number): boolean {
+  // Is this charm on them now?
+  has(who: Subject, c: CharmId, now: number): boolean {
     return (this.lasting.get(who)?.get(c) ?? 0) > now;
   }
 
-  cast(caster: Player, msg: CharmMsg, now = Date.now()): void {
+  // (true: it hit whoever it was for.)
+  cast(caster: Player, msg: CharmMsg, now = Date.now()): boolean {
     const by = caster.conn.id;
     const { c } = msg;
     const charm = CHARM_INFO[c];
-    if (now - (this.castAt.get(by) ?? 0) < CHARM_GAP_MS || this.has(by, "holdfast", now)) return;
+    if (now - (this.castAt.get(by) ?? 0) < CHARM_GAP_MS || this.has(by, "holdfast", now)) return false;
     const on: Subject = msg.npc ?? msg.on ?? by;
-    if (on === by ? charm.on === "others" : charm.on === "self") return;
+    if (on === by ? charm.on === "others" : charm.on === "self") return false;
     const target = typeof on === "number" ? this.players.get(on) : undefined;
     if (typeof on === "number") {
-      if (!target) return;
+      if (!target) return false;
       const [a, b] = [caster.p, target.p];
-      if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > CHARM_RANGE + 2) return; // (you see them a moment late)
+      if (Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]) > CHARM_RANGE + 2) return false; // (you see them a moment late)
     }
     this.castAt.set(by, now);
 
     const out: CharmedMsg = { t: "charmed", by, c, on, ms: charm.ms };
     // A ward stops everybody else's.
-    if (on !== by && this.has(on, "hearthward", now)) return this.broadcast({ ...out, ms: 0, failed: "ward" });
-    if (c === "holdfast" && now < (this.thawed.get(on) ?? 0)) return this.broadcast({ ...out, ms: 0, failed: "thawed" });
+    if (on !== by && this.has(on, "hearthward", now)) return this.fail({ ...out, ms: 0, failed: "ward" });
+    if (c === "holdfast" && now < (this.thawed.get(on) ?? 0)) return this.fail({ ...out, ms: 0, failed: "thawed" });
 
     if (c === "unravel") {
       if (this.has(on, "holdfast", now)) this.thawed.set(on, now + THAW_MS);
@@ -59,7 +61,7 @@ export class CharmKeeper {
     this.broadcast(out);
 
     // Their own game moves them; the speed check has to let it.
-    if (!target) return;
+    if (!target) return true;
     if (c === "updraft") target.moveCheck.grantUp((UPDRAFT.lift * UPDRAFT.lift) / (2 * GRAVITY) + 1.5);
     if (c === "shoo") {
       let [x, z] = [target.p[0] - caster.p[0], target.p[2] - caster.p[2]];
@@ -70,6 +72,12 @@ export class CharmKeeper {
       target.moveCheck.grantUp((SHOO.lift * SHOO.lift) / (2 * GRAVITY) + 1);
       target.conn.send({ t: "knock", v: [x * SHOO.speed, SHOO.lift, z * SHOO.speed], s: SHOO.seconds });
     }
+    return true;
+  }
+
+  private fail(msg: CharmedMsg): boolean {
+    this.broadcast(msg);
+    return false;
   }
 
   // Somebody new should see what everyone's under.

@@ -1,6 +1,7 @@
 // Turns raw WebSocket text into a typed message, or null if it is malformed.
 // Nothing from a client is trusted until it has passed through here.
 
+import { isWild } from "../../shared/src/levels/forestLife.ts";
 import { isHouse } from "../../shared/src/houses.ts";
 import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.ts";
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
@@ -81,7 +82,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return isSorting(msg.answers) ? { t: "sort", answers: msg.answers.map(({ q, a }) => ({ q, a })) } : null;
     case "charm": {
       if (!isCharm(msg.c)) return null;
-      if (msg.npc !== undefined) return typeof msg.npc === "string" && Object.hasOwn(NPCS, msg.npc) ? { t: "charm", c: msg.c, npc: msg.npc } : null;
+      if (msg.npc !== undefined) return typeof msg.npc === "string" && (Object.hasOwn(NPCS, msg.npc) || isWild(msg.npc)) ? { t: "charm", c: msg.c, npc: msg.npc } : null;
       if (msg.on !== undefined) return Number.isSafeInteger(msg.on) ? { t: "charm", c: msg.c, on: msg.on as number } : null;
       return { t: "charm", c: msg.c };
     }
