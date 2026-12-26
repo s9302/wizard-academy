@@ -236,8 +236,8 @@ export const NPCS: Record<string, Npc> = {
   },
   hagrid: {
     name: "Rubeus Hagrid",
-    look: L({ hat: "none", robe: "ember", skin: "tan", hair: "curly", hairColor: "black", face: "grin", features: ["beard", "mustache"], outfit: "winter" }),
-    size: 1.32,
+    look: L({ hat: "none", robe: "ember", skin: "tan", hair: "curly", hairColor: "black", face: "grin", features: ["beard", "mustache"], outfit: "winter", body: "giant" }),
+    size: 1.9,
     says: {
       eat: "Pull up a bench! I'd offer yeh one o' my rock cakes, but I've on'y got the one tooth-breaker left.",
       sleep: "*a snore that rattles the pumpkins*",
@@ -1256,7 +1256,13 @@ export const STUDENT_LINES = [
 
 // The rest of the school, at the tables in the Great Hall.
 const CLOTH = { liondor: "crimson", ravenhand: "frost", simpletonpuff: "gold", snakerins: "emerald" } as const;
-for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], s.look as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
+for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], { ...s.look, body: s.hers ? "girl" : undefined } as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
+
+// Whoever has a girl's or a woman's build.
+const HERS = `mcgonagall sprout sinistra trelawney vector babbling burbage hooch umbridge pince pomfrey molly greylady myrtle
+  hermione ginny luna cho padma hannah susan pansy millicent
+  rosalind imogen octavia tamsin clementine sabine phoebe odette isolde linnea maribel ottoline mara echo`;
+for (const id of HERS.split(/\s+/)) NPCS[id].look.body = "girl";
 
 // No two faces quite alike: whoever has no shape of their own above gets one by
 // their place in the list.

@@ -823,6 +823,9 @@ A chapter is complete once you have a time on its trial. The text is in
   spell; see your perks.
 - **Wardrobe** (right of the path, or "Customize your wizard" in the Esc
   panel): everything about how you look, with a picture of every choice.
+  A boy's or a girl's body (`client/src/graphics/bodyShape.ts` bends the one
+  body all clothes are made for, so everything fits both; it doesn't change how
+  tall or fast you are, or how easy to hit).
   Clothes, hair, beards, makeup and marks, eye colors, 20 sliders for the face
   (`SCULPTS` in `shared/src/appearance.ts`, bent by
   `client/src/graphics/faceShape.ts`), and eight brooms (`models/brooms.py`;
@@ -1096,6 +1099,9 @@ what they say depends on what they're doing.
   slipover, frock coat; `WEAR` in `shared/src/npcs.ts`), and everyone a face
   shape (`client/src/graphics/faceShape.ts`). You can pick all of it in the
   Wardrobe too.
+- **Hagrid** is 3.5 m tall, with a build of his own ("giant" in
+  `bodyShape.ts`). `client/scripts/tall-check.ts` checks that he fits through
+  every door on his way.
 - **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
   this seat in Potions, to learn". Names, looks and lines are in
   `shared/src/npcs.ts` (`at`: what they say in a certain place).

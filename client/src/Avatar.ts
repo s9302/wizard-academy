@@ -15,6 +15,7 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts
 import type { Held } from "./motion/clips.ts";
 import { type Broom, EYE_COLOR_VALUES, type Feature, type Hair, HAIR_COLOR_VALUES, MAKEUP_VALUES, type Makeup, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
+import { bodyShape } from "./graphics/bodyShape.ts";
 import { bendEyes, bendFace, growBeard, trimBeard, trimmed } from "./graphics/faceShape.ts";
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
 import { hasModel, model } from "./graphics/models.ts";
@@ -130,6 +131,8 @@ function partsOf(look: Look): FigurePart[] {
     { model: outfit },
     ...SLOTS.map((slot) => ({ model: { openR: "hand_openR", openL: "hand_openL", gripR: "hand_gripR", gripL: "hand_gripL" }[slot], slot })),
   ];
+  // (The monk's wraps leave the chest bare: a girl's go round it.)
+  if (look.outfit === "monk" && look.body === "girl") parts.push({ model: outfit, wrap: { role: "main", from: 0.02, to: 0.45 } });
   const hat = look.hat !== "none" ? model(`hat_${look.hat}`) : null;
   // (A hood reaches down over the shoulders, or into a collar.)
   if (hat) parts.push({ model: hat.name, at: HEAD, press: hat.skin && look.outfit === "battlemage" ? overArmor : undefined, cut: hat.skin && COLLARS[look.outfit] ? (v) => v.y < TUCKED : undefined });
@@ -256,7 +259,8 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   group.remove(parts.rig.body);
   discard(parts.rig.body);
   group.userData.weapon = undefined;
-  const rig = makeJoints();
+  const shape = bodyShape(look.body);
+  const rig = makeJoints(shape?.shoulders);
   parts.rig = rig;
   rig.body.visible = !hidden; // (still a rock, or a dragon)
   group.userData.joints = rig;
@@ -271,17 +275,23 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   // (Standing straight, a fist's stick points ahead, beside the palm.)
   const stick = model("hand_gripR").extra.stick as V3;
   for (const [g, side] of [[gripL, -1], [gripR, 1]] as const) {
-    g.position.set(side * (stick[0] - SHOULDER_X), stick[1] - (SHOULDER_Y - UPPER_ARM - FOREARM), stick[2]);
+    const thick = shape?.hand ?? 1;
+    g.position.set(side * (stick[0] - SHOULDER_X) * thick, stick[1] - (SHOULDER_Y - UPPER_ARM - FOREARM), stick[2] * thick);
     g.rotation.set(-Math.PI / 2, 0, 0);
   }
   group.add(rig.body);
 
   // What moves by itself: a cape, the ends of a sash, hair, eyelids.
   const more: Record<string, THREE.Object3D> = { gripL, gripR };
+  const onBody = (at: V3, down = 0): V3 => {
+    const v = new THREE.Vector3(...at);
+    shape?.apply(v, null, { arm: 0, leg: 0, head: 0, side: 1 });
+    return [v.x, v.y - down, v.z];
+  };
   const outfit = model(`outfit_${look.outfit}`).extra as { skirt?: V3; cape?: V3; sash?: V3 };
-  if (outfit.skirt) extras.skirt = new Skirt(...outfit.skirt);
-  if (outfit.cape) extras.dangles.push(dangle((more.cape = hung(rig.chest, outfit.cape)), -0.03, 0.5, 1.1, 0.5));
-  if (outfit.sash) extras.dangles.push(dangle((more.sash = hung(rig.hips, [outfit.sash[0], outfit.sash[1] - HIPS_Y, outfit.sash[2]])), 0.06, 0.5, 0.9, 0.3));
+  if (outfit.skirt) extras.skirt = new Skirt(...outfit.skirt, shape?.skirt);
+  if (outfit.cape) extras.dangles.push(dangle((more.cape = hung(rig.chest, onBody(outfit.cape))), -0.03, 0.5, 1.1, 0.5));
+  if (outfit.sash) extras.dangles.push(dangle((more.sash = hung(rig.hips, onBody(outfit.sash, HIPS_Y))), 0.06, 0.5, 0.9, 0.3));
   const tail = look.hair !== "bald" ? (model(`hair_${look.hair}`).extra.tail as { at: V3; on: "head" | "chest"; rest: number; back: number; most: number; loose: number } | undefined) : undefined;
   if (tail) extras.dangles.push(dangle((more.tail = hung(rig[tail.on], tail.at)), tail.rest, tail.back, tail.most, tail.loose));
   const eye = model("eyes").extra as { eye: V3; shut: number };
@@ -294,7 +304,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
     more[side > 0 ? "lidR" : "lidL"] = lid;
   }
 
-  const figure = new Figure(partsOf(look), { ...rig, ...more }, extras.skirt);
+  const figure = new Figure(partsOf(look), { ...rig, ...more }, extras.skirt, shape);
   rig.body.add(figure.mesh);
   parts.figure = figure;
   parts.look = look;
