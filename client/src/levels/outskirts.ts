@@ -2,144 +2,24 @@
 // that roll off to mountains, a lake under the academy's cliffs, mesas, a
 // sea, snow, lava fields or a floor of clouds, depending on the map.
 //
-// It's scenery only; nobody can get there. Game-dev note: the land is one
+// It's scenery only; nobody can get there, but for the lake below the castle:
+// where that is, this leaves a hole, and draws its shores and its bed instead, as
+// finely as you'll see them from up close (Mere.ts does the water). Game-dev note: the land is one
 // mesh and its trees four, and the daylight on them is worked out while
 // building, so all of it costs the graphics card less than the sky it covers.
 
 import * as THREE from "three";
-import type { Box, Level } from "../../../shared/src/levels/types.ts";
+import type { Level } from "../../../shared/src/levels/types.ts";
 import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { chance } from "../graphics/solid.ts";
 import { quality } from "../quality.ts";
 import type { Sky } from "../Sky.ts";
-import { waterTime } from "./water.ts";
-
-type Land = {
-  // Where it lies: level with the map's floor outside its walls ("beside"),
-  // under its cliffs ("cliff"), or far below a map that floats ("below").
-  lies: "beside" | "cliff" | "below";
-  drop: number; // meters down to it (not "beside")
-  colors: [low: string, high: string, rock: string];
-  hills: number; // meters
-  peaks: number;
-  snow?: number; // white above this height
-  water?: string; // its color...
-  waterAt?: number; // ...and how high it stands above the land's own level
-  sea?: boolean; // water nearly everywhere
-  mesas?: boolean;
-  clouds?: boolean; // a floor of clouds instead of land
-  embers?: boolean; // glowing cracks
-  wood: number; // how much of it is wooded, 0..1
-  pines: number; // how many of the trees are pines, 0..1
-  leaf: string;
-};
-
-const MEADOW: Land = { lies: "beside", drop: 0, colors: ["#6a9a52", "#5f7f4a", "#7d7a80"], hills: 16, peaks: 120, snow: 74, water: "#2f6f93", waterAt: -2.2, wood: 0.5, pines: 0.45, leaf: "#3f7a3c" };
-const FOREST: Land = { ...MEADOW, colors: ["#587f45", "#4a6d3c", "#77747a"], wood: 0.95, pines: 0.6, leaf: "#37693a" };
-const DESERT: Land = { lies: "beside", drop: 0, colors: ["#bfa676", "#b08f62", "#9a6e4c"], hills: 12, peaks: 64, mesas: true, wood: 0.07, pines: 0, leaf: "#77784a" };
-const CANYON: Land = { ...DESERT, colors: ["#c08a5c", "#a9683f", "#9b4f34"], peaks: 84, wood: 0.05 };
-const ASH: Land = { lies: "beside", drop: 0, colors: ["#4a434b", "#3b353d", "#2f2a33"], hills: 14, peaks: 120, embers: true, wood: 0.12, pines: 1, leaf: "#2b2a2e" };
-const SNOW: Land = { lies: "below", drop: 26, colors: ["#dfe7f0", "#e9eff6", "#6e7486"], hills: 16, peaks: 130, snow: -99, wood: 0.35, pines: 1, leaf: "#3d5a57" };
-const SEA: Land = { ...MEADOW, water: "#1f5f7f", waterAt: -1.6, sea: true, peaks: 80, wood: 0.35 };
-const CLOUDS: Land = { lies: "below", drop: 9, colors: ["#ffffff", "#ffffff", "#77788a"], hills: 0, peaks: 95, snow: 34, clouds: true, wood: 0, pines: 1, leaf: "#3f6a4a" };
-const VALLEY: Land = { ...MEADOW, lies: "below", drop: 46, waterAt: 1.5, wood: 0.6 };
-const LAKE: Land = { ...MEADOW, lies: "cliff", drop: 19, colors: ["#5f8a4a", "#567545", "#77747e"], waterAt: 2.4, hills: 22, peaks: 150, snow: 92, wood: 0.8, pines: 0.7, leaf: "#35653c" };
-
-const WHERE: Record<string, Land> = {
-  academy: LAKE,
-  pit: DESERT, arena: DESERT, quarry: CANYON, canyon: CANYON,
-  ziggurat: FOREST, treetops: FOREST, canopy: FOREST, temple: FOREST, graveyard: FOREST, trial9: FOREST,
-  forge: ASH, magma: ASH, trial7: ASH, spire: ASH,
-  harbor: SEA,
-  citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
-  trial8: SNOW,
-  trial1: VALLEY, trial2: VALLEY, trial3: VALLEY, trial4: VALLEY, trial5: VALLEY, trial6: VALLEY,
-};
-
-// ---- Heights ----
-
-const ramp = (a: number, b: number, v: number): number => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
-// Smooth random hills, -1..1 (Perlin's gradient noise).
-function bumps(x: number, z: number): number {
-  const [i, k] = [Math.floor(x), Math.floor(z)];
-  const [u, v] = [x - i, z - k];
-  const slope = (a: number, b: number): number => {
-    let h = (Math.imul(i + a, 374761393) + Math.imul(k + b, 668265263)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177);
-    const turn = (((h ^ (h >>> 16)) >>> 0) / 4294967296) * Math.PI * 2;
-    return Math.cos(turn) * (u - a) + Math.sin(turn) * (v - b);
-  };
-  const [s, t] = [u * u * (3 - 2 * u), v * v * (3 - 2 * v)];
-  const top = slope(0, 0) + (slope(1, 0) - slope(0, 0)) * s;
-  return (top + (slope(0, 1) + (slope(1, 1) - slope(0, 1)) * s - top) * t) * 1.5;
-}
-function rolling(x: number, z: number, octaves: number): number {
-  let [sum, size, k] = [0, 1, 1];
-  for (let i = 0; i < octaves; i++) {
-    sum += bumps(x * k + i * 17.3, z * k - i * 9.1) * size;
-    size *= 0.5;
-    k *= 2.03;
-  }
-  return sum;
-}
-// Mountain ridges, 0..1: sharp along their tops.
-function ridges(x: number, z: number): number {
-  let [sum, size, k, carry] = [0, 0.54, 1, 1];
-  for (let i = 0; i < 5; i++) {
-    const r = 1 - Math.abs(bumps(x * k + i * 31.7, z * k + i * 11.9));
-    const v = r * r * carry;
-    sum += v * size;
-    carry = Math.min(1, v * 1.6);
-    size *= 0.5;
-    k *= 2.1;
-  }
-  return sum;
-}
-
-type Rect = { x: number; z: number; hx: number; hz: number };
-
-// How high the land is at a spot (from the map's floor), before water fills it.
-function landHeight(land: Land, r: Rect, x: number, z: number, shift: number): number {
-  const d = Math.hypot(Math.max(0, Math.abs(x - r.x) - r.hx), Math.max(0, Math.abs(z - r.z) - r.hz));
-  const [sx, sz] = [x + shift, z - shift * 0.7];
-  if (land.clouds) {
-    const puffs = 3.4 * rolling(sx / 34, sz / 34, 4) + 7 * ramp(60, 300, d) * rolling(sx / 90, sz / 90, 2);
-    const peak = -land.drop - 40 + land.peaks * ramp(120, 300, d) * ridges(sx / 190, sz / 190) * 1.35;
-    return Math.max(-land.drop + puffs, peak);
-  }
-  // Open on some sides, walled in by mountains on others.
-  const way = Math.atan2(z - r.z, x - r.x);
-  const open = 0.62 + 0.38 * Math.sin(way * 2 + shift) + 0.2 * Math.sin(way * 5 + shift * 3);
-  let h = 3 * ramp(4, 36, d) * rolling(sx / 36, sz / 36, 3);
-  h += ramp(26, 150, d) * land.hills * (0.5 + 0.9 * rolling(sx / 105, sz / 105, 3));
-  if (land.mesas) {
-    // Flat-topped rocks: the land rises in steps.
-    const m = ramp(38, 120, d) * Math.max(0, rolling(sx / 82, sz / 82, 4) + 0.12) * land.peaks * 1.5;
-    const step = 17;
-    const f = m / step - Math.floor(m / step);
-    h += (Math.floor(m / step) + ramp(0.55, 0.95, f)) * step;
-  } else h += ramp(110, 290, d) * land.peaks * ridges(sx / 200, sz / 200) * Math.max(0.12, open);
-  if (land.sea) {
-    // Water all round, a few islands, a coast far behind.
-    const isles = Math.max(0, rolling(sx / 70, sz / 70, 3) - 0.42) * 40 * ramp(24, 70, d);
-    h = -5 * ramp(0, 7, d) + isles + ramp(190, 320, d) * (h + 6);
-  }
-  if (land.lies === "cliff") {
-    // Crags down to a lake, and the far shore beyond it.
-    const lake = 7 * ramp(8, 26, d) * (1 - ramp(78, 150, d)) * (0.75 + 0.8 * rolling(sx / 60, sz / 60, 2));
-    const crag = 1 - ramp(0, 13, d + 3.2 * rolling(sx / 9, sz / 9, 3) * ramp(0, 4, d));
-    h = -land.drop + crag * (land.drop - 0.7) + (h - lake) * ramp(9, 40, d);
-  } else if (land.lies === "below") h += -land.drop - 6 * ramp(0.1, 0.5, rolling(sx / 130, sz / 130, 2));
-  return h;
-}
+import { bedIndex, bedOf, bumps, lieOf, ramp, rolling } from "./landforms.ts";
+import { underWater, waterTime } from "./water.ts";
 
 // ---- Drawing ----
 
-const HAZE = /* glsl */ `
+export const HAZE = /* glsl */ `
 uniform vec3 uHorizon, uSun, uSunDir;
 // Far things fade into the sky's own color where you're looking.
 vec3 hazed(vec3 color, vec3 to) {
@@ -150,14 +30,12 @@ vec3 hazed(vec3 color, vec3 to) {
   return mix(color, air, min(0.84, 1.0 - exp(-pow(away / uFar, 1.35))));
 }`;
 
-export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): void {
-  const land = WHERE[level.id] ?? (level.id.startsWith("trial") ? VALLEY : MEADOW);
+// What everything out there shares: the sky's colors and light, and the time.
+export type Country = Record<string, THREE.IUniform>;
+
+export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Country {
+  const { land, r, base, shift, waterLine, height: heights } = lieOf(level);
   const q = quality();
-  const r = extent(level.boxes, land.lies === "below");
-  const shift = [...level.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); // every map has its own
-  const base = r.floor;
-  const waterLine = land.water ? base - (land.lies === "beside" ? 0 : land.drop) + (land.waterAt ?? 0) : -Infinity;
-  const heights = (x: number, z: number): number => base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift);
 
   // The sky's light on it all, as the lit materials work it out (it changes
   // where time passes, so the sky's own colors are handed on, not copies).
@@ -184,7 +62,9 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
     uFar: sky.haze,
     uDeep: { value: new THREE.Color(land.water ?? "#000") },
     uNoise: { value: noiseTexture() },
+    uHole: { value: new THREE.Vector4(...(level.mere?.area ?? [0, 0, 0, 0])) },
     time: waterTime,
+    uUnder: underWater,
   };
   const defines: Record<string, string> = {
     ...(land.water ? { WATER: "" } : {}), ...(land.clouds ? { CLOUDS: "" } : {}), ...(land.embers ? { EMBERS: "" } : {}), ...(q === "low" ? { SIMPLE: "" } : {}),
@@ -207,7 +87,8 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
       const [x, z] = [r.x + c * far, r.z + s * far];
       const h = heights(x, z);
       const at = j * around + i;
-      pos.set([x, Math.max(h, waterLine), z], at * 3);
+      // (Where you can get to the lake, water is a sheet of its own: see below.)
+      pos.set([x, level.mere ? h : Math.max(h, waterLine), z], at * 3);
       deep[at] = h - waterLine;
     }
   });
@@ -226,12 +107,15 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
 
   const [low, high, rock] = land.colors.map((c) => new THREE.Color(c));
   const [snow, sand, wood] = [new THREE.Color("#eef3fa"), new THREE.Color("#b5a47c"), new THREE.Color(land.leaf).multiplyScalar(0.8)];
-  const nor = g.getAttribute("normal");
-  const col = new Float32Array(n * 3);
-  const woods = new Float32Array(n);
   const [v, c] = [new THREE.Vector3(), new THREE.Color()];
   const wooded = (x: number, z: number): number => (land.wood <= 0 ? 0 : ramp(0.62 - land.wood * 0.8, 0.95 - land.wood * 0.8, 0.5 + 0.8 * rolling((x + shift) / 58, (z - shift) / 58, 3)));
   const floorY = base - (land.lies === "beside" ? 0 : land.drop);
+  // What color each corner is, how far above the water, and how wooded.
+  const paint = (g: THREE.BufferGeometry, pos: Float32Array, deep: Float32Array): void => {
+  const n = deep.length;
+  const nor = g.getAttribute("normal");
+  const col = new Float32Array(n * 3);
+  const woods = new Float32Array(n);
   for (let i = 0; i < n; i++) {
     v.fromBufferAttribute(nor, i);
     const [x, y, z] = [pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]];
@@ -249,22 +133,33 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
   }
   g.setAttribute("aColor", new THREE.BufferAttribute(col, 3));
   g.setAttribute("aMore", new THREE.BufferAttribute(new Float32Array([...deep].flatMap((h, i) => [Math.max(-9, Math.min(9, h)), woods[i]])), 2));
-  const ground = new THREE.Mesh(
-    g,
+  };
+  paint(g, pos, deep);
+  const material = (defines: Record<string, string>): THREE.ShaderMaterial =>
     new THREE.ShaderMaterial({
-      uniforms,
+      uniforms: "FINE" in defines ? { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...uniforms } : uniforms,
       defines,
+      fog: "FINE" in defines,
       vertexShader: /* glsl */ `
         attribute vec3 aColor;
         attribute vec2 aMore;
         varying vec3 vColor, vPos;
         varying vec2 vMore; // meters above the water, and how wooded it is
         uniform vec3 uAbove, uBelow, uLight, uToLight;
+        #ifdef FINE
+        #include <fog_pars_vertex>
+        varying vec3 vNormal;
+        #endif
         void main() {
           vColor = aColor * (mix(uBelow, uAbove, normal.y * 0.5 + 0.5) + uLight * max(0.0, dot(normal, uToLight)));
           vMore = aMore;
           vPos = position;
-          gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0);
+          vec4 mvPosition = viewMatrix * vec4(position, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #ifdef FINE
+          vNormal = normal;
+          #include <fog_vertex>
+          #endif
         }`,
       fragmentShader: /* glsl */ `
         uniform vec3 uTop, uDeep;
@@ -273,7 +168,18 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
         varying vec3 vColor, vPos;
         varying vec2 vMore;
         ${HAZE}
+        #ifdef FINE
+        #include <fog_pars_fragment>
+        uniform vec4 uUnder;
+        varying vec3 vNormal;
+        #endif
+        #ifdef HOLE
+        uniform vec4 uHole;
+        #endif
         void main() {
+          #ifdef HOLE
+          if (vPos.x > uHole.x && vPos.x < uHole.y && vPos.z > uHole.z && vPos.z < uHole.w) discard;
+          #endif
           vec3 to = vPos - cameraPosition;
           vec4 broad = texture2D(uNoise, vPos.xz * 0.0093);
           #ifdef SIMPLE
@@ -290,6 +196,35 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
           // Treetops from afar: dark between the crowns.
           float crowns = smoothstep(0.32, 0.68, fine.g * 0.65 + fine.r * 0.35);
           c *= mix(0.7 + 0.36 * broad.g + 0.24 * fine.g, 0.52 + 0.8 * crowns, vMore.y);
+          #endif
+          #ifdef FINE
+          {
+            // Up close: grains and pebbles, and layers in bare rock.
+            float near = 1.0 / (1.0 + 0.0012 * dot(to, to));
+            float steep = 1.0 - smoothstep(0.62, 0.86, vNormal.y);
+            vec2 flat_ = vPos.xz * 0.31;
+            vec2 face = vec2((abs(vNormal.x) > abs(vNormal.z) ? vPos.z : vPos.x) * 0.16, vPos.y * 0.42);
+            vec4 grain = texture2D(uNoise, mix(flat_, face, step(0.5, steep)));
+            #ifdef SIMPLE
+            vec4 grit = grain;
+            #else
+            vec4 grit = texture2D(uNoise, mix(vPos.xz, face * 2.6, step(0.5, steep)) * 1.13);
+            #endif
+            c *= mix(1.0, 0.62 + 0.52 * grain.g + 0.26 * grit.r, 0.35 + 0.65 * near);
+            c *= 1.0 - 0.35 * steep * smoothstep(0.55, 0.3, grain.r) * (0.4 + 0.6 * near);
+            // Wet just above the water; under it dimmer and greener with every meter,
+            // with the ripples' light playing over the shallows.
+            c *= mix(0.62, 1.0, smoothstep(0.05, 0.5, vMore.x + 0.25 * grain.g));
+            if (vMore.x < 0.0) {
+              #ifndef SIMPLE
+              vec2 q = vPos.xz * 0.16;
+              float play = texture2D(uNoise, q + vec2(0.021, 0.013) * time).g + texture2D(uNoise, q.yx * 1.3 - vec2(0.017, 0.02) * time).g;
+              float lit = smoothstep(0.24, 0.0, abs(play - 1.0));
+              c *= 1.0 + 0.8 * lit * lit * exp(vMore.x * 0.33) * vNormal.y;
+              #endif
+              c *= mix(vec3(0.24, 0.5, 0.46), vec3(1.0), exp(vMore.x * 0.4));
+            }
+          }
           #endif
           #ifdef EMBERS
           float crack = fine.b * smoothstep(0.5, 0.75, broad.g);
@@ -311,11 +246,25 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
             c = mix(c, water, wet);
           }
           #endif
+          #ifdef FINE
+          if (uUnder.x < 0.5) c = hazed(c, to);
+          gl_FragColor = vec4(c, 1.0);
+          #else
           gl_FragColor = vec4(hazed(c, to), 1.0);
+          #endif
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
+          #ifdef FINE
+          if (uUnder.x > 0.5) {
+            #include <fog_fragment>
+          }
+          #endif
         }`,
-    }),
+    });
+  const { WATER: _, ...dry } = defines;
+  const ground = new THREE.Mesh(
+    g,
+    material(level.mere ? { ...dry, HOLE: "" } : defines),
   );
   ground.name = "outskirts";
   if (sky.moves) ground.onBeforeRender = relight;
@@ -323,6 +272,84 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
   ground.matrixAutoUpdate = false;
   ground.renderOrder = 80; // after everything that may stand in front of it, before the sky
   parent.add(ground);
+
+  if (level.mere) {
+    // The rest of the lake lies level, and the land rises out of it.
+    const flat = new THREE.BufferGeometry();
+    flat.setAttribute("position", new THREE.BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? waterLine : v)), 3));
+    for (const name of ["aColor", "aMore"]) flat.setAttribute(name, g.getAttribute(name));
+    flat.setAttribute("normal", new THREE.BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    flat.setIndex(index.filter((_, i) => { const t = i - (i % 3); return Math.min(deep[index[t]], deep[index[t + 1]], deep[index[t + 2]]) < 0; }));
+    const lake = new THREE.Mesh(flat, material({ ...defines, HOLE: "" }));
+    lake.name = "lake";
+    lake.matrixAutoUpdate = false;
+    lake.renderOrder = 79;
+    parent.add(lake);
+
+    // The lake's shores and bed. Along the edge of the hole they're as high as the
+    // land around them is drawn, between the corners of its triangles.
+    const beside = (x: number, z: number): number => {
+      const turn = ((Math.atan2(z - r.z, x - r.x) / (Math.PI * 2) + 1) % 1) * around;
+      const i = Math.floor(turn) % around;
+      const k = (i + 1) % around;
+      let [best, miss] = [0, Infinity];
+      for (let j = 0; j + 1 < rings.length; j++) {
+        const [a, b, c, d] = [j * around + i, j * around + k, (j + 1) * around + k, (j + 1) * around + i];
+        for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
+          // How much of each corner is in this spot (all of them 0..1: it's in this triangle).
+          const [px, pz, qx, qz, sx, sz] = [pos[p * 3], pos[p * 3 + 2], pos[q * 3], pos[q * 3 + 2], pos[s * 3], pos[s * 3 + 2]];
+          const area = (qz - sz) * (px - sx) + (sx - qx) * (pz - sz);
+          if (Math.abs(area) < 1e-9) continue;
+          const u = ((qz - sz) * (x - sx) + (sx - qx) * (z - sz)) / area;
+          const v = ((sz - pz) * (x - sx) + (px - sx) * (z - sz)) / area;
+          const off = -Math.min(u, v, 1 - u - v);
+          if (off >= miss) continue;
+          miss = off;
+          best = deep[p] * u + deep[q] * v + deep[s] * (1 - u - v) + waterLine;
+        }
+      }
+      return best;
+    };
+    const bed = bedOf(level, beside);
+    const at = new Float32Array(bed.h.length * 3);
+    for (let i = 0; i < bed.h.length; i++) at.set([bed.x0 + (i % bed.nx) * bed.step, bed.h[i], bed.z0 + Math.floor(i / bed.nx) * bed.step], i * 3);
+    const shore = new THREE.BufferGeometry();
+    shore.setAttribute("position", new THREE.BufferAttribute(at, 3));
+    shore.setIndex(new THREE.BufferAttribute(bedIndex(bed), 1));
+    shore.computeVertexNormals();
+    paint(shore, at, bed.h.map((h) => h - waterLine));
+    const mesh = new THREE.Mesh(shore, material({ ...dry, FINE: "" }));
+    mesh.name = "shore";
+    mesh.matrixAutoUpdate = false;
+    mesh.renderOrder = 78;
+    parent.add(mesh);
+
+    // Between the grid's points the two can still be a hair apart: a curtain
+    // hangs down behind the join.
+    const [x0, x1, z0, z1] = level.mere.area;
+    const way: [number, number][] = [];
+    for (let x = x0; x < x1; x += 1) way.push([x, z0]);
+    for (let z = z0; z < z1; z += 1) way.push([x1, z]);
+    for (let x = x1; x >= x0; x -= 1) way.push([x, z1]);
+    const [hang, high_, tris]: [number[], number[], number[]] = [[], [], []];
+    way.forEach(([x, z], i) => {
+      const h = beside(x, z);
+      hang.push(x, h + 0.02, z, x, h - 1.5, z);
+      high_.push(h - waterLine, h - waterLine);
+      if (i) tris.push(i * 2 - 2, i * 2 - 1, i * 2, i * 2, i * 2 - 1, i * 2 + 1);
+    });
+    const curtain = new THREE.BufferGeometry();
+    curtain.setAttribute("position", new THREE.Float32BufferAttribute(hang, 3));
+    curtain.setAttribute("normal", new THREE.Float32BufferAttribute(way.flatMap(() => [0, 1, 0, 0, 1, 0]), 3));
+    curtain.setIndex(tris);
+    paint(curtain, new Float32Array(hang), new Float32Array(high_));
+    const seam = new THREE.Mesh(curtain, material(dry));
+    (seam.material as THREE.ShaderMaterial).side = THREE.DoubleSide;
+    seam.name = "shore seam";
+    seam.matrixAutoUpdate = false;
+    seam.renderOrder = 79;
+    parent.add(seam);
+  }
 
   // ---- Its trees ----
 
@@ -337,13 +364,14 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
     const d = edge + 5 + rand() ** 1.6 * 175;
     const [x, z] = [r.x + cos * d, r.z + sin * d];
     if (rand() > 0.12 * land.wood + wooded(x, z)) continue;
+    if (level.mere && x > level.mere.area[0] && x < level.mere.area[1] && z > level.mere.area[2] && z < level.mere.area[3]) continue;
     const y = heights(x, z);
     if (y < waterLine + 0.8 || y - floorY > 52) continue;
     if (Math.abs(heights(x + 1.5, z) - y) > 1.6 || Math.abs(heights(x, z + 1.5) - y) > 1.6) continue; // too steep
     const pine = rand() < land.pines;
     spots.push({ x, y, z, tall: (land.mesas ? 1.6 + rand() * 1.4 : pine ? 8 + rand() * 7 : 6.5 + rand() * 5), pine, turn: rand() * 6.3, tone: rand() });
   }
-  if (!spots.length) return;
+  if (!spots.length) return uniforms;
   const trees = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: /* glsl */ `
@@ -401,18 +429,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): vo
       parent.add(mesh);
     }
   }
-}
-
-// The map's outline and floor. floats: all of it, not just its ground.
-function extent(boxes: Box[], floats: boolean): Rect & { floor: number } {
-  const real = boxes.filter((b) => !b.invisible && !b.part);
-  const big = floats ? real : [real.reduce((a, b) => (!b.rot && b.size[0] * b.size[2] > a.size[0] * a.size[2] ? b : a))];
-  // (Ground made of several pieces, like the academy's.)
-  const floor = big[0].pos[1] + big[0].size[1] / 2;
-  const of = floats ? real : real.filter((b) => !b.rot && b.size[0] * b.size[2] > 60 && Math.abs(b.pos[1] + b.size[1] / 2 - floor) < 1.5);
-  const side = (a: 0 | 2, s: 1 | -1): number => s * Math.max(...of.map((b) => s * b.pos[a] + b.size[a] / 2));
-  const [x0, x1, z0, z1] = [side(0, -1), side(0, 1), side(2, -1), side(2, 1)];
-  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, floor: floats ? Math.min(...real.map((b) => b.pos[1] - b.size[1] / 2)) : floor };
+  return uniforms;
 }
 
 // A fir from afar, 1 unit tall: ragged skirts of branches over each other.

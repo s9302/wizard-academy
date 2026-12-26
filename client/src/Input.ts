@@ -2,6 +2,7 @@
 // API: after a click, the cursor is hidden and we get raw mouse movement.
 
 import { controls } from "./controls.ts";
+import { WheelSteps } from "./wheel.ts";
 
 const MOUSE_SENSITIVITY = 0.0022; // radians per pixel, at mouse speed 1
 const MAX_PITCH = Math.PI / 2 - 0.01; // just short of straight up/down
@@ -27,9 +28,10 @@ export class Input {
   private interactQueued = false;
   private flyQueued = false;
   private emotesQueued = false;
-  private charmsQueued = false;
-  private emoteQueued: number | null = null;
-  choosing = false; // the list of emotes or charms is up: numbers pick one
+  private numberQueued: number | null = null;
+  choosing = false; // there's a list to choose from (emotes, charms): numbers pick one
+  private wheelSteps = new WheelSteps();
+  private stepsQueued = 0;
   private handQueued: "main" | "backup" | "toggle" | null = null;
   private lastWheel = 0;
   private element: HTMLElement;
@@ -58,9 +60,8 @@ export class Input {
         this.lastForwardTap = now;
       }
       if (e.code === "KeyG" && !e.repeat && this.locked) this.emotesQueued = true;
-      if (e.code === "KeyT" && !e.repeat && this.locked) this.charmsQueued = true;
       if (this.choosing && this.locked && /^(Digit|Numpad)[1-9]$/.test(e.code)) {
-        this.emoteQueued = Number(e.code.slice(-1));
+        this.numberQueued = Number(e.code.slice(-1));
         return;
       }
       if (e.code === "Digit1" && this.locked) this.handQueued = "main";
@@ -97,11 +98,12 @@ export class Input {
       if (this.locked) e.preventDefault();
     });
 
-    // The mouse wheel swaps hands (in the arena) or moves the third-person
-    // camera in and out. Trackpads send a stream of wheel events per gesture,
+    // The mouse wheel chooses a charm (in the academy), swaps hands (in the
+    // arena) or moves the third-person camera in and out. Trackpads send a stream of wheel events per gesture,
     // so at most one swap every 350 ms.
     document.addEventListener("wheel", (e) => {
       if (!this.locked || Math.abs(e.deltaY) < 1) return;
+      this.stepsQueued += this.wheelSteps.step(e);
       const notches = e.deltaMode === 0 ? e.deltaY / 100 : e.deltaY / 3;
       this.zoomQueued += Math.max(-2, Math.min(2, notches));
       if (e.timeStamp - this.lastWheel < 350) return;
@@ -204,17 +206,17 @@ export class Input {
     return queued;
   }
 
-  // Returns true once per T press (the list of charms).
-  consumeCharms(): boolean {
-    const queued = this.charmsQueued;
-    this.charmsQueued = false;
+  // The number picked from a list (1..9), or null.
+  consumeNumber(): number | null {
+    const queued = this.numberQueued;
+    this.numberQueued = null;
     return queued;
   }
 
-  // The number picked from either list (1..9), or null.
-  consumeEmote(): number | null {
-    const queued = this.emoteQueued;
-    this.emoteQueued = null;
+  // How many steps the mouse wheel moved along a list (toward you: forward).
+  consumeSteps(): number {
+    const queued = this.stepsQueued;
+    this.stepsQueued = 0;
     return queued;
   }
 

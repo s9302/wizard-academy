@@ -40,6 +40,7 @@ export type Moves = {
   crouch?: boolean;
   air?: boolean; // jumping or falling
   ladder?: boolean;
+  swim?: number; // how far under water the middle of them is (m; left out: on dry land)
   broom?: boolean;
   still?: boolean; // being turned on a turntable: the feet stay under it
   talk?: boolean; // in conversation: hands move
@@ -128,6 +129,7 @@ const q3 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
 const euler = new THREE.Euler(0, 0, 0, "YXZ");
+const armTurn = new THREE.Euler();
 
 export class Motion {
   private last = -1;
@@ -161,13 +163,17 @@ export class Motion {
   private falling = 0; // (the second half of a jump)
   private ladder = 0;
   private broom = 0;
+  private swimming = 0;
+  private stretched = 0; // ...lying in the water, on the way somewhere (0: treading it)
+  private under = 0;
+  private strokes = 0; // the arms' clock, in full strokes
   private armed = 0;
   private sitting = 0;
   private seat = 0.5; // how high the last thing they sat on was
   private talking = 0;
   private nod = 0; // the head, down over a book or in their sleep
   private hands = { eat: 0, read: 0, work: 0 };
-  private readonly blends = { crouch: new Blend(), air: new Blend(), falling: new Blend(), ladder: new Blend(), broom: new Blend(), sit: new Blend() };
+  private readonly blends = { crouch: new Blend(), air: new Blend(), falling: new Blend(), ladder: new Blend(), broom: new Blend(), swim: new Blend(), sit: new Blend() };
   private climbed = 0; // cycles, up a ladder
   private emote: Emote | null = null;
   private emoteAt = 0;
@@ -234,7 +240,7 @@ export class Motion {
 
   // Both hands are on something: a ladder's rungs, a broomstick.
   get clinging(): boolean {
-    return Math.max(this.ladder, this.broom) > 0.5;
+    return Math.max(this.ladder, this.broom, this.swimming) > 0.5;
   }
 
   // Hit by something.
@@ -288,25 +294,28 @@ export class Motion {
     this.turnRate += (wrap(aim - this.lastAim) / dt - this.turnRate) * easing(10, dt);
     this.lastAim = aim;
 
-    if (this.emote && (speed > 0.7 || m.air || m.broom || m.ladder || m.crouch || m.sit || m.lie)) this.perform(null, now);
+    if (this.emote && (speed > 0.7 || m.air || m.broom || m.ladder || m.swim !== undefined || m.crouch || m.sit || m.lie)) this.perform(null, now);
     const emote = this.emoting(now);
     this.performing += ((emote ? 1 : 0) - this.performing) * easing(emote ? 11 : 9, dt);
     if (!emote && this.performing < 0.004) this.emote = null;
     const flying = !!m.broom;
     const climbing = !!m.ladder && !flying;
-    const air = !!m.air && !climbing && !flying;
+    const wet = m.swim !== undefined && !climbing && !flying;
+    const air = !!m.air && !climbing && !flying && !wet;
     this.crouch = this.blends.crouch.toward(m.crouch && !flying ? 1 : 0, 24, dt);
     this.air = this.blends.air.toward(air ? 1 : 0, air ? 24 : 32, dt);
     this.falling = this.blends.falling.toward(air ? smooth((2 - v.y) / 8) : 0, 26, dt);
     this.ladder = this.blends.ladder.toward(climbing ? 1 : 0, 20, dt);
     this.broom = this.blends.broom.toward(flying ? 1 : 0, 15, dt);
+    this.swimming = this.blends.swim.toward(wet ? 1 : 0, 13, dt);
+    this.under += ((wet && m.swim! > 0.85 ? 1 : 0) - this.under) * easing(5, dt);
     this.sitting = this.blends.sit.toward(m.sit ? 1 : 0, 11, dt);
     if (m.sit) this.seat = m.sit / size;
     this.gait += (speed - this.gait) * easing(18, dt);
     const gait = this.gait;
     const { style } = this;
     this.armed += ((weapon || style ? 1 : 0) - this.armed) * easing(10, dt);
-    const onFoot = !air && !climbing && !flying;
+    const onFoot = !air && !climbing && !flying && !wet;
     const footing0 = onFoot ? 1 : 0;
     const crouch = this.crouch;
 
@@ -370,7 +379,7 @@ export class Motion {
     const pushR = ax * cos - az * sin;
     const goF = -(v.x * sin + v.z * cos) / size;
     const goR = (v.x * cos - v.z * sin) / size;
-    const footing = 1 - Math.max(this.air * 0.6, this.ladder, this.broom);
+    const footing = 1 - Math.max(this.air * 0.6, this.ladder, this.broom, this.swimming);
     this.leanF += (clamp(pushF * 0.0105 + goF * mix(0.008, 0.017, run), -0.24, 0.34) * footing - this.leanF) * easing(11, dt);
     this.leanR += (clamp(pushR * 0.0105 + goR * 0.012 * run, -0.24, 0.24) * footing - this.leanR) * easing(11, dt);
     // Knees giving on a landing, and flinching. (In small steps: a spring shakes
@@ -482,7 +491,7 @@ export class Motion {
       j.body.position.x -= sign * 0.23 * arc;
       j.body.position.y += 0.16 * arc;
     }
-    this.trail(j, extras, goF, goR, dt);
+    this.trail(j, extras, goF, goR, dt, this.swimming > 0.3 ? -5 : undefined);
     if (m.lie) {
       // Everything as if standing up straight, and then the whole of it tipped back.
       j.body.position.applyQuaternion(tipped);
@@ -806,11 +815,73 @@ export class Motion {
         f.pitch = mix(f.pitch, mix(-0.5, -1, flat), w);
       }
     }
+    if (this.swimming > 0.002) this.swim(j, t, dt, aim);
     // (Off the ground, a foot's place in the world goes along with it.)
-    if (!this.going && (this.air > 0.5 || this.ladder > 0.5 || this.broom > 0.5)) for (const f of this.feet) f.step = -1;
-    if (this.ladder > 0.3 || this.broom > 0.3) {
+    if (!this.going && (this.air > 0.5 || this.ladder > 0.5 || this.broom > 0.5 || this.swimming > 0.5)) for (const f of this.feet) f.step = -1;
+    if (this.ladder > 0.3 || this.broom > 0.3 || this.swimming > 0.3) {
       this.placeFromAir = true;
       for (const f of this.feet) f.hung.copy(f.ankle);
+    }
+  }
+
+  // In the water: treading it when still, else stretched out the way it's going.
+  // On the surface that's a crawl with the legs fluttering; under it both arms
+  // and both legs push at once, with a glide in between.
+  private swim(j: Joints, t: number, dt: number, aim: number): void {
+    const v = this.v;
+    const w = this.swimming;
+    const onward = -(v.x * Math.sin(aim) + v.z * Math.cos(aim));
+    const pace = Math.hypot(Math.max(0, onward), v.y * this.under);
+    this.stretched += (smooth((pace - 0.5) / 1.6) - this.stretched) * easing(5, dt);
+    const lie = this.stretched;
+    const { under } = this;
+    this.strokes += dt * mix(0.55, mix(0.36, 0.3, under) + 0.15 * pace, lie);
+    // Head first: level, or up or down the way it goes.
+    const climb = Math.atan2(v.y, Math.max(0.4, onward)) * under;
+    const tilt = mix(-0.12, clamp(-1.36 + climb, -2.7, 0.1), lie);
+    const roll = lie * (1 - under) * 0.34 * Math.sin(TAU * this.strokes);
+    j.body.rotation.set(mix(j.body.rotation.x, tilt, w), 0, mix(j.body.rotation.z, 0, w));
+    j.body.position.set(0, mix(j.body.position.y, mix(0.03 * Math.sin(t * 1.9), 0.3 * (1 - under), lie), w), mix(j.body.position.z, 0, w));
+    j.hips.rotation.y = mix(j.hips.rotation.y, roll * 0.5, w);
+    j.chest.rotation.set(mix(j.chest.rotation.x, 0.12 * lie, w), mix(j.chest.rotation.y, roll, w), j.chest.rotation.z * (1 - w));
+    j.body.updateMatrix();
+    const kick = this.kick();
+    for (const f of this.feet) {
+      const beat = Math.sin(TAU * this.strokes * 3 + (f.side > 0 ? Math.PI : 0));
+      const round = TAU * this.strokes * 1.6 + (f.side > 0 ? Math.PI : 0);
+      // Treading: one after the other, round and round, like on a bicycle.
+      v1.set(f.side * 0.15, -0.68 + 0.09 * Math.cos(round), -0.08 + 0.17 * Math.sin(round));
+      v2.set(f.side * mix(0.08, 0.1 + 0.2 * kick.wide, under), mix(-0.85, -0.86 + 0.34 * kick.tuck, under), mix(0.13 * beat, -0.12 * kick.tuck, under));
+      v1.lerp(v2, lie).applyMatrix4(j.body.matrix);
+      f.ankle.lerp(v1, w);
+      f.heading = mix(f.heading, -f.side * 0.1, w);
+      f.pitch = mix(f.pitch, mix(-0.6, tilt - 1 + 0.5 * kick.tuck * under, lie), w);
+    }
+  }
+
+  // Under water: legs drawn up (tuck), then apart and together; arms the other
+  // way round. (Half of the time it glides.)
+  private kick(): { tuck: number; wide: number; pull: number } {
+    const k = ((this.strokes % 1) + 1) % 1;
+    return { tuck: smooth((k - 0.12) / 0.26) * (1 - smooth((k - 0.42) / 0.16)), wide: smooth((k - 0.3) / 0.14) * (1 - smooth((k - 0.48) / 0.2)), pull: smooth(k / 0.24) * (1 - smooth((k - 0.34) / 0.24)) };
+  }
+
+  private swimArms(j: Joints): void {
+    const w = this.swimming;
+    const { stretched: lie, under } = this;
+    const { pull } = this.kick();
+    for (const [side, arm, elbow] of [[-1, j.armL, j.elbowL], [1, j.armR, j.elbowR]] as const) {
+      const turn = TAU * (this.strokes + (side < 0 ? 0.5 : 0));
+      // The crawl: reaching ahead, down past the hip, and back over the water.
+      const over = Math.max(0, -Math.sin(turn)); // (on the way back)
+      const crawl = [2.95 - (((turn % TAU) + TAU) % TAU), 0.12 + 0.35 * over, 0.3 + 1.1 * over];
+      const both = [mix(2.95, 1.15, pull), mix(0.06, 0.75, Math.sin(Math.PI * Math.min(1, pull))) + 0.25 * pull, mix(0.05, 1.5, pull)];
+      const scull = Math.sin(TAU * this.strokes * 1.1);
+      const tread = [0.75, 0.62 + 0.3 * scull, 0.7 - 0.2 * scull];
+      const set = (p: number[], o: THREE.Quaternion) => o.setFromEuler(armTurn.set(p[0], 0, side * p[1]));
+      set(tread, q1).slerp(set(crawl, q2).slerp(set(both, q3), under), lie);
+      arm.quaternion.slerp(q1, w);
+      elbow.rotation.set(mix(elbow.rotation.x, mix(tread[2], mix(crawl[2], both[2], under), lie), w), 0, 0);
     }
   }
 
@@ -894,10 +965,11 @@ export class Motion {
     j.handL.quaternion.identity();
     x.gripR.rotation.x = -Math.PI / 2 - c.rw;
     x.gripL.rotation.x = -Math.PI / 2 - c.lw;
+    if (this.swimming > 0.002) this.swimArms(j);
     const busy = Math.max(this.ladder, this.broom);
-    x.gripL.visible = x.gripR.visible = x.shield.visible = busy < 0.5;
+    x.gripL.visible = x.gripR.visible = x.shield.visible = Math.max(busy, this.swimming) < 0.5;
 
-    if (weapon === "bow" && busy < 0.5) this.drawBow(j, x, now);
+    if (weapon === "bow" && busy < 0.5 && this.swimming < 0.5) this.drawBow(j, x, now);
     if (weapon === "staff" && this.clip && busy < 0.5) {
       // Both hands on the staff for the thrust.
       const k = (now - this.clipAt) / this.clip.ms;

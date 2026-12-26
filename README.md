@@ -118,11 +118,16 @@ back can trip the limit too: restart the test server between batches.
 | **Space**, **C** (held) | jump, crouch |
 | **Left click** (hold it to keep attacking) | attack; a click up to 0.2 s early still counts |
 | **V** | first person or over your shoulder; remembered |
-| **X** | the camera looks over your other shoulder |
-| **G**, then **1** to **9** | wave, bow, cheer, laugh, dance and so on; moving ends it |
-| **Mouse wheel** | camera distance (in the arena it switches hands) |
+| **Mouse wheel**, or **1** to **9** (academy) | choose a charm from the bar at the bottom |
+| **Left click**, **right click** (academy) | cast it on whoever you're looking at, or on yourself |
+| **G**, then **1** to **9** (in the academy also wheel and click) | wave, bow, cheer, laugh, dance and so on; moving ends it |
+| **E**, **B** (academy) | talk, open or use; get on or off your broom |
+| **Mouse wheel** (elsewhere) | swaps hands in the arena; camera distance in the other modes |
+| **X** | the camera looks over your other shoulder (also in the pause panel) |
 | **Esc** | releases the mouse and opens the pause panel |
 
+The line at the bottom left names only the keys that matter right now (it changes
+on a broom); the pause panel lists them all (`KEYS` and `HINTS` in `Game.ts`).
 The pause panel also sets the mouse speed, the camera distance, inverted up
 and down, and **Camera motion** (the slight bob and lean in first person;
 off by default if your computer asks for reduced motion). Crouching makes you
@@ -874,7 +879,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   on the sides of their towers, off the gallery over the common room
   (`levels/academyDorms.ts`, `models/dorms.py`). Hufflepuff's tower has a floor
   for each, one over the other. Slytherin's are off a passage under the lake.
-- **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
+- **Nine secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
   standing stones, a broom pitch, and on the west lawn the **Thumping Willow**.
@@ -882,6 +887,12 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   about a second later where you're heading, and throws you off its lawn (or
   off your broom). Keep changing direction, or run for the knot on its trunk:
   press that, and it holds still for eight seconds.
+- **The Black Lake**: through the gate in the orchard's wall and down the
+  cliff's stair, to a quay, a pier and **the boathouse**. You can swim: look
+  down and press W to dive, C sinks, Space comes up and climbs out at an edge,
+  Shift is faster. A breath lasts half a minute; after that you're carried up,
+  nobody drowns. There's an isle to swim to, and one of the secrets lies on
+  the bed.
 
 How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
@@ -905,6 +916,13 @@ How it works:
   (`client/src/levels/Serpent.ts`), so everyone watching sees the same. The
   lake outside the windows is a shallow bowl with shaders that make it look
   endless (`client/src/levels/Lake.ts`).
+- **The lake**: `academyMere.ts` has the stair, the boathouse and where the
+  land is dug away; the shores and the bed are one piece of land, worked out in
+  `client/src/levels/landforms.ts` for the drawing (`outskirts.ts`), the
+  physics and the tests alike. `Mere.ts` draws the water from above and below,
+  the boats and the fish. Swimming is `PlayerController.ts`, and what it looks
+  like `motion/avatarMotion.ts`. Nothing about it is sent: anyone out of their
+  depth in the lake is swimming (`depthAt` in `levels/types.ts`).
 - **The willow's blows** come from the server (`rooms/Willow.ts`): which
   branch, where and when, so everyone sees the same one. The branches move in
   each player's own game (`levels/Willow.ts`), which also decides if you were
@@ -916,6 +934,7 @@ How it works:
 ```sh
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
+node client/scripts/swim-lake.ts     # down to the lake, into it, under it, across it and out again
 node client/scripts/walk-lion.ts     # the test of courage, the right way and every wrong one
 GAME_PIN=... node server/scripts/lion-check.ts http://localhost:3000    # who gets carried, who hears the lion
 node client/scripts/willow-poses.ts  # the willow's branches: they land where they should, and hit who's there
@@ -1108,7 +1127,7 @@ an outfit, and hands that are open or closed around something.
   on, at most two a second, and not from someone who's hidden or out of the round
   (`server/scripts/emotes-check.ts`). The nearest castle person waves, bows,
   cheers or laughs back.
-- **Charms** (T in the academy, then 1 to 9; `shared/src/charms.ts`) shrink,
+- **Charms** (the bar in the academy; `shared/src/charms.ts`) shrink,
   grow, freeze, float, push, light, protect, undo, or make a toadstool of
   whoever you're looking at, or of yourself. They hurt nobody and exist in no
   fight. The server decides (`rooms/Charms.ts`): range, one at a time, a ward

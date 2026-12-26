@@ -20,6 +20,7 @@ import type { Input } from "../src/Input.ts";
 import { Doors } from "../src/levels/Doors.ts";
 import { MovingStairs } from "../src/levels/MovingStairs.ts";
 import { PlayerController } from "../src/PlayerController.ts";
+import { addBed } from "../src/levels/landforms.ts";
 
 await RAPIER.init();
 const only = process.argv[2] ?? "";
@@ -33,6 +34,7 @@ const stairs = academy.movingStairs!;
 let clock = 0; // the server's, ms
 const moving = new MovingStairs(world, stairs, clock);
 const doors = new Doors(world, academy.doors!);
+addBed(world, academy);
 world.step();
 const player = new PlayerController(world, academy.killY);
 player.ladders = academy.ladders ?? [];

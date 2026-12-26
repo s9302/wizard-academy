@@ -16,6 +16,7 @@ import { levelMaterial } from "../src/graphics/surface.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
+import { Mere } from "../src/levels/Mere.ts";
 import { MovingParts } from "../src/levels/doorLooks.ts";
 import { Lake } from "../src/levels/Lake.ts";
 import { Serpent } from "../src/levels/Serpent.ts";
@@ -64,6 +65,7 @@ let portals: Portals | null = null;
 let pool: LightPool;
 let npcs: Npcs | null = null;
 let lake: Lake | null = null;
+let mere: Mere | null = null;
 let serpent: Serpent | null = null;
 let system: Particles;
 let courage: Courage | null = null;
@@ -99,7 +101,7 @@ function build(o: View): void {
     sky.pinned = o.hour;
     sky.update(camera, 0, o.now ?? 0);
   }
-  addOutskirts(root, level, sky);
+  const country = addOutskirts(root, level, sky);
   sun.color.copy(sky.light.sun);
   sun.intensity = sky.light.sunIntensity;
   sun.castShadow = o.sun ?? true;
@@ -125,6 +127,7 @@ function build(o: View): void {
   portals = level.portals ? new Portals(root, level.portals, {}) : null;
   const moving = new MovingParts(root, level.id);
   for (const d of level.doors ?? []) moving.door(d);
+  if (level.mere) mere = new Mere(root, level, country, sky.daylight, moving.boat);
   if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
   parts.still.build(root, levelMaterial());
@@ -167,6 +170,7 @@ async function view(o: View): Promise<string> {
   for (let i = 0; i < 60; i++) decor?.update(1, camera, feet);
   for (let i = 0; i < 4; i++) worldLight.update(1);
   sky.update(camera, 0.016, o.now ?? 0);
+  mere?.update(camera.position, scene.fog as THREE.Fog);
   for (let i = 0; i < 60; i++) props.update(1 + i * 0.05, 0.05, camera); // (the portraits are painted one a frame)
   parts.flames.update(1.3);
   parts.still.update(camera.position);

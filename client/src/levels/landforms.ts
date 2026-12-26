@@ -1,0 +1,234 @@
+// The shape of the country around a map (outskirts.ts draws it), and of the
+// lake below the castle, which is a part of it you can get to. Only numbers in
+// here: the drawing, the physics and the test scripts all ask it how high the
+// ground is.
+
+import RAPIER from "@dimforge/rapier3d-compat";
+import type { Box, Level, Mere } from "../../../shared/src/levels/types.ts";
+
+export type Land = {
+  // Where it lies: level with the map's floor outside its walls ("beside"),
+  // under its cliffs ("cliff"), or far below a map that floats ("below").
+  lies: "beside" | "cliff" | "below";
+  drop: number; // meters down to it (not "beside")
+  colors: [low: string, high: string, rock: string];
+  hills: number; // meters
+  peaks: number;
+  snow?: number; // white above this height
+  water?: string; // its color...
+  waterAt?: number; // ...and how high it stands above the land's own level
+  sea?: boolean; // water nearly everywhere
+  mesas?: boolean;
+  clouds?: boolean; // a floor of clouds instead of land
+  embers?: boolean; // glowing cracks
+  wood: number; // how much of it is wooded, 0..1
+  pines: number; // how many of the trees are pines, 0..1
+  leaf: string;
+};
+
+export const MEADOW: Land = { lies: "beside", drop: 0, colors: ["#6a9a52", "#5f7f4a", "#7d7a80"], hills: 16, peaks: 120, snow: 74, water: "#2f6f93", waterAt: -2.2, wood: 0.5, pines: 0.45, leaf: "#3f7a3c" };
+const FOREST: Land = { ...MEADOW, colors: ["#587f45", "#4a6d3c", "#77747a"], wood: 0.95, pines: 0.6, leaf: "#37693a" };
+const DESERT: Land = { lies: "beside", drop: 0, colors: ["#bfa676", "#b08f62", "#9a6e4c"], hills: 12, peaks: 64, mesas: true, wood: 0.07, pines: 0, leaf: "#77784a" };
+const CANYON: Land = { ...DESERT, colors: ["#c08a5c", "#a9683f", "#9b4f34"], peaks: 84, wood: 0.05 };
+const ASH: Land = { lies: "beside", drop: 0, colors: ["#4a434b", "#3b353d", "#2f2a33"], hills: 14, peaks: 120, embers: true, wood: 0.12, pines: 1, leaf: "#2b2a2e" };
+const SNOW: Land = { lies: "below", drop: 26, colors: ["#dfe7f0", "#e9eff6", "#6e7486"], hills: 16, peaks: 130, snow: -99, wood: 0.35, pines: 1, leaf: "#3d5a57" };
+const SEA: Land = { ...MEADOW, water: "#1f5f7f", waterAt: -1.6, sea: true, peaks: 80, wood: 0.35 };
+const CLOUDS: Land = { lies: "below", drop: 9, colors: ["#ffffff", "#ffffff", "#77788a"], hills: 0, peaks: 95, snow: 34, clouds: true, wood: 0, pines: 1, leaf: "#3f6a4a" };
+export const VALLEY: Land = { ...MEADOW, lies: "below", drop: 46, waterAt: 1.5, wood: 0.6 };
+const LAKE: Land = { ...MEADOW, lies: "cliff", drop: 19, colors: ["#5f8a4a", "#567545", "#77747e"], waterAt: 2.4, hills: 22, peaks: 150, snow: 92, wood: 0.8, pines: 0.7, leaf: "#35653c" };
+
+export const WHERE: Record<string, Land> = {
+  academy: LAKE,
+  pit: DESERT, arena: DESERT, quarry: CANYON, canyon: CANYON,
+  ziggurat: FOREST, treetops: FOREST, canopy: FOREST, temple: FOREST, graveyard: FOREST, trial9: FOREST,
+  forge: ASH, magma: ASH, trial7: ASH, spire: ASH,
+  harbor: SEA,
+  citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
+  trial8: SNOW,
+  trial1: VALLEY, trial2: VALLEY, trial3: VALLEY, trial4: VALLEY, trial5: VALLEY, trial6: VALLEY,
+};
+
+// ---- Heights ----
+
+export const ramp = (a: number, b: number, v: number): number => {
+  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+// Smooth random hills, -1..1 (Perlin's gradient noise).
+export function bumps(x: number, z: number): number {
+  const [i, k] = [Math.floor(x), Math.floor(z)];
+  const [u, v] = [x - i, z - k];
+  const slope = (a: number, b: number): number => {
+    let h = (Math.imul(i + a, 374761393) + Math.imul(k + b, 668265263)) | 0;
+    h = Math.imul(h ^ (h >>> 13), 1274126177);
+    const turn = (((h ^ (h >>> 16)) >>> 0) / 4294967296) * Math.PI * 2;
+    return Math.cos(turn) * (u - a) + Math.sin(turn) * (v - b);
+  };
+  const [s, t] = [u * u * (3 - 2 * u), v * v * (3 - 2 * v)];
+  const top = slope(0, 0) + (slope(1, 0) - slope(0, 0)) * s;
+  return (top + (slope(0, 1) + (slope(1, 1) - slope(0, 1)) * s - top) * t) * 1.5;
+}
+export function rolling(x: number, z: number, octaves: number): number {
+  let [sum, size, k] = [0, 1, 1];
+  for (let i = 0; i < octaves; i++) {
+    sum += bumps(x * k + i * 17.3, z * k - i * 9.1) * size;
+    size *= 0.5;
+    k *= 2.03;
+  }
+  return sum;
+}
+// Mountain ridges, 0..1: sharp along their tops.
+function ridges(x: number, z: number): number {
+  let [sum, size, k, carry] = [0, 0.54, 1, 1];
+  for (let i = 0; i < 5; i++) {
+    const r = 1 - Math.abs(bumps(x * k + i * 31.7, z * k + i * 11.9));
+    const v = r * r * carry;
+    sum += v * size;
+    carry = Math.min(1, v * 1.6);
+    size *= 0.5;
+    k *= 2.1;
+  }
+  return sum;
+}
+
+export type Rect = { x: number; z: number; hx: number; hz: number };
+
+// How high the land is at a spot (from the map's floor), before water fills it.
+export function landHeight(land: Land, r: Rect, x: number, z: number, shift: number): number {
+  const d = Math.hypot(Math.max(0, Math.abs(x - r.x) - r.hx), Math.max(0, Math.abs(z - r.z) - r.hz));
+  const [sx, sz] = [x + shift, z - shift * 0.7];
+  if (land.clouds) {
+    const puffs = 3.4 * rolling(sx / 34, sz / 34, 4) + 7 * ramp(60, 300, d) * rolling(sx / 90, sz / 90, 2);
+    const peak = -land.drop - 40 + land.peaks * ramp(120, 300, d) * ridges(sx / 190, sz / 190) * 1.35;
+    return Math.max(-land.drop + puffs, peak);
+  }
+  // Open on some sides, walled in by mountains on others.
+  const way = Math.atan2(z - r.z, x - r.x);
+  const open = 0.62 + 0.38 * Math.sin(way * 2 + shift) + 0.2 * Math.sin(way * 5 + shift * 3);
+  let h = 3 * ramp(4, 36, d) * rolling(sx / 36, sz / 36, 3);
+  h += ramp(26, 150, d) * land.hills * (0.5 + 0.9 * rolling(sx / 105, sz / 105, 3));
+  if (land.mesas) {
+    // Flat-topped rocks: the land rises in steps.
+    const m = ramp(38, 120, d) * Math.max(0, rolling(sx / 82, sz / 82, 4) + 0.12) * land.peaks * 1.5;
+    const step = 17;
+    const f = m / step - Math.floor(m / step);
+    h += (Math.floor(m / step) + ramp(0.55, 0.95, f)) * step;
+  } else h += ramp(110, 290, d) * land.peaks * ridges(sx / 200, sz / 200) * Math.max(0.12, open);
+  if (land.sea) {
+    // Water all round, a few islands, a coast far behind.
+    const isles = Math.max(0, rolling(sx / 70, sz / 70, 3) - 0.42) * 40 * ramp(24, 70, d);
+    h = -5 * ramp(0, 7, d) + isles + ramp(190, 320, d) * (h + 6);
+  }
+  if (land.lies === "cliff") {
+    // Crags down to a lake, and the far shore beyond it.
+    const lake = 7 * ramp(8, 26, d) * (1 - ramp(78, 150, d)) * (0.75 + 0.8 * rolling(sx / 60, sz / 60, 2));
+    const crag = 1 - ramp(0, 13, d + 3.2 * rolling(sx / 9, sz / 9, 3) * ramp(0, 4, d));
+    h = -land.drop + crag * (land.drop - 0.7) + (h - lake) * ramp(9, 40, d);
+  } else if (land.lies === "below") h += -land.drop - 6 * ramp(0.1, 0.5, rolling(sx / 130, sz / 130, 2));
+  return h;
+}
+
+// The map's outline and floor. floats: all of it, not just its ground.
+export function extent(boxes: Box[], floats: boolean): Rect & { floor: number } {
+  const real = boxes.filter((b) => !b.invisible && !b.part);
+  const big = floats ? real : [real.reduce((a, b) => (!b.rot && b.size[0] * b.size[2] > a.size[0] * a.size[2] ? b : a))];
+  // (Ground made of several pieces, like the academy's.)
+  const floor = big[0].pos[1] + big[0].size[1] / 2;
+  const of = floats ? real : real.filter((b) => !b.rot && b.size[0] * b.size[2] > 60 && Math.abs(b.pos[1] + b.size[1] / 2 - floor) < 1.5);
+  const side = (a: 0 | 2, s: 1 | -1): number => s * Math.max(...of.map((b) => s * b.pos[a] + b.size[a] / 2));
+  const [x0, x1, z0, z1] = [side(0, -1), side(0, 1), side(2, -1), side(2, 1)];
+  return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, floor: floats ? Math.min(...real.map((b) => b.pos[1] - b.size[1] / 2)) : floor };
+}
+
+// How a level's land lies: what kind, where the map's own ground ends, and its
+// height anywhere.
+export type Lie = { land: Land; r: Rect; base: number; shift: number; waterLine: number; height: (x: number, z: number) => number };
+export function lieOf(level: Level): Lie {
+  const land = WHERE[level.id] ?? (level.id.startsWith("trial") ? VALLEY : MEADOW);
+  const r = extent(level.boxes, land.lies === "below");
+  const shift = [...level.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); // every map has its own
+  const base = r.floor;
+  return {
+    land, r, base, shift,
+    waterLine: land.water ? base - (land.lies === "beside" ? 0 : land.drop) + (land.waterAt ?? 0) : -Infinity,
+    height: (x, z) => base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift),
+  };
+}
+
+// ---- The lake you can swim in ----
+
+// Its shores and its bed: heights on an even grid, [across + along * nx].
+export type Bed = { x0: number; z0: number; step: number; nx: number; nz: number; h: Float32Array };
+const STEP = 1.5; // m
+const EDGE = 9; // m: over the last bit, it turns into the coarser land around it
+const DEEPEST = -24.5; // (any lower and the server takes you for someone falling out of the world)
+
+const beds = new Map<string, Bed>();
+// around: the coarse land's height at a spot, as drawn (leave it out for physics
+// alone: nobody gets as far as the edge).
+export function bedOf(level: Level, around?: (x: number, z: number) => number): Bed {
+  const old = beds.get(level.id);
+  if (old && !around) return old;
+  const m = level.mere!;
+  const lie = lieOf(level);
+  const [x0, x1, z0, z1] = m.area;
+  const [nx, nz] = [Math.round((x1 - x0) / STEP) + 1, Math.round((z1 - z0) / STEP) + 1];
+  const h = new Float32Array(nx * nz);
+  for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) {
+      const [x, z] = [x0 + i * STEP, z0 + k * STEP];
+      let y = Math.max(DEEPEST, shaped(m, x, z, lie.height(x, z)));
+      const edge = Math.min(x1 - x, z - z0, z1 - z);
+      if (around && edge < EDGE) y += (Math.max(DEEPEST, around(x, z)) - y) * (1 - ramp(0, EDGE, edge));
+      h[k * nx + i] = y;
+    }
+  }
+  const bed = { x0, z0, step: STEP, nx, nz, h };
+  beds.set(level.id, bed);
+  return bed;
+}
+
+function shaped(m: Mere, x: number, z: number, y: number): number {
+  // Crags, where it's steep: on the way down from the castle.
+  if (y > m.y + 1.5) y += 0.9 * rolling(x / 5, z / 5, 2) * ramp(1.5, 5, y - m.y) * ramp(73, 76, x);
+  for (const i of m.isles) {
+    const d = Math.hypot(x - i.x, z - i.z) + 1.4 * rolling(x / 7 + i.r, z / 7, 2);
+    const k = 1 - ramp(i.r * 0.45, i.r * 1.75, d);
+    if (k > 0) y += (Math.max(y, i.top + 0.16 * rolling(x / 4, z / 4, 2)) - y) * k;
+  }
+  for (const [a, b, c, d, top] of m.dug) if (x >= a && x <= b && z >= c && z <= d) y = Math.min(y, top);
+  return y;
+}
+
+// The bed's height between the grid's points: on the same two triangles that
+// are drawn and stood on.
+export function bedAt(b: Bed, x: number, z: number): number | null {
+  const [u, v] = [(x - b.x0) / b.step, (z - b.z0) / b.step];
+  const [i, k] = [Math.floor(u), Math.floor(v)];
+  if (i < 0 || k < 0 || i >= b.nx - 1 || k >= b.nz - 1) return null;
+  const [s, t] = [u - i, v - k];
+  const at = (p: number, q: number): number => b.h[(k + q) * b.nx + i + p];
+  return s + t < 1 ? at(0, 0) + (at(1, 0) - at(0, 0)) * s + (at(0, 1) - at(0, 0)) * t : at(1, 1) + (at(0, 1) - at(1, 1)) * (1 - s) + (at(1, 0) - at(1, 1)) * (1 - t);
+}
+
+// Which corners make the grid's triangles.
+export function bedIndex(b: Bed): Uint32Array {
+  const out: number[] = [];
+  for (let k = 0; k + 1 < b.nz; k++) {
+    for (let i = 0; i + 1 < b.nx; i++) {
+      const a = k * b.nx + i;
+      out.push(a, a + b.nx, a + 1, a + 1, a + b.nx, a + b.nx + 1);
+    }
+  }
+  return new Uint32Array(out);
+}
+
+// Something to stand on.
+export function addBed(world: RAPIER.World, level: Level): void {
+  if (!level.mere) return;
+  const b = bedOf(level);
+  const at = new Float32Array(b.nx * b.nz * 3);
+  for (let n = 0; n < b.h.length; n++) at.set([b.x0 + (n % b.nx) * b.step, b.h[n], b.z0 + Math.floor(n / b.nx) * b.step], n * 3);
+  world.createCollider(RAPIER.ColliderDesc.trimesh(at, bedIndex(b), RAPIER.TriMeshFlags.FIX_INTERNAL_EDGES));
+}
