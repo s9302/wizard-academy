@@ -303,6 +303,18 @@ export class PlayerController {
     this.pose = null;
   }
 
+  get frozen(): boolean {
+    return this.frozenLeft > 0;
+  }
+
+  // Let go again: of the ice, or of floating.
+  thaw(): void {
+    this.frozenLeft = 0;
+  }
+  stopGliding(): void {
+    this.glideLeft = 0;
+  }
+
   soar(seconds: number, climb: number, speedMul: number): void {
     this.soarLeft = seconds;
     this.soarClimb = climb;

@@ -8,7 +8,10 @@ import { type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, type Vec3
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
+import { isCharm } from "../../shared/src/charms.ts";
 import { isEmote } from "../../shared/src/emotes.ts";
+import { isSorting } from "../../shared/src/sorting.ts";
+import { NPCS } from "../../shared/src/npcs.ts";
 import { sanitizeAppearance } from "../../shared/src/appearance.ts";
 
 // The world is small; anything outside this box is garbage or an attack.
@@ -72,6 +75,14 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "emote":
       return isEmote(msg.e) ? { t: "emote", e: msg.e } : null;
+    case "sort":
+      return isSorting(msg.answers) ? { t: "sort", answers: msg.answers.map(({ q, a }) => ({ q, a })) } : null;
+    case "charm": {
+      if (!isCharm(msg.c)) return null;
+      if (msg.npc !== undefined) return typeof msg.npc === "string" && Object.hasOwn(NPCS, msg.npc) ? { t: "charm", c: msg.c, npc: msg.npc } : null;
+      if (msg.on !== undefined) return Number.isSafeInteger(msg.on) ? { t: "charm", c: msg.c, on: msg.on as number } : null;
+      return { t: "charm", c: msg.c };
+    }
     case "respawn":
       return { t: "respawn" };
     case "restart":

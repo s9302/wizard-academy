@@ -17,6 +17,7 @@ import { cellars, LIBRARY_DOOR, OPEN, UNDER, WILLOW } from "./academyCellars.ts"
 import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
+import { SORTING } from "./academyHallRooms.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
@@ -497,5 +498,6 @@ export const academy: Level = {
   mere: MERE,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   secrets,
+  sorting: SORTING,
   courage: lion.courage,
 };

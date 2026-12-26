@@ -417,6 +417,8 @@ body.spectating #royale-bottom { opacity: 0.4; }
 #hub-panel-close { justify-self: end; }
 #hub-panel .riddle { font-size: 20px; line-height: 1.45; padding: 10px 14px; border-left: 3px solid #c08a4a; background: rgba(192, 138, 74, 0.1); }
 #hub-panel .riddle-hint { font-style: italic; color: #e6c79a; }
+#hub-panel .sort-answer { display: block; width: 100%; text-align: left; font-weight: 500; line-height: 1.35; }
+#hub-panel .sorted { text-align: center; font-size: 34px; letter-spacing: 2px; -webkit-text-stroke: 0.6px rgba(255, 255, 255, 0.55); }
 #hub-panel .riddle-form { display: flex; gap: 8px; }
 #hub-panel .riddle-form input { flex: 1; min-width: 0; }
 
@@ -769,6 +771,17 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 }
 #emotes[hidden] { display: none; }
 #emotes b { color: #ffe58a; margin-right: 6px; }
+#charms {
+  position: absolute; left: 50%; bottom: 128px; transform: translateX(-50%);
+  display: grid; grid-template-columns: repeat(3, auto); gap: 8px 22px;
+  padding: 12px 18px; border-radius: 12px;
+  background: rgba(20, 14, 40, 0.86); color: #fff; font-size: 15px; pointer-events: none;
+}
+#charms[hidden] { display: none; }
+#charms p { grid-column: 1 / -1; margin: 0 0 2px; color: #ffe58a; font-weight: 700; }
+#charms b { color: #ffe58a; margin-right: 6px; }
+#charms i { display: block; white-space: nowrap; margin-left: 16px; font-style: normal; font-size: 12px; opacity: 0.75; }
+#charms .no { opacity: 0.4; }
 #dialogue[hidden] { display: none; }
 #dialogue-name { color: #ffe58a; font-weight: 800; margin-bottom: 4px; }
 #dialogue::after { content: attr(data-more); position: absolute; right: 16px; bottom: 8px; font-size: 12px; opacity: 0.7; }

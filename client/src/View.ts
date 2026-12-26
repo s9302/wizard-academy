@@ -19,7 +19,7 @@ import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
 import type { Mere } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
-import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, isEmoting, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
+import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, holdAvatar, isEmoting, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
 import type { Input } from "./Input.ts";
 import type { EmoteId } from "../../shared/src/emotes.ts";
@@ -48,6 +48,7 @@ export type Situation = {
   weapon: WeaponId | null;
   upsideDown: boolean; // Inversion
   giant: boolean; // Giant Form
+  size?: number; // a charm has made you smaller or bigger (1: neither)
   ground: Ground;
 };
 
@@ -167,8 +168,9 @@ export class View {
     return this.diedAt !== null;
   }
 
+  showMe = false; // you look like something else: have a look, whichever way you usually do
   private get fromBehind(): boolean {
-    return controls.third || (!!this.body && isEmoting(this.body));
+    return controls.third || this.showMe || (!!this.body && isEmoting(this.body));
   }
 
   feel(what: Feeling, ms: number): void {
@@ -235,8 +237,10 @@ export class View {
     const p = player.interpolate(s.alpha);
     this.at.set(p.x, p.y + player.stepLag(s.alpha), p.z);
     this.eye.set(this.at.x, this.at.y + EYE_HEIGHT - player.crouchBlend * CROUCH_DROP, this.at.z);
-    this.lift += ((s.giant ? this.headroom(s) : 0) - this.lift) * easing(6, dt);
+    this.lift += (this.wantedLift(s) - this.lift) * easing(6, dt);
     this.eye.y += this.lift;
+    if (this.lift < 0) this.eye.y = Math.max(this.eye.y, this.at.y - TALL + 0.3); // (small, and crouching)
+    if (this.lift < 0 && player.swimming && player.mere) this.eye.y = Math.max(this.eye.y, Math.min(player.mere.y + 0.22, this.at.y + EYE_HEIGHT)); // (small people float too)
     this.broom += ((player.broom ? 1 : 0) - this.broom) * easing(5, dt);
     this.bulk += (this.bulkGoal - this.bulk) * easing(4, dt);
     this.roll += ((s.upsideDown ? Math.PI : 0) - this.roll) * easing(9, dt);
@@ -287,7 +291,7 @@ export class View {
     // From behind your shoulder.
     if (out > 0) {
       focus.copy(this.eye).y -= this.down * 0.8;
-      const behind = this.cam.update(dt, { world: s.world, eye: focus, yaw: input.yaw, pitch, airborne: player.airborne, fighting: s.fighting || player.broom, broom: this.broom, big: this.lift / GIANT_LIFT + this.bulk + 0.6 * this.down });
+      const behind = this.cam.update(dt, { world: s.world, eye: focus, yaw: input.yaw, pitch, airborne: player.airborne, fighting: s.fighting || player.broom, broom: this.broom, big: (this.lift < 0 ? 0.5 : 1) * (this.lift / GIANT_LIFT) + this.bulk + 0.6 * this.down });
       camera.position.lerp(behind, out);
       const m = player.mere;
       const c = camera.position;
@@ -304,6 +308,34 @@ export class View {
     }
 
     if (this.body) this.moveBody(this.body, dt, s, now, out, gone, maneuver);
+  }
+
+  // How much higher than usual your eyes are, from being big (or small).
+  get raised(): number {
+    return this.lift;
+  }
+
+  private wantedLift(s: Situation): number {
+    if (s.giant) return this.headroom(s);
+    const lift = ((s.size ?? 1) - 1) * (TALL + EYE_HEIGHT);
+    return lift > 0 ? Math.min(lift, this.headroom(s)) : lift;
+  }
+
+  // Your body as others see it, for magic that hangs on it.
+  get self(): THREE.Group | null {
+    return this.body;
+  }
+
+  // The middle of it, as big as it is now.
+  private readonly mid = new THREE.Vector3();
+  get middle(): THREE.Vector3 {
+    this.mid.copy(this.at);
+    this.mid.y += ((this.body?.scale.x ?? 1) - 1) * TALL;
+    return this.mid;
+  }
+
+  hold(ms: number): void {
+    if (this.body) holdAvatar(this.body, ms);
   }
 
   // Room to be a giant in, under this ceiling (m).
@@ -371,6 +403,7 @@ export class View {
     body.visible = !gone && out > 0.3 && near > (body.visible ? 1 : 1.2);
     if (third && !this.wasThird) this.facing = input.yaw;
     this.wasThird = third;
+    body.scale.setScalar(body.scale.x + ((s.giant ? GIANT.scale : (s.size ?? 1)) - body.scale.x) * easing(9, dt));
     if (!third && !body.visible) return;
 
     // Which way it faces.
@@ -387,10 +420,9 @@ export class View {
     const turned = smooth((2.3 - Math.abs(away)) / 1);
     this.glance += (clamp(away, -1.1, 1.1) * turned - this.glance) * easing(9, dt);
 
-    const scale = body.scale.x + ((s.giant ? GIANT.scale : 1) - body.scale.x) * easing(9, dt);
-    body.scale.setScalar(scale);
+    const scale = body.scale.x;
     body.position.copy(this.at);
-    body.position.y += (scale - 1) * TALL;
+    if (!player.swimming) body.position.y += (scale - 1) * TALL;
     body.rotation.y = this.facing;
     if (this.diedAt === null) {
       setAvatarBroom(body, player.broom);

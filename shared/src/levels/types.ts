@@ -2,6 +2,7 @@
 // boxes into meshes and physics colliders; the server only needs the zones
 // (checkpoints, finish...) and spawn points to judge the rules.
 
+import type { Sorting } from "../sorting.ts";
 import type { Hoop } from "../ditchquid.ts";
 import type { HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
@@ -91,7 +92,7 @@ export type Prop = {
 // Something to walk up to and press E at (hub only).
 export type Station = {
   id: string;
-  kind: "spellbook" | "wardrobe" | "chronicle" | "tablet" | "leaderboard" | "house" | "riddle" | "secrets";
+  kind: "spellbook" | "wardrobe" | "chronicle" | "tablet" | "leaderboard" | "house" | "riddle" | "secrets" | "sorting";
   pos: Vec3; // on the floor in front of it
   label: string;
   tablet?: string; // which lore text (shared/src/story.ts TABLETS)
@@ -303,6 +304,7 @@ export type Level = {
   lake?: Lake;
   mere?: Mere;
   secrets?: Secret[];
+  sorting?: Sorting; // the hat that picks your house (sorting.ts)
   courage?: Courage; // Gryffindor's test (courage.ts)
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).

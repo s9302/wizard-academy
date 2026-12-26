@@ -790,7 +790,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 
 - **The Great Hall** (west, through the Hourglass Hall with the four houses'
   hourglasses): four long house tables, a few hundred floating candles, and a
-  ceiling that shows a night sky.
+  ceiling that shows a night sky. On the dais sits **the Sorting Hat**: it asks
+  four questions out of ten and lets you whisper something, then shouts your
+  house through the hall. The answers and what they count for are in
+  `shared/src/sorting.ts`; the server decides (`HubRoom.ts`). The rolls in the
+  common rooms still let you switch by hand.
 - **The Grand Staircase** (east, in the clock tower): flights of stairs that
   swing round to another landing every so often, and walls full of portraits
   that watch you go by. Where a flight stands follows from the server's clock,
@@ -1083,6 +1087,12 @@ an outfit, and hands that are open or closed around something.
   on, at most two a second, and not from someone who's hidden or out of the round
   (`server/scripts/emotes-check.ts`). The nearest castle person waves, bows,
   cheers or laughs back.
+- **Charms** (T in the academy, then 1 to 9; `shared/src/charms.ts`) shrink,
+  grow, freeze, float, push, light, protect, undo, or make a toadstool of
+  whoever you're looking at, or of yourself. They hurt nobody and exist in no
+  fight. The server decides (`rooms/Charms.ts`): range, one at a time, a ward
+  stops them, and nobody can be frozen twice in a row. The looks are in
+  `hub/Charms.ts`. Check: `server/scripts/charms-check.ts`.
 - A robe or skirt hangs from 84 points that the legs push around
   (`motion/skirt.ts`); capes, sashes and hair swing from joints of their own.
 - Whoever is "It", or cursed, has flames licking off them (`graphics/aura.ts`).
