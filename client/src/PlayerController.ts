@@ -22,6 +22,9 @@
 // - Crouching shrinks the capsule from the top: the collider gets shorter
 //   and slides down inside the body, so the feet (and the body's position,
 //   which is what we send) stay put. Standing back up waits for headroom.
+// - Being charmed small or big changes the capsule itself (see resize). The
+//   position stays 0.9 m above your feet at any size, like when crouching.
+//   You only grow as far as there's room; the rest comes once you're out.
 // - Swimming: water holds you up and slows everything down. On the surface you
 //   float with your head out; look down (or press C) to dive, and Space brings
 //   you up. There's no drowning: out of breath, you're carried up.
@@ -29,7 +32,7 @@
 //   The server's movement check already allows short bursts (it's built for
 //   lag spikes), so a dash fits inside it.
 
-import { AFLOAT, CLIMB_SPEED, depthAt, type JumpPad, type Ladder, type Mere, onLadder, onPad, PAD_RADIUS, WADING } from "../../shared/src/levels/types.ts";
+import { AFLOAT, CLIMB_SPEED, depthAt, depthFor, type JumpPad, type Ladder, type Mere, onLadder, onPad, PAD_RADIUS, WADING } from "../../shared/src/levels/types.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import {
@@ -80,6 +83,11 @@ const LEDGE = 1.6; // ...at most this far above the water (m)
 const CURRENT = 6; // this close to the end of the lake, it carries you back (m)
 
 export type Perks = { doubleJump: boolean; dash: boolean };
+const RESIZE = 9; // how quickly you get smaller or bigger (higher: faster)
+const FEET = PLAYER_HALF_HEIGHT + PLAYER_RADIUS; // from the position to your feet
+const STEP_UP = 0.35; // m: the highest stair you walk up (a bigger you: more)
+const ELBOW = 0.03; // m to spare on every side when you grow: wedged in, you couldn't walk
+const UPRIGHT = { x: 0, y: 0, z: 0, w: 1 };
 const FLY_SPEED = 10; // m/s (Shift doubles it)
 
 // A floor under the player: its slope, and how high the capsule's center is
@@ -144,7 +152,8 @@ export class PlayerController {
   // The lake (if this level has one), and you in it.
   mere: Mere | undefined;
   swimming = false;
-  depth = -Infinity; // how far under water the middle of you is (m; less than 0: above it)
+  depth = -Infinity; // how far under water the middle of you is (m, as if you were your usual size; less than 0: above it)
+  private under = -Infinity; // the same for your position, in real meters
   breath = 1; // 1: lungs full .. 0
   private swimVel = new THREE.Vector3();
   private stroked = 0; // m, since the last stroke
@@ -156,7 +165,8 @@ export class PlayerController {
   ladder: Ladder | null = null; // the one you're holding on to
   crouched = false;
   crouchBlend = 0; // 0 standing .. 1 crouched, eased (the camera and body use it)
-  private standingShape = new RAPIER.Capsule(PLAYER_HALF_HEIGHT, PLAYER_RADIUS - 0.03);
+  size = 1; // how big you are right now...
+  wantedSize = 1; // ...and how big you'd be with room for it
   private slowLeft = 0; // seconds of Frost Shard slow remaining
   private slowFactor = 1;
   private previous = new THREE.Vector3();
@@ -175,7 +185,7 @@ export class PlayerController {
     this.controller.setUp({ x: 0, y: 1, z: 0 });
     this.controller.setMaxSlopeClimbAngle(MAX_CLIMB);
     this.controller.setMinSlopeSlideAngle((55 * Math.PI) / 180);
-    this.controller.enableAutostep(0.35, 0.2, false); // walk up stairs up to 35 cm
+    this.controller.enableAutostep(STEP_UP, 0.2, false);
     this.controller.enableSnapToGround(0.3); // stick to the ground going down ramps
   }
 
@@ -222,6 +232,7 @@ export class PlayerController {
     this.floor = null;
     this.ladder = null;
     this.leaveWater();
+    this.squeeze();
   }
 
   // Something has hold of you and takes you there, through whatever is in the
@@ -243,6 +254,7 @@ export class PlayerController {
     this.ladder = null;
     this.pose = null;
     this.leaveWater();
+    this.squeeze();
   }
 
   // Something you stand on (or that runs into you) moves: you go with it, from
@@ -354,13 +366,77 @@ export class PlayerController {
   private setCrouch(want: boolean): void {
     if (want === this.crouched) return;
     if (!want) {
-      const t = this.body.translation();
-      const blocked = this.world.intersectionWithShape({ x: t.x, y: t.y + 0.04, z: t.z }, { x: 0, y: 0, z: 0, w: 1 }, this.standingShape, undefined, undefined, this.collider);
-      if (blocked) return;
+      const { x, y, z } = this.body.translation();
+      if (!this.fits(x, y + 0.04, z, this.size, false, 0.03)) return;
     }
     this.crouched = want;
-    this.collider.setHalfHeight(want ? PLAYER_HALF_HEIGHT - CROUCH_DROP / 2 : PLAYER_HALF_HEIGHT);
-    this.collider.setTranslationWrtParent({ x: 0, y: want ? -CROUCH_DROP / 2 : 0, z: 0 });
+    this.shape();
+  }
+
+  // ---- Your size ----
+
+  // The capsule, as big as you are now.
+  private shape(): void {
+    const { size } = this;
+    this.collider.setHalfHeight((PLAYER_HALF_HEIGHT - (this.crouched ? CROUCH_DROP / 2 : 0)) * size);
+    this.collider.setRadius(PLAYER_RADIUS * size);
+    this.collider.setTranslationWrtParent({ x: 0, y: middle(size, this.crouched), z: 0 });
+  }
+
+  // Is there room for you, that big, with your position there?
+  private fits(x: number, y: number, z: number, size: number, crouched: boolean, slack = 0): boolean {
+    const shape = new RAPIER.Capsule((PLAYER_HALF_HEIGHT - (crouched ? CROUCH_DROP / 2 : 0)) * size, PLAYER_RADIUS * size - slack);
+    return !this.world.intersectionWithShape({ x, y: y + middle(size, crouched), z }, UPRIGHT, shape, undefined, undefined, this.collider);
+  }
+
+  // Put somewhere while you're big: if it's too tight there, you're your usual
+  // size again, and grow from that.
+  private squeeze(): void {
+    const { x, y, z } = this.current;
+    if (this.size <= 1 || this.fits(x, y + 0.04, z, this.size, this.crouched)) return;
+    this.size = 1;
+    this.setSteps();
+    this.shape();
+  }
+
+  private setSteps(): void {
+    this.controller.enableAutostep(STEP_UP * Math.max(1, this.size), 0.2, false);
+  }
+
+  // A step toward the size you should be. Getting bigger moves you off the
+  // walls you're close to; with no way to go, you stay as you are.
+  private resize(dt: number): void {
+    const to = this.wantedSize;
+    if (this.size === to) return;
+    const gap = to - this.size;
+    let next = Math.abs(gap) < 0.004 ? to : this.size + gap * (1 - Math.exp(-dt * RESIZE));
+    if (next > this.size) {
+      let at = this.roomFor(next);
+      if (!at) at = this.roomFor((next = this.size + (next - this.size) * 0.1)); // (the last bit that fits)
+      if (!at) return;
+      if (at.x !== this.current.x || at.y !== this.current.y || at.z !== this.current.z) {
+        this.current.set(at.x, at.y, at.z);
+        this.body.setTranslation(this.current, true);
+      }
+    }
+    this.size = next;
+    this.setSteps();
+    this.shape();
+    this.world.propagateModifiedBodyPositionsToColliders();
+  }
+
+  // Where you could be that big: here, or a hair to the side (or up: on stairs).
+  private roomFor(size: number): { x: number; y: number; z: number } | null {
+    const { x, y, z } = this.current;
+    const by = (size - this.size) * PLAYER_RADIUS * 1.5 + 0.015;
+    for (const up of [0, by]) {
+      if (this.fits(x, y + up + 0.04, z, size, this.crouched, -ELBOW)) return { x, y: y + up, z };
+      for (let i = 0; i < 8; i++) {
+        const [nx, nz] = [x + Math.sin((i * Math.PI) / 4) * by, z + Math.cos((i * Math.PI) / 4) * by];
+        if (this.fits(nx, y + up + 0.04, nz, size, this.crouched, -ELBOW)) return { x: nx, y: y + up, z: nz };
+      }
+    }
+    return null;
   }
 
   // Admin flight: move freely in the look direction's plane, Space up, C down.
@@ -411,7 +487,7 @@ export class PlayerController {
     this.broomVel.lerp(want, Math.min(1, dt * 3.5));
     const desired = { x: this.broomVel.x * dt, y: this.broomVel.y * dt, z: this.broomVel.z * dt };
     // Brooms don't swim: your toes over the water, no lower.
-    const low = this.depth + 1.1;
+    const low = this.under + 1.1;
     if (low > 0) {
       desired.y = Math.max(desired.y, Math.min(low, BROOM_CLIMB * dt));
       this.broomVel.y = Math.max(0, this.broomVel.y);
@@ -524,7 +600,7 @@ export class PlayerController {
     v.lerp(want, 1 - Math.exp(-dt * 3.4));
     const desired = { x: v.x * dt, y: v.y * dt, z: v.z * dt };
     // Not out of the water by swimming up.
-    if (desired.y > 0) desired.y = Math.min(desired.y, Math.max(0, depth - AFLOAT * 0.9));
+    if (desired.y > 0) desired.y = Math.min(desired.y, Math.max(0, (depth - AFLOAT * 0.9) * this.size));
     this.controller.computeColliderMovement(this.collider, desired);
     const moved = this.controller.computedMovement();
     if (Math.abs(moved.x) < Math.abs(desired.x) * 0.5) v.x *= 0.5;
@@ -542,7 +618,7 @@ export class PlayerController {
 
   // Something to pull yourself up on, right in front of you.
   private grabLedge(input: Input): boolean {
-    const water = this.current.y + this.depth;
+    const water = this.current.y + this.under;
     const [x, z] = [-Math.sin(input.yaw), -Math.cos(input.yaw)];
     for (const far of [0.55, 0.8, 1.1, 1.4]) {
       const from = { x: this.current.x + x * far, y: water + LEDGE + 0.05, z: this.current.z + z * far };
@@ -550,8 +626,7 @@ export class PlayerController {
       if (!hit || hit.timeOfImpact === 0 || hit.normal.y < 0.7) continue;
       const top = from.y - hit.timeOfImpact;
       // (Room to stand on it.)
-      const at = { x: from.x + x * 0.15, y: top + PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.06, z: from.z + z * 0.15 };
-      if (this.world.intersectionWithShape(at, { x: 0, y: 0, z: 0, w: 1 }, this.standingShape, undefined, undefined, this.collider)) continue;
+      if (!this.fits(from.x + x * 0.15, top + FEET + 0.06, from.z + z * 0.15, this.size, false, 0.03)) continue;
       this.leaveWater();
       this.climbOut = { top, x, z, left: 1.3, onto: far / 3 + 0.05 };
       this.events.stroke = true;
@@ -644,10 +719,13 @@ export class PlayerController {
 
   // The floor under the middle of you, if it's one you can walk on.
   private floorUnder(p: THREE.Vector3): Floor | null {
-    const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(p, { x: 0, y: -1, z: 0 }), 1.6, true, undefined, undefined, this.collider);
+    // (From the middle of you: what's above a small you isn't your floor.)
+    const from = { x: p.x, y: p.y + middle(this.size, false), z: p.z };
+    const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), FEET * this.size + 0.7, true, undefined, undefined, this.collider);
     if (!hit || hit.normal.y < Math.cos(MAX_CLIMB)) return null;
     // On a slope the round bottom of the capsule touches uphill of its middle.
-    const y = p.y - hit.timeOfImpact + PLAYER_HALF_HEIGHT + (PLAYER_RADIUS + SKIN) / hit.normal.y;
+    const r = PLAYER_RADIUS * this.size;
+    const y = p.y - hit.timeOfImpact + FEET * this.size - r + (r + SKIN) / hit.normal.y;
     return { y, nx: hit.normal.x, ny: hit.normal.y, nz: hit.normal.z };
   }
 
@@ -674,7 +752,9 @@ export class PlayerController {
   step(dt: number, input: Input): void {
     this.previous.copy(this.current);
     this.goAlong();
-    this.depth = depthAt(this.mere, [this.current.x, this.current.y, this.current.z]) ?? -Infinity;
+    this.resize(dt);
+    this.under = depthAt(this.mere, [this.current.x, this.current.y, this.current.z]) ?? -Infinity;
+    this.depth = depthFor(this.under, this.size);
     if (this.flying || this.broom) this.leaveWater();
     if (this.flying) {
       input.consumeManeuver();
@@ -844,6 +924,11 @@ export class PlayerController {
   stepLag(alpha: number): number {
     return this.stepBefore + (this.stepOffset + this.snug - this.stepBefore) * alpha;
   }
+}
+
+// How far the capsule's middle is from your position, at that size.
+function middle(size: number, crouched: boolean): number {
+  return FEET * (size - 1) - (crouched ? (CROUCH_DROP / 2) * size : 0);
 }
 
 // The height a floor gains over (dx, dz).

@@ -1134,7 +1134,9 @@ an outfit, and hands that are open or closed around something.
   cheers or laughs back.
 - **Charms** (the bar in the academy; `shared/src/charms.ts`) shrink,
   grow, freeze, float, push, light, protect, undo, or make a toadstool of
-  whoever you're looking at, or of yourself. They hurt nobody and exist in no
+  whoever you're looking at, or of yourself. Small or big, you take up that much
+  room (`PlayerController.resize`): under the tables, or too big for a door, and
+  you only grow as far as there's space. They hurt nobody and exist in no
   fight. The server decides (`rooms/Charms.ts`): range, one at a time, a ward
   stops them, and nobody can be frozen twice in a row. The looks are in
   `hub/Charms.ts`. Check: `server/scripts/charms-check.ts`.

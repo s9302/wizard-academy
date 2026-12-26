@@ -13,6 +13,7 @@
 //   about how you move: what you saw is what you get.
 
 import * as THREE from "three";
+import { PLAYER_RADIUS } from "../../../shared/src/constants.ts";
 import type { Vec3, WhipMsg } from "../../../shared/src/protocol.ts";
 import { BLOW, FIST, WHIP, type Willow as Tree } from "../../../shared/src/levels/willow.ts";
 
@@ -193,8 +194,8 @@ export class Willow {
   }
 
   // Each frame. me: where you are (null: you can't be hit). still: its knot's
-  // been pressed.
-  update(now: number, dt: number, me: Vec3 | null, still: boolean): void {
+  // been pressed. size: how big you are.
+  update(now: number, dt: number, me: Vec3 | null, still: boolean, size = 1): void {
     this.calm += ((still ? 1 : 0) - this.calm) * Math.min(1, dt * 2.5);
     const before = this.last && now - this.last < LATE ? this.last : now;
     this.last = now;
@@ -209,7 +210,7 @@ export class Willow {
         this.stages(l, b, now);
         // Did it get you, anywhere between the last frame and this one?
         if (me && now > b.at - BLOW.slam * 600 && before < b.at + 100 && now > this.spared) {
-          for (let t = Math.min(now, b.at + 100); t >= before - 1; t -= 16) if (this.touches(l, this.held(i, t), me)) return this.hit(me, now), this.finish(now, dt);
+          for (let t = Math.min(now, b.at + 100); t >= before - 1; t -= 16) if (this.touches(l, this.held(i, t), me, size)) return this.hit(me, now), this.finish(now, dt);
         }
         if (now > b.at + (BLOW.rest + BLOW.back) * 1000) l.blow = null;
       }
@@ -249,7 +250,7 @@ export class Willow {
   private bx = new Float32Array(BONES);
   private by = new Float32Array(BONES);
 
-  private touches(l: Limb, p: Pose, me: Vec3): boolean {
+  private touches(l: Limb, p: Pose, me: Vec3, size: number): boolean {
     const { pos } = this.tree;
     const feet = me[1] - FEET;
     if (feet < pos[1] - 0.6 || Math.hypot(me[0] - pos[0], me[2] - pos[2]) < TRUNK) return false;
@@ -262,9 +263,9 @@ export class Willow {
       const [a, k] = [Math.floor(i / 2), (i % 2) / 2];
       const out = mix(this.bx[a], this.bx[Math.min(BONES - 1, a + 1)], k);
       const y = pos[1] + WHIP.up + mix(this.by[a], this.by[Math.min(BONES - 1, a + 1)], k);
-      const up = Math.max(0, y - feet - 1.6, feet + 0.2 - y);
+      const up = Math.max(0, y - feet - 1.6 * size, feet + 0.2 - y);
       const near = Math.hypot(pos[0] + l.out.x + s * out - me[0], up, pos[2] + l.out.z + c * out - me[2]);
-      if (near < (i > BONES * 2 - 5 ? 1.15 : 0.7)) return true;
+      if (near < (i > BONES * 2 - 5 ? 1.15 : 0.7) + PLAYER_RADIUS * (size - 1)) return true;
     }
     return false;
   }

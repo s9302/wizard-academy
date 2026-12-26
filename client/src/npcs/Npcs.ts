@@ -176,7 +176,7 @@ export class Npcs {
   }
 
   // clock: the server's, ms (the castle's people live by it). ground: for their feet, on stairs.
-  update(time: number, dt: number, player: THREE.Vector3, clock = Date.now(), ground?: Ground): void {
+  update(time: number, dt: number, player: THREE.Vector3, clock = Date.now(), ground?: Ground, playerSize = 1): void {
     const now = (this.now = time * 1000);
     if (this.answer && now > this.answer.at) {
       emoteAvatar(this.answer.person.avatar, this.answer.e, now);
@@ -184,7 +184,7 @@ export class Npcs {
     }
     // Walked off mid-conversation.
     if (this.talking && this.talking.person.avatar.position.distanceTo(player) > TALK_REACH + 2.5) this.stop();
-    this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground);
+    this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground, playerSize);
     for (const person of this.people) {
       const a = person.avatar;
       const d = a.position.distanceTo(player);

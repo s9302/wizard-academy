@@ -68,12 +68,12 @@ export class Doors {
     return null;
   }
 
-  // Each frame. now: the server's clock.
-  update(dt: number, now: number, you: Vec3): void {
+  // Each frame. now: the server's clock. size: how big you are.
+  update(dt: number, now: number, you: Vec3, size = 1): void {
     for (const d of this.doors) {
       const slides = "slide" in d.def.move;
       // It never shuts on you.
-      const want = d.until > now || (d.open > 0 && this.inWay(d.def, you));
+      const want = d.until > now || (d.open > 0 && this.inWay(d.def, you, size));
       if (want ? d.open === 1 : d.open === 0) continue;
       if (want ? d.open === 0 : d.open === 1) this.onMove(d.def, want);
       const step = dt / (slides ? OPENING.slide : OPENING.swing);
@@ -83,11 +83,12 @@ export class Doors {
     }
   }
 
-  private inWay(d: Door, p: Vec3): boolean {
+  private inWay(d: Door, p: Vec3, size: number): boolean {
+    const wide = WIDE * size;
     const [c, s] = [Math.cos(d.yaw), Math.sin(d.yaw)];
     const [x, z] = [p[0] - d.pos[0], p[2] - d.pos[2]];
     const feet = p[1] - FEET - d.pos[1];
-    return Math.abs(x * c - z * s) < d.size[0] / 2 + WIDE && Math.abs(x * s + z * c) < d.size[2] / 2 + WIDE + 0.1 && feet < d.size[1] && feet > -2 * FEET;
+    return Math.abs(x * c - z * s) < d.size[0] / 2 + wide && Math.abs(x * s + z * c) < d.size[2] / 2 + wide + 0.1 && feet < d.size[1] && feet > -2 * FEET * size;
   }
 }
 

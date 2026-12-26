@@ -239,10 +239,13 @@ export class View {
     const p = player.interpolate(s.alpha);
     this.at.set(p.x, p.y + player.stepLag(s.alpha), p.z);
     this.eye.set(this.at.x, this.at.y + EYE_HEIGHT - player.crouchBlend * CROUCH_DROP, this.at.z);
-    this.lift += (this.wantedLift(s) - this.lift) * easing(6, dt);
+    // (Charmed, you change size a little at a time already.)
+    if ((s.size ?? 1) !== 1) this.lift = this.sizeLift(s);
+    else this.lift += ((s.giant ? this.headroom(s) : 0) - this.lift) * easing(6, dt);
     this.eye.y += this.lift;
     if (this.lift < 0) this.eye.y = Math.max(this.eye.y, this.at.y - TALL + 0.3); // (small, and crouching)
-    if (this.lift < 0 && player.swimming && player.mere) this.eye.y = Math.max(this.eye.y, Math.min(player.mere.y + 0.22, this.at.y + EYE_HEIGHT)); // (small people float too)
+    if (this.lift < 0 && player.swimming && player.mere && player.depth < 0.75) this.eye.y = Math.max(this.eye.y, player.mere.y + 0.22); // (clear of the ripples)
+    this.comeClose(player.size);
     this.broom += ((player.broom ? 1 : 0) - this.broom) * easing(5, dt);
     this.bulk += (this.bulkGoal - this.bulk) * easing(4, dt);
     this.roll += ((s.upsideDown ? Math.PI : 0) - this.roll) * easing(9, dt);
@@ -316,10 +319,16 @@ export class View {
     return this.lift;
   }
 
-  private wantedLift(s: Situation): number {
-    if (s.giant) return this.headroom(s);
-    const lift = ((s.size ?? 1) - 1) * (TALL + EYE_HEIGHT);
-    return lift > 0 ? Math.min(lift, this.headroom(s)) : lift;
+  private sizeLift(s: Situation): number {
+    return ((s.size ?? 1) - 1) * (TALL + EYE_HEIGHT - s.player.crouchBlend * CROUCH_DROP);
+  }
+
+  // A small you gets nearer to walls than the camera usually shows them.
+  private comeClose(size: number): void {
+    const near = size < 0.9 ? 0.04 : 0.1;
+    if (this.camera.near === near) return;
+    this.camera.near = near;
+    this.camera.updateProjectionMatrix();
   }
 
   // Your body as others see it, for magic that hangs on it.
@@ -404,7 +413,8 @@ export class View {
     body.visible = !gone && out > 0.3 && near > (body.visible ? 1 : 1.2);
     if (third && !this.wasThird) this.facing = input.yaw;
     this.wasThird = third;
-    body.scale.setScalar(body.scale.x + ((s.giant ? GIANT.scale : (s.size ?? 1)) - body.scale.x) * easing(9, dt));
+    if ((s.size ?? 1) !== 1) body.scale.setScalar(s.size!);
+    else body.scale.setScalar(body.scale.x + ((s.giant ? GIANT.scale : 1) - body.scale.x) * easing(9, dt));
     if (!third && !body.visible) return;
 
     // Which way it faces.
@@ -423,7 +433,7 @@ export class View {
 
     const scale = body.scale.x;
     body.position.copy(this.at);
-    if (!player.swimming) body.position.y += (scale - 1) * TALL;
+    body.position.y += (scale - 1) * TALL;
     body.rotation.y = this.facing;
     if (this.diedAt === null) {
       setAvatarBroom(body, player.broom);
