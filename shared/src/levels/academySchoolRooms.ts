@@ -465,7 +465,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     tablet("observatory", 61.4, o, -36.4, "Star chart");
     for (const [x, z] of [[V.x + 5.9, V.z - 5.9], [V.x + 5.9, V.z + 5.9], [V.x - 5.7, V.z - 5.9]]) props.push({ kind: "lamp", pos: [x, o, z] });
     lights.push({ pos: [V.x + 1, o + 3, V.z], color: "#ffe2a0", intensity: 16, distance: 13 });
-    labels.push({ pos: [V.x, V.over + 4.6, V.stair.z0 + 0.3], title: "The Observatory", color: "#ffe066", unlock: "area:observatory", near: 14 });
+    labels.push({ pos: [V.stair.x + 1.4, V.over + 3.4, V.stair.z0 - 0.4], title: "The Observatory", color: "#ffe066", unlock: "area:observatory", near: 14 });
   }
 
   // ---- Astronomy, on the roof ----
