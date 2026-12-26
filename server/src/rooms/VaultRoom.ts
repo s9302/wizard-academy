@@ -9,8 +9,9 @@
 // (or he is), and then he starts over, not you.
 
 import type { Box } from "../../../shared/src/levels/types.ts";
+import { teamUp } from "../../../shared/src/bosses.ts";
 import { inZone, type Level } from "../../../shared/src/levels/types.ts";
-import { birdAt, BIRDS, BRIARS, DOOR_HIGH, DOOR_WIDE, LAST_STAGE, squareOf, THRONE_ROOM, VAULT_DOORS, VAULT_ENTRY, VAULT_ROOMS, type VaultState, VIALS, WAVES } from "../../../shared/src/levels/vaultRules.ts";
+import { birdAt, BIRDS, BRIARS, DOOR_HIGH, DOOR_WIDE, EXTRA_PAWNS, LAST_STAGE, squareOf, THRONE_ROOM, VAULT_DOORS, VAULT_ENTRY, VAULT_ROOMS, type VaultState, VIALS, WAVES } from "../../../shared/src/levels/vaultRules.ts";
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { BossRoom } from "./BossRoom.ts";
@@ -114,9 +115,9 @@ export class VaultRoom extends BossRoom {
     this.sendMonsters();
   }
 
-  // The more of you there are, the more they take.
+  // The more of you there are, the more they take, and the harder they hit.
   private tough(): { hp: number; damage: number } {
-    return { hp: 1 + 0.6 * (Math.max(1, this.inRound.size) - 1), damage: 1 };
+    return teamUp(this.crowd(), true);
   }
 
   private open(text: string): void {
@@ -150,6 +151,7 @@ export class VaultRoom extends BossRoom {
     if (this.wave >= WAVES.length) return this.open("Checkmate. The ivory king is dust, and the door opens.");
     const tough = this.tough();
     for (const [kind, file, rank] of WAVES[this.wave]) this.monsters.place(kind, squareOf(file, rank), Math.PI, tough);
+    for (const [file, rank] of EXTRA_PAWNS.slice(0, this.crowd() - 1)) this.monsters.place("pawn", squareOf(file, rank), Math.PI, tough);
     this.wave += 1;
     this.broadcast({ t: "announce", text: ["The pawns step forward.", "Knights and bishops!", "The rooks, and the queen!", "Their king comes himself. Finish it!"][this.wave - 1] });
     this.sendMonsters();

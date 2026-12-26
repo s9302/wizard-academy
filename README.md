@@ -724,6 +724,8 @@ time).
   venom bursts up through the floor.
 - **Below 33%** Fawkes has its eyes. It can't stare any more, and it's furious.
 
+It gets fiercer the more of you there are, like the Magister below.
+
 `node server/scripts/basilisk-sim.ts` plays the fight in a second or two,
 without a server, and checks that it keeps moving and stays out of the walls.
 
@@ -744,6 +746,13 @@ time). `vaultRules.ts` (rooms, doors, waves), `vault.ts` (the level),
 5. **The Hollow Magister** (3000 health): a brass sun mask with only fire behind
    it. Hide from his ember lance behind a pillar; he slips away when cornered,
    calls ivory knights below 66%, and brings the ceiling down below 33%.
+
+**Bigger teams have it harder**, here and in the Chamber of Secrets (`teamUp` in
+`bosses.ts`). For each extra wizard (bots count): +85% health, +8% damage (up to
++40%) and 7% quicker attacks (up to 35%). The boss aims at up to four of you in
+one go, the Magister calls an extra knight, and every wave of chessmen brings an
+extra pawn (up to four). Alone, nothing changes. The birds and the vials are the
+same for everybody. `node server/scripts/team-sim.ts` measures it.
 
 Fall in rooms 1 to 4 and you're back in a moment; fall to him, and you're back
 at his door if everybody is down (he heals).
