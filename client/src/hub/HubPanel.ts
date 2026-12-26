@@ -1,7 +1,7 @@
 // The window that opens when you press E at a hub station: the Spellbook
 // (pick your left-click spell, see your perks), the Wardrobe (hat and robe),
 // the Chronicle (the story so far), the lore tablets, the riddles of
-// Ravenhand's bronze eagle, and the Prowler's Map (the secrets you've found).
+// Ravenclaw's bronze eagle, and the Prowler's Map (the secrets you've found).
 //
 // Choices go to the server ("loadout"), which checks they're unlocked and
 // saves them; the panel redraws when the server confirms.
@@ -388,7 +388,7 @@ export class HubPanel {
     join.onclick = () => this.save({ ...this.current, house: id });
   }
 
-  // Ravenhand's door: no handle, no keyhole, only a knocker that asks riddles.
+  // Ravenclaw's door: no handle, no keyhole, only a knocker that asks riddles.
   // (server/src/riddles.ts has them, and says who's right.)
   private eagle(): void {
     if (!this.asked) return;

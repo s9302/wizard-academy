@@ -1,5 +1,5 @@
 // The Owlery, at the top of the castle's north-west tower: one tall drafty
-// room, straw on the floor and owls all the way up. (Snakerins lived here for
+// room, straw on the floor and owls all the way up. (Slytherins lived here for
 // a while. They found it bright, and moved down to the dungeons.)
 
 import type { Furnisher } from "./furnish.ts";

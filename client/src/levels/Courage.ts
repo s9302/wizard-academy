@@ -1,4 +1,4 @@
-// Liondor's test of courage, as you go through it: steps that show themselves
+// Gryffindor's test of courage, as you go through it: steps that show themselves
 // when you're nearly on them, flames that bow to whoever keeps walking, and a
 // fire that carries you. (Its rules: shared courage.ts. What it looks like:
 // courageLooks.ts.)

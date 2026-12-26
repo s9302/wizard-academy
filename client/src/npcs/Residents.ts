@@ -70,9 +70,9 @@ const PLACES: [string, string][] = [
   ["infirmary", "the infirmary"],
   ["office.", "the Headmaster's office"],
   ["champions", "the Hall of Champions"],
-  ["liondor.", "Liondor's tower"],
-  ["ravenhand.", "Ravenhand's tower"],
-  ["simpletonpuff.", "Simpletonpuff's tower"],
+  ["liondor.", "Gryffindor's tower"],
+  ["ravenhand.", "Ravenclaw's tower"],
+  ["simpletonpuff.", "Hufflepuff's tower"],
   ["snakerins.", "the dungeons"],
 ];
 

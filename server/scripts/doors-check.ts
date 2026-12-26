@@ -1,4 +1,4 @@
-// The academy's secret doors and Ravenhand's riddle: a door opens for
+// The academy's secret doors and Ravenclaw's riddle: a door opens for
 // everyone, only from close by; the eagle asks, gives a hint, asks something
 // else, and opens for the right answer; the wall that isn't there opens after
 // you've walked past it three times; and someone who arrives later hears

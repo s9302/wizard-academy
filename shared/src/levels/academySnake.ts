@@ -1,4 +1,4 @@
-// The dungeons, and Snakerins' common room at the end of them.
+// The dungeons, and Slytherin's common room at the end of them.
 //
 // From the larder corridor a long stair goes down into the rock, to a passage
 // with old cells. It ends at a blank wall with a stone serpent over it (see
@@ -206,6 +206,6 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
   for (const s of [-1, 1]) kit.solid([PAD[0] + s * 1.82, 2.2, PAD[2]], [0.84, 4.4, 0.8]);
 
   const rooms = snakeRooms(boxes, props);
-  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Snakerins Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
+  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Slytherin Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
   return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, teleporters, doors };
 }

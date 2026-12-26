@@ -1,4 +1,4 @@
-# The dungeons and Snakerins' common room under the lake: the stone serpent
+# The dungeons and Slytherin's common room under the lake: the stone serpent
 # that guards the door, pillars with snakes round them, windows into the water,
 # the founder, the Hollow. And the owls that moved into their old tower. Run by
 # build.sh.

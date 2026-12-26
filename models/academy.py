@@ -1,5 +1,5 @@
 # What only the academy has: the Great Hall and its feast, the houses' great
-# hourglasses, stairs that won't stay put, Ravenhand's tower, the kitchens, and
+# hourglasses, stairs that won't stay put, Ravenclaw's tower, the kitchens, and
 # the Thumping Willow. Run by build.sh.
 #
 # The sizes come from the castle's floor plan, shared/src/levels/academyPlan.ts.
@@ -661,7 +661,7 @@ def clock_hand(name, long, wide):
     return p
 
 
-# ---- Ravenhand Tower ----
+# ---- Ravenclaw Tower ----
 
 R, SIDES, RF, RG, RT = 9.0, 16, 44.0, 48.6, 53.6  # (RAVEN in academyPlan.ts)
 FACET = 2 * R * math.tan(math.pi / SIDES)
@@ -821,7 +821,7 @@ def raven_window(name="ravenWindow", w=3.62, h=3.0):
 
 
 def raven_door(name="ravenDoor", w=1.7, h=2.9):
-    """The door to Ravenhand's common room: no handle, no keyhole, a bronze
+    """The door to Ravenclaw's common room: no handle, no keyhole, a bronze
     eagle with a ring in its beak. (Front +z.)"""
     p = Piece(name, on=None, smooth=40)
     spring = h - arch_top(w, 0, 0.8) - 0.02
@@ -1890,7 +1890,7 @@ def raven_floor(name="ravenFloor"):
 
 
 def raven_gallery(name="ravenGallery"):
-    """The gallery round Ravenhand's common room, with the stair up to it
+    """The gallery round Ravenclaw's common room, with the stair up to it
     along the wall. (y = 0 is the common room's floor.)"""
     p = Piece(name, on=None, smooth=35)
     k = 1 / math.cos(math.pi / SIDES)

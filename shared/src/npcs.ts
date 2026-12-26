@@ -180,7 +180,7 @@ export const NPCS: Record<string, Npc> = {
     },
     lines: [
       "Nine trials, six portals, eight secrets, one of you. I make that twenty-four. Which is a day. Do get on.",
-      "Sixty-four riddles on Ravenhand's door. If you meet one a day, you'll have seen them all by the spring. If you're unlucky, by Tuesday.",
+      "Sixty-four riddles on Ravenclaw's door. If you meet one a day, you'll have seen them all by the spring. If you're unlucky, by Tuesday.",
       "The Grand Staircase keeps strict time, you know. Everybody blames the stairs, and nobody counts.",
     ],
   },
@@ -195,7 +195,7 @@ export const NPCS: Record<string, Npc> = {
     },
     lines: [
       "These stones came out of the ground when they dug the dungeons. They were facing down. We did wonder about that afterwards.",
-      "One says \"beware\". One says \"soup\". The big one says the same as the door to Ravenhand's tower, only more rudely.",
+      "One says \"beware\". One says \"soup\". The big one says the same as the door to Ravenclaw's tower, only more rudely.",
       "The four runes in the Spiral Spire have an order. Listen to the Archivist, and don't tell him I said he was right.",
     ],
   },
@@ -380,7 +380,7 @@ export const NPCS: Record<string, Npc> = {
     look: L({ hat: "none", robe: "ivory", skin: "porcelain", hair: "long", hairColor: "white", face: "calm", outfit: "gown" }),
     ghost: true,
     lines: [
-      "You're looking for Ravenhand's door. Everyone pauses, just before it.",
+      "You're looking for Ravenclaw's door. Everyone pauses, just before it.",
       "It has no keyhole, because a key can be stolen. It asks a riddle, because an answer has to be your own.",
       "Get it wrong and it will only give you a hint. Get it wrong again and it finds you another. It isn't cruel. It likes company.",
       "And if someone else answers, slip in after them. That's a kind of wit too.",
@@ -397,7 +397,7 @@ export const NPCS: Record<string, Npc> = {
       "There's an older door in there than the one you came for. Eight stone snakes look out of the wall. Seven are stone.",
     ],
   },
-  // ---- Liondor ----
+  // ---- Gryffindor ----
   harry: {
     name: "Harry Potter",
     look: S("crimson", { hair: "spiky", hairColor: "black", acc: "round", features: ["scar"] }),
@@ -413,7 +413,7 @@ export const NPCS: Record<string, Npc> = {
     lines: [
       "Hi. Yeah, that's really where it is. Everyone looks.",
       "If you want a proper view of the castle, take a broom up. Press B out here.",
-      "Something's going on with the Snakerins. Ron says I say that every year.",
+      "Something's going on with the Slytherins. Ron says I say that every year.",
     ],
   },
   ron: {
@@ -449,7 +449,7 @@ export const NPCS: Record<string, Npc> = {
     },
     lines: [
       "Honestly, am I the only person who's read the start-of-term notices?",
-      "Ravenhand's door asks you a riddle. There are sixty-four of them. I'm on fifty-one.",
+      "Ravenclaw's door asks you a riddle. There are sixty-four of them. I'm on fifty-one.",
       "The third trial's guardian throws boulders in a straight line. Step sideways. It's not complicated.",
     ],
   },
@@ -533,7 +533,7 @@ export const NPCS: Record<string, Npc> = {
       "If you find yourself in front of a bowl of fruit, tickle the pear.",
     ],
   },
-  // ---- Ravenhand ----
+  // ---- Ravenclaw ----
   luna: {
     name: "Luna Lovegood",
     look: S("frost", { hair: "long", hairColor: "platinum", face: "surprised", acc: "earrings" }),
@@ -565,7 +565,7 @@ export const NPCS: Record<string, Npc> = {
       sleep: "Zzz...",
     },
     lines: [
-      "Ravenhand's door asked me a riddle, and I stood there till supper.",
+      "Ravenclaw's door asked me a riddle, and I stood there till supper.",
       "The bridge up to our tower is lovely at sunset. Don't look down, though.",
       "Fancy a game of Ditchquid? We're always a Seeker short.",
     ],
@@ -622,7 +622,7 @@ export const NPCS: Record<string, Npc> = {
       "If you want to beat the hedge maze, there isn't one. Took me a week.",
     ],
   },
-  // ---- Simpletonpuff ----
+  // ---- Hufflepuff ----
   cedric: {
     name: "Cedric Diggory",
     look: S("gold", { hair: "wavy", hairColor: "brown", face: "smile" }),
@@ -689,8 +689,8 @@ export const NPCS: Record<string, Npc> = {
     },
     lines: [
       "I was down for Eton, you know. Fewer dragons there, one presumes.",
-      "I tried to join the Snakerins' queue. It wasn't a queue. It was a snake.",
-      "I nearly got into the Snakerins dungeon. Then I sneezed.",
+      "I tried to join the Slytherins' queue. It wasn't a queue. It was a snake.",
+      "I nearly got into the Slytherin dungeon. Then I sneezed.",
     ],
   },
   ernie: {
@@ -706,11 +706,11 @@ export const NPCS: Record<string, Npc> = {
     },
     lines: [
       "I study eight hours a day. Nine, if you count worrying.",
-      "They say the Snakerins common room is under the lake, and something swims past the windows.",
+      "They say the Slytherin common room is under the lake, and something swims past the windows.",
       "Somebody said the Headmaster's still out there in the storm. I don't hold with rumors. But he is.",
     ],
   },
-  // ---- Snakerins ----
+  // ---- Slytherin ----
   draco: {
     name: "Draco Malfoy",
     look: S("emerald", { hair: "slick", hairColor: "platinum", skin: "porcelain", face: "smirk" }),
@@ -1025,10 +1025,10 @@ export const STUDENT_LINES = [
   "I was on the Grand Staircase when it moved. I've missed Charms. Again.",
   "One of the portraits winked at me. I winked back. We're friends now.",
   "There's a barrel in the cellar that sounds hollow. I'm only saying.",
-  "Ravenhand's door asked me a riddle, and I stood there till supper.",
+  "Ravenclaw's door asked me a riddle, and I stood there till supper.",
   "Don't go near the big willow. It hits.",
-  "I nearly got into the Snakerins dungeon. Then I sneezed.",
-  "They say the Snakerins common room is under the lake, and something swims past the windows.",
+  "I nearly got into the Slytherin dungeon. Then I sneezed.",
+  "They say the Slytherin common room is under the lake, and something swims past the windows.",
   "Somebody told me there's a whole room on the second floor that isn't there.",
 ];
 
