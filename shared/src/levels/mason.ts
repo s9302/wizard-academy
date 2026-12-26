@@ -94,8 +94,8 @@ export class Mason {
   // They start at corner `from` (0: south-west, 1: north-west, 2: north-east,
   // 3: south-east) and go on to the next one, `sides` times, with `per` steps
   // on each side and a flat corner after it. Returns the corner they end at.
-  // (A stone core fills the middle.)
-  spiral(cx: number, cz: number, half: number, wide: number, y0: number, y1: number, from: number, sides: number, per: number, color: string, core = color): number {
+  // (A stone core fills the middle; null: that's somebody else's job.)
+  spiral(cx: number, cz: number, half: number, wide: number, y0: number, y1: number, from: number, sides: number, per: number, color: string, core: string | null = color): number {
     const CORNER = [[-1, 1], [-1, -1], [1, -1], [1, 1]];
     const rise = (y1 - y0) / (sides * per);
     const run = 2 * (half - wide);
@@ -116,7 +116,7 @@ export class Mason {
       this.boxes.push({ pos: [cx + bx * mid, y - 0.2, cz + bz * mid], size: [wide, 0.4, wide], color });
     }
     const inner = half - wide;
-    this.box(cx - inner, cx + inner, y0, y1 + 2.6, cz - inner, cz + inner, core);
+    if (core) this.box(cx - inner, cx + inner, y0, y1 + 2.6, cz - inner, cz + inner, core);
     return c;
   }
 }

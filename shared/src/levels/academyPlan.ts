@@ -4,8 +4,8 @@
 //
 // North is -z, up is +y, everything in meters. The storeys are STOREY apart.
 //
-//                          Ravenclaw Tower <- bridge
-//        Great     Owlery      Library ...    |bridge|
+//                              Library      Ravenclaw Tower
+//        Great     Owlery       hall          |bridge|
 //        Hall   <  antechamber  main building  East Range      | Schoolroom
 //                  Gryffindor     (Hall of      Grand Staircase | Wing
 //                               Trials)
@@ -30,6 +30,12 @@ export const COURT_GATE = -16; // z of the archways in its side walls
 
 // The main building (academy.ts): the oldest part, in the middle.
 export const MAIN = { half: 30, front: -28, mid: -50, back: -76 };
+
+// The library's great hall, on its back (academyLibrary.ts). Outside
+// measurements; gallery: the floor of the one round its walls, top: where the
+// roof starts. Its stairs are in a square turret on its east side.
+export const LIBRARY = { x0: -29.5, x1: -7.3, z0: -88, wall: 0.7, gallery: 12.4, top: 17, ridge: 28.6 };
+export const LIBRARY_STAIR = { x: -4.4, z: -84, half: 3.4, wall: 0.5, wide: 1.4, top: 19 };
 
 // The room between the Hall of Trials and the Great Hall, filling the gap
 // between two house towers.
