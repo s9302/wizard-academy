@@ -592,7 +592,7 @@ export class StaticBatch {
       if (cell.near ?? cell.far) this.cells.push(cell);
     }
     this.chunks.clear();
-    if (this.photos) void codMapDrawn(this.soft?.softMeshes(parent) ?? []);
+    if (this.photos) codMapDrawn(this.soft?.softMeshes(parent) ?? []);
   }
 
   private softMeshes(parent: THREE.Object3D): THREE.Mesh[] {

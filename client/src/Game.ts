@@ -47,6 +47,7 @@ import { discard, keepShaders, openScreen } from "./graphics/screen.ts";
 import { setStill, shadowsMoved } from "./graphics/shadowCache.ts";
 import { softenShadow } from "./graphics/softShadows.ts";
 import { StaticBatch } from "./graphics/staticBatch.ts";
+import { setRealistic } from "./graphics/realLook.ts";
 import { levelMaterial } from "./graphics/surface.ts";
 import { forgetLooks } from "./graphics/textures.ts";
 import { installWorldLight, worldLight } from "./graphics/worldLight.ts";
@@ -377,6 +378,7 @@ export class Game {
       });
     }
     if (BROOM_MODES.includes(room.mode)) this.minimap = new Minimap(hud);
+    setRealistic(false); // (until this room says otherwise)
     // Capture the flag: the arena's combat, plus the flags.
     if (room.mode === "ctf" && level.ctf) {
       this.ctfView = new CtfView(this.scene, hud, level.ctf.flags, {
@@ -900,6 +902,10 @@ export class Game {
         this.chase?.setGrapple(msg.grapple);
         this.chase?.setPowerups(msg.powerups);
         break;
+      case "realistic":
+        this.realisticSwitch.set(msg.on);
+        setRealistic(msg.on);
+        break;
       case "minimap":
         this.minimapSwitch.set(msg.on);
         this.minimap?.show(msg.on);
@@ -1286,11 +1292,12 @@ export class Game {
     return this.room.mode === "hub" || this.broomsOn;
   }
 
-  // The pause panel's switches for that and the minimap: settings of the room, for everyone.
+  // The pause panel's switches for that, the minimap and how the Call of Duty maps look: settings of the room, for everyone.
   private readonly broomsSwitch = roomSwitch("brooms-button", "Brooms", "B to get on one and fly", (on) => this.net.send({ t: "brooms", on }));
   private readonly minimapSwitch = roomSwitch("minimap-button", "Minimap", "Shows where everyone is", (on) => this.net.send({ t: "minimap", on }));
+  private readonly realisticSwitch = roomSwitch("realistic-button", "Realistic look", "Photo textures on the Call of Duty maps", (on) => this.net.send({ t: "realistic", on }));
   private get switches(): HTMLElement[] {
-    return [this.minimapSwitch.button, this.broomsSwitch.button];
+    return [this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
   }
   private minimap: Minimap | null = null;
 

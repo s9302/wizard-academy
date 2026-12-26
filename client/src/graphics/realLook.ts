@@ -1,8 +1,8 @@
 // The Call of Duty maps' other look: photographs of real brick, plaster, planks
 // and mud (all CC0; credits in public/textures/CREDITS.md) in place of the
-// storybook patterns. Each player picks for themselves in the Esc menu; the
-// choice is remembered in this browser and switches at once. No other map
-// changes.
+// storybook patterns. A setting of the room, for everyone in it: anyone can
+// switch it in the Esc panel (RoundRoom.setRealistic), and it changes at once.
+// No other map changes.
 //
 // The photos come as two pictures, a grid of square tiles listed in
 // realAtlas.ts: their colors, and how high each spot stands out. They're
@@ -13,19 +13,7 @@ import * as THREE from "three";
 import { quality } from "../quality.ts";
 import { REAL_ATLAS } from "./realAtlas.ts";
 
-export type CodLook = "storybook" | "realistic";
-export const COD_LOOK_NAMES: Record<CodLook, string> = { storybook: "Storybook", realistic: "Realistic" };
-const KEY = "wa.codlook";
-
-function saved(): CodLook {
-  try {
-    return localStorage.getItem(KEY) === "realistic" ? "realistic" : "storybook";
-  } catch {
-    return "storybook";
-  }
-}
-let current: CodLook = saved();
-export const codLook = (): CodLook => current;
+let realistic = false;
 
 const placeholder = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, 1);
 placeholder.needsUpdate = true;
@@ -92,28 +80,36 @@ function load(): Promise<void> {
 let wanted = false; // a Call of Duty map has been drawn this visit
 let softGround: THREE.Object3D[] = []; // what only this look shows of the map you're in
 async function show(): Promise<void> {
-  if (current === "realistic" && wanted) await load();
-  const on = current === "realistic" && wanted;
+  if (realistic && wanted) await load();
+  const on = realistic && wanted;
   realUniforms.uRealOn.value = on ? 1 : 0;
   for (const mesh of softGround) mesh.visible = on;
 }
 
-// Resolves once the new look is showing (or will, on the next such map).
-export function setCodLook(look: CodLook): Promise<void> {
-  current = look;
-  try {
-    localStorage.setItem(KEY, look);
-  } catch {
-    // not remembered, but used for this visit
-  }
-  return show();
+// Until the photos are here it's the storybook look. If they can't be
+// fetched, it tries again a few times.
+function showSoon(tries = 4): void {
+  show().catch((e) => {
+    console.warn("realistic look:", e);
+    if (tries > 1) setTimeout(() => showSoon(tries - 1), 4000);
+  });
 }
 
-// One of the maps is about to be drawn. (Until the photos are here, or if
-// they can't be fetched, it's the storybook look.)
-export function codMapDrawn(soft: THREE.Object3D[]): Promise<void> {
+export function setRealistic(on: boolean): void {
+  realistic = on;
+  showSoon();
+}
+
+// One of the maps is about to be drawn.
+export function codMapDrawn(soft: THREE.Object3D[]): void {
   wanted = true;
   softGround = soft;
   for (const mesh of soft) mesh.visible = realUniforms.uRealOn.value === 1;
-  return show().catch((e) => console.warn("realistic look:", e));
+  showSoon();
+}
+
+// Resolves once it shows (dev/level.ts).
+export function realisticShown(on: boolean): Promise<void> {
+  realistic = on;
+  return show();
 }

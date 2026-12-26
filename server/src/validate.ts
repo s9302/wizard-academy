@@ -143,6 +143,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.powerups !== undefined && typeof msg.powerups !== "boolean") return null;
       if (msg.grapple === undefined && msg.powerups === undefined) return null;
       return { t: "chaseSetting", grapple: msg.grapple as boolean | undefined, powerups: msg.powerups as boolean | undefined };
+    case "realistic":
+      return typeof msg.on === "boolean" ? { t: "realistic", on: msg.on } : null;
     case "minimap":
       return typeof msg.on === "boolean" ? { t: "minimap", on: msg.on } : null;
     case "brooms":
