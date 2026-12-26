@@ -1,6 +1,6 @@
 # Audio credits
 
-The music (`music/calm*.mp3`, `music/battle*.mp3`) was supplied by Spencer.
+The music (`music/castle*.mp3`, `music/battle*.mp3`) was supplied by Spencer.
 The sound effects below are CC0 (public domain): free to use, no attribution
 required. Credited anyway, with thanks.
 
