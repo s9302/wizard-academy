@@ -20,6 +20,7 @@ import * as THREE from "three";
 import type { Skirt } from "../motion/skirt.ts";
 import { type Quality, quality, ultra } from "../quality.ts";
 import { type Aura, aura } from "./aura.ts";
+import { FACE_NUMBERS, FACE_VERTEX, FACE_VERTEX_TOP, faceRow, faceTable } from "./faceMoves.ts";
 import { GLOWS, MIRROR, PATTERNS } from "./held.ts";
 import { type Model, model, SKIN_JOINTS } from "./models.ts";
 import { noiseTexture } from "./noiseTexture.ts";
@@ -67,6 +68,7 @@ export class Figure {
   readonly iris = new THREE.Color("#5a3a22");
   readonly marks = new THREE.Vector4(); // on the face, 0..1: rosy cheeks, freckles, a beauty mark, a scar
   readonly stubble = { value: 0 };
+  face: Float32Array = new Float32Array(FACE_NUMBERS); // how much of each shape: right, left, right... (motion/face.ts)
 
   // joints: standing straight, before they've moved.
   constructor(parts: FigurePart[], joints: FigureJoints, skirt: Skirt | null) {
@@ -120,9 +122,13 @@ export class Figure {
         uIris: { value: this.iris },
         uMarks: { value: this.marks },
         uStubble: this.stubble,
+        uFaceTable: { value: faceTable() },
+        uFace: { value: this.face },
       });
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", `#include <common>${VERTEX_TOP}`)
+        .replace("#include <common>", `#include <common>${VERTEX_TOP}${FACE_VERTEX_TOP}`)
+        .replace("#include <beginnormal_vertex>", `#include <beginnormal_vertex>${FACE_VERTEX}\nobjectNormal += faceTurn;`)
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\ntransformed += faceMove;")
         .replace("#include <project_vertex>", `#include <project_vertex>${VERTEX}`);
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", `#include <common>${FRAGMENT_TOP}`)
@@ -191,6 +197,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
   const tint = new Uint8Array(corners * 4); // its own color (the square root of it), openness
   const joint = new Uint8Array(corners * 4);
   const weight = new Uint8Array(corners * 4);
+  const face = new Uint16Array(corners * 2); // its row in the table of faces (0: none)
   const idx: number[] = [];
   let first = 0;
   let nearCount = 0;
@@ -202,6 +209,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
     const { place, on } = hang(p, m, names);
     turn.getNormalMatrix(place);
     const looks = m.parts.map((part) => partLook(part));
+    const row = m.moves ? faceRow(m) : 0;
     const slot = p.slot ? SLOTS.indexOf(p.slot) + 1 : 0;
     for (let c = 0, k = first; c < m.n; c++, k++) {
       v.fromArray(m.pos, c * 3);
@@ -212,6 +220,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
       nor[k * 4] = v.x * 127;
       nor[k * 4 + 1] = v.y * 127;
       nor[k * 4 + 2] = v.z * 127;
+      if (row) face[k * 2] = row + c;
       uv[k * 2] = m.uv[c * 2];
       uv[k * 2 + 1] = m.uv[c * 2 + 1];
       const look = looks[m.sur[c * 3 + 2]];
@@ -248,6 +257,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
   g.setAttribute("aUv", new THREE.BufferAttribute(uv, 2));
   g.setAttribute("aWhat", new THREE.BufferAttribute(what, 4));
   g.setAttribute("aTint", new THREE.BufferAttribute(tint, 4, true));
+  g.setAttribute("aFace", new THREE.BufferAttribute(face, 2));
   g.setAttribute("skinIndex", new THREE.BufferAttribute(joint, 4));
   g.setAttribute("skinWeight", new THREE.BufferAttribute(weight, 4, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(idx), 1));

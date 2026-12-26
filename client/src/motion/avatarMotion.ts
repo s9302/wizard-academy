@@ -23,6 +23,7 @@ import { MANEUVER_MS, type Maneuver } from "../../../shared/src/protocol.ts";
 import type { WeaponId } from "../../../shared/src/classes.ts";
 import { CHANNELS, type Channel, type Clip, CLIPS, type Hold, HOLDS, sample } from "./clips.ts";
 import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
+import { type Emote, Stance } from "./emotes.ts";
 import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
 import type { Leg, Skirt } from "./skirt.ts";
 
@@ -163,10 +164,15 @@ export class Motion {
   private armed = 0;
   private sitting = 0;
   private seat = 0.5; // how high the last thing they sat on was
+  private talking = 0;
   private nod = 0; // the head, down over a book or in their sleep
   private hands = { eat: 0, read: 0, work: 0 };
   private readonly blends = { crouch: new Blend(), air: new Blend(), falling: new Blend(), ladder: new Blend(), broom: new Blend(), sit: new Blend() };
   private climbed = 0; // cycles, up a ladder
+  private emote: Emote | null = null;
+  private emoteAt = 0;
+  private performing = 0; // 0..1: how much of the pose is the emote's
+  private readonly stance = new Stance();
   private readonly odd = Math.random() * 100; // so a crowd doesn't breathe in step
   // The pose as numbers (see clips.ts), and the attack playing over it.
   private readonly now: Record<Channel, number> = Object.fromEntries(CHANNELS.map((c) => [c, 0])) as Record<Channel, number>;
@@ -192,7 +198,21 @@ export class Motion {
   play(clip: Clip, now: number): void {
     this.clip = clip;
     this.clipAt = now;
+    this.perform(null, now);
     Object.assign(this.before, this.now);
+  }
+
+  // Do something to be seen (null: stop).
+  perform(e: Emote | null, now: number): void {
+    if (e) [this.emote, this.emoteAt] = [e, now];
+    else if (this.emote) this.emoteAt = Math.min(this.emoteAt, -1e12); // (over)
+  }
+
+  // Still at it? (Walking off, or being hit, ends it.)
+  emoting(now: number): Emote | null {
+    const e = this.emote;
+    if (!e || now < this.emoteAt - 100) return null;
+    return e.take?.loop || now - this.emoteAt < (e.clip?.ms ?? e.take!.ms) ? (this.emoteAt < -1e11 ? null : e) : null;
   }
 
   // How far through its attack it is, 0..1 (or null).
@@ -219,6 +239,7 @@ export class Motion {
 
   // Hit by something.
   flinch(): void {
+    this.perform(null, 0);
     this.jolt.vx += 4.4;
     this.jolt.vz += Math.random() < 0.5 ? 3 : -3;
   }
@@ -236,6 +257,8 @@ export class Motion {
   reset(): void {
     this.placed = false;
     this.clip = null;
+    this.emote = null;
+    this.performing = 0;
     this.squash = this.squashV = this.drop = this.dropV = 0;
   }
 
@@ -265,6 +288,10 @@ export class Motion {
     this.turnRate += (wrap(aim - this.lastAim) / dt - this.turnRate) * easing(10, dt);
     this.lastAim = aim;
 
+    if (this.emote && (speed > 0.7 || m.air || m.broom || m.ladder || m.crouch || m.sit || m.lie)) this.perform(null, now);
+    const emote = this.emoting(now);
+    this.performing += ((emote ? 1 : 0) - this.performing) * easing(emote ? 11 : 9, dt);
+    if (!emote && this.performing < 0.004) this.emote = null;
     const flying = !!m.broom;
     const climbing = !!m.ladder && !flying;
     const air = !!m.air && !climbing && !flying;
@@ -406,7 +433,7 @@ export class Motion {
     j.body.updateMatrix();
 
     // ---- The head looks where you look, level ----
-    this.nod += ((m.asleep && !m.lie ? 0.62 + breath * 0.03 : m.busy === "read" ? 0.42 : m.busy ? 0.22 : 0) - this.nod) * easing(m.asleep ? 2 : 5, dt);
+    this.nod += ((m.asleep && !m.lie ? 0.62 + breath * 0.03 : m.busy === "read" ? 0.42 : m.busy ? 0.22 : (emote?.nod ?? 0)) - this.nod) * easing(m.asleep ? 2 : 5, dt);
     const eyes = pitch * (1 - this.ladder * 0.3) - this.nod * (1 - Math.min(1, Math.abs(m.glance ?? 0) * 2) * (m.asleep ? 0 : 0.8));
     j.head.rotation.set(
       clamp(eyes - j.chest.rotation.x - j.body.rotation.x + breath * 0.01, -0.95, 0.95) + f.x * 1.3,
@@ -421,8 +448,29 @@ export class Motion {
       const right = direction > 0.4 ? goR / direction : 0;
       this.dashPose(j, w, forward, right, onFoot);
     }
+    const take = this.performing > 0.002 ? this.emote?.take : undefined;
+    if (take) {
+      // A recorded one: hips and feet first (the legs reach for those)...
+      if (emote) this.stance.read(take, now - this.emoteAt);
+      const { place, turns, feet } = this.stance;
+      const w = this.performing;
+      j.body.position.lerp(place, w);
+      j.body.quaternion.slerp(NONE, w);
+      [j.hips, j.chest, j.head].forEach((o, i) => o.quaternion.slerp(turns[i], w));
+      for (const [i, f] of this.feet.entries()) {
+        f.ankle.lerp(v1.copy(feet[i].at).setY(feet[i].at.y + FLOOR), w);
+        f.heading += wrap(feet[i].heading - f.heading) * w;
+        f.pitch = mix(f.pitch, feet[i].pitch, w);
+      }
+      j.body.updateMatrix();
+      j.hips.updateMatrix();
+    }
     this.legs(j);
     this.poseArms(j, extras, weapon, pitch, now);
+    // ...then the arms.
+    if (take) [j.armL, j.elbowL, j.handL, j.armR, j.elbowR, j.handR].forEach((o, i) => o.quaternion.slerp(this.stance.turns[3 + i], this.performing));
+    if (this.emote?.wag) j.elbowR.rotation.z = Math.sin((now - this.emoteAt) * 0.0145) * this.emote.wag * this.performing * smooth((now - this.emoteAt) / 300) * (emote ? 1 : 0.5);
+    if (this.performing > 0.5) extras.gripL.visible = extras.gripR.visible = extras.shield.visible = false;
 
     if (flying && m.maneuver && m.maneuver.kind !== "dash") {
       const progress = m.maneuver.ms / MANEUVER_MS[m.maneuver.kind];
@@ -806,21 +854,14 @@ export class Motion {
       re: this.hold.re + bend + empty * swing * 0.35 * Math.max(0, wave) + this.air * empty * 0.35,
       le: this.hold.le + bend * mix(1, 0.3, this.armed) + empty * swing * 0.35 * Math.max(0, -wave) + this.air * empty * 0.35,
     };
-    if (m.talk) {
-      // Talking with their hands.
-      const a = Math.sin(t * 2.3) * Math.sin(t * 0.7);
-      base.rx = 0.35 + a * 0.18;
-      base.re = 1.25 + Math.sin(t * 3.1) * 0.2;
-      base.ry = 0.1 + a * 0.2;
-      base.le = 0.5 + Math.sin(t * 1.9) * 0.12;
-    }
     // Sitting: hands in the lap. Eating: one of them to the mouth, every so
     // often. A book is held up in both; work is done in front of them.
     const lay = (w: number, pose: Partial<Record<Channel, number>>) => {
       if (w > 0.002) for (const ch of Object.keys(pose) as Channel[]) base[ch] = mix(base[ch] ?? 0, pose[ch]!, w);
     };
+    this.talking += ((m.talk ? 1 : 0) - this.talking) * easing(6, dt);
     for (const what of ["eat", "read", "work"] as const) this.hands[what] += ((m.busy === what && !m.talk ? 1 : 0) - this.hands[what]) * easing(5, dt);
-    if (!m.talk) lay(this.sitting, { rx: 0.42, lx: 0.42, re: 0.75, le: 0.75, ry: 0.12, ly: 0.12, rz: 0.06, lz: 0.06 });
+    lay(this.sitting, { rx: 0.42, lx: 0.42, re: 0.75, le: 0.75, ry: 0.12, ly: 0.12, rz: 0.06, lz: 0.06 });
     if (this.hands.eat > 0.002) {
       const bite = smooth(Math.sin(t * 1.15) * 2.2 - 0.9);
       const sip = smooth(Math.sin(t * 0.41 + 2) * 3 - 2.2);
@@ -828,9 +869,16 @@ export class Motion {
     }
     lay(this.hands.read, { rx: 0.62, lx: 0.62, re: 1.35, le: 1.35, ry: 0.2, ly: 0.2, rz: 0.02, lz: 0.02 });
     if (this.hands.work > 0.002) lay(this.hands.work, { rx: 0.72 + 0.14 * Math.sin(t * 2.6), re: 0.85 + 0.2 * Math.cos(t * 2.6), ry: 0.12 + 0.2 * Math.sin(t * 1.3), lx: 0.55, le: 0.9 + 0.08 * Math.sin(t * 1.7), ly: 0.15 });
+    if (this.talking > 0.002) {
+      // Talking with their hands.
+      const a = Math.sin(t * 2.3) * Math.sin(t * 0.7);
+      lay(this.talking, { rx: 0.35 + a * 0.18, re: 1.25 + Math.sin(t * 3.1) * 0.2, ry: 0.1 + a * 0.2, le: 0.5 + Math.sin(t * 1.9) * 0.12 });
+    }
     for (const ch of CHANNELS) {
       const b = base[ch] ?? this.hold[ch];
       c[ch] = this.clip && along < 1 ? sample(this.clip, ch, along, b, this.before[ch]) : b;
+      const shown = this.emote?.clip;
+      if (shown && this.performing > 0.002) c[ch] = mix(c[ch], sample(shown, ch, clamp((now - this.emoteAt) / shown.ms, 0, 1), c[ch], c[ch]), this.performing);
     }
   }
 
@@ -842,6 +890,8 @@ export class Motion {
     j.armL.rotation.set(c.lx + rest * clamp(c.lx / 1.3, 0, 1) * this.armed, -c.ly, -c.lz);
     j.elbowR.rotation.set(Math.max(0, c.re), 0, 0);
     j.elbowL.rotation.set(Math.max(0, c.le), 0, 0);
+    j.handR.quaternion.identity();
+    j.handL.quaternion.identity();
     x.gripR.rotation.x = -Math.PI / 2 - c.rw;
     x.gripL.rotation.x = -Math.PI / 2 - c.lw;
     const busy = Math.max(this.ladder, this.broom);
@@ -947,6 +997,7 @@ export class Motion {
   }
 }
 
+const NONE = new THREE.Quaternion();
 const q1b = new THREE.Quaternion();
 const tipped = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2);
 const SHAPES: Leg[] = [0, 1].map(() => ({ hip: new THREE.Vector3(), knee: new THREE.Vector3(), ankle: new THREE.Vector3(), toes: new THREE.Vector3() }));

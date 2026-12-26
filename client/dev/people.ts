@@ -6,12 +6,14 @@ import * as THREE from "three";
 import { randomAppearance } from "../../shared/src/appearance.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { DEFAULT_LOOK, type Look } from "../../shared/src/unlocks.ts";
-import { animateAvatar, type AvatarStatus, chillAvatar, createAvatar, dieAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, setAvatarBroom, setAvatarStatus, setAvatarWeapon, swingAvatar } from "../src/Avatar.ts";
+import { animateAvatar, type AvatarStatus, chillAvatar, createAvatar, dieAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, sayAvatar, setAvatarBroom, setAvatarStatus, setAvatarWeapon, swingAvatar } from "../src/Avatar.ts";
 import { magicTime } from "../src/graphics/magic.ts";
 import { loadModels } from "../src/graphics/models.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
+import type { EmoteId } from "../../shared/src/emotes.ts";
+import type { Feeling } from "../src/motion/face.ts";
 import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
@@ -32,6 +34,9 @@ type One = {
   pitch?: number; // looking up (radians)
   ladder?: boolean;
   glance?: number;
+  feel?: [Feeling, number]; // this, for so long already (ms)
+  emote?: [EmoteId, number]; // so far into it (ms)
+  say?: [string, number]; // this far into saying it (ms)
 };
 export type Sheet = {
   who: One[];
@@ -127,6 +132,18 @@ async function people(o: Sheet): Promise<string> {
     if (one.ms !== undefined) {
       swingAvatar(body);
       go(one.ms);
+    }
+    if (one.feel) {
+      feelAvatar(body, one.feel[0], 9999);
+      go(one.feel[1]);
+    }
+    if (one.emote) {
+      emoteAvatar(body, one.emote[0], clock);
+      go(one.emote[1]);
+    }
+    if (one.say) {
+      sayAvatar(body, one.say[0], clock);
+      go(one.say[1]);
     }
     if (one.under === "flash") flashAvatar(body);
     if (one.under === "chill") chillAvatar(body, 1000);

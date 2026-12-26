@@ -502,6 +502,7 @@ class Piece:
         self.laid = None  # the only patterns whose uv the game needs (None: all)
         self.round = {}  # material -> f(point): the way it should seem to face (leaves)
         self.face = None  # f(points, normals, chain) -> normals: the same for all corners at once (clay.py)
+        self.moves = None  # f(points, materials) -> places, how far each of its shapes moves each corner (a face: people.py)
 
     def add(self, bm, mat, *places):
         """Adds a shape; places: one or more matrices (default: as it is)."""

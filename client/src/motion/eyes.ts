@@ -10,7 +10,7 @@ export class Eyes {
   private readonly lidR: THREE.Object3D;
   private readonly lidL: THREE.Object3D;
   private readonly gaze: THREE.Vector2; // where the shader draws the irises
-  private readonly rest: [number, number]; // how far each lid is down in this expression (1: shut)
+  private readonly rest: readonly [number, number]; // how far each lid is down in the expression they have just now (1: shut)
   private readonly shut: number; // how far one turns to shut (radians)
   private blinkAt = 0;
   private lookAt = 0;
@@ -18,7 +18,7 @@ export class Eyes {
   private last = 0;
   private closed = 0;
 
-  constructor(lidR: THREE.Object3D, lidL: THREE.Object3D, gaze: THREE.Vector2, rest: [number, number], shut: number) {
+  constructor(lidR: THREE.Object3D, lidL: THREE.Object3D, gaze: THREE.Vector2, rest: readonly [number, number], shut: number) {
     this.lidR = lidR;
     this.lidL = lidL;
     this.gaze = gaze;

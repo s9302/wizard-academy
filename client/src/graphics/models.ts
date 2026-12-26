@@ -31,6 +31,7 @@ export type Model = {
   sur: Uint8Array; // openness x 255, tone x 127.5, part
   idx: Uint16Array;
   skin: Uint8Array | null; // for what bends: four joints (SKIN_JOINTS), and how much each counts x 255
+  moves: { by: Int8Array; far: number; names: string[] } | null; // a face: how each shape moves each corner, and turns it (faceMoves.ts)
   parts: ModelPart[];
   far: Model | null; // a simpler version for the distance (null: too small to see from there)
   lo: number[];
@@ -55,7 +56,7 @@ export const GLASS: Record<string, number> = { glass: 1, stained: 2, rose: 3, cl
 // after the last are the points of its skirt.
 export const SKIN_JOINTS: string[] = [];
 
-type Header = { joints?: string[]; models: Record<string, { n: number; t: number; lo: number[]; hi: number[]; uv: number; mats: string[]; lamps?: number[][]; pos: number; nor: number; tex: number; sur: number; idx: number; skin?: number } & Record<string, unknown>> };
+type Header = { joints?: string[]; models: Record<string, { n: number; t: number; lo: number[]; hi: number[]; uv: number; mats: string[]; lamps?: number[][]; pos: number; nor: number; tex: number; sur: number; idx: number; skin?: number; moves?: number; shapes?: string[]; far?: number } & Record<string, unknown>> };
 
 const models = new Map<string, Model>();
 
@@ -95,6 +96,11 @@ export function readPack(buffer: ArrayBuffer): Model[] {
     steps(data, m.sur, m.n, 3, 1, sur);
     let skin: Uint8Array | null = null;
     if (m.skin !== undefined) steps(data, m.skin, m.n, 8, 1, (skin = new Uint8Array(m.n * 8)));
+    let moves: Model["moves"] = null;
+    if (m.moves !== undefined) {
+      moves = { by: new Int8Array(m.n * m.shapes!.length * 6), far: m.far!, names: m.shapes! };
+      steps(data, m.moves, m.n, m.shapes!.length * 6, 1, moves.by);
+    }
     // Triangles: how far back each corner was first used (0: a new one).
     const idx = new Uint16Array(m.t * 3);
     for (let i = 0, next = 0; i < idx.length; i++) {
@@ -111,6 +117,7 @@ export function readPack(buffer: ArrayBuffer): Model[] {
       sur,
       idx,
       skin,
+      moves,
       parts: m.mats.map((mat) => {
         const [main, ...flags] = mat.split("+");
         const [color, pattern = "plain"] = main.split(":");

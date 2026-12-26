@@ -1,5 +1,5 @@
-# Heads: one face with eight expressions, and the measurements that hair, hats
-# and glasses are fitted to.
+# Heads: one face, the ways it can move (SHAPES) and the expressions made of
+# them (FACES), and the measurements that hair, hats and glasses are fitted to.
 #
 # The face starts from "GEO-head_stylized" in Blender Studio's Human Base
 # Meshes (public domain, CC0), kept in data/head.json: in meters, y up, looking
@@ -54,19 +54,53 @@ def _near(p, c, r):
 
 
 # An expression: how far the corners of the mouth go (out, up), each side; how
-# far it opens; how much the cheeks rise, each side; and the lids, each side
-# (0 open, 1 closed); brows: raised, tilted down toward the nose.
+# far the jaw drops (open), or only the lips part; how much the cheeks rise,
+# each side; and the lids, each side (0 open, 1 closed); brows: raised, tilted
+# down toward the nose.
 FACES = {
     "smile": dict(corners=((0.005, 0.0065), (0.005, 0.0065)), open=0.0, cheeks=(0.8, 0.8), lids=(0.06, 0.06), brows=((0.001, 0.0), (0.001, 0.0))),
     "grin": dict(corners=((0.010, 0.0095), (0.010, 0.0095)), open=0.0125, cheeks=(1.3, 1.3), lids=(0.14, 0.14), brows=((0.003, 0.0), (0.003, 0.0))),
     "calm": dict(corners=((0.0, 0.0015), (0.0, 0.0015)), open=0.0, cheeks=(0.0, 0.0), lids=(0.12, 0.12), brows=((0.0, 0.0), (0.0, 0.0))),
     "surprised": dict(corners=((-0.0075, 0.0), (-0.0075, 0.0)), open=0.021, cheeks=(0.0, 0.0), lids=(-0.06, -0.06), brows=((0.0095, -0.05), (0.0095, -0.05))),
     "wink": dict(corners=((0.007, 0.0095), (0.005, 0.006)), open=0.0, cheeks=(1.7, 0.7), lids=(1.0, 0.04), brows=((-0.003, 0.06), (0.003, 0.0))),
-    "fierce": dict(corners=((0.006, -0.0045), (0.006, -0.0045)), open=0.0085, cheeks=(0.5, 0.5), lids=(0.3, 0.3), brows=((-0.0062, 0.36), (-0.0062, 0.36))),
+    "fierce": dict(corners=((0.006, -0.0045), (0.006, -0.0045)), open=0.0, part=0.0095, cheeks=(0.5, 0.5), lids=(0.3, 0.3), brows=((-0.0062, 0.36), (-0.0062, 0.36))),
     "smirk": dict(corners=((0.009, 0.010), (0.0, -0.0005)), open=0.0, cheeks=(1.2, 0.0), lids=(0.24, 0.16), brows=((0.006, -0.04), (-0.002, 0.10))),
     "sleepy": dict(corners=((0.0, 0.0), (0.0, 0.0)), open=0.0, cheeks=(0.0, 0.0), lids=(0.56, 0.56), brows=((-0.001, -0.10), (-0.001, -0.10))),
 }
 # (The first of each pair is the person's own right, +x.)
+
+# What a face can do, each one as far as it goes at 1. The game mixes any
+# amounts of these, a different one on each side if it likes.
+SHAPES = {
+    "out": dict(corners=((0.01, 0.0), (0.01, 0.0))),
+    "up": dict(corners=((0.0, 0.01), (0.0, 0.01))),
+    "open": dict(open=0.02),
+    "part": dict(part=0.01),  # the lips only: teeth
+    "cheek": dict(cheeks=(1.0, 1.0)),
+    "brow": dict(brows=((0.01, 0.0), (0.01, 0.0))),
+    "tilt": dict(brows=((0.0, 0.36), (0.0, 0.36))),
+    "pucker": dict(pucker=1.0),  # oo
+    "press": dict(press=1.0),  # m, b, p: lips rolled in
+    "tuck": dict(tuck=1.0),  # f, v: the lower lip under the teeth
+}
+STILL = dict(corners=((0.0, 0.0), (0.0, 0.0)), open=0.0, part=0.0, cheeks=(0.0, 0.0), brows=((0.0, 0.0), (0.0, 0.0)), pucker=0.0, press=0.0, tuck=0.0)
+# The head is stored with its mouth a little open. (Shut, the lips touch, and
+# making it of fewer triangles would sew them together.)
+BIND = dict(STILL, open=0.012)
+
+
+def amounts(how):
+    """An expression as how much of each shape it has: right, left, right..."""
+    how = dict(STILL, **how)
+    out = []
+    for name in SHAPES:
+        for s in (0, 1):
+            out.append({
+                "out": how["corners"][s][0] / 0.01, "up": how["corners"][s][1] / 0.01, "open": how["open"] / 0.02, "part": how["part"] / 0.01,
+                "cheek": how["cheeks"][s], "brow": how["brows"][s][0] / 0.01, "tilt": how["brows"][s][1] / 0.36,
+                "pucker": how["pucker"], "press": how["press"], "tuck": how["tuck"],
+            }[name])
+    return [round(v, 3) for v in out]
 
 
 def _moved(p, grown, lip, how):
@@ -76,21 +110,35 @@ def _moved(p, grown, lip, how):
     for (away, up), cheek, s in zip(how["corners"], how["cheeks"], (1, -1)):
         c = Vector((s * CORNER.x, CORNER.y, CORNER.z))
         w = _near(p, c, 0.021)
-        q += Vector((s * away, up, 0.35 * max(0, away))) * w
+        q += Vector((s * away, up, 0.35 * away)) * w
         # Between the corner and the middle the lip curves along.
         c = Vector((s * 0.018, CORNER.y, -0.156))
         q += Vector((0, up * 0.35, 0)) * _near(p, c, 0.017) * (1 - w)
         c = Vector((s * 0.058, 0.117, -0.128))
         q += Vector((s * 0.0015, 0.0045, -0.0035)) * cheek * _near(p, c, 0.026)
+    which, far = lip
+    side = max(0.0, 1 - (p.x / (CORNER.x * 1.02)) ** 2) ** 0.6
     if how["open"]:
         # The lower lip drops, and the jaw with it; the upper one rises a little.
-        which, far = lip
-        side = max(0.0, 1 - (p.x / (CORNER.x * 1.02)) ** 2) ** 0.6
         if which < 0:
             jaw = 0.62 * smooth((0.088 - p.y) / 0.03) * smooth((-0.04 - p.z) / 0.06) * smooth((p.y + 0.02) / 0.03) * max(0.0, 1 - (p.x / 0.115) ** 2)
             q.y -= how["open"] * max(-which * side * (1 - smooth((far - 0.012) / 0.03)), jaw * smooth(far / 0.02))
         else:
             q.y += how["open"] * 0.3 * which * side * (1 - smooth(far / 0.026))
+    if how["part"]:
+        q.y += how["part"] * (0.42 if which > 0 else 0.62) * which * side * (1 - smooth(far / 0.026))
+    if how["pucker"]:
+        # The corners come in, and the lips push forward.
+        for s in (1, -1):
+            q.x -= s * 0.0115 * how["pucker"] * _near(p, Vector((s * CORNER.x, CORNER.y, CORNER.z)), 0.022)
+        ring = math.exp(-((p.x / 0.027) ** 2) - ((p.y - CORNER.y) / 0.017) ** 2) * smooth((-0.115 - p.z) / 0.02)
+        q.z -= 0.0075 * how["pucker"] * ring
+    if how["press"]:
+        k = how["press"] * side * (1 - smooth(far / 0.013)) * smooth((-0.12 - p.z) / 0.02)
+        q += Vector((0, -0.0022 * which, 0.0042)) * k
+    if how["tuck"] and which < 0:
+        k = how["tuck"] * side * (1 - smooth(far / 0.018)) * smooth((-0.12 - p.z) / 0.02)
+        q += Vector((0, 0.0045, 0.0060)) * k
     return q
 
 
@@ -157,15 +205,9 @@ def _load():
     return _data
 
 
-def head(face):
-    """The head and neck as (skin, inside of the mouth), and what's under the
-    skin left out. uv: where a corner is on the neutral face, seen from the
-    front, in meters (the game paints freckles and lips there)."""
-    how = FACES[face]
-    pts, polys, inside, lips = _load()
-    grown = [_grown(p) for p in pts]
-    done = [out(_moved(p, g, lip, how)) for p, g, lip in zip(pts, grown, lips)]
-    flat = [out(g) for g in grown]
+def _faces():
+    """The file's faces that show: (skin, inside of the mouth)."""
+    pts, polys, inside, _ = _load()
     skin, mouth = [], []
     for f in polys:
         mid = sum((pts[i] for i in f), Vector()) / len(f)
@@ -175,8 +217,24 @@ def head(face):
             skin.append(f)
         elif mid.z < -0.118 and mid.y > 0.045:
             mouth.append(f)  # (further in, nobody can see)
+    return skin, mouth
+
+
+def _posed(how):
+    """Where every corner of the file goes in an expression."""
+    pts, _, _, lips = _load()
+    how = dict(STILL, **how)
+    return [out(_moved(p, _grown(p), lip, how)) for p, lip in zip(pts, lips)]
+
+
+def head(how):
+    """The head and neck as (skin, inside of the mouth), and what's under the
+    skin left out. uv: where a corner is on the neutral face, seen from the
+    front, in meters (the game paints freckles and lips there)."""
+    done = _posed(how)
+    flat = [out(_grown(p)) for p in _load()[0]]
     parts = []
-    for list_ in (skin, mouth if how["open"] else []):
+    for list_ in _faces():
         used = sorted({i for f in list_ for i in f})
         at = {i: k for k, i in enumerate(used)}
         bm = new()
@@ -186,9 +244,56 @@ def head(face):
     return parts
 
 
+class Mover:
+    """How far each shape moves any spot on the face, and turns the way it
+    faces: read off the nearest spot of the file's own head."""
+
+    def __init__(self, base=BIND):
+        skin, mouth = _faces()
+        self.lists = [[list(t) for f in fs for t in ([f[0], f[k], f[k + 1]] for k in range(1, len(f) - 1))] for fs in (skin, mouth)]
+        self.base = _posed(base)
+        self.trees = [BVHTree.FromPolygons(self.base, tris, all_triangles=True) for tris in self.lists]
+        rest = self._normals(self.base)
+        self.by, self.turn = [], []
+        for how in SHAPES.values():
+            to = _posed({k: (tuple(tuple(x + y for x, y in zip(a, b)) for a, b in zip(base[k], v)) if k in ("corners", "brows") else tuple(x + y for x, y in zip(base[k], v)) if k == "cheeks" else base[k] + v) for k, v in dict(STILL, **how).items()})
+            self.by.append([b - a for a, b in zip(self.base, to)])
+            self.turn.append([b - a for a, b in zip(rest, self._normals(to))])
+
+    def _normals(self, pts):
+        out_ = [Vector() for _ in pts]
+        for tris in self.lists:
+            for a, b, c in tris:
+                n = (pts[b] - pts[a]).cross(pts[c] - pts[a])
+                for i in (a, b, c):
+                    out_[i] += n
+        return [n.normalized() if n.length_squared > 0 else n for n in out_]
+
+    def at(self, p, inner=False):
+        """[(moved, turned) for each shape] at p."""
+        k = 1 if inner else 0
+        q, _, i, _ = self.trees[k].find_nearest(p)
+        t = self.lists[k][i]
+        a, b, c = (self.base[j] for j in t)
+        w = barycentric(q, a, b, c)
+        mix = lambda list_: sum((list_[j] * x for j, x in zip(t, w)), Vector())
+        return [(mix(by), mix(turn)) for by, turn in zip(self.by, self.turn)]
+
+
+def barycentric(p, a, b, c):
+    u, v, w = b - a, c - a, p - a
+    d00, d01, d11, d20, d21 = u.dot(u), u.dot(v), v.dot(v), w.dot(u), w.dot(v)
+    d = d00 * d11 - d01 * d01
+    if abs(d) < 1e-18:
+        return 1.0, 0.0, 0.0
+    y, z = (d11 * d20 - d01 * d21) / d, (d00 * d21 - d01 * d20) / d
+    y, z = min(1, max(0, y)), min(1, max(0, z))
+    return max(0.0, 1 - y - z), y, z
+
+
 def surface(face="calm"):
     """For fitting things to the head: cast(from, toward) -> (point, normal)."""
-    skin, mouth = head(face)
+    skin, mouth = head(FACES[face] if isinstance(face, str) else face)
     mouth.free()
     tree = BVHTree.FromBMesh(skin)
     skin.free()
