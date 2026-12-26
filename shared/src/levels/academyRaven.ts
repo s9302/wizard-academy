@@ -3,13 +3,14 @@
 // the turret at its side, and come to a door with no handle and no keyhole,
 // only a bronze knocker in the shape of an eagle. It asks you a riddle.
 //
-// Inside: a round common room with windows on every side, a gallery with the
-// beds round it, and a dome painted with stars.
+// Inside: a round common room with windows on every side, a gallery round it
+// with the doors to the two dormitories, and a dome painted with stars.
 
-import type { HouseId } from "../houses.ts";
+import { HOUSES, type HouseId } from "../houses.ts";
+import { dormWing, WING, type WingPlace } from "./academyDorms.ts";
 import { L3, RAVEN } from "./academyPlan.ts";
 import type { Vec3 } from "../protocol.ts";
-import { GALLERY_WELL, ravenRooms, STAIR } from "./academyRavenRooms.ts";
+import { DORM_SIDES, GALLERY_WELL, ravenRooms, STAIR, WALLED } from "./academyRavenRooms.ts";
 import type { Box, Door, Label, PointLightDef, Prop, Station } from "./types.ts";
 
 const WALL = "#857f99";
@@ -20,6 +21,13 @@ export const SIDES = 16; // the tower's walls: this many flat ones
 export const DOOR_SIDE = 4; // to the east, into the turret (they count from the south, by way of the east)
 export const BALCONY_SIDE = 14; // south-west: what you see from the plaza
 const BLIND = [5, 8, 10, 11, 12]; // no window in the common room: books, the fireplace, the statue
+
+// The dormitories, hung on its south and west sides at the gallery's height;
+// by them the gallery has no windows.
+export const RAVEN_DORMS: WingPlace[] = [
+  { dorm: "girls", model: "ravenDorm", x: RAVEN.x, y: RAVEN.gallery, z: RAVEN.z + RAVEN.r, yaw: 0, door: 0, back: 1.9, roof: 11 },
+  { dorm: "boys", model: "ravenDorm", x: RAVEN.x - RAVEN.r, y: RAVEN.gallery, z: RAVEN.z, yaw: -Math.PI / 2, door: 0, back: 1.9, roof: 11 },
+];
 
 export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[] } {
   const stations: Station[] = [];
@@ -52,21 +60,29 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
     const mid = R.r - R.wall / 2;
     const piece = (y0: number, y1: number, extra: Partial<Box> = {}) => around(R.x, R.z, a, mid, y0, y1, wide, R.wall, WALL, extra);
     const door = i === DOOR_SIDE || i === BALCONY_SIDE;
-    if (door) {
-      const open = 1.7;
+    // Either side of an opening.
+    const jambs = (y: number, high: number, open: number) => {
       for (const s of [-1, 1]) {
         const off = (open + wide) / 4 + 0.001;
         const [x, z] = [R.x + Math.sin(a) * mid + Math.cos(a) * s * off, R.z + Math.cos(a) * mid - Math.sin(a) * s * off];
-        boxes.push({ pos: [x, F + 1.45, z], size: [(wide - open) / 2, 2.9, R.wall], color: WALL, rot: [0, a, 0] });
+        boxes.push({ pos: [x, y + high / 2, z], size: [(wide - open) / 2, high, R.wall], color: WALL, rot: [0, a, 0] });
       }
-      piece(F + 2.9, R.gallery + 1);
-    } else if (BLIND.includes(i)) piece(F, R.gallery + 1);
+    };
+    const dorm = DORM_SIDES.includes(i);
+    const sill = dorm ? R.gallery : R.gallery + 1; // (where the wall round the common room ends)
+    if (door) {
+      jambs(F, 2.9, 1.7);
+      piece(F + 2.9, sill);
+    } else if (BLIND.includes(i)) piece(F, sill);
     else {
       piece(F, F + 0.9);
       piece(F + 0.9, F + 3.9, { clear: true });
-      piece(F + 3.9, R.gallery + 1);
+      piece(F + 3.9, sill);
     }
-    piece(R.gallery + 1, R.gallery + 4.2, { clear: true });
+    if (dorm) {
+      jambs(R.gallery, WING.doorHigh, WING.door);
+      piece(R.gallery + WING.doorHigh, R.gallery + 4.2);
+    } else piece(R.gallery + 1, R.gallery + 4.2, WALLED.includes(i) ? {} : { clear: true });
     piece(R.gallery + 4.2, R.top + 1);
   }
   // Over the dome a lid, up inside the roof. Then the roof itself, and the
@@ -161,6 +177,11 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
   for (const y of [L3 + 3, L3 + 8, L3 + 14, F + 3]) lights.push({ pos: [T.x + 1.5, y, R.z + 1], color: "#ffb36a", intensity: 14, distance: 9 });
   // The winding stair's angle at a height, for what hangs along it.
   labels.push(...ravenRooms(boxes, props, (y) => from + (turn * (y - L3)) / (F - L3)).labels);
+  for (const d of RAVEN_DORMS) {
+    const r = dormWing(boxes, props, d, { house: "Ravenclaw", color: "#1f4f9e", pale: "#4a72b8", paint: "#33558f", crest: HOUSES.ravenhand.name, emblem: "eagle" });
+    labels.push(...r.labels);
+    lights.push(...r.lights);
+  }
   const house: HouseId = "ravenhand";
   stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenclaw house roll", house });
   return { stations, labels, lights, doors };

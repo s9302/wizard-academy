@@ -783,12 +783,15 @@ TOWER_W, TOWER_D = 11.0, 12.0  # a house tower, across and front to back
 FLOOR1, FLOOR2, TOWER_TOP = 15.0, 20.0, 25.5
 
 
-def house_tower(name="houseTower"):
+def house_tower(name="houseTower", more=0.0):
     """Everything on the outside of a house tower but its plain walls (the
-    level's blocks). Its door faces +z, the academy is at -x."""
+    level's blocks). Its door faces +z, the academy is at -x. more: another
+    floor on top, this high."""
+    top_y = TOWER_TOP + more
+    beds = (FLOOR2, FLOOR2 + more) if more else (FLOOR2,)
     p = Piece(name, on=None, smooth=32)
     hx, hz = TOWER_W / 2, TOWER_D / 2
-    p.block.append(box(-hx, hx, 0, TOWER_TOP, -hz, hz))
+    p.block.append(box(-hx, hx, 0, top_y, -hz, hz))
     loop = [(hx, 0, hz), (hx, 0, -hz), (-hx, 0, -hz), (-hx, 0, hz)]
 
     def ring(y, profile, mat=TRIM, shift=0.0):
@@ -806,7 +809,7 @@ def house_tower(name="houseTower"):
     apron(1.5, [(0, 0), (0, 0.36), (0.1, 0.36), (0.42, 0.0)])
     band = [(0, 0), (0.12, 0.17), (0.26, 0.17), (0.48, 0)]
     apron(7.8, band)
-    for y in (FLOOR1 - 0.6, FLOOR2 - 0.35):
+    for y in (FLOOR1 - 0.6, *[b - 0.35 for b in beds]):
         ring(y, band)
     # Broad pilasters clasping the corners, stepping in twice.
     for sx in (-1, 1):
@@ -823,12 +826,13 @@ def house_tower(name="houseTower"):
     # Windows: tall ones outside, a pair either side of the arch upstairs.
     tall = window("w", 1.5, 2.5, 2, frame=0.85)
     small = lancet(w=0.95, spring=1.75, frame=0.7)
-    for y in (3.6, 9.2, FLOOR1 + 1.0, FLOOR2 + 0.7):
+    for y in (3.6, 9.2, FLOOR1 + 1.0, *[b + 0.7 for b in beds]):
         p.put(tall, rot("Y", 90) @ move(0, y, hx))
-    for y in (9.2, FLOOR1 + 1.0, FLOOR2 + 0.7):
+    for y in (9.2, FLOOR1 + 1.0, *[b + 0.7 for b in beds]):
         p.put(tall if y < 15 else small, rot("Y", 180) @ move(0, y, hz))
     for s in (-1, 1):
-        p.put(small, move(s * 3.2, FLOOR2 + 0.9, hz), rot("Y", 90) @ move(s * 3.4, FLOOR2 + 0.9, hx), rot("Y", 180) @ move(s * 3.0, FLOOR2 + 0.9, hz))
+        for b in beds:
+            p.put(small, move(s * 3.2, b + 0.9, hz), rot("Y", 90) @ move(s * 3.4, b + 0.9, hx), rot("Y", 180) @ move(s * 3.0, b + 0.9, hz))
         p.put(slit(), move(s * 3.0, 9.6, hz), rot("Y", 90) @ move(s * 3.4, 10, hx), rot("Y", 90) @ move(s * 3.4, 4.2, hx))
     p.put(window("w", 1.9, 2.6, 2), move(0, 8.6, hz))
     # The balcony's brackets and rails.
@@ -844,14 +848,14 @@ def house_tower(name="houseTower"):
     for a, half_, q in ((0, hx, hz), (180, hx, hz), (90, hz, hx), (270, hz, hx)):
         k = 5
         w = (2 * half_ - 1.7) / k
-        p.put(b, *[rot("Y", a) @ move(((i + 0.5) / k - 0.5) * k * w, TOWER_TOP + 0.45, q) @ scale(w / 1.78, 1, 1) for i in range(k)])
+        p.put(b, *[rot("Y", a) @ move(((i + 0.5) / k - 0.5) * k * w, top_y + 0.45, q) @ scale(w / 1.78, 1, 1) for i in range(k)])
     t = bartizan(h=4.6, roof=6.0)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            p.put(t, move(sx * (hx - 0.1), FLOOR2 + 2.0, sz * (hz - 0.1)) @ rot("Y", math.degrees(math.atan2(sx, sz))))
-    p.put(spire("s", TOWER_W - 1.4, TOWER_D - 1.4, 17.0, flag="accent:plain"), move(0, TOWER_TOP + 0.75, 0))
+            p.put(t, move(sx * (hx - 0.1), FLOOR2 + more + 2.0, sz * (hz - 0.1)) @ rot("Y", math.degrees(math.atan2(sx, sz))))
+    p.put(spire("s", TOWER_W - 1.4, TOWER_D - 1.4, 17.0, flag="accent:plain"), move(0, top_y + 0.75, 0))
     # The rooms (and the solid stone under them): the walls are .5 thick.
-    p.hollow((-hx + 0.5, -1, -hz + 0.5), (hx - 0.5, TOWER_TOP, hz - 0.5))
+    p.hollow((-hx + 0.5, -1, -hz + 0.5), (hx - 0.5, top_y, hz - 0.5))
     # The arch from the balcony into the common room.
     dw, dh = 3.4, 3.8
     spring = 1.75

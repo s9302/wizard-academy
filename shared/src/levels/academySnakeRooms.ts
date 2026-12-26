@@ -1,10 +1,11 @@
 // What's in the dungeons: the long stair, the cells, the hall with the stone
-// serpent, Slytherin's common room and dormitory under the lake.
+// serpent, Slytherin's common room and dormitories under the lake.
 // (Walls, floors and doors: academySnake.ts.)
 
 import { HOUSES } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
-import { CELL_BACK, CELLS, COMMON, DEEP, DEEP_STAIR, DOOR_Z, DORM, DORM_DOOR, NORTH_WINDOWS, PASSAGE, PORT, PORTHOLES, TOPS, VIGIL_HALL, VIGIL_RING, WEST_WINDOWS, WINDOW } from "./academySnake.ts";
+import { DORM_NAME } from "./academyDorms.ts";
+import { CELL_BACK, CELLS, COMMON, DEEP, DEEP_STAIR, DOOR_Z, DORM_DOOR, DORM_HALL, DORMS, NORTH_WINDOWS, PASSAGE, PORT, PORTHOLES, SNAKE_BEDS, TOPS, VIGIL_HALL, VIGIL_RING, WEST_WINDOWS, WINDOW } from "./academySnake.ts";
 import { CELLAR } from "./academyPlan.ts";
 import { Furnisher } from "./furnish.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
@@ -215,37 +216,66 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     labels.push({ pos: [-86.8, F + 4.6, -88.1 + 3.3], title: "Slytherin", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
   }
 
-  // ---- The dormitory: beds along both walls, portholes to fall asleep by ----
+  // ---- The passage to the dormitories ----
+  const paint = "#5f8a72";
+  const sleepTop = TOPS.dorm;
+  const DOOR_HIGH = 2.7;
   {
-    const [x0, x1, z0, z1] = DORM;
-    const top = TOPS.dorm;
-    const paint = "#5f8a72";
-    kit.wall(x1, z1, x0, z1, F, top, paint, 1.15);
-    kit.wall(x0, z0, x1, z0, F, top, paint, 1.15, [[DORM_DOOR[0] - x0 - 0.1, DORM_DOOR[1] - x0 + 0.1, 2.9]]);
-    kit.wall(x1, z0, x1, z1, F, top, paint, 1.15);
+    const [x0, x1, z0, z1] = DORM_HALL;
+    const mid = (x0 + x1) / 2;
+    kit.wall(x0, z0, x1, z0, F, sleepTop, paint, 1.15, [[DORM_DOOR[0] - x0 - 0.1, DORM_DOOR[1] - x0 + 0.1, 2.9]]);
+    kit.wall(x1, z0, x1, z1, F, sleepTop, paint, 1.15);
+    kit.wall(x1, z1, x0, z1, F, sleepTop, paint, 1.15);
+    kit.wall(x0, z1, x0, z0, F, sleepTop, paint, 1.15, [...DORMS].reverse().map((d): [number, number, number] => [z1 - d.door[1] - 0.06, z1 - d.door[0] + 0.06, DOOR_HIGH + 0.06]));
+    kit.planks(x0, x1, z0, z1, F, "#4a3322");
+    kit.rug(mid, F, -68.2, 1.5, 15, DARK);
+    for (const { dorm, door } of DORMS) {
+      const z = (door[0] + door[1]) / 2;
+      kit.put("doorway3", x0 + 0.02, F, z, E, { stretch: [(door[1] - door[0]) / 3, DOOR_HIGH / 3.4, 0.6], color: GREEN, inside: true });
+      labels.push({ pos: [x0 + 0.9, F + 3.05, z], title: DORM_NAME[dorm], subtitle: "Slytherin", color: GREEN, near: 6, width: 1.7 });
+      torch(x1 - 0.1, F + 2.2, z, W);
+      light(mid, F + 2.4, z, WARM, 9, 8);
+    }
+    // At its end, someone who never sleeps.
+    props.push({ kind: "armor", pos: [mid, F, z1 - 0.6], yaw: N, color: GREEN });
+    kit.solid([mid, F + 1, z1 - 0.6], [0.8, 2, 0.7]);
+    props.push({ kind: "banner", pos: [x1 - 0.08, F + 3.6, -67], yaw: W, size: [1.2, 2.6], color: GREEN, name: "snake" });
+  }
+
+  // ---- The dormitories: beds along both walls, portholes to fall asleep by ----
+  for (const { dorm, at, door } of DORMS) {
+    const [x0, x1, z0, z1] = at;
+    const mid = (z0 + z1) / 2;
+    const [dark, green] = dorm === "boys" ? [DARK, GREEN] : [GREEN, DARK];
+    kit.wall(x1, z1, x0, z1, F, sleepTop, paint, 1.15);
+    kit.wall(x0, z0, x1, z0, F, sleepTop, paint, 1.15);
+    kit.wall(x1, z0, x1, z1, F, sleepTop, paint, 1.15, [[door[0] - z0 - 0.06, door[1] - z0 + 0.06, DOOR_HIGH + 0.06]]);
+    kit.put("doorway3", x1 - 0.02, F, (door[0] + door[1]) / 2, W, { stretch: [(door[1] - door[0]) / 3, DOOR_HIGH / 3.4, 0.6], color: GREEN, inside: true });
     kit.planks(x0, x1, z0, z1, F, "#5a3e28");
-    for (const x of [-92, -87.4, -82.8]) block(x - 0.13, x + 0.13, top - 0.3, top, z0, z1, "#4e3322");
-    for (const z of PORTHOLES) {
-      kit.put("porthole", x0 - 0.2, PORT.y, z, E);
-      light(x0 + 1, F + 2.2, z, "#4fc79a", 8, 8);
+    for (const x of [-93, -89.6, -86.2]) block(x - 0.13, x + 0.13, sleepTop - 0.3, sleepTop, z0, z1, "#4e3322");
+    for (const v of PORTHOLES) {
+      kit.put("porthole", x0 - 0.2, PORT.y, z0 + v, E);
+      light(x0 + 1, F + 2.2, z0 + v, "#4fc79a", 8, 8);
     }
-    for (const [i, x] of [-94.3, -91, -87.7, -84.4, -81.1].entries()) {
-      kit.bed(x, F, z1 - 1.15, Math.PI / 2, i % 2 ? GREEN : DARK);
-      kit.in("trunk", x, F, z1 - 2.65, N, { scale: 0.95, color: GREEN });
-      kit.solid([x, F + 0.24, z1 - 2.65], [1, 0.48, 0.6]);
+    for (const [i, x] of SNAKE_BEDS.entries()) {
+      for (const [s, first] of [[1, dark], [-1, green]] as const) {
+        const z = s > 0 ? z1 : z0;
+        kit.bed(x, F, z - s * 1.15, (s * Math.PI) / 2, i % 2 ? (first === dark ? green : dark) : first);
+        kit.in("trunk", x, F, z - s * 2.65, s > 0 ? N : S, { scale: 0.95, color: GREEN });
+        kit.solid([x, F + 0.24, z - s * 2.65], [1, 0.48, 0.6]);
+      }
     }
-    for (const [i, x] of [-94.3, -91, -87.7, -84.4].entries()) {
-      kit.bed(x, F, z0 + 1.15, -Math.PI / 2, i % 2 ? DARK : GREEN);
-      kit.in("trunk", x, F, z0 + 2.65, S, { scale: 0.95, color: GREEN });
-      kit.solid([x, F + 0.24, z0 + 2.65], [1, 0.48, 0.6]);
-    }
-    kit.rug(-88, F, -72.5, 9, 2.6, DARK);
-    kit.in("wardrobe", x1 - 0.36, F, -72.5, W, look);
-    kit.solid([x1 - 0.41, F + 1.3, -72.5], [0.82, 2.6, 1.86]);
-    for (const z of [-74.6, -70.4]) torch(x1 - 0.1, F + 2.2, z, W);
-    for (const x of [-92.6, -85]) lamp(x, top, -72.5, 1.1, 20);
-    for (const x of [-89.35, -82.75]) light(x, F + 1.9, z1 - 1.6, WARM, 7, 7);
-    labels.push({ pos: [-80.6, F + 3.25, z0 + 1.6], title: "Slytherin Dormitory", subtitle: "Lights out when the lake goes dark", color: GREEN, near: 9, width: 2 });
+    kit.rug(-89.6, F, mid, 9, 2.6, dark);
+    // By the door a wardrobe, and somewhere to sit.
+    kit.in("wardrobe", x1 - 0.42, F, z1 - 1.5, W, look);
+    kit.solid([x1 - 0.41, F + 1.3, z1 - 1.5], [0.82, 2.6, 1.86]);
+    kit.armchair(x1 - 0.75, F, z0 + 1, -0.6, green);
+    if (dorm === "boys") {
+      kit.in("chessTable", -89.6, F, mid, 0.3, { scale: 0.86 });
+      kit.solid([-89.6, F + 0.4, mid], [1.3, 0.8, 1.3], 0.3);
+    } else kit.in("candelabra", x1 - 0.5, F, z0 + 2.4, W);
+    for (const x of [-92.4, -86.8]) lamp(x, sleepTop, mid, 1.1, 20);
+    for (const x of [-91.4, -84.8]) light(x, F + 1.9, z1 - 1.6, WARM, 7, 7);
   }
 
   return { stations, labels, lights };

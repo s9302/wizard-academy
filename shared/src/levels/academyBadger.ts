@@ -2,7 +2,7 @@
 // the back lawn, a hall in the foot of the tower with something growing in every
 // corner, and a stair round its walls. Nobody has to prove anything here.
 //
-// The last flight comes up under the stair to the dormitory (academyHouses.ts
+// The last flight comes up under the stair to the dormitories (academyHouses.ts
 // leaves the hole in the floor). Everything's in the tower's own terms: u goes
 // across it from the academy's side (0 to 10), w from the front wall to the
 // back (0 to 11).

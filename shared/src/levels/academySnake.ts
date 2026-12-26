@@ -4,14 +4,15 @@
 // with old cells. Straight across it is the Potions Classroom
 // (academyPotions.ts). It ends at a blank wall with a stone serpent over it (see
 // vigil.ts). Behind the wall: a vaulted room under the lake, with windows that
-// look out into the water (client/src/levels/Lake.ts), a dormitory with
-// portholes. (What's behind its east wall is no part of it any more: that's
+// look out into the water (client/src/levels/Lake.ts), and a passage to two
+// dormitories with portholes. (What's behind its east wall is no part of it any more: that's
 // reached from a bathroom. See academyBaths.ts.)
 //
 // All of it lies deeper than the castle's earth is thick (academyGrounds.ts),
 // but for the stair. What's in the rooms: academySnakeRooms.ts.
 
 import type { Vec3 } from "../protocol.ts";
+import type { Dorm } from "./academyDorms.ts";
 import { CELLAR, DEEP, POTIONS, POTIONS_DOOR } from "./academyPlan.ts";
 import { potionsClassroom } from "./academyPotions.ts";
 import { snakeRooms } from "./academySnakeRooms.ts";
@@ -35,7 +36,12 @@ export const CELLS: [number, number][] = [[-63, -59.4], [-57.4, -53.8], [-51.8, 
 export const CELL_BACK = -79.2;
 export const VIGIL_HALL: Rect = [-76.4, -66.8, -90, -80.4];
 export const COMMON: Rect = [-96.4, -77.2, -98, -78.4];
-export const DORM: Rect = [-96.4, -79, -77.6, -67.4];
+// South of it a passage with a dormitory either end of it, on the lake's side.
+export const DORM_HALL: Rect = [-82.1, -79.1, -77.6, -58.6];
+export const DORMS: { dorm: Dorm; at: Rect; door: [number, number] }[] = [
+  { dorm: "boys", at: [-96.4, -82.9, -77.6, -67.4], door: [-73.4, -71.6] }, // (door: z)
+  { dorm: "girls", at: [-96.4, -82.9, -66.4, -56.2], door: [-62.2, -60.4] },
+];
 
 export const DOOR_Z = -85; // the wall that opens
 export const DORM_DOOR: [number, number] = [-81.6, -79.6]; // x
@@ -44,11 +50,12 @@ export const TOPS = { passage: F + 4, potions: F + 6.1, cell: F + 3.4, vigil: F 
 export const WINDOW = { wide: 3.8, sill: F + 0.9, top: F + 5.3 };
 export const WEST_WINDOWS = [-94.7, -88.2, -81.7]; // z
 export const NORTH_WINDOWS = [-93.2, -86.8, -80.4]; // x
-export const PORTHOLES = [-75.1, -72.5, -69.9]; // z, in the dormitory
+export const PORTHOLES = [2.5, 5.1, 7.7]; // in the dormitories: how far from their north end
+export const SNAKE_BEDS = [-94.9, -91.7, -88.5, -85.3]; // x, along both walls of each
 export const PORT = { half: 0.85, y: F + 2.1 };
 
 // The lake outside, as far as anyone can see it.
-export const LAKE: Lake = { x0: -105.2, x1: -77.2, z0: -112.4, z1: -66, y0: F - 2.2, y1: -8.45, room: [COMMON[0] - 0.5, COMMON[1], COMMON[2] - 0.5, DORM[3]], floor: [COMMON, F + 0.03] };
+export const LAKE: Lake = { x0: -105.2, x1: -77.2, z0: -112.4, z1: -54.8, y0: F - 2.2, y1: -8.45, room: [COMMON[0] - 0.5, COMMON[1], COMMON[2] - 0.5, DORMS[1].at[3]], floor: [COMMON, F + 0.03] };
 
 export const VIGIL_RING = -73.7; // x: where to stand and wait
 
@@ -136,12 +143,19 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
   for (const z of WEST_WINDOWS) m.box(cx0 - 0.4, cx0 - 0.1, WINDOW.sill, WINDOW.top, z - pane, z + pane, WALL, clear);
   for (const x of NORTH_WINDOWS) m.box(x - pane, x + pane, WINDOW.sill, WINDOW.top, cz0 - 0.4, cz0 - 0.1, WALL, clear);
 
-  // ---- The dormitory ----
-  room(DORM, TOPS.dorm, {
-    w: PORTHOLES.map((z): Hole => [z - PORT.half, z + PORT.half, 2 * PORT.half, PORT.y - PORT.half - F]),
+  // ---- The passage to the dormitories, and those ----
+  room(DORM_HALL, TOPS.dorm, {
     n: [[DORM_DOOR[0], DORM_DOOR[1], 2.8]],
-  }, WALL, FLOOR, 0.5);
-  for (const z of PORTHOLES) m.box(cx0 - 0.4, cx0 - 0.1, PORT.y - PORT.half, PORT.y + PORT.half, z - PORT.half, z + PORT.half, WALL, clear);
+    w: DORMS.map((d): Hole => [d.door[0], d.door[1], 2.7]),
+  });
+  for (const { at, door } of DORMS) {
+    const ports = PORTHOLES.map((v) => at[2] + v);
+    room(at, TOPS.dorm, {
+      w: ports.map((z): Hole => [z - PORT.half, z + PORT.half, 2 * PORT.half, PORT.y - PORT.half - F]),
+      e: [[door[0], door[1], 2.7]],
+    }, WALL, FLOOR, 0.5);
+    for (const z of ports) m.box(cx0 - 0.4, cx0 - 0.1, PORT.y - PORT.half, PORT.y + PORT.half, z - PORT.half, z + PORT.half, WALL, clear);
+  }
 
   // ---- Its doors ----
   const doors: Door[] = [

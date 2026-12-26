@@ -756,9 +756,13 @@ def raven_top(name="ravenTop"):
     great blue roof, the highest thing for miles."""
     p = Piece(name, on=None, smooth=30)
     p.block.append(prismatic([(R, RF), (R, RT + 1)], SIDES))
-    for y in (RG - 0.1, RG + 4.35):
-        p.add(prismatic([(R - 0.02, y - 0.2), (R + 0.22, y), (R + 0.22, y + 0.18), (R - 0.02, y + 0.45)], SIDES, cap=False), TRIM)
+    p.add(prismatic([(R - 0.02, RG + 4.15), (R + 0.22, RG + 4.35), (R + 0.22, RG + 4.53), (R - 0.02, RG + 4.8)], SIDES, cap=False), TRIM)
     k = 1 / math.cos(math.pi / SIDES)
+    # (The band at the gallery's floor stops for the doors to the dormitories, models/dorms.py.)
+    half = math.tan(math.pi / SIDES)
+    for i in range(SIDES):
+        if i not in (0, 12):
+            p.add(fix_normals(loft([[(s * r * half, y, r) for r, y in ((R - 0.02, RG - 0.3), (R + 0.22, RG - 0.1), (R + 0.22, RG + 0.08), (R - 0.02, RG + 0.35))] for s in (-1, 1)])), TRIM, rot("Y", 360 * i / SIDES))
     for i in range(SIDES):
         m = rot("Y", 360 * (i + 0.5) / SIDES)
         p.add(rib(0.3, RF, RT + 0.3, R * k - 0.25, R * k + 0.16), WALL, m)

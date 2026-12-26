@@ -12,6 +12,7 @@
 
 import { HOUSES, type HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
+import { dormWing, WING, type WingPlace } from "./academyDorms.ts";
 import type { Courage } from "./courage.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -27,7 +28,7 @@ export const LION = {
   ledge: 31, // where the test starts
   far: 31.5, // where it ends: the plank
   floor: 40, // the common room
-  gallery: 45, // the beds
+  gallery: 45, // the way to the beds
   top: 50.4,
 };
 
@@ -40,6 +41,14 @@ const PATH = "#9c9384";
 const RED = HOUSES.liondor.color;
 const PAINT = "#a8503f";
 const GOLD = "#c9973a";
+
+// The two dormitories, hung on its sides at the gallery's height. (The stair
+// takes up half of the west side, so that one's door is off its middle.)
+export const LION_DORMS: WingPlace[] = [
+  { dorm: "boys", model: "lionDorm", x: LION.x - LION.half, y: LION.gallery, z: LION.z - 0.6, yaw: -Math.PI / 2, door: -2, back: 0, roof: 9.5 },
+  { dorm: "girls", model: "lionDorm", x: LION.x + LION.half, y: LION.gallery, z: LION.z, yaw: Math.PI / 2, door: 0, back: 0, roof: 9.5 },
+];
+const DOORS = { w: LION_DORMS[0].z - LION.z - 2, e: 0 }; // (w)
 
 // The bridge of fire, along the east wall; where the plank starts and which
 // way it points.
@@ -98,18 +107,15 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   const pane = 1.81; // half as wide as one
   const views: [side: "n" | "e" | "w", at: number, y: number, high: number][] = [
     ["e", 0, F + 0.9, 3],
-    ["e", -3.3, G + 1, 3.2],
-    ["e", 3.3, G + 1, 3.2],
-    ["w", -3.3, G + 1, 3.2],
-    ["w", 3.3, G + 1, 3.2],
     ["n", -3.3, G + 1, 3.2],
     ["n", 3.3, G + 1, 3.2],
   ];
   const holes = (side: string, middle: number): Rect[] => views.filter((v) => v[0] === side).map(([, at, y, high]) => [middle + at - pane, middle + at + pane, y, y + high]);
+  const doorway = (w: number): Rect => [Z(w - WING.door / 2), Z(w + WING.door / 2), G, G + WING.doorHigh];
   m.wallX(Z(I), front, X(-L.half), X(L.half), L.pit, T, WALL, [[X(-1.9), X(1.9), F, F + 3.4]]);
   m.wallX(Z(-L.half), Z(-I), X(-L.half), X(L.half), L.pit, T, WALL, holes("n", L.x));
-  m.wallZ(X(-L.half), X(-I), Z(-I), Z(I), L.pit, T, WALL, holes("w", L.z));
-  m.wallZ(X(I), X(L.half), Z(-I), Z(I), L.pit, T, WALL, holes("e", L.z));
+  m.wallZ(X(-L.half), X(-I), Z(-I), Z(I), L.pit, T, WALL, [doorway(DOORS.w)]);
+  m.wallZ(X(I), X(L.half), Z(-I), Z(I), L.pit, T, WALL, [...holes("e", L.z), doorway(DOORS.e)]);
   for (const [side, at, y, high] of views) {
     const mid = I + L.wall / 2;
     const [u, w, yaw] = side === "n" ? [at, -mid, Math.PI] : side === "e" ? [mid, at, Math.PI / 2] : [-mid, at, -Math.PI / 2];
@@ -202,9 +208,11 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.row("wainscot", 2, X(I), Z(-pane), X(I), Z(pane), F, [0.9 / 1.3, 1], { inside: true });
   const sides: [number, number, number, number][] = [[-I, -I, I, -I], [I, -I, I, I], [-I, I, -I, -I]];
   for (const [u0, w0, u1, w1] of sides) {
-    const gaps: [number, number, number][] = [3.3, 2 * I - 3.3].map((t) => [t - pane, t + pane, 4.2]);
+    // (Windows to the north; to the sides, a door.)
+    const door = u0 === u1 ? (u0 > 0 ? DOORS.e + I : I - DOORS.w) : null;
+    const gaps: [number, number, number][] = door === null ? [3.3, 2 * I - 3.3].map((t) => [t - pane, t + pane, 4.2]) : [[door - WING.door / 2 - 0.1, door + WING.door / 2 + 0.1, WING.doorHigh + 0.1]];
     kit.wall(X(u0), Z(w0), X(u1), Z(w1), G, T - 0.4, PAINT, 1, gaps);
-    for (const [a, b] of gaps) {
+    for (const [a, b] of door === null ? gaps : []) {
       const at = (t: number): [number, number] => [X(u0 + ((u1 - u0) * t) / (2 * I)), Z(w0 + ((w1 - w0) * t) / (2 * I))];
       const [p, q] = [at(a), at(b)];
       kit.row("wainscot", 2, p[0], p[1], q[0], q[1], G, [1 / 1.3, 1], { inside: true });
@@ -241,7 +249,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   props.push({ kind: "chandelier", pos: [L.x, T - 0.4, L.z], size: [1.7, 2.4], light: false, inside: true });
   for (const [u, w, yaw] of [[-I + 0.08, -4.2, Math.PI / 2], [I - 0.08, -3.6, -Math.PI / 2], [I - 0.08, 3.6, -Math.PI / 2]]) props.push({ kind: "sconce", pos: [X(u), F + 2.6, Z(w)], yaw, light: false });
 
-  // ---- Up to the beds ----
+  // ---- The gallery, and the doors to the dormitories ----
   const inner = 3; // the gallery goes round three sides of the room, as far in as this
   const stair = { u: -5.3, w0: 4.9, w1: -0.8 };
   m.slab(G - 0.4, G, X(-I), X(I), Z(-I), Z(-inner), STONE);
@@ -264,15 +272,24 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     boxes.push({ pos: [X(stair.u + 0.02), (F + G) / 2 + 0.55, Z((stair.w0 + stair.w1) / 2)], size: [0.2, 0.9, Math.hypot(run, G - F)], color: WALL, rot: [slope, 0, 0], ...hidden });
     kit.put("stairRail", X(stair.u + 0.02), F, Z(stair.w0), Math.PI / 2, { stretch: [(run - 0.3) / 10.21, (G - F) / 7.6, 0.8], inside: true });
   }
-  for (const [u, w, yaw] of [[-4.5, -5.45, -Math.PI / 2], [-1.6, -5.45, -Math.PI / 2], [1.3, -5.45, -Math.PI / 2], [5.45, -1.6, Math.PI], [5.45, 1.3, Math.PI], [5.45, 4.2, Math.PI]]) kit.bed(X(u), G, Z(w), yaw, RED);
-  for (const [u, w, yaw] of [[-3.05, -6.2, 0], [-0.15, -6.2, 0], [6.2, -0.15, -Math.PI / 2], [6.2, 2.75, -Math.PI / 2]]) {
+  const lights: PointLightDef[] = [];
+  for (const d of LION_DORMS) {
+    const r = dormWing(boxes, props, d, { house: "Gryffindor", color: RED, pale: "#7a3a22", paint: PAINT, crest: HOUSES.liondor.name, emblem: "lion" });
+    labels.push(...r.labels);
+    lights.push(...r.lights);
+    const [u, w, yaw] = d.dorm === "boys" ? [-I + 0.02, DOORS.w, Math.PI / 2] : [I - 0.02, DOORS.e, -Math.PI / 2];
+    kit.put("doorway3", X(u), G, Z(w), yaw, { stretch: [WING.door / 3, WING.doorHigh / 3.4, 0.6], color: RED, inside: true });
+  }
+  // Where the beds used to be: somewhere to read, over everybody's heads.
+  kit.books(X(0), Z(-I + 0.3), 2.8, 0, G, 3.4, 0.5, { inside: true });
+  for (const [u, w, yaw] of [[-4.6, -5.6, 0.5], [4.6, -5.6, -0.5], [5.5, 4.9, -2.2]]) kit.armchair(X(u), G, Z(w), yaw, u > 5 ? "#7a3a22" : RED);
+  for (const [u, w, yaw] of [[-2.9, -6.15, 0], [2.9, -6.15, 0], [6.15, 2.6, -Math.PI / 2]]) {
     kit.in("trunk", X(u), G, Z(w), yaw, look);
     kit.solid([X(u), G + 0.25, Z(w)], yaw ? [0.65, 0.5, 1] : [1, 0.5, 0.65]);
     props.push({ kind: "candle", pos: [X(u), G + 0.51, Z(w)], scale: 1 });
   }
-  kit.potted(X(-I + 0.5), G, Z(-3.3), 0.7);
-  kit.rug(X(4.4), G + 0.01, Z(-4.6), 2.2, 1.7, RED);
-  labels.push({ pos: [X(0), G + 3.1, Z(-4.2)], title: "Gryffindor Dormitory", color: RED, near: 9 });
+  kit.potted(X(I - 0.5), G, Z(-3), 0.7);
+  kit.rug(X(0), G + 0.01, Z(-4.5), 4.4, 1.8, RED);
   for (let w = -4.4; w < I; w += 2.2) box(-I, I, T - 0.75, T - 0.4, w - 0.13, w + 0.13, OAK);
 
   // ---- Up and down ----
@@ -288,7 +305,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   ];
   labels.push({ pos: [X(-5.75), A + 2.3, Z(I - 0.6)], title: "The sensible way out", color: "#7f8aa6", near: 3.4, width: 1.7 });
 
-  const lights: PointLightDef[] = [
+  lights.push(
     { pos: [L.x, 22.5, L.z], color: "#ff6a1e", intensity: 70, distance: 20 },
     { pos: [X(-1.5), 27.5, Z(-1)], color: "#ff8a3a", intensity: 26, distance: 17 },
     { pos: [X(1), 35.5, Z(1)], color: "#ff9a4a", intensity: 12, distance: 14 },
@@ -296,7 +313,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     { pos: [L.x, G + 2.6, Z(0.6)], color: "#ffd09a", intensity: 32, distance: 16 },
     { pos: [L.x, F + 1.9, front + 1.4], color: "#ff7a2a", intensity: 12, distance: 9 }, // its breath
     { pos: [L.x, 1.8, Z(2.4)], color: "#ff7a2a", intensity: 12, distance: 8 },
-  ];
+  );
 
   const courage: Courage = {
     shaft: zone(-I, I, L.pit - 2, F - 0.65, -I, I),

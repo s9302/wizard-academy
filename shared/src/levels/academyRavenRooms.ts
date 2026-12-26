@@ -1,5 +1,5 @@
 // Ravenclaw Tower's outside, and what's in it: the winding stair, the common
-// room under its painted dome, the beds round the gallery. (Walls, floors and
+// room under its painted dome, the gallery round it. (Walls, floors and
 // the door that asks riddles: academyRaven.ts.)
 //
 // Everything stands in a ring, so places are given as a side of the tower
@@ -8,6 +8,7 @@
 import { HOUSES } from "../houses.ts";
 import { BRIDGE, L3, RAVEN } from "./academyPlan.ts";
 import type { Vec3 } from "../protocol.ts";
+import { WING } from "./academyDorms.ts";
 import { Furnisher } from "./furnish.ts";
 import type { Box, Label, Prop } from "./types.ts";
 
@@ -20,6 +21,8 @@ const BRONZE = "#b8863c";
 // to the south: angles, how far out its open side is, how many steps.
 export const STAIR = { from: (76 * Math.PI) / 180, to: (11.25 * Math.PI) / 180, r: 6.4, n: 17 };
 export const GALLERY_WELL = [1, 2]; // the sides where the gallery is open over it
+export const DORM_SIDES = [0, 12]; // up on the gallery, a door to a dormitory
+export const WALLED = [15, 1, 11, 13]; // ...and either side of it plain wall (you'd look out at the dormitory's)
 
 export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) => number): { labels: Label[] } {
   const kit = new Furnisher(boxes, props);
@@ -87,9 +90,17 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
       kit.row("wainscot", 2, l[0], l[1], r[0], r[1], F, [0.9 / 1.3, 1], { inside: true });
       kit.put("ravenWindow", wx, F + 0.9, wz, a, look);
     }
-    // Upstairs: windows all the way round.
-    kit.row("wainscot", 2, l[0], l[1], r[0], r[1], G, [1 / 1.3, 1], { inside: true });
-    kit.put("ravenWindow", wx, G + 1, wz, a, { ...look, stretch: [1, 3.2 / 3, 1] });
+    // Upstairs: windows, but for the dormitories' doors and beside them.
+    if (DORM_SIDES.includes(side)) {
+      const half = WING.door / 2 + 0.05;
+      kit.wall(l[0], l[1], r[0], r[1], G, G + 4.2, "#33558f", 1, [[chord / 2 - half, chord / 2 + half, WING.doorHigh + 0.1]]);
+      const [dx, dz] = spot(a, inside + 0.02);
+      kit.put("doorway3", dx, G, dz, inward(a), { stretch: [WING.door / 3, WING.doorHigh / 3.4, 0.6], color: BLUE, inside: true });
+    } else if (WALLED.includes(side)) kit.wall(l[0], l[1], r[0], r[1], G, G + 4.2, "#33558f", 1);
+    else {
+      kit.row("wainscot", 2, l[0], l[1], r[0], r[1], G, [1 / 1.3, 1], { inside: true });
+      kit.put("ravenWindow", wx, G + 1, wz, a, { ...look, stretch: [1, 3.2 / 3, 1] });
+    }
     // Silk in every corner between them (not where the stair goes up).
     const c = a + SIDE / 2;
     const [sx, sz] = spot(c, inside + 0.02);
@@ -175,11 +186,11 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
   }
   props.push({ kind: "chandelier", pos: [R.x, G + 8.8, R.z], size: [2.3, 5.4], light: false, inside: true });
 
-  // ---- The gallery: beds under the windows ----
-  for (const side of [4, 6, 8, 10, 12, 14]) {
+  // ---- The gallery: quiet corners under the windows ----
+  for (const side of [4, 6, 8, 10, 14]) {
     const a = side * SIDE;
-    const [x, z] = spot(a, inside - 0.86);
-    kit.bed(x, G, z, a, side % 4 ? BLUE : PALE);
+    const [x, z] = spot(a, inside - 0.66);
+    kit.armchair(x, G, z, inward(a), side % 4 ? BLUE : PALE);
   }
   for (const [side, what] of [[5, "trunk"], [7, "potted"], [9, "trunk"], [11, "wardrobe"], [13, "trunk"], [15, "potted"], [3, "wardrobe"]] as [number, string][]) {
     const a = side * SIDE;

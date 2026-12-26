@@ -200,8 +200,8 @@ export function cornerTower(boxes: Box[], props: Prop[], x: number, z: number): 
 
 // Everything on the outside of one: cx, cz its middle; face: +1 its arch
 // looks south, -1 north; its academy side is toward x = 0.
-export function houseTower(props: Prop[], cx: number, cz: number, face: 1 | -1, color: string): void {
+export function houseTower(props: Prop[], cx: number, cz: number, face: 1 | -1, color: string, model: string): void {
   // The model's door faces +z and the academy is at its -x side.
   const outer = Math.sign(cx);
-  props.push({ kind: "model", name: "houseTower", pos: [cx, 0, cz], yaw: face > 0 ? 0 : Math.PI, stretch: [outer * face, 1, 1], color });
+  props.push({ kind: "model", name: model, pos: [cx, 0, cz], yaw: face > 0 ? 0 : Math.PI, stretch: [outer * face, 1, 1], color });
 }

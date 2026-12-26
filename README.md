@@ -863,12 +863,17 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   wall with a stone serpent over it. It wants no password, only patience: it
   comes down to look you in the eye, and if you **stand still** for 13 seconds
   while it does its best to make you flinch (half that if you're one of its
-  own), the wall opens. Behind it: a common room and a dormitory under the
+  own), the wall opens. Behind it: a common room and two dormitories under the
   lake, with fish at the windows, and now and then something longer.
 - **Hufflepuff's tower** is open to all: up the steps to its front door, on the
   back lawn behind the East Range, and up the stair round the hall
   (`levels/academyBadger.ts`). So is **the Owlery**, in the tower Slytherins
   used to have; a pad takes you up.
+- **Every house has two dormitories**, one for the boys and one for the girls,
+  and anyone may look into either. Gryffindor's and Ravenclaw's are rooms hung
+  on the sides of their towers, off the gallery over the common room
+  (`levels/academyDorms.ts`, `models/dorms.py`). Hufflepuff's tower has a floor
+  for each, one over the other. Slytherin's are off a passage under the lake.
 - **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of

@@ -8,7 +8,8 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
-import { LION } from "../../shared/src/levels/academyLion.ts";
+import { LION, LION_DORMS } from "../../shared/src/levels/academyLion.ts";
+import { wingSpot } from "../../shared/src/levels/academyDorms.ts";
 import { type From, inRoom, RIDE } from "../../shared/src/levels/courage.ts";
 import { onPad } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
@@ -152,8 +153,14 @@ for (const [name, spot] of Object.entries({ mouth: [0, 7.6], stairs: [-6, 5.8], 
     check("its teeth keep you from walking off", feet() > FLOOR - 0.1, where());
   }
   if (name === "stairs") {
-    check("up to the beds", walk(X(-6), Z(-1.3)) && walk(X(-4.6), Z(-1.7)) && Math.abs(feet() - LION.gallery) < 0.1, where());
+    check("up to the gallery", walk(X(-6), Z(-1.3)) && walk(X(-4.6), Z(-1.7)) && Math.abs(feet() - LION.gallery) < 0.1, where());
     check("all round the gallery", [[-4.1, -4], [4.2, -4.1], [4.1, 5.9]].every(([u, w]) => walk(X(u), Z(w))) && Math.abs(feet() - LION.gallery) < 0.1, where());
+    // From there into the girls' dormitory, and round to the boys'.
+    const around: Record<string, [number, number][]> = { girls: [[4.6, 0]], boys: [[4.2, -4.1], [-4.1, -4.1], [-4.6, LION_DORMS[0].z + LION_DORMS[0].door - LION.z]] };
+    for (const d of [...LION_DORMS].reverse()) {
+      const spots = [[d.door, -1], [d.door, 1.1], [0, 1.6], [0, 6.6], [1.6, 7.4], [0, 6.4], [0, 1.6], [d.door, 1.1], [d.door, -1.8]].map(([u, v]) => wingSpot(d, u, v));
+      check(`into the ${d.dorm}' dormitory and out again`, around[d.dorm].every(([u, w]) => walk(X(u), Z(w))) && spots.every(([x, z]) => walk(x, z)) && Math.abs(feet() - LION.gallery) < 0.1, where());
+    }
   }
 }
 const down = pad((t) => Math.abs(t.pos[1] - FLOOR - 0.05) < 0.02 && Math.abs(t.pos[0] - LION.x) < 7.5 && Math.abs(t.pos[2] - LION.z) < 7.5);

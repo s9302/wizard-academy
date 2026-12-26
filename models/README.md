@@ -9,6 +9,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `architecture.py` | `castle.pack` | Facade, towers, windows, vaults, arches, stairs, the bridge |
 | `academy.py` | `academy.pack` | The castle's own pieces: the hall, the towers, their common rooms |
 | `liondor.py` | `liondor.pack` | Gryffindor's tower: the great lion's head, the gate, the statues, the test of courage |
+| `dorms.py` | `dorms.pack` | The dormitories hung on Gryffindor's and Ravenclaw's towers, Hufflepuff's tower with its extra floor |
 | `furniture.py` | `furniture.pack` | Tables, chairs, bookcases, beds, lamps, armor, cauldrons |
 | `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
