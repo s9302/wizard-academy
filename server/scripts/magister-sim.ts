@@ -6,7 +6,9 @@
 
 import { MAGISTER } from "../../shared/src/bosses.ts";
 import { inZone } from "../../shared/src/levels/types.ts";
+import { PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import { vault } from "../../shared/src/levels/vault.ts";
+import { THRONE_ROOM, VAULT_ROOMS } from "../../shared/src/levels/vaultRules.ts";
 import type { ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { Boss } from "../src/bosses/Boss.ts";
 import { NavGrid } from "../src/bots/NavGrid.ts";
@@ -89,6 +91,14 @@ for (const [phase, share] of [[1, 1], [2, 0.6], [3, 0.3]] as const) {
 const [open, hidden] = [run(240, 0.9, false), run(240, 0.9, true)];
 const lances = (r: ReturnType<typeof run>) => (r.hits.get("the Magister's ember lance") ?? 0) / (r.seen.get("shot lance") ?? 1);
 check("standing still, the lance hits; behind a pillar it doesn't", lances(open) > 0.8 && lances(hidden) < 0.2, `${lances(open).toFixed(2)} and ${lances(hidden).toFixed(2)}`);
+// With your back to any wall you're still in the fight (he'd heal and wait otherwise); in the doorway you're not.
+{
+  const [x0, x1, z0, z1] = VAULT_ROOMS[4].area;
+  const r = PLAYER_RADIUS;
+  const backs: Vec3[] = [[x0 + r, 0.9, -45], [x1 - r, 0.9, -45], [6, 0.9, z0 + r], [6, 0.9, z1 - r], [x0 + r, 0.9, z0 + r], [x1 - r, 0.9, z1 - r]];
+  check("with your back to a wall you're still in the fight", backs.every((p) => inZone(p, THRONE_ROOM)));
+  check("in the doorway you're not", !inZone([0, 0.9, z1 + 0.5], THRONE_ROOM));
+}
 void MAGISTER;
 console.log(failures ? `${failures} FAILED` : "ALL PASSED");
 process.exit(failures ? 1 : 0);

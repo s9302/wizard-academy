@@ -66,7 +66,11 @@ export const VIAL_COLORS: Record<VialColor, string> = { amber: "#ffab3a", violet
 export const VIALS = { at: [0, 1, 2, 3, 4].map((i): Vec3 => [(i - 2) * 1.25, 0.92, -20.6]), reach: 1.9 };
 
 // ---- 4: the throne ----
+// Where he keeps himself: a bit away from the walls.
 export const THRONE: Zone = { min: [-17.4, -1, -63.4], max: [17.4, 14, -27.4] };
+// Where you're in the fight: all of his room, right up to the walls. (Any
+// smaller, and with your back to a wall you've left: he heals and waits.)
+export const THRONE_ROOM: Zone = { min: [-18, -1, -64], max: [18, 14, -27] };
 
 // What everybody is told, whenever something changes.
 export type VaultState = {

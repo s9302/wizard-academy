@@ -10,7 +10,7 @@
 
 import type { Box } from "../../../shared/src/levels/types.ts";
 import { inZone, type Level } from "../../../shared/src/levels/types.ts";
-import { birdAt, BIRDS, BRIARS, DOOR_HIGH, DOOR_WIDE, LAST_STAGE, squareOf, THRONE, VAULT_DOORS, VAULT_ENTRY, VAULT_ROOMS, type VaultState, VIALS, WAVES } from "../../../shared/src/levels/vaultRules.ts";
+import { birdAt, BIRDS, BRIARS, DOOR_HIGH, DOOR_WIDE, LAST_STAGE, squareOf, THRONE_ROOM, VAULT_DOORS, VAULT_ENTRY, VAULT_ROOMS, type VaultState, VIALS, WAVES } from "../../../shared/src/levels/vaultRules.ts";
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { BossRoom } from "./BossRoom.ts";
@@ -199,7 +199,7 @@ export class VaultRoom extends BossRoom {
 
   // Only in his own room: from the doorway you can't touch each other.
   protected override mayFight(player: Player): boolean {
-    return this.trial === LAST_STAGE && super.mayFight(player) && inZone(player.p, THRONE);
+    return this.trial === LAST_STAGE && super.mayFight(player) && inZone(player.p, THRONE_ROOM);
   }
 
   protected override crowd(): number {
