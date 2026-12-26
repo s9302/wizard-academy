@@ -637,7 +637,7 @@ export const NPCS: Record<string, Npc> = {
     lines: [
       "Good luck in the trials. I mean it. It's more fun when everyone's got a chance.",
       "Look after whoever's behind you, and you'll be surprised who's looking after you.",
-      "Our tower's open to everyone. Step on the yellow pad and come up.",
+      "Our tower's open to everyone. The door's round the back. Come in and come up.",
     ],
   },
   hannah: {
