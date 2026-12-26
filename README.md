@@ -747,8 +747,12 @@ time). `vaultRules.ts` (rooms, doors, waves), `vault.ts` (the level),
 4. **The Five Vials**: read the clues and drink the right one (E). The riddle is
    new every time and always has exactly one answer (`vials.ts`); venom hurts,
    and a new riddle is set.
-5. **The Hollow Magister** (3000 health): a brass sun mask with only fire behind
-   it. Hide from his ember lance behind a pillar; he slips away when cornered,
+5. **The Hollow Magister** (3000 health): a brass sun mask with only a cold green
+   fire behind it. The mask is in five pieces, and one breaks off as his health
+   goes below each of `MASK_BREAKS` (`bosses.ts`; `client/src/bosses/Mask.ts`),
+   until only the fire is left. All his magic is that green, and he whispers to
+   you (`Whispers.ts`; the lines are `WHISPERS` in `voices.ts`, recorded like
+   everybody's). Hide from his green lance behind a pillar; he slips away when cornered,
    calls ivory knights below 66%, and brings the ceiling down below 33%.
 
 **Bigger teams have it harder**, here and in the Chamber of Secrets (`teamUp` in

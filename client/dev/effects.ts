@@ -156,7 +156,7 @@ function start(name: string): Run {
       const doing = rest[0];
       const end = () => a.dispose();
       if (doing === "wave") a.wave([0, 0, 0], clock);
-      else if (doing === "rock" || doing === "orb" || doing === "frost") {
+      else if (doing === "rock" || doing === "orb" || doing === "frost" || doing === "lance") {
         const o: Vec3 = [-9, 3.4, -1.5];
         const to: Vec3 = [3, 0.4, 1];
         const far = Math.hypot(to[0] - o[0], to[1] - o[1], to[2] - o[2]);

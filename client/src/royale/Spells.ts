@@ -102,12 +102,12 @@ export function surfaceAt(p: Vec3, boxes: Box[], reach = 0.4): Vec3 | null {
 
 // What a spell in flight leaves behind it at one spot. size: its ball's (m);
 // n: counts up along the way.
-export function shed(stuff: StuffName, at: Vec3, size: number, core: string, edge: string, n: number): void {
+export function shed(stuff: StuffName, at: Vec3, size: number, core: string, edge: string, n: number, cold = false): void {
   switch (stuff) {
     case "fire":
       particles.emit({ at, kind: "fire", count: 1, color: core, color2: edge, burns: 0.7, solid: 0.6, speed: 0.5, spread: size * 0.6, up: 0.4, gravity: -1.5, size: size * 1.5, grow: 0.6, spin: 1.5, life: 0.38 });
-      if (n % 2 === 0) particles.emit({ at, kind: "smoke", count: 1, color: "#4a4340", color2: "#26211f", solid: 1, lit: 1, hot: 0.8, alpha: 0.5, speed: 0.3, spread: size * 0.5, gravity: -0.5, size: size * 1.3, grow: 2.4, spin: 0.6, life: 0.95 });
-      if (n % 3 === 0) sparks(at, "#fff0b8", edge, { count: 1, speed: 1.6, size: 0.035, life: 0.6, gravity: 4 });
+      if (n % 2 === 0) particles.emit({ at, kind: "smoke", count: 1, color: "#4a4340", color2: "#26211f", solid: 1, lit: 1, hot: cold ? 0 : 0.8, alpha: 0.5, speed: 0.3, spread: size * 0.5, gravity: -0.5, size: size * 1.3, grow: 2.4, spin: 0.6, life: 0.95 });
+      if (n % 3 === 0) sparks(at, cold ? core : "#fff0b8", edge, { count: 1, speed: 1.6, size: 0.035, life: 0.6, gravity: 4 });
       break;
     case "arcane":
       particles.emit({ at, count: 1, color: core, color2: edge, speed: 0.25, spread: 0.14, wander: 0.15, size: 0.09, life: 0.5, grow: 0.3 });

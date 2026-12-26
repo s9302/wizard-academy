@@ -15,17 +15,41 @@ from lib.shapes import *
 from monsters import SIDES, claw, flame, gem, hoop, on_arm, shroud, skirts, sleeve, veil
 
 BRASS, OLD, COPPER = "#e0a544:metal", "#8a5a2a:metal", "#4c9a86:metal"
-EMBER, HOT = "#ff7a2a:plain+glow", "#ffe2a0:plain+glow"
+EMBER, GREEN, HOT = "#ff7a2a:plain+glow", "#35e070:plain+glow", "#e2ffc0:plain+glow"
+
+
+# The Magister's mask breaks into these (degrees, from +y toward +x): in the order they fall. A cheek,
+# the brow, the mouth, one eye; the other eye and the nose hold out longest.
+SHARDS = [(208, 252), (-22, 50), (124, 208), (50, 124), (252, 338)]
+JAG = [0, 9, -7, 11, -4, 8, -10, 5] # the edges aren't straight
+
+
+def shard(a):
+    return next(i for i, (lo, hi) in enumerate(SHARDS) if (a - lo) % 360 < hi - lo)
+
+
+def broken(face, i):
+    """The part of the mask (a lathe) that's in this piece."""
+    bm = face.copy()
+    def where(q):
+        c = q.calc_center_median()
+        far = math.hypot(c.x, c.z)
+        return shard(math.degrees(math.atan2(c.x, c.z)) - JAG[int(far * 25) % len(JAG)])
+    bmesh.ops.delete(bm, geom=[q for q in bm.faces if where(q) != i], context="FACES")
+    return bm
 
 
 def magister():
     """A scholar's robe, a sun of brass for a face, and nobody behind it: only
-    a fire. Heights are from his middle, 2.9 m up; he looks toward -z."""
+    a cold green fire. The mask is in five pieces (SHARDS), which fall off one
+    by one: client bosses/Mask.ts. Heights are from his middle, 2.9 m up; he looks toward -z."""
     b = Beast("magister", [
         ("body", None, 0, 0, 0),
         ("chest", "body", 0, 0.5, 0),
         ("head", "chest", 0, 1.15, 0),
+        ("fire", "head", 0, 0.37, -0.10),
         ("mask", "head", 0, 0.42, -0.30),
+        *[(f"shard{i}", "mask", math.sin(math.radians(a + b) / 2) * 0.2, math.cos(math.radians(a + b) / 2) * 0.2, -0.05) for i, (a, b) in enumerate(SHARDS)],
         ("ring", "chest", 0, 1.55, 0.12),
         *[row for n, s in SIDES for row in (
             (f"arm{n}", "chest", s * 0.66, 0.72, 0),
@@ -35,7 +59,7 @@ def magister():
     ], smooth=62)
     b.small = 0.05
     b.extra["big"] = 3.0
-    b.extra["edge"] = "#ff7a2a"
+    b.extra["edge"] = "#35e070"
     ROBE, INNER, CLOTH, INSIDE = "#6a2620:shroud", "#2c1210:shroud", "#7a2c22>#241012:cloth", "#120808:cloth"
     worn = lambda p: 0.2 + 0.4 * bumps(p, 0.14, 6)
     way = lambda p: np.arctan2(p[:, 0], p[:, 2])
@@ -50,25 +74,30 @@ def magister():
            blend=lambda p, n: np.clip(0.2 + 0.5 * rough(p, 0.35, 1) + 0.4 * step(0.8, 0.2, p[:, 1]), 0, 1),
            tone=lambda p, n: -0.95 * step(1.0, 0.84, np.sqrt((p[:, 0] / 0.33) ** 2 + ((p[:, 1] - 2.04) / 0.42) ** 2)) * step(-0.30, -0.2, p[:, 2]))
     # What's in the hood: a fire, bigger than you'd see past the mask.
-    flame(b, "head", (0, 2.02, -0.10), 0.17, "#fff0c4", "#ff7a2a", 9, 3, rise=0.9, twist=0.25)
+    flame(b, "fire", (0, 2.02, -0.10), 0.17, "#f0ffd8", "#2fe06a", 9, 3, rise=0.9, twist=0.25)
     # The mask: a sun, a calm face, closed eyes.
     o = b.at["mask"]
     front = move(o.x, o.y, o.z - 0.02) @ rot("X", -90)  # (a lathe's top looks forward)
-    b.put_on("mask", lathe([(0.0, 0.10), (0.12, 0.095), (0.22, 0.06), (0.29, 0.0), (0.33, 0.012), (0.35, 0.0), (0.33, -0.02), (0.27, -0.03), (0.0, 0.05)], 30, cap=False), BRASS, front, wear=worn)
+    face = lathe([(0.0, 0.10), (0.06, 0.099), (0.12, 0.095), (0.17, 0.08), (0.22, 0.06), (0.255, 0.032), (0.29, 0.0), (0.33, 0.012), (0.35, 0.0), (0.33, -0.02), (0.27, -0.03), (0.13, 0.02), (0.0, 0.05)], 30, cap=False)
+    for i in range(len(SHARDS)):
+        b.put_on(f"shard{i}", broken(face, i), BRASS, front, wear=worn)
+    # (x, y: from its middle.)
+    on = lambda x, y: f"shard{shard(math.degrees(math.atan2(x, y)))}"
     for i in range(16):
         a = TAU * i / 16
         long, w = (0.34, 0.052) if i % 2 == 0 else (0.20, 0.036)
         ray = prism([(-w, 0), (w, 0), (w * 0.55, long * 0.55), (0, long), (-w * 0.55, long * 0.55)], -0.014, 0.014, bevel=0.006)
-        b.put_on("mask", ray, BRASS if i % 2 == 0 else OLD, move(o.x, o.y, o.z - 0.02) @ rot("Z", math.degrees(a)) @ move(0, 0.325, 0), wear=worn)
+        b.put_on(on(-math.sin(a), math.cos(a)), ray, BRASS if i % 2 == 0 else OLD, move(o.x, o.y, o.z - 0.02) @ rot("Z", math.degrees(a)) @ move(0, 0.325, 0), wear=worn)
     f = lambda x, y, d: (o.x + x, o.y + y, o.z - 0.02 - d)
-    b.put_on("mask", spike([(*f(0, 0.06, 0.092), 0.012), (*f(0, -0.02, 0.112), 0.022), (*f(0, -0.065, 0.118), 0.026), (*f(0, -0.085, 0.09), 0)], 7, rows=5), BRASS, wear=0.15)
+    b.put_on("shard4", spike([(*f(0, 0.06, 0.092), 0.012), (*f(0, -0.02, 0.112), 0.022), (*f(0, -0.065, 0.118), 0.026), (*f(0, -0.085, 0.09), 0)], 7, rows=5), BRASS, wear=0.15)
     for s in (1, -1):
-        b.put_on("mask", tube([f(s * 0.045, 0.085, 0.092), f(s * 0.09, 0.105, 0.084), f(s * 0.15, 0.085, 0.066)], 0.011, 5), OLD, wear=0.3)
-        b.put_on("mask", tube([f(s * 0.045, 0.045, 0.094), f(s * 0.09, 0.028, 0.088), f(s * 0.145, 0.045, 0.07)], 0.013, 5), HOT)
-    b.put_on("mask", tube([f(-0.07, -0.135, 0.078), f(0, -0.125, 0.092), f(0.07, -0.135, 0.078)], 0.012, 5), HOT)
-    # Cracks with the light coming through.
-    for line in ([(0.02, 0.23), (0.05, 0.16), (0.03, 0.12)], [(-0.22, -0.03), (-0.15, -0.07), (-0.13, -0.13), (-0.09, -0.17)]):
-        b.put_on("mask", tube([f(x, y, 0.094 - 0.9 * (x * x + y * y)) for x, y in line], 0.006, 4), EMBER)
+        b.put_on(on(s, 0.3), tube([f(s * 0.045, 0.085, 0.092), f(s * 0.09, 0.105, 0.084), f(s * 0.15, 0.085, 0.066)], 0.011, 5), OLD, wear=0.3)
+        b.put_on(on(s, 0.3), tube([f(s * 0.045, 0.045, 0.094), f(s * 0.09, 0.028, 0.088), f(s * 0.145, 0.045, 0.07)], 0.013, 5), HOT)
+    b.put_on("shard2", tube([f(-0.07, -0.135, 0.078), f(0, -0.125, 0.092), f(0.07, -0.135, 0.078)], 0.012, 5), HOT)
+    # Where it will break, the light comes through already.
+    for i, (a, _) in enumerate(SHARDS):
+        line = [(math.sin(t) * q, math.cos(t) * q) for q in (0.07, 0.11, 0.15, 0.19, 0.23) for t in (math.radians(a + JAG[int(q * 25) % len(JAG)]),)]
+        b.put_on(f"shard{i}", tube([f(x, y, 0.095 - 0.7 * (x * x + y * y)) for x, y in line], 0.006, 4), GREEN)
     # A collar of brass leaves, and a chain of office.
     for i in range(13):
         a = lerp(-2.2, 2.2, i / 12)
@@ -78,7 +107,7 @@ def magister():
     chain = [Vector((math.sin(a) * 0.44, 1.18 - 0.42 * max(0.0, -math.cos(a)) ** 1.5, 0.03 + math.cos(a) * 0.375 - 0.05 * max(0.0, -math.cos(a)))) for a in (TAU * i / 28 for i in range(29))]
     b.put_on("chest", tube(chain, 0.026, 5), BRASS, wear=worn)
     b.put_on("chest", hoop(0, 0.13, 0.024, n=20), BRASS, move(0, 0.66, -0.44) @ rot("X", 82), wear=0.2)
-    gem(b, "chest", (0, 0.66, -0.45), 0.062, EMBER, 1.0, 8, rot("X", 90))
+    gem(b, "chest", (0, 0.66, -0.45), 0.062, GREEN, 1.0, 8, rot("X", 90))
     for y in (0.36, 0.14):
         b.put_on("chest", ball(0.036, seg=9, rings=6), BRASS, move(0, y, -0.375), wear=0.2)
     # Sleeves, and hands of soot with embers in them.
@@ -90,7 +119,7 @@ def magister():
     claw(b, (h.x, h.y + 0.05, h.z), "#4a3a38>#1a1012:hide", "#0e0808:plain", 3.3, curl=(0.16, 0.3, 0.32), spread=1.2, long=1.45, thin=0.72, nails=0.03, tris=900, blend=lambda p, n: np.clip(0.35 + 0.5 * rough(p, 0.12, 4), 0, 1))
     for n, s in SIDES:
         x, y, z = b.at[f"hand{n}"]
-        flame(b, f"hand{n}", (x - s * 0.15, y - 0.30, z - 0.06), 0.095, "#fff0c4", "#ff7a2a", 7, 6 + s, rise=0.9, twist=0.3)
+        flame(b, f"hand{n}", (x - s * 0.15, y - 0.30, z - 0.06), 0.095, "#f0ffd8", "#2fe06a", 7, 6 + s, rise=0.9, twist=0.3)
     # The robe below: the outer one, its hem burnt; the inner one dark.
     b.put_on("body", hoop(0.10, 0.375, 0.035, n=26), BRASS, wear=worn)
     how = veil(b, 0.20, 3.0, 0.38, 1.05)
@@ -113,14 +142,14 @@ def magister():
             p = Vector(down(0.5, 0.12 + 0.15 * i))
             for k in range(i % 3 + 1):
                 x = (k - (i % 3) / 2) * 0.07
-                b.hang(tube([(x, p.y + 0.06, p.z - 0.085), (x, p.y - 0.06, p.z - 0.105)], 0.011, 4), EMBER, how)
+                b.hang(tube([(x, p.y + 0.06, p.z - 0.085), (x, p.y - 0.06, p.z - 0.105)], 0.011, 4), GREEN, how)
     # Splinters of brass that circle his head: a sundial, in pieces.
     o = b.at["ring"]
     for i in range(7):
         a = TAU * i / 7
         at = move(math.cos(a) * 1.05, o.y, math.sin(a) * 1.05) @ rot("Y", -math.degrees(a)) @ rot("Z", 12 + 9 * (i % 3))
         b.put_on("ring", prism([(-0.07, -0.16), (0.08, -0.10), (0.02, 0.26 + 0.05 * (i % 2))], -0.016, 0.016, bevel=0.005), BRASS if i % 2 else OLD, at, wear=worn)
-        b.put_on("ring", tube([(math.cos(a) * 1.02, o.y - 0.06, math.sin(a) * 1.02), (math.cos(a) * 1.02, o.y + 0.12, math.sin(a) * 1.02)], 0.012, 4), EMBER)
+        b.put_on("ring", tube([(math.cos(a) * 1.02, o.y - 0.06, math.sin(a) * 1.02), (math.cos(a) * 1.02, o.y + 0.12, math.sin(a) * 1.02)], 0.012, 4), GREEN)
     return b
 
 

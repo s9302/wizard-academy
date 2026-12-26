@@ -9,6 +9,7 @@ export const HAT = "hat"; // the Sorting Hat
 export const EAGLE = "eagle"; // the knocker on Ravenclaw's door
 export const GARGOYLE = "gargoyle"; // at the Headmaster's stair
 export const YOU = "you"; // what you pick to say to the hat
+export const MAGISTER = "magister"; // the Hollow Magister, in your ear
 
 // 53 bits of a hash (cyrb53), written in base 36: enough for a few thousand lines.
 export function voiceFile(who: string, line: string): string {
@@ -26,3 +27,24 @@ export function voiceFile(who: string, line: string): string {
 
 // What the doors say, besides their riddles (server/src/riddles.ts).
 export const DOOR_SAYS = { ask: "Answer me this, and you may come in.", wrong: "That is not it.", other: "No. Let us try another.", no: "No." };
+
+// What the Hollow Magister whispers while you fight him (client bosses/Whispers.ts).
+export const WHISPERS = {
+  wakes: "Five doors, and you opened every one. Did you never wonder who they were keeping in?",
+  // As each piece of the mask falls.
+  breaks: [
+    "That was only brass.",
+    "Careful. You will not like what is under it.",
+    "I wore that face for three hundred years.",
+    "Can you feel the draught? That is me.",
+    "There. Now we can see each other.",
+  ],
+  // Now and then, in each phase.
+  idle: [
+    ["Put your wand down. It was never really yours.", "I had a name once. I burned it to keep warm.", "Stand still. It is colder when you run."],
+    ["I can hear your heart from here. It is very loud.", "Nobody upstairs knows where you are.", "Every candle you ever blew out came down here, to me."],
+    ["No mask. No face. Only the fire.", "Come closer. There is room in here for two.", "You cannot put out a fire that is already cold."],
+  ],
+  won: "Hush now. I will leave a light on for you.",
+  dies: "Oh. It is warm. I had forgotten.",
+};

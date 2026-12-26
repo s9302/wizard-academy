@@ -572,12 +572,12 @@ export class Boss {
 
   // ---- The Hollow Magister (the Warden's Vault) ----
   // Drifts about his throne room, never quite within reach, and slips away in
-  // a cloud of embers when you corner him. His lance is fast, and you can see
+  // a puff of green fire when you corner him. His lance is fast, and you can see
   // it coming: get a pillar between you. From phase 2 he calls ivory knights,
   // in phase 3 the ceiling comes down as well.
   private thinkMagister(fighters: BossFighter[], now: number, dt: number): void {
     const def = BOSSES.magister;
-    const phase = this.phaseCheck(now, ["His mask cracks. There's fire behind it, and nobody in the fire!", "The mask falls away: only the fire is left!"]);
+    const phase = this.phaseCheck(now, ["The mask is breaking. There's green fire behind it, and nobody in the fire!", "The last of the mask falls: only the fire is left!"]);
     let near = fighters[0];
     for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
     const away = dist(near.p, this.p);
@@ -972,7 +972,7 @@ export class Boss {
       const wall = segmentHitsLevel(prev, p, this.host.boxes(), 0.05);
       let hit: BossFighter | null = null;
       for (const f of fighters) if (segmentHitsPlayer(prev, p, f.p, s.radius) !== null) hit = f;
-      if (hit) this.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom", lance: "the Magister's ember lance" }[s.kind], TYRANT.damage[s.kind]);
+      if (hit) this.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom", lance: "the Magister's green lance" }[s.kind], TYRANT.damage[s.kind]);
       if (hit || wall !== null || t * s.speed > SHOT_RANGE) {
         this.shots.delete(s.id);
         this.host.broadcast({ t: "bossShotEnd", id: s.id, p });

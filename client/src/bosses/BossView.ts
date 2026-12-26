@@ -10,7 +10,7 @@
 // gone when it does.
 
 import * as THREE from "three";
-import { BASILISK, BOSSES, type BossKind, LEAP_HIGH, leapPoint, TYRANT } from "../../../shared/src/bosses.ts";
+import { BASILISK, BOSSES, type BossKind, LEAP_HIGH, leapPoint, maskGone, TYRANT } from "../../../shared/src/bosses.ts";
 import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import type { Pipe } from "../../../shared/src/levels/types.ts";
@@ -20,7 +20,7 @@ import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
 import { redden, stomp } from "../graphics/creatureFx.ts";
 import { lights } from "../graphics/lightPool.ts";
-import { blink, celebrate, debris, flames, flash, lightning, shockwave, smoke, sparks } from "../graphics/effects.ts";
+import { blink, celebrate, flames, flash, lightning, shockwave, smoke, sparks } from "../graphics/effects.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
@@ -32,6 +32,8 @@ import type { ServerClock } from "../ServerClock.ts";
 import { BossAttacks } from "./BossAttacks.ts";
 import { bossBody } from "./bossModels.ts";
 import { Gaze } from "./Gaze.ts";
+import { COLD, Mask } from "./Mask.ts";
+import { Whispers } from "./Whispers.ts";
 
 const DOWN_MS = 3200; // knocked out: how long it lies there,
 const SINK_MS = 1300; // the last of it sinking away
@@ -64,6 +66,9 @@ export class BossView {
 
   private snake: Serpent | null = null;
   private gaze: Gaze | null = null;
+  private mask: Mask | null = null; // the Magister's
+  private whispers: Whispers | null = null;
+  private heard = false; // from the server, how it is
 
   constructor(scene: THREE.Scene, hud: HTMLElement, clock: ServerClock, kind: BossKind, home: Vec3, pipes?: Pipe[]) {
     this.scene = scene;
@@ -76,6 +81,10 @@ export class BossView {
     if (mover instanceof Serpent) {
       this.snake = mover;
       this.gaze = new Gaze(hud);
+    }
+    if (kind === "magister") {
+      this.mask = new Mask(model.joints);
+      this.whispers = new Whispers(hud);
     }
     this.attacks = new BossAttacks(scene, kind);
     this.root.add(model.body);
@@ -148,6 +157,8 @@ export class BossView {
         this.windup = msg.windup;
         this.hp = msg.hp;
         this.part = msg.hp / Math.max(1, msg.max);
+        if (!this.heard) this.mask?.update(this.masked, 0, true);
+        this.heard = true;
         if (this.snake) this.snake.blind = msg.state !== "sleep" && msg.hp < msg.max * TYRANT.phase3;
         this.fill.style.width = `${(100 * msg.hp) / Math.max(1, msg.max)}%`;
         return true;
@@ -216,7 +227,13 @@ export class BossView {
       this.attacks.gather(jaws.getWorldPosition(this.at), jaws.getWorldDirection(this.ahead).negate(), this.down ? 0 : jaws.scale.x * 0.26, now);
     }
     this.attacks.update(serverNow, now, dt);
+    if (this.heard) this.whispers?.update(this.state, maskGone(this.masked), this.part, now);
     if (camera && this.snake && this.gaze) this.gaze.update(this.down ? 0 : this.snake.open, this.snake.staring(now), this.model.joints.head.getWorldPosition(this.at), camera, now, dt);
+  }
+
+  // (Asleep, his mask is whole again. Fallen, it isn't.)
+  private get masked(): number {
+    return this.state === "sleep" ? 1 : this.part;
   }
 
   private move(serverNow: number, now: number, dt: number, ground: Ground): void {
@@ -241,32 +258,13 @@ export class BossView {
     // The Lich and the Magister blink: a puff where it was, and one where it is.
     const slips = this.kind === "lich" || this.kind === "magister";
     if (slips && this.state === "fight" && from.distanceTo(root.position) > 3) {
-      for (const at of [from, root.position]) this.kind === "lich" ? blink([at.x, at.y, at.z]) : blink([at.x, at.y, at.z], "#ffd08a", "#ff5a14", "#2a1410");
+      for (const at of [from, root.position]) this.kind === "lich" ? blink([at.x, at.y, at.z]) : blink([at.x, at.y, at.z], ...COLD, "#0e1f14");
       sound.fx("blink", { at: [pose.x, pose.y, pose.z] });
     }
     mover.update({ now, dt, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, vx: pose.vx, vy: pose.vy, vz: pose.vz, ground });
     redden(this.model.mats, mover.act.up, now - this.hurtAt);
-    if (this.kind === "magister") this.unmask(dt);
+    this.mask?.update(this.masked, dt);
     this.trail(dt);
-  }
-
-  // The Magister's mask hangs crooked from phase 2, and is gone in phase 3.
-  private off = 0;
-  private unmask(dt: number): void {
-    const { mask } = this.model.joints;
-    const want = this.state !== "fight" ? 0 : this.part < TYRANT.phase3 ? 2 : this.part < TYRANT.phase2 ? 1 : 0;
-    const was = this.off;
-    this.off += (want - this.off) * (want < was ? 1 : Math.min(1, dt * 5));
-    if (was < 1.5 && this.off >= 1.5) {
-      const at = mask.getWorldPosition(new THREE.Vector3()).toArray();
-      debris(at, "#e0a544", "#8a5a2a", { count: 22, speed: 3.5, up: 3, size: 0.14 });
-      flash(at, "#ffe2a0", 2, 60, 500);
-      sound.play("glass", { at, rate: 0.6 });
-    }
-    mask.visible = this.off < 1.5;
-    mask.scale.setScalar(mask.visible ? 1 : 0.001);
-    mask.rotation.z = 0.28 * Math.min(1, this.off);
-    mask.rotation.x = -0.12 * Math.min(1, this.off);
   }
 
   // Snow, sparks and shreds of cloud. (each: how many a second)
@@ -281,13 +279,13 @@ export class BossView {
       smoke([x, y - 1.6, z], "#2c1a4c", "#120a22", { count: 1, alpha: 0.4, spread: 1.2, speed: 0.3, up: 0.1, gravity: 0.2, size: 0.6, grow: 2.2, life: 1.5 });
       particles.emit({ at: [x, y - 1, z], kind: "star", count: 1, color: "#e2ccff", color2: "#8a5cff", spread: 1.8, up: 0.5, gravity: -0.4, wander: 0.4, size: 0.12, life: 1.4 });
     } else if (this.kind === "magister") {
-      particles.emit({ at: [x, y - 1.4, z], count: 1, color: "#ffb45a", color2: "#ff4a10", spread: 1.8, up: 0.9, gravity: -0.7, wander: 0.6, size: 0.06, grow: 0.4, life: 1.8 });
-      if (Math.random() < 0.5) smoke([x, y - 2, z], "#2a1a18", "#120a0a", { count: 1, alpha: 0.35, spread: 1.2, speed: 0.3, up: 0.1, gravity: 0.2, size: 0.6, grow: 2, life: 1.4 });
+      particles.emit({ at: [x, y - 1.4, z], count: 1, color: COLD[0], color2: COLD[1], spread: 1.8, up: 0.9, gravity: -0.7, wander: 0.6, size: 0.06, grow: 0.4, life: 1.8 });
+      if (Math.random() < 0.5) smoke([x, y - 2, z], "#16211a", "#0a100c", { count: 1, alpha: 0.35, spread: 1.2, speed: 0.3, up: 0.1, gravity: 0.2, size: 0.6, grow: 2, life: 1.4 });
       // (The lance, gathering in his hand.)
       if (this.windup && this.mover.act.kind === "lance") {
         const at = this.model.joints.handR.getWorldPosition(new THREE.Vector3()).toArray();
-        flames(at, "#ffe2a0", "#ff5a14", { count: 3, spread: 0.25, speed: 0.6, size: 0.4 * (0.4 + this.mover.act.up), life: 0.3 });
-        lights.flash(at, "#ff8a3a", 16, 9, 90);
+        flames(at, ...COLD, { count: 3, spread: 0.25, speed: 0.6, size: 0.4 * (0.4 + this.mover.act.up), life: 0.3 });
+        lights.flash(at, COLD[1], 16, 9, 90);
       }
     } else if (this.kind === "wraith") {
       particles.emit({ at: [x, y - 0.4, z], kind: "wisp", count: 1, color: "#8fe3ff", color2: "#6a5cff", solid: 0.2, alpha: 0.35, spread: 1.6, speed: 0.4, up: -0.3, wander: 0.5, spin: 1.2, size: 0.8, grow: 1.7, life: 1.5 });
@@ -319,6 +317,7 @@ export class BossView {
     discard(this.root);
     this.attacks.dispose();
     this.gaze?.dispose();
+    this.whispers?.dispose();
     this.bar.remove();
   }
 }

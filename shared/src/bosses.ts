@@ -40,7 +40,7 @@ export const BOSSES: Record<BossKind, BossDef> = {
   // The Chamber of Secrets: not a trial. Its numbers are in BASILISK below.
   basilisk: { name: "The Basilisk", title: "The Monster of the Chamber", hp: 2800, radius: 1.1, height: 1.7, speed: 5.2, color: "#8fe05a", rises: "slides out of the stone mouth", hint: "never look it in the eye; pillars hide you", tip: "When its eyes start to glow, look away or get behind a pillar. Get out of the circles before it bites, and hit its long body whenever its head is busy." },
   // The Warden's Vault, after its four trials. Its numbers are in MAGISTER below.
-  magister: { name: "The Hollow Magister", title: "Nobody Behind the Sun", hp: 3000, radius: 1.2, height: 2.9, speed: 3, color: "#ff8a3a", rises: "opens his mask", hint: "hide from the ember lance behind a pillar", tip: "When he raises his arm and the mask flares, an ember lance is coming: put a pillar between you. Get out of the circles, jump the shockwaves, and get up close whenever he's winding up: he stands still for it." },
+  magister: { name: "The Hollow Magister", title: "Nobody Behind the Sun", hp: 3000, radius: 1.2, height: 2.9, speed: 3, color: "#3df07a", rises: "turns his mask to you", hint: "hide from the green lance behind a pillar", tip: "When he raises his arm and the fire flares, a green lance is coming: put a pillar between you. Get out of the circles, jump the shockwaves, and get up close whenever he's winding up: he stands still for it." },
 };
 
 // How much harder a fight is against a team of n. Most bosses only have more
@@ -93,9 +93,13 @@ export const BASILISK = {
 };
 
 // The Hollow Magister (the Warden's Vault). He drifts about his throne room,
-// slips away in a cloud of embers, and now and then throws the lance: fast,
+// slips away in a puff of green fire, and now and then throws the lance: fast,
 // straight, and it hurts. From phase 2 he calls ivory knights.
 export const MAGISTER = { lanceMs: 1300, lanceSpeed: 27, keep: 9, knights: 2, summonMs: 22_000 };
+// His mask comes off piece by piece: one goes when his health is below each of
+// these (the last as phase 3 starts). Behind it there's only the fire.
+export const MASK_BREAKS = [0.84, TYRANT.phase2, 0.55, 0.44, TYRANT.phase3];
+export const maskGone = (part: number): number => MASK_BREAKS.filter((at) => part < at).length;
 
 // Where a boss is k (0..1) of the way through a leap that goes this high (the
 // Tyrant jumps; the Wyrm swoops).

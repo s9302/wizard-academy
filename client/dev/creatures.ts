@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { BOSSES, type BossKind } from "../../shared/src/bosses.ts";
 import { type MonsterKind, MONSTERS } from "../../shared/src/monsters.ts";
 import { bossBody } from "../src/bosses/bossModels.ts";
+import { Mask } from "../src/bosses/Mask.ts";
 import { type Beast, beast, thing } from "../src/graphics/beast.ts";
 import { redden } from "../src/graphics/creatureFx.ts";
 import { magicTime } from "../src/graphics/magic.ts";
@@ -40,6 +41,8 @@ type One = {
   dead?: number; // this long after being knocked out (ms)
   still?: boolean; // as it was modeled: no pose at all
   hurt?: boolean;
+  part?: number; // (the Magister: of his health, so much is left,
+  ago?: number; // and the last piece of his mask fell so long ago, ms)
   tint?: string;
   fly?: number; // this far above the ground
   high0?: number; // (a model's middle, above the ground)
@@ -172,6 +175,11 @@ async function creatures(o: Sheet): Promise<string> {
       }
     }
     root.rotation.y = yaw;
+    if (one.part !== undefined) {
+      const mask = new Mask(model.joints);
+      mask.update(one.part + 0.13, 0.5, true);
+      for (let t = 0; t <= (one.ago ?? 3000); t += 16) mask.update(one.part, 0.016);
+    }
     if (mover) redden(model.mats, mover.act.up, one.hurt ? 0 : 1e9);
     root.updateMatrixWorld(true);
     const [left, bottom] = [(n % cols) * w, (rows - 1 - Math.floor(n / cols)) * h];
