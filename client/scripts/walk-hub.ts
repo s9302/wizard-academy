@@ -142,6 +142,8 @@ const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17, -30.
 const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17, -30.2], [-20, -30.2], [-13, -33], [-13, -48.4]];
 const wing: [number, number][] = [...toHall, [0, -39], [24, -39], [42, -39], [55.6, -39]];
 const up = (sides: number): [number, number][] => [[55.6, -64], ...Array.from({ length: sides + 1 }, (_, i): [number, number] => [57.6 + (i % 4 < 2 ? -2.2 : 2.2), -69.4 + (i % 4 === 1 || i % 4 === 2 ? -2.2 : 2.2)]), [55.6, -64]];
+// Down (or up) the library's turret, from its door and back to it.
+const down = (sides: number): [number, number][] => [...Array.from({ length: sides + 1 }, (_, i): [number, number] => { const c = (4 - (i % 4)) % 4; return [-4.4 + (c < 2 ? -2.2 : 2.2), -84 + (c === 1 || c === 2 ? -2.2 : 2.2)]; })];
 const stations = new Map(academy.stations!.map((st) => [st.id, st]));
 const routes: Record<string, [number, number][]> = {
   spellbook: [[0, 12]],
@@ -162,7 +164,7 @@ const routes: Record<string, [number, number][]> = {
   boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
   mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.4, -56]],
   crystal: [...wing, ...up(12), [55.6, -46], [60.4, -42], [60.4, -37.3]],
-  library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17, -64.5], [-10, -64.5], [-10, -69.4]],
+  library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17.6, -64.5], [-18.4, -77.6], [-11.5, -77.6], [-10, -81.8], ...down(4), [-12.2, -81.8], [-12.2, -78.2]],
 };
 const AREAS: Record<string, string> = { garden: "area:garden", observatory: "area:observatory", sanctum: "area:sanctum" };
 

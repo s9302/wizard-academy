@@ -18,6 +18,7 @@ import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
+import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
@@ -63,7 +64,7 @@ const MID = MAIN.mid; // the wall between the hall and the Sanctum
 const HALL_Z = (FRONT + MID) / 2; // the middle of the Hall of Trials
 const SANC_Z = (MID + BACK) / 2; // the middle of the Sanctum
 const INNER = AW - 0.6; // inside face of the side walls
-boxes.push({ pos: [0, 7, BACK + 0.3], size: [AW * 2, 14, 0.6], color: WALL });
+mason.wallX(BACK, BACK + 0.6, -AW, AW, 0, 14, WALL, [LIBRARY_ARCHES]); // (upstairs it opens into the library's hall)
 // Its side walls lead on into the rest of the castle: to the Hourglass Hall
 // on the west side, to the Grand Staircase on the east, and upstairs from both
 // ends of the Portrait Gallery. (And one more, behind a bookcase.)
@@ -317,9 +318,10 @@ const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
+const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, library, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }

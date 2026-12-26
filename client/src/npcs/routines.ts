@@ -117,7 +117,7 @@ function progress(t: number, takes: number, long: number): number {
 // Round and round over the broom pitch.
 function overThePitch(s: number, odd: number): Vec3 {
   const w = s * 0.36 + odd;
-  return [-5 + 19 * Math.sin(w), 6.2 + 2.2 * Math.sin(w * 1.7 + odd * 2), -95.6 + 7 * Math.sin(2 * w + odd * 0.7)];
+  return [-5 + 19 * Math.sin(w), 6.2 + 2.2 * Math.sin(w * 1.7 + odd * 2), -98 + 6 * Math.sin(2 * w + odd * 0.7)];
 }
 
 // now: ms on the server's clock.

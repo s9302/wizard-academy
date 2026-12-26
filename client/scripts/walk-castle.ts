@@ -8,7 +8,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
-import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, STAIRS } from "../../shared/src/levels/academyPlan.ts";
 import { COMMON, DEEP, DOOR_Z, HOLLOW, PAD, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
 import { atDoor } from "../../shared/src/levels/types.ts";
@@ -133,6 +133,17 @@ const shut = (name: string, from: [number, number, number], to: [number, number]
   check(got !== null, `${name} is shut until you open it`);
 };
 const lz = LIBRARY_DOOR.z;
+{
+  // The library's hall, its gallery and its vault.
+  const [tx, tz, m, G] = [LIBRARY_STAIR.x, LIBRARY_STAIR.z, 2.2, LIBRARY.gallery];
+  const corner = (i: number): Spot => [[tx - m, tz + m], [tx - m, tz - m], [tx + m, tz - m], [tx + m, tz + m]][((i % 4) + 4) % 4] as Spot;
+  const door: Spot = [-10, tz + m];
+  go("from the library into its hall", [-18.4, L1, -60], [[-18, -72], [-18.4, -77.6, L1], [-10, -77.6], door]);
+  go("up the turret to the gallery, and round it", [-10, L1, tz + m], [...[0, 1, 2, 3, 4].map(corner), [...door, G], [-9.9, -86.1, G], [-18.4, -85.4, G], [-27, -85.8, G], [-27.2, -77, G]]);
+  go("down from the gallery", [-10, G, tz + m], [...[4, 3, 2, 1, 0].map(corner), [...door, L1]]);
+  go("down the turret to the Restricted Section, and round it", [-10, L1, tz + m], [...[4, 3, 2, 1, 0].map(corner), [...door, 0.04], [-12.2, tz + m], [-12.2, -78.2], [-15.8, -78.2, 0.04], [-15.9, -86.2, 0.04], [-21, -86.2], [-21, -78.2], [-26, -78, 0.04]]);
+  go("back up from the Restricted Section", [-10, 0.04, tz + m], [...[0, 1, 2, 3, 4].map(corner), [...door, L1]]);
+}
 shut("the library's bookcase", [-26, L1, lz], [-31, lz]);
 go("behind the bookcase, down to the cellars", [-26, L1, lz], [[-28, lz], "library", [-31, lz, L1], [-33.3, lz, L1]]);
 {

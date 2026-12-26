@@ -8,6 +8,7 @@
 // academyHouses.ts calls houseTower() for each house's tower.
 
 import type { Vec3 } from "../protocol.ts";
+import { LIBRARY } from "./academyPlan.ts";
 import type { Box, Prop } from "./types.ts";
 
 // The great roof over the middle (the numbers in architecture.py: NAVE...).
@@ -89,22 +90,24 @@ export function castle(boxes: Box[], props: Prop[], f: CastleFrame): void {
 
   // ---- The back ----
   // (The long sides are inside the castle now: the Hourglass Hall is against
-  // the west one, the Grand Staircase and the East Range against the other.)
+  // the west one, the Grand Staircase and the East Range against the other. And
+  // so is the west half of the back: that's where the library's hall is.)
   const B = north(back);
   const bay = 5.88;
   for (let i = 0; i < 10; i++) {
     const t = (i - 4.5) * bay;
+    if (-t < LIBRARY.x1) break;
     d.on(B, "window3", t, 2.3);
     d.on(B, "window3", t, 8.5);
-    if (i < 9) {
+    if (-t - bay / 2 > LIBRARY.x1) {
       d.on(B, "buttress", t + bay / 2, 0);
       d.block(B, t + bay / 2, 0, 14, 1.24, 1.6);
     }
   }
-  d.row(B, "string", 4, -29.5, 29.5, 7.9);
-  d.row(B, "plinth", 4, -29.5, 29.5, 0);
+  d.row(B, "string", 4, -29.5, -LIBRARY.x1, 7.9);
+  d.row(B, "plinth", 4, -29.5, -LIBRARY.x1, 0);
   d.on(B, "naveGable", 0, 0);
-  for (const s of [-1, 1]) d.row(B, "parapet", 2, s > 0 ? 12 : -29.5, s > 0 ? 29.5 : -12, 14.6);
+  d.row(B, "parapet", 2, -29.5, -12, 14.6);
 
   // ---- The roofs ----
   // The great roof: in front of the middle tower (open to the hall below),

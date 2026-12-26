@@ -160,7 +160,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
 
   // ---- The broom pitch, behind the castle ----
   {
-    const [x0, x1, z0, z1] = [-30, 20, -107, -84];
+    const [x0, x1, z0, z1] = [-30, 20, -107, -90];
     const [cx, cz] = [(x0 + x1) / 2, (z0 + z1) / 2];
     // White lines.
     const line = (a: Vec3, w: number, d: number, yaw = 0) => boxes.push({ pos: a, size: [w, 0.03, d], color: "#e8e4dc", ...(yaw ? { rot: [0, yaw, 0] as Vec3 } : {}) });
@@ -192,8 +192,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
       kit.solid([x, 9.9, z], [3.4, 1.6, 2.9]);
       ladders.push({ pos: [x, 0, z - 1.5], height: 6.05, yaw: N, width: 0.9 });
     });
-    labels.push({ pos: [cx, 6, z1 + 1.5], title: "The Broom Pitch", subtitle: "House practice, weather and tempers permitting", color: "#ffd25a", near: 26 });
-    for (const x of [-20, 8]) bench(x, z1 + 2.6, N);
+    labels.push({ pos: [6, 6, z1 + 1.5], title: "The Broom Pitch", subtitle: "House practice, weather and tempers permitting", color: "#ffd25a", near: 26 });
+    for (const x of [4, 13]) bench(x, z1 + 5, N);
     rand(); // (as above)
     rand(); // (as above)
   }
@@ -221,7 +221,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   // ---- Trees and bushes everywhere else ----
   for (const [x, z, k] of [[-46, 6, 1.2], [-44.6, 22, 1.3], [-55.6, 29, 1.4], [-60, 16, 1.1], [-99, 8, 1.3], [-98, -20, 1.4], [-91, -30, 1.1], [-46.6, -5.6, 1]]) tree(boxes, props, x, z, k);
   for (const [x, z, k] of [[-101, -33, 1.6], [-101.6, -7, 1.5], [-100, 32, 1.7], [-94, 35.6, 1.4], [-52, 35.4, 1.5], [-42, 33.6, 1.4], [27.6, -84.6, 1.3], [-39.4, -108, 1.6], [-37, -84.4, 1.2], [23.8, -110, 1.6]]) tree(boxes, props, x, z, k, "pine");
-  for (const [x, z, k] of [[-40.6, -11.4, 1.1], [-40.6, -20.6, 1.2], [-54, -9, 1.1], [-66, -17.6, 1.2], [-93, 15, 1.3], [-95.6, 27, 1.1], [-62, 24, 1.2], [-44, 14.4, 1.1], [-48.6, -33.6, 1], [-12, -79.4, 1.1], [14, -79.2, 1.2]]) bush(x, z, k);
+  for (const [x, z, k] of [[-40.6, -11.4, 1.1], [-40.6, -20.6, 1.2], [-54, -9, 1.1], [-66, -17.6, 1.2], [-93, 15, 1.3], [-95.6, 27, 1.1], [-62, 24, 1.2], [-44, 14.4, 1.1], [-48.6, -33.6, 1], [2.4, -79.4, 1.1], [14, -79.2, 1.2]]) bush(x, z, k);
   bench(-39.8, -4, W);
   rand(); // (as above)
   rand(); // (as above)
