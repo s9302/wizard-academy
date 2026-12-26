@@ -112,18 +112,19 @@ export class MovingStairs {
   // Is the player on this flight, or in its way?
   private touching(f: Flight, player: PlayerController): "riding" | "pushed" | null {
     const p = player.position;
+    const reach = REACH * player.size;
     const [x, z] = [p.x - f.def.pos[0], p.z - f.def.pos[2]];
     const [c, s] = [Math.cos(f.yaw), Math.sin(f.yaw)];
     const along = x * s + z * c;
     const side = Math.abs(x * c - z * s);
-    if (along < FLIGHT.start - REACH || along > f.def.reach + REACH || side > FLIGHT.half + FLIGHT.rail + REACH) return null;
+    if (along < FLIGHT.start - reach || along > f.def.reach + reach || side > FLIGHT.half + FLIGHT.rail + reach) return null;
     const feet = p.y - FEET - f.def.pos[1];
     const floor = stairHeight(f.def, along);
     // Standing on it, or jumping about on it.
     if (along > FLIGHT.start - 0.1 && along < f.def.reach + 0.05 && side < FLIGHT.half + FLIGHT.rail && feet > floor - 0.45 && feet < floor + (player.isGrounded ? 0.6 : 3)) return player.broom || player.flying ? null : "riding";
-    if (feet + 2 * FEET < floor - FLIGHT.thick || feet > floor + FLIGHT.high) return null; // under it, or over it
+    if (feet + 2 * FEET * player.size < floor - FLIGHT.thick || feet > floor + FLIGHT.high) return null; // under it, or over it
     if (feet < floor - 0.1) return "pushed"; // its side or its underside runs into you
-    return Math.abs(side - FLIGHT.half - FLIGHT.rail / 2) < REACH + FLIGHT.rail / 2 && along < f.def.reach - 0.2 ? "pushed" : null; // a banister does
+    return Math.abs(side - FLIGHT.half - FLIGHT.rail / 2) < reach + FLIGHT.rail / 2 && along < f.def.reach - 0.2 ? "pushed" : null; // a banister does
   }
 
   // Each frame, part-way (alpha) between the last two physics steps: draws the

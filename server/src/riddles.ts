@@ -38,7 +38,7 @@ export const RIDDLES: Riddle[] = [
   { ask: "What is always on its way, but never arrives?", answers: ["tomorrow", "future", "the future"], hint: "It's what you say about homework." },
   { ask: "What can you keep even after you have given it to somebody?", answers: ["word", "promise", "your word", "cold", "vow", "oath"], hint: "An honest wizard never breaks it." },
   { ask: "If you have me, you want to share me. Once you share me, I am gone. What am I?", answers: ["secret"], hint: "This castle is full of me." },
-  { ask: "Which room has no walls, no doors and no windows?", answers: ["mushroom", "toadstool"], hint: "Look for it in the Spell Garden, after rain." },
+  { ask: "Which room has no walls, no doors and no windows?", answers: ["mushroom", "toadstool"], hint: "Look for it in the Hushed Wood, after rain." },
   { ask: "Which building in the world has the most stories?", answers: ["library", "the library"], hint: "Not storeys. Stories." },
   { ask: "What grows bigger the more you take away from it?", answers: ["hole", "pit", "ditch", "tunnel"], hint: "Badgers are experts." },
   { ask: "Where does a circle begin?", answers: ["nowhere", "it doesnt", "it does not", "anywhere", "everywhere", "it has no beginning", "no beginning", "where it ends", "at its end", "at the end", "doesnt", "never", "with c", "c", "letter c", "it never begins"], hint: "Run your finger round one, and tell me when you find it." },

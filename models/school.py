@@ -635,7 +635,7 @@ def armillary(name="armillary"):
     return p
 
 
-def square_top(name, half, h, turrets=False):
+def square_top(name, half, h):
     """What goes on top of a square tower: a cornice, battlements and a steep
     roof with a lantern. (y = 0 is the top of its walls; half: from its middle
     to their outside.)"""
@@ -648,10 +648,10 @@ def square_top(name, half, h, turrets=False):
     w = (2 * half - 0.8) / n
     for a in (0, 90, 180, 270):
         p.put(b, *[rot("Y", a) @ move((i - (n - 1) / 2) * w, 0, half) @ scale(w / 2.0, 1, 1) for i in range(n)])
-    post = arch.pinnacle("p", w=0.7, shaft=1.5, spire=2.6) if not turrets else arch.bartizan("t", r=1.1, h=4.6, roof=5.4)
+    post = arch.pinnacle("p", w=0.7, shaft=1.5, spire=2.6)
     for sx in (-1, 1):
         for sz in (-1, 1):
-            p.put(post, move(sx * (half + (0.32 if turrets else -0.05)), -2.2 if turrets else 0, sz * (half + (0.32 if turrets else -0.05))) @ rot("Y", math.degrees(math.atan2(sx, sz)) if turrets else 0))
+            p.put(post, move(sx * (half - 0.05), 0, sz * (half - 0.05)))
     q = h * 0.42
     prof = [(half - 0.25, -0.1), (half - 0.75, 0.9), (half * 0.6, q), (half * 0.12, h)]
     rings = [[(sx * r, y, sz * r) for sx, sz in ((-1, 1), (1, 1), (1, -1), (-1, -1))] for r, y in prof]
@@ -660,9 +660,66 @@ def square_top(name, half, h, turrets=False):
         p.add(tube([(sx * r, y + 0.03, sz * r) for r, y in prof[1:]], 0.11, 6), LEAD)
     d = arch.dormer(w=1.3, wall=1.4, deep=2.6)
     for a in (0, 90, 180, 270):
-        p.put(d, *[rot("Y", a) @ move(x, 1.5, half - 1.1) for x in ((-half * 0.36, half * 0.36) if half > 5 else (0,))])
+        p.put(d, *[rot("Y", a) @ move(x, 1.5, half - 1.1) for x in (0,)])
     p.add(ball(half * 0.12 + 0.12, 0.2, half * 0.12 + 0.12, 10, 6), LEAD, move(0, h, 0))
     p.put(arch.vane(1.9), move(0, h + 0.1, 0) @ scale(1.25))
+    return p
+
+
+def seer_dome(name="seerDome", half=7.0):
+    """The open top of the Divination tower, for reading the stars: a cornice
+    and battlements with a turret at each corner, columns, and on them a dome of
+    brass ribs with nothing between them but sky. (y = 0 is its floor; half: from
+    its middle to the walls' outside.)"""
+    p = Piece(name, on=None, smooth=36)
+    loop = [(half, 0, half), (half, 0, -half), (-half, 0, -half), (-half, 0, half)]
+    for y, prof in ((-0.7, [(0, 0), (0.36, 0.28), (0.36, 0.5), (0, 0.56)]), (-3.0, [(0, 0), (0.16, 0.12), (0.16, 0.28), (0, 0.44)])):
+        p.add(sweep(prof + [prof[0]], [(x, y, z) for x, _, z in loop], closed=True, up=(0, 1, 0)), TRIM)
+    b = arch.parapet(w=2.0)
+    n = round((2 * half - 0.8) / 2)
+    w = (2 * half - 0.8) / n
+    turret = arch.bartizan("t", r=1.1, h=4.6, roof=5.4)
+    for a in (0, 90, 180, 270):
+        p.put(b, *[rot("Y", a) @ move((i - (n - 1) / 2) * w, 0, half) @ scale(w / 2.0, 1, 1) for i in range(n)])
+        p.put(turret, rot("Y", a) @ move(half + 0.32, -2.2, half + 0.32) @ rot("Y", 45))
+    # Eight columns in a ring, and the stone ring they carry.
+    R, y = 5.5, 3.5
+    for i in range(8):
+        a = TAU * (i + 0.5) / 8
+        p.add(prismatic([(0.4, 0), (0.4, 0.3), (0.3, 0.42), (0.22, 0.48), (0.2, y - 0.5), (0.27, y - 0.42), (0.3, y - 0.24), (0.42, y - 0.1), (0.42, y)], 8), TRIM, move(math.sin(a) * R, 0, math.cos(a) * R) @ rot("Y", math.degrees(a)))
+    p.add(lathe([(R - 0.4, y), (R + 0.4, y), (R + 0.46, y + 0.14), (R + 0.36, y + 0.4), (R - 0.3, y + 0.4), (R - 0.4, y)], 40, cap=False), TRIM)
+    dome = lambda t: (R * math.cos(t) ** 0.85, y + 0.36 + 5.2 * math.sin(t))
+    for i in range(16):
+        s, c = math.sin(TAU * i / 16), math.cos(TAU * i / 16)
+        p.add(tube([(s * r, h, c * r) for r, h in (dome(math.pi / 2 * k / 10.5) for k in range(11))], 0.075, 6, caps=False), BRASS)
+    for t in (0.36, 0.74, 1.1):
+        r, h = dome(t)
+        p.add(tube([(math.sin(TAU * i / 40) * r, h, math.cos(TAU * i / 40) * r) for i in range(41)], 0.05, 6, caps=False), BRASS)
+    star = [(0.24 * (1 if i % 2 == 0 else 0.42) * math.cos(TAU * i / 10 + math.pi / 2), 0.24 * (1 if i % 2 == 0 else 0.42) * math.sin(TAU * i / 10 + math.pi / 2)) for i in range(10)]
+    for t, m in ((0.36, 8), (0.74, 8)):
+        r, h = dome(t)
+        for i in range(m):
+            p.add(prism(star, -0.025, 0.025), "#ffe9a8:plain+glow", rot("Y", 360 * (i + 0.5) / m) @ move(0, h, r) @ rot("X", -math.degrees(t)))
+    h = dome(math.pi / 2)[1]
+    p.add(lathe([(0.75, h - 0.3), (0.8, h - 0.08), (0.3, h + 0.14), (0.1, h + 0.5), (0.26, h + 0.8), (0.1, h + 1.1), (0, h + 1.3)], 16, cap=False), BRASS)
+    p.put(arch.vane(1.9), move(0, h + 1.1, 0) @ scale(1.25))
+    return p
+
+
+def triwizard_cup(name="triwizardCup"):
+    """The Triwizard Cup on its plinth, 2.05 m high in all: a crystal bowl that
+    glows blue from inside, held by three silver dragons' necks."""
+    p = Piece(name, smooth=46)
+    p.add(prismatic([(0.5, 0), (0.5, 0.12), (0.38, 0.2), (0.3, 0.28), (0.28, 0.78), (0.36, 0.88), (0.42, 0.94), (0.42, 1.0)], 8), TRIM)
+    p.add(lathe([(0.2, 1.0), (0.21, 1.04), (0.1, 1.09), (0.05, 1.16), (0.075, 1.22), (0.045, 1.28), (0.09, 1.36), (0, 1.36)], 20, cap=False), SILVER)
+    p.add(lathe([(0.05, 1.34), (0.17, 1.44), (0.23, 1.6), (0.235, 1.8), (0.28, 1.98), (0.26, 1.98), (0.215, 1.8), (0.2, 1.6), (0.12, 1.47), (0, 1.42)], 24, cap=False), "#3f9dff:clear+glow")
+    p.add(ball(0.15, 0.22, 0.15, 14, 10), "#2f8cff:plain+glow", move(0, 1.66, 0))
+    p.add(tube([(math.sin(TAU * i / 28) * 0.275, 1.98, math.cos(TAU * i / 28) * 0.275) for i in range(29)], 0.016, 6, caps=False), SILVER)
+    for a in (0, 120, 240):
+        neck = [(0, 1.3, 0.07), (0, 1.38, 0.24), (0, 1.55, 0.36), (0, 1.75, 0.37), (0, 1.92, 0.31), (0, 2.02, 0.35), (0, 2.03, 0.44)]
+        p.add(tube(neck, [0.018, 0.03, 0.034, 0.03, 0.026, 0.036, 0.014], 7), SILVER, rot("Y", a))
+        for s in (-1, 1):
+            p.add(tube([(s * 0.015, 2.03, 0.34), (s * 0.035, 2.1, 0.29)], [0.012, 0.002], 5), SILVER, rot("Y", a))
     return p
 
 
@@ -694,7 +751,8 @@ def build():
         (coat_stand(), 0.3, 16),
         (armillary(), 0.4, 20),
         (square_top("stairTop", 3.4, 8.5), 1.0, 24),
-        (square_top("seerTop", 6.1, 12.0, True), 1.0, 24),
+        (seer_dome(), 1.0, 24),
+        (triwizard_cup(), 0.25, 20),
     ]
 
 

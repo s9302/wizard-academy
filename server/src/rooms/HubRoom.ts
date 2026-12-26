@@ -35,6 +35,9 @@ export class HubRoom extends Room {
   protected override allowsBrooms(): boolean {
     return true;
   }
+  protected override allowsSizes(): boolean {
+    return true;
+  }
 
   private counts: () => Record<string, number>;
   private lastCounts = "";

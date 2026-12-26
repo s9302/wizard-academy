@@ -65,8 +65,16 @@ export const SCHOOL = {
 };
 // Its own stairs, in a square tower at its north end. half: outside.
 export const SCHOOL_STAIR = { x: 57.6, z: -69.4, half: 3.4, wall: 0.5, wide: 1.4, top: L3 + 4.6 };
-// The Divination tower on its roof, over the south room. half: outside.
-export const SEER = { x: 62.9, z: -33.1, half: 6.1, wall: 0.6, door: 60.4, top: L3 + 5.8 };
+// The Divination tower on its roof, over the south room, and a little out over
+// the edge of it. half: outside. Three floors: the classroom, the Prophecy Room
+// (over: its floor), and on the very top (top) the Observatory, under a dome of
+// brass ribs. stair: the flights, one above the other along the west wall: x of
+// their middle, how wide, from which z to which, and where the floor above is
+// open for them (z from, z to).
+export const SEER = {
+  x: 62.6, z: -33.4, half: 7, wall: 0.6, door: 60.4, over: L3 + 5.8, top: L3 + 11.6,
+  stair: { x: 56.95, wide: 1.5, z0: -38.2, z1: -29, open: [-34.4, -29] as [number, number] },
+};
 
 // The Bath Wing, against the Grand Staircase's south side: a washroom, and the
 // Prefects' bathroom over it. (Outside; its north wall is the staircase's.)

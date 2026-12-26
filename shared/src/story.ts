@@ -23,8 +23,8 @@ export const CHAPTERS: Chapter[] = [
       "He left three trials behind. The first asks one thing of a new student: can you keep your feet when the ground won't?",
     ],
     outro: [
-      "The last stone settles under you, and somewhere behind the academy a hedge parts with a sigh.",
-      "The Spell Garden is open. Frost grows there now: a spell left for whoever got this far.",
+      "The last stone settles under you, and somewhere out by the pumpkin patch a hedge parts with a sigh.",
+      "The Triwizard Maze is open. There is a cup in the middle of it, and beside the cup a spell, left for whoever gets that far.",
     ],
   },
   {
@@ -37,7 +37,7 @@ export const CHAPTERS: Chapter[] = [
     ],
     outro: [
       "From the top you can see what Vale saw: a purple storm turning slowly over the old ruins.",
-      "The Observatory is open, and the Headmaster's star charts are still pinned to the walls.",
+      "The Observatory is open, at the very top of the Divination tower, and the Headmaster's star chart is still where he left it.",
     ],
   },
   {
@@ -177,10 +177,18 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
     ],
   },
   garden: {
-    title: "A note in the Spell Garden",
+    title: "A note beside the Triwizard Cup",
     lines: [
       "Frost Shard: a splinter of winter. It stings less than a bolt, but whoever it hits moves like they're wading through snow.",
       "Plant it where your rival is going, not where they are. (O.V.)",
+    ],
+  },
+  prophecy: {
+    title: "The register of prophecies",
+    lines: [
+      "Shelf 2, ball 14: \"The one with the hat approaches.\" (Everybody here has a hat. S. T.)",
+      "Shelf 4, ball 9: \"A stair shall move, and a student shall be late.\" Fulfilled daily.",
+      "Shelf 5, ball 3: cracked. It says your name, quite clearly, and then only \"oh dear\".",
     ],
   },
   observatory: {

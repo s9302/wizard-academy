@@ -9,7 +9,8 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
-import { PIPES } from "../../shared/src/levels/academyPlan.ts";
+import { MAZE_WAY } from "../../shared/src/levels/academyMaze.ts";
+import { PIPES, SEER } from "../../shared/src/levels/academyPlan.ts";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { inPortal, type Portal, portalPoint } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
@@ -145,13 +146,16 @@ player.teleport(...academy.spawn);
 check(touching() === null, "spawn is outside every portal");
 
 // ---- Story areas and stations ----
-// Routes from the spawn: the garden and observatory gates face the plaza
-// side of each corner; the sanctum is through the academy doors and on
+// Routes from the spawn: the maze is out of the west gate, the observatory on
+// top of the Divination tower; the sanctum is through the academy doors and on
 // through the Hall of Trials' inner doors.
 const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17, -30.2], [20, -30.2], [13, -33], [13, -48.4]];
 const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17, -30.2], [-20, -30.2], [-13, -33], [-13, -48.4]];
 const wing: [number, number][] = [...toHall, [0, -39], [24, -39], [42, -39], [55.6, -39]];
 const up = (sides: number): [number, number][] => [[55.6, -64], ...Array.from({ length: sides + 1 }, (_, i): [number, number] => [57.6 + (i % 4 < 2 ? -2.2 : 2.2), -69.4 + (i % 4 === 1 || i % 4 === 2 ? -2.2 : 2.2)]), [55.6, -64]];
+// Up into the Divination tower, and up a flight of its stairs.
+const seer: [number, number][] = [...wing, ...up(12), [55.6, -46], [60.4, -43], [60.4, -38.8]];
+const flight: [number, number][] = [[SEER.stair.x, -39.1], [SEER.stair.x, SEER.stair.z1 + 0.8], [58.6, -28.1]];
 // Down (or up) the library's turret, from its door and back to it.
 const down = (sides: number): [number, number][] => [...Array.from({ length: sides + 1 }, (_, i): [number, number] => { const c = (4 - (i % 4)) % 4; return [-4.4 + (c < 2 ? -2.2 : 2.2), -84 + (c === 1 || c === 2 ? -2.2 : 2.2)]; })];
 const stations = new Map(academy.stations!.map((st) => [st.id, st]));
@@ -163,8 +167,8 @@ const routes: Record<string, [number, number][]> = {
   // Through the Hourglass Hall, and up the Great Hall between the tables.
   notices: [...toHall, [0, -39], [-26, -43.5], [-34, -43.5], [-37, -51.5], [-60, -51.5], [-80, -51.5]],
   sorting: [...toHall, [0, -39], [-26, -43.5], [-34, -43.5], [-37, -51.5], [-60, -51.5], [-80, -51.5]],
-  garden: [[-6, 18], [-20, 27.5], [-27, 27.5]],
-  observatory: [[6, 18], [20, 27.5], [28, 27.5], [32, 22], [32, 29.5]],
+  garden: [[0, 12], [-9, 9], [-9.5, -4], [-9.5, -16], [-49.6, -15.6], [-51.6, 4], ...MAZE_WAY],
+  observatory: [...seer, ...flight, [60, -28.2], [60, -33.4], [58.6, -35.4], [58.6, -39], ...flight, [59.6, -33.4]],
   sanctum: [...toHall, [0, -47], [0, -56], [-6.5, -56]],
   // Upstairs: round the open door, up the east or west flight, across the
   // gallery and through the inner wall's upper doorways.
@@ -174,7 +178,8 @@ const routes: Record<string, [number, number][]> = {
   staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],
   boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
   mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.8, -62.4], [66, -62.4]],
-  crystal: [...wing, ...up(12), [55.6, -46], [60.4, -42], [60.4, -37.3]],
+  crystal: seer,
+  prophecy: [...seer, ...flight, [61.6, -28], [61.6, -33.4]],
   library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17.6, -64.5], [-18.4, -77.6], [-11.5, -77.6], [-10, -81.8], ...down(4), [-12.2, -81.8], [-12.2, -78.2]],
 };
 const AREAS: Record<string, string> = { garden: "area:garden", observatory: "area:observatory", sanctum: "area:sanctum" };

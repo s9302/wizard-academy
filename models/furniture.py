@@ -1123,63 +1123,6 @@ def stair_carpet(name="stairCarpet", steps=27, run=10.6 / 27, rise=7.6 / 27, w=1
     return p
 
 
-def observatory(name="observatory"):
-    """The little observatory's stonework (its solid block is 6 m square, 3.5 m
-    high; the ramp comes up from -z): courses, corner piers, battlements, and
-    a ribbed brass dome open to the sky."""
-    p = Piece(name, smooth=38)
-    a, top = 3.0, 3.5
-    ring = [(a, 0, a), (a, 0, -a), (-a, 0, -a), (-a, 0, a)]
-    prof = [(0, 0), (0.24, 0), (0.24, 0.5), (0.05, 0.74), (0, 0.74)]
-    p.add(sweep(prof, ring, closed=True, up=(0, 1, 0)), TRIM)
-    prof = [(0, top - 0.5), (0.1, top - 0.36), (0.26, top - 0.3), (0.26, top - 0.12), (0.2, top), (0, top)]
-    p.add(sweep(prof, ring, closed=True, up=(0, 1, 0)), TRIM)
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            at = move(sx * (a - 0.1), 0, sz * (a - 0.1))
-            p.add(cube(0.86, top + 0.0, 0.86, 0.04), "wall:brick", at)
-            p.add(cube(0.62, 1.1, 0.62, 0.04), "wall:brick", at @ move(0, top, 0))
-            p.add(cube(0.78, 0.14, 0.78, 0.03), TRIM, at @ move(0, top + 1.1, 0))
-            p.add(lathe([(0.15, 0), (0.12, 0.08), (0.1, 0.16), (0.095, 1.7), (0.13, 1.76), (0.16, 1.9), (0.22, 1.96)], 10, cap=False), TRIM, at @ move(0, top + 1.24, 0))
-    # Low walls on three sides, with an arcade of little arches in them.
-    for deg in (90, 270, 0):
-        side = rot("Y", deg)
-        p.add(transform(prism(rounded(2 * a - 0.9, 0.66, 0.01, 1), -0.16, 0.16, [rounded(0.5, 0.4, 0.2, 4, x=x) for x in (-2.1, -1.4, -0.7, 0, 0.7, 1.4, 2.1)]), side @ move(0, top + 0.33, a - 0.2)), "wall:rock")
-        p.add(box(-a + 0.4, a - 0.4, top + 0.66, top + 0.84, a - 0.44, a + 0.04, 0.03), TRIM, side)
-    # The dome: a stone ring on the columns, brass ribs, hoops of stars.
-    y = top + 3.2
-    R = 3.95
-    p.add(lathe([(R - 0.2, y), (R + 0.16, y), (R + 0.2, y + 0.1), (R + 0.08, y + 0.26), (R - 0.2, y + 0.26), (R - 0.2, y)], 32, cap=False), TRIM)
-    dome = lambda t: (R * math.cos(t) ** 0.9, y + 0.24 + 3.3 * math.sin(t))
-    for i in range(12):
-        pts = []
-        for k in range(9):
-            r, h = dome(math.pi / 2 * k / 8.6)
-            pts.append((math.sin(TAU * i / 12) * r, h, math.cos(TAU * i / 12) * r))
-        p.add(tube(pts, 0.05, 5, caps=False), GOLD)
-    for t in (0.42, 0.86, 1.2):
-        r, h = dome(t)
-        p.add(tube([(math.sin(TAU * i / 32) * r, h, math.cos(TAU * i / 32) * r) for i in range(33)], 0.035, 5, caps=False), GOLD)
-    star = [(0.17 * (1 if i % 2 == 0 else 0.42) * math.cos(TAU * i / 10 + math.pi / 2), 0.17 * (1 if i % 2 == 0 else 0.42) * math.sin(TAU * i / 10 + math.pi / 2)) for i in range(10)]
-    for t, n in ((0.42, 6), (0.86, 6)):
-        r, h = dome(t)
-        for i in range(n):
-            p.add(transform(prism(star, -0.02, 0.02), rot("Y", 360 * (i + 0.5) / n) @ move(0, h, r) @ rot("X", -math.degrees(t))), "#ffe9a8:plain+glow")
-    r, h = dome(math.pi / 2)
-    p.add(lathe([(0.3, h - 0.12), (0.34, h), (0.12, h + 0.1), (0.05, h + 0.3), (0.13, h + 0.44), (0.05, h + 0.58), (0, h + 1.1)], 12, cap=False), GOLD)
-    # Stone walls beside the ramp, stepping down with it.
-    run, wide = 7.0, 1.5
-    for s in (-1, 1):
-        shape = [(-a - run - 0.1, 0), (-a, 0), (-a, top + 0.55), (-a - 0.3, top + 0.55), (-a - run - 0.1, 0.55)]
-        p.add(transform(prism([(-z, h) for z, h in shape], -0.16, 0.16), move(s * (wide + 0.16), 0, 0) @ rot("Y", 90)), "wall:brick")
-        cap = [(-0.24, 0), (0.24, 0), (0.24, 0.08), (0, 0.16), (-0.24, 0.08), (-0.24, 0)]
-        p.add(sweep(cap, [(s * (wide + 0.16), 0.55, -a - run - 0.14), (s * (wide + 0.16), top + 0.55, -a - 0.3), (s * (wide + 0.16), top + 0.55, -a + 0.1)], up=(0, 1, 0)), TRIM)
-        p.add(cube(0.56, 1.1, 0.56, 0.04), "wall:brick", move(s * (wide + 0.16), 0, -a - run - 0.2))
-        p.add(cube(0.7, 0.12, 0.7, 0.03), TRIM, move(s * (wide + 0.16), 1.1, -a - run - 0.2))
-        p.add(ball(0.24, seg=12, rings=8), TRIM, move(s * (wide + 0.16), 1.43, -a - run - 0.2))
-    return p
-
-
 def spire_roof(name="spireRoof", r=4.0, h=6.0):
     """A tall eight-sided slate roof with a gilt ball (r: to the middle of a side)."""
     p = Piece(name, on=None, smooth=30)
@@ -1205,7 +1148,7 @@ def build():
         (armor(), 0.35), (statue(), 0.5), (cauldron(), 0.3), (globe_stand(), 0.3), (perch(), 0.3), (trophy(), 0.3), (crown(), 0.25),
         (potion_shelf(), 0.3), (great_door(), 0.3), (doorway("doorway3", 3.0, 3.4), 0.5), (doorway("doorway4", 4.0, 3.4, 0.4), 0.5), (doorway("doorway6", 6.0, 6.0, 0.6, 0.7), 0.6),
         (stair_rail(), 0.5), (grille(), 0.2), (chess(), 0.25), (basin(), 0.35), (podium(), 0.3), (shrine(), 0.35), (open_book(), 0.1), (desk_things(), 0.12),
-        (phoenix(), 0.15), (observatory(), 0.8), (spire_roof(), 0.8), (rug(), 0.05), (wainscot(), 0.3), (plaster(), 0.3), (stair_carpet(), 0.25),
+        (phoenix(), 0.15), (spire_roof(), 0.8), (rug(), 0.05), (wainscot(), 0.3), (plaster(), 0.3), (stair_carpet(), 0.25),
     ]
     return [(p, d, 24) for p, d in items]
 

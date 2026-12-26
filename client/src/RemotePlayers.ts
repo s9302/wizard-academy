@@ -7,10 +7,10 @@
 // follow a smooth curve between them ("entity interpolation"; see Track).
 
 import * as THREE from "three";
-import { VIEW_DELAY_MS } from "../../shared/src/constants.ts";
+import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS, VIEW_DELAY_MS } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type ManeuverKind, type PlayerInfo, type Vec3 } from "../../shared/src/protocol.ts";
-import { segmentHitsPlayer } from "../../shared/src/levels/geometry.ts";
-import { AFLOAT, depthAt, type Ladder, type Mere, onLadder } from "../../shared/src/levels/types.ts";
+import { segmentHitsCapsule } from "../../shared/src/levels/geometry.ts";
+import { AFLOAT, depthAt, depthFor, type Ladder, type Mere, onLadder } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import {
@@ -45,7 +45,7 @@ import type { ServerClock } from "./ServerClock.ts";
 import { clamp, wrap } from "./motion/ease.ts";
 
 // What a player is doing, sent along with where they are.
-export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number; maneuver?: { kind: ManeuverKind; start: number } };
+export type Doing = { crouch: boolean; broom: boolean; air: boolean; ladder: boolean; pitch: number; size?: number; maneuver?: { kind: ManeuverKind; start: number } };
 const STANDING: Doing = { crouch: false, broom: false, air: false, ladder: false, pitch: 0 };
 
 type Remote = {
@@ -278,7 +278,8 @@ export class RemotePlayers {
     for (const [id, { avatar }] of this.remotes) {
       if (!avatar.visible || isDead(avatar)) continue;
       const p = avatar.position;
-      const t = segmentHitsPlayer(a, b, [p.x, p.y, p.z], slack);
+      const s = avatar.scale.x;
+      const t = segmentHitsCapsule(a, b, [p.x, p.y, p.z], PLAYER_HALF_HEIGHT * s, PLAYER_RADIUS * s, slack);
       if (t !== null && (best === null || t * range < best.far)) best = { id, far: t * range };
     }
     return best;
@@ -327,14 +328,14 @@ export class RemotePlayers {
       // (A Wizard being a rock doesn't turn with their eyes: that'd give them away.)
       if (!a.userData.hideTags && !isHeld(a, now)) a.rotation.y = pose.yaw + remote.turn;
       // Giant Form: grow and shrink smoothly; the avatar's origin is its middle, so lift it.
-      const want = now < remote.scaleUntil ? remote.scale : 1;
+      const want = now < remote.scaleUntil ? remote.scale : (doing.size ?? 1);
       const s = a.scale.x + (want - a.scale.x) * (1 - Math.exp(-dt * 10));
       a.scale.setScalar(s);
       setAvatarBroom(a, doing.broom);
       // Swimming: anyone out of their depth in the lake is.
-      const depth = depthAt(mere, [pose.x, pose.y, pose.z]) ?? -Infinity;
+      const depth = depthFor(depthAt(mere, [pose.x, pose.y, pose.z]) ?? -Infinity, s);
       const swims = depth > AFLOAT - 0.04 && !doing.broom && !ladder;
-      if (!swims) a.position.y += (s - 1) * 0.9;
+      a.position.y += (s - 1) * 0.9;
       if (swims) {
         if (remote.depth < AFLOAT - 0.04 && pose.vy < -2.5) splash(pose.x, mere!.y, pose.z, -pose.vy);
         remote.swum += Math.hypot(pose.vx, pose.vy, pose.vz) * dt;

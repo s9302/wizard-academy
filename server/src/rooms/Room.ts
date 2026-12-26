@@ -23,6 +23,7 @@ export type Player = {
   conn: Peer; // a real player's connection, or a bot
   p: Vec3; // last accepted position
   ry: number;
+  size?: number; // charmed smaller or bigger (the academy; left out: their usual size)
   crouch?: boolean; // crouching: 0.6 m shorter (p is still the standing center)
   broom?: boolean; // riding a broom (only where the room allows them)
   air?: boolean; // jumping or falling, and
@@ -218,6 +219,11 @@ export abstract class Room {
     return false;
   }
 
+  // Can players be smaller or bigger here? (The academy says yes.)
+  protected allowsSizes(): boolean {
+    return false;
+  }
+
   // Movement is client-authoritative, within reason: accept the position and
   // relay it, unless it implies impossible speed. Then snap the player back.
   protected handleMove(player: Player, msg: MoveMsg): void {
@@ -242,6 +248,7 @@ export abstract class Room {
     const now = Date.now();
     player.p = msg.p;
     player.ry = msg.ry;
+    player.size = this.allowsSizes() ? msg.s : undefined;
     player.crouch = !!msg.c;
     player.broom = player.moveCheck.broom;
     player.air = !!msg.a;
@@ -289,6 +296,7 @@ export abstract class Room {
   // this while someone has vanished, so nobody's game even knows.)
   protected relayMove(player: Player): void {
     const moved: MovedMsg = { t: "moved", id: player.conn.id, p: player.p, ry: player.ry, time: player.at };
+    if (player.size) moved.s = player.size;
     if (player.crouch) moved.c = true;
     if (player.broom) moved.b = true;
     if (player.air) moved.a = true;

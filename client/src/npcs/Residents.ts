@@ -7,7 +7,8 @@
 import * as THREE from "three";
 import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
-import { segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
+import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants.ts";
+import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
 import { animateAvatar, createAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, feelAvatar, hauntAvatar, holdAvatar, isHeld, isSpeaking, sayAvatar, setAvatarBroom } from "../Avatar.ts";
 import { isHidden } from "../graphics/occlusion.ts";
@@ -146,7 +147,7 @@ export class Residents {
     return !p || (!p.is.going && !p.is.sit && !p.is.lie && !p.is.flying && p.is.doing !== "sleep");
   }
 
-  update(now: number, dt: number, player: THREE.Vector3, clock: number, talkingTo: Speaker | null, ground?: Ground): void {
+  update(now: number, dt: number, player: THREE.Vector3, clock: number, talkingTo: Speaker | null, ground?: Ground, playerSize = 1): void {
     const time = this.pinned ?? clock;
     this.frame++;
     for (const [i, p] of this.people.entries()) {
@@ -174,7 +175,7 @@ export class Residents {
 
       // ---- When they are ----
       if (mine) p.behind += dt * 1000;
-      else if (p.is.going && !p.who.ghost && !p.is.flying && this.inTheWay(p, player) && p.blocked < PATIENCE) {
+      else if (p.is.going && !p.who.ghost && !p.is.flying && this.inTheWay(p, player, playerSize) && p.blocked < PATIENCE) {
         p.blocked += dt * 1000;
         p.behind += dt * 1000;
       } else if (p.behind > 0) {
@@ -283,18 +284,18 @@ export class Residents {
     let best: { who: Resident; far: number } | null = null;
     for (const p of this.people) {
       if (!p.avatar.visible || p.avatar.position.distanceTo(from) > range + 2) continue;
-      const t = segmentHitsPlayer(from.toArray(), to, p.avatar.position.toArray(), slack);
+      const t = segmentHitsCapsule(from.toArray(), to, p.avatar.position.toArray(), PLAYER_HALF_HEIGHT * p.size, PLAYER_RADIUS * p.size, slack);
       if (t !== null && (!best || t * range < best.far)) best = { who: p, far: t * range };
     }
     return best;
   }
 
   // Are you standing right in front of them?
-  private inTheWay(p: Resident, player: THREE.Vector3): boolean {
+  private inTheWay(p: Resident, player: THREE.Vector3, size: number): boolean {
     const a = p.avatar.position;
     const [dx, dz] = [player.x - a.x, player.z - a.z];
     const d = Math.hypot(dx, dz);
-    if (d > 1.1 || Math.abs(player.y - a.y) > 1.5) return false;
+    if (d > 0.4 + PLAYER_RADIUS * (p.size + size) || Math.abs(player.y - a.y) > 1.5) return false;
     return d < 0.3 || (-Math.sin(p.is.yaw) * dx - Math.cos(p.is.yaw) * dz) / d > 0.5;
   }
 

@@ -197,7 +197,6 @@ export class Game {
   private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
   private giantUntil = 0; // your own Giant Form
-  private mySize = 1; // charmed smaller or bigger (the academy)
   private charms: Charms | null = null;
   private spinUntil = 0; // caught in a tornado: the view turns on its own
   private clickedAt = -Infinity;
@@ -698,7 +697,7 @@ export class Game {
       case "moved":
         this.clock.note(msg.time);
         this.remotes.push(msg.id, msg.p, msg.ry, msg.time, {
-          crouch: !!msg.c, broom: !!msg.b, air: !!msg.a, ladder: !!msg.l, pitch: msg.rx ?? 0,
+          crouch: !!msg.c, broom: !!msg.b, air: !!msg.a, ladder: !!msg.l, pitch: msg.rx ?? 0, size: msg.s,
           maneuver: msg.maneuver && { kind: msg.maneuver.kind, start: msg.time - msg.maneuver.ms },
         });
         break;
@@ -971,7 +970,7 @@ export class Game {
         name: who.name,
         body: () => remotes.who(on)?.avatar ?? null,
         at: () => who.avatar.position,
-        resize: (size, ms) => remotes.setScale(on, size, ms),
+        resize: () => {}, // (they say how big they are: there may be no room to grow)
         hold: (ms) => remotes.hold(on, ms),
         float: () => {}, // (their own game moves them)
         shove: () => {},
@@ -1004,7 +1003,7 @@ export class Game {
     body: () => this.view.self,
     at: () => this.view.middle,
     resize: (size) => {
-      this.mySize = size;
+      this.player.wantedSize = size;
       this.player.speedMul = size < 1 ? CHARM_PACE.dwindle! : size > 1 ? CHARM_PACE.loom! : 1;
     },
     hold: (ms) => {
@@ -1417,7 +1416,7 @@ export class Game {
       weapon: this.royale?.currentWeapon ?? null,
       upsideDown: now < this.invertUntil,
       giant: now < this.giantUntil,
-      size: this.mySize,
+      size: this.player.size,
       ground: this.ground,
     });
     this.royale?.setThirdPerson(this.view.outside);
@@ -1642,6 +1641,7 @@ export class Game {
       // (What this frame shows, and when: see server/src/MoveTimer.ts.)
       const position: Vec3 = [round(pos.x), round(pos.y + this.player.stepLag(alpha)), round(pos.z)];
       const move: MoveMsg = { t: "move", p: position, ry: round(wrapAngle(this.view.yaw(this.input, this.royale !== null))), tp: this.teleportCount, ct: Math.round(now * 10) / 10 };
+      if (this.player.size !== 1) move.s = Math.round(this.player.size * 100) / 100;
       if (this.player.crouched) move.c = true;
       if (this.player.broom) move.b = true;
       if (this.player.airborne) move.a = true;
@@ -1693,16 +1693,16 @@ export class Game {
     this.trial?.update(now / 1000, this.ground);
     this.bossView?.update(this.ground, this.camera);
     this.ctfView?.update(now / 1000, this.ground);
-    this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground);
+    this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground, this.player.size);
     this.charms?.update(dt);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);
-    this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
+    this.doors?.update(dt, this.clock.now(), this.player.position.toArray(), this.player.size);
     this.serpent?.update(this.clock.now(), dt, this.doors?.isOpen(this.serpent.def.door) ?? false);
     this.hat?.update(now, dt, this.player.position.toArray());
     this.lake?.update(this.clock.now());
-    this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false);
+    this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false, this.player.size);
     this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
     this.particleSystem.update(dt);

@@ -4,9 +4,9 @@
 // inside the academy (north, its doors always open): I to III in the Hall of
 // Trials, IV to IX in the Headmaster's Sanctum behind it.
 //
-// The story opens more of it: Chapter I opens the Spell Garden (southwest
-// corner), Chapter II the Observatory (southeast), and Chapter III the
-// Sanctum's doors. Around the plaza
+// The story opens more of it: Chapter I opens the Triwizard Maze (outside the
+// court's west gate, academyMaze.ts), Chapter II the Observatory (on top of the
+// Divination tower, academySchool.ts), and Chapter III the Sanctum's doors. Around the plaza
 // stand the Spellbook (choose your spell), the Wardrobe (hat and robe) and
 // the Chronicle (the story so far).
 
@@ -21,6 +21,7 @@ import { SORTING } from "./academyHallRooms.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
+import { maze } from "./academyMaze.ts";
 import { MERE, mere } from "./academyMere.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
@@ -178,71 +179,12 @@ kit.chair(DESK[0], 0, DESK[1] + 1.15, Math.PI, CARPET, true);
 kit.put("crown", 6.5, 0, DESK[1], 0, { color: "#5a2a8a" });
 kit.solid([6.5, 0.75, DESK[1]], [0.85, 1.5, 0.85]);
 
-// A clipped hedge from one corner to another: tall enough to hide behind, or
-// knee-high along a path.
-function hedge(x0: number, z0: number, x1: number, z1: number, tall: boolean): void {
-  const h = tall ? 2.6 : 1;
-  kit.row(tall ? "hedgeTall" : "hedge", 2, x0, z0, x1, z1, 0);
+// A clipped hedge from one corner to another, knee-high along a path.
+function hedge(x0: number, z0: number, x1: number, z1: number): void {
+  const h = 1;
+  kit.row("hedge", 2, x0, z0, x1, z1, 0);
   kit.solid([(x0 + x1) / 2, h / 2, (z0 + z1) / 2], [Math.hypot(x1 - x0, z1 - z0), h, 0.8], Math.atan2(-(z1 - z0), x1 - x0));
 }
-
-// ---- The Spell Garden (southwest corner, Chapter I) ----
-
-const G = { x0: -37.5, x1: -24, z0: 20, z1: 37.5 };
-hedge(G.x0, G.z0, G.x1 + 0.4, G.z0, true);
-hedge(G.x1, 20, G.x1, 26, true);
-hedge(G.x1, 29, G.x1, 37.5, true);
-boxes.push({ pos: [G.x1, 1.3, 27.5], size: [0.4, 2.6, 3], color: BARRIER, gate: "area:garden" });
-// The pond, a rim of stone round it and ferns at its corners.
-for (const [x, z, w, d] of [[-31, 25.4, 4.6, 0.4], [-31, 29.6, 4.6, 0.4], [-33.1, 27.5, 0.4, 3.8], [-28.9, 27.5, 0.4, 3.8]]) boxes.push({ pos: [x, 0.09, z], size: [w, 0.18, d], color: STONE_DARK });
-props.push({ kind: "water", pos: [-31, 0.12, 27.5], size: [3.9, 3.9], color: "#24608f" });
-for (const [x, z, k] of [[-33.6, 25, 1.1], [-28.5, 30.1, 1], [-33.5, 30, 0.8], [-29.4, 24.6, 0.7], [-36.4, 21.6, 1.3], [-25.4, 36.2, 1.2]]) props.push({ kind: "model", name: "fern", pos: [x, 0, z], yaw: x + z, scale: k });
-for (const [x, z, k] of [[-36.6, 23.8, 1.1], [-25.2, 32.2, 1.3], [-29.2, 36.6, 1]]) props.push({ kind: "model", name: "toadstool", pos: [x, 0, z], yaw: x, scale: k, color: "#c8323c" });
-// Flower beds, each edged with stone.
-for (const [x, z] of [
-  [-34.5, 23.5],
-  [-34.5, 34],
-  [-27.5, 34],
-  [-31, 34],
-]) {
-  boxes.push({ pos: [x, 0.13, z], size: [2.5, 0.26, 1.7], color: STONE_DARK });
-  boxes.push({ pos: [x, 0.15, z], size: [2.2, 0.26, 1.4], color: SOIL });
-  props.push({ kind: "flowers", pos: [x, 0.27, z], size: [2.1, 1.3] });
-}
-// The frost shrine.
-kit.put("shrine", -35.5, 0, 28.5);
-kit.solid([-35.5, 0.7, 28.5], [1.3, 1.4, 1.3]);
-kit.put("lectern", -27, 0, 22.4, Math.PI, { color: "#3b8c5a", scale: 0.9 }); // the note
-kit.solid([-27, 0.6, 22.4], [0.8, 1.2, 0.7]);
-
-// ---- The Observatory (southeast corner, Chapter II) ----
-
-const O = { x0: 24, x1: 37.5, z0: 20, z1: 37.5 };
-boxes.push({ pos: [(O.x0 + O.x1) / 2, 1.3, O.z0], size: [O.x1 - O.x0, 2.6, 0.8], color: STONE_DARK });
-boxes.push({ pos: [O.x0, 1.3, 23], size: [0.8, 2.6, 6], color: STONE_DARK });
-boxes.push({ pos: [O.x0, 1.3, 33.25], size: [0.8, 2.6, 8.5], color: STONE_DARK });
-kit.row("coping", 2.5, O.x0 - 0.4, O.z0, O.x1, O.z0, 2.6, [0.8, 0.86]);
-kit.row("coping", 2.5, O.x0, 20.4, O.x0, 26, 2.6, [0.8, 0.86]);
-kit.row("coping", 2.5, O.x0, 29, O.x0, 37.4, 2.6, [0.8, 0.86]);
-boxes.push({ pos: [O.x0, 1.3, 27.5], size: [0.4, 2.6, 3], color: BARRIER, gate: "area:observatory" });
-// The tower (3.5 m up), a ramp to it from the north, a low parapet, and a
-// brass dome open to the sky.
-const OBS_TOP = 3.5;
-const obsRun = 7;
-boxes.push({ pos: [32, OBS_TOP / 2, 32], size: [6, OBS_TOP, 6], color: STONE });
-boxes.push({ pos: [32, OBS_TOP / 2 - 0.2, 29 - obsRun / 2], size: [3, 0.4, Math.hypot(obsRun, OBS_TOP)], color: WOOD, rot: [-Math.atan2(OBS_TOP, obsRun), 0, 0] });
-kit.put("observatory", 32, 0, 32);
-for (const s of [-1, 1]) {
-  kit.solid([32 + s * 2.8, OBS_TOP + 0.4, 32], [0.4, 0.8, 6]);
-  kit.solid([32 + s * 1.66, OBS_TOP / 2, 29 - obsRun / 2], [0.32, OBS_TOP + 0.5, obsRun]);
-  for (const t of [-1, 1]) kit.solid([32 + s * 2.9, OBS_TOP + 1.6, 32 + t * 2.9], [0.62, 3.2, 0.62]);
-}
-kit.solid([32, OBS_TOP + 0.4, 34.8], [6, 0.8, 0.4]);
-// The telescope, and Vale's star chart.
-kit.put("telescope", 33.4, OBS_TOP, 33.4, 0.5);
-kit.solid([33.4, OBS_TOP + 0.8, 33.4], [0.6, 1.6, 0.6]);
-kit.put("lectern", 30.8, OBS_TOP, 30.4, Math.PI, { color: "#26306b", scale: 0.9 });
-kit.solid([30.8, OBS_TOP + 0.6, 30.4], [0.8, 1.2, 0.7]);
 
 // ---- Stations around the plaza: Spellbook, Wardrobe, Chronicle ----
 
@@ -271,8 +213,6 @@ const stations: Station[] = [
   { id: "wardrobe", kind: "wardrobe", pos: front(wardrobe), label: "Wardrobe" },
   { id: "chronicle", kind: "chronicle", pos: front(chronicle), label: "The Chronicle" },
   { id: "map", kind: "secrets", pos: front(map), label: "The Prowler's Map" },
-  { id: "garden", kind: "tablet", pos: [-27, 0, 23.6], label: "A note", tablet: "garden" },
-  { id: "observatory", kind: "tablet", pos: [30.8, OBS_TOP, 31.4], label: "Star chart", tablet: "observatory" },
   { id: "sanctum", kind: "tablet", pos: [DESK[0], 0, DESK[1] - 1.1], label: "The Headmaster's letter", tablet: "sanctum" },
 ];
 
@@ -281,8 +221,6 @@ const labels: Label[] = [
   { pos: [wardrobe.x, 3.6, wardrobe.z], title: "Wardrobe", subtitle: "Hats and robes", color: "#5ac8ff" },
   { pos: [chronicle.x, 3.4, chronicle.z], title: "The Chronicle", subtitle: "The story so far", color: "#e8c547" },
   { pos: [map.x, 3, map.z], title: "The Prowler's Map", subtitle: "What this castle is hiding", color: "#d9a05a" },
-  { pos: [-22.8, 4, 27.5], title: "The Spell Garden", color: "#8fe3ff", unlock: "area:garden" },
-  { pos: [22.8, 4, 27.5], title: "The Observatory", color: "#ffe066", unlock: "area:observatory" },
   { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
   { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
   { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a", near: 32 },
@@ -325,12 +263,13 @@ const baths = bathWing(boxes, props);
 const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const shore = mere(boxes, props);
+const contest = maze(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below, contest]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, school, baths, below]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, baths, below, contest]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels, ...shore.labels);
 lights.push(...outside.lights, ...shore.lights);
 
@@ -456,6 +395,9 @@ for (const [x, z, s] of [
   [34, -4, 1.1],
   [-20, 13, 0.85],
   [20, 12, 0.9],
+  [30, 29, 1.3],
+  [-24.5, 22, 1],
+  [25, 21, 1.05],
 ]) {
   tree(boxes, props, x, z, s);
 }
@@ -466,12 +408,19 @@ for (const [x, z] of [[35, -22.5], [35, 14], [-35, 14], [-8, 35], [8, 35]]) {
 // Bushes, rocks and flower beds.
 for (const [x, z] of [[-9, -8], [9, -8], [-9, 8], [9, 8], [-24, -12.6], [24, -12.6]]) props.push({ kind: "bush", pos: [x, 0, z] });
 for (const [x, z, sc] of [[-33, 4, 1], [33, 22.5, 0.8]]) props.push({ kind: "rock", pos: [x, 0, z], scale: sc });
+// The court's two south corners: a bench in the shade, and flowers.
+for (const s of [-1, 1]) {
+  kit.put("bench", s * 27, 0, 26.6, s < 0 ? 2.4 : -2.4);
+  kit.solid([s * 27, 0.25, 26.6], [1.7, 0.5, 1.7]);
+  for (const [x, z, w] of [[33, 24, 3.4], [25.5, 33.4, 3]]) props.push({ kind: "flowers", pos: [s * x, 0, z], size: [w, 1.4] });
+  for (const [x, z, k] of [[35.4, 28, 1.2], [22, 36, 1], [34.6, 33.6, 1.3]]) props.push({ kind: "bush", pos: [s * x, 0, z], scale: k });
+}
 for (const [x, z] of [[-6.5, -12], [6.5, -12], [-6.5, 12.5], [6.5, 12.5]]) props.push({ kind: "flowers", pos: [x, 0, z], size: [3, 1.2] });
 // Lamps along the paths (a few give real light on Ultra).
 for (const z of [-11, -19]) for (const x of [-2.2, 2.2]) props.push({ kind: "lamp", pos: [x, 0, z], light: z === -19 });
 for (const z of [12, 19, 25, 32]) for (const x of [-2.2, 2.2]) props.push({ kind: "lamp", pos: [x, 0, z], light: z === 12 });
 // Hedges lining the arrival path.
-for (const x of [-3, 3]) for (const z of [16, 22, 28]) hedge(x, z - 2, x, z + 2, false);
+for (const x of [-3, 3]) for (const z of [16, 22, 28]) hedge(x, z - 2, x, z + 2);
 
 export const academy: Level = {
   id: "academy",
@@ -491,7 +440,7 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters, ...contest.teleporters],
   ladders: [...below.ladders, ...outside.ladders, ...shore.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],
