@@ -190,7 +190,7 @@ export class BossView {
     }
   }
 
-  // Its voice, if it has one. (The snake hisses, and the Magister says nothing.)
+  // Its voice, if it has one. (The snake hisses, and the Magister whispers: Whispers.ts.)
   private roaredAt = -Infinity;
   private roar(at: Vec3, volume: number, now: number, rate = 1): void {
     this.roaredAt = now;
