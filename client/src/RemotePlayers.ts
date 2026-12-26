@@ -12,7 +12,7 @@ import { MANEUVER_MS, type ManeuverKind, type PlayerInfo, type Vec3 } from "../.
 import { segmentHitsCapsule } from "../../shared/src/levels/geometry.ts";
 import { AFLOAT, depthAt, depthFor, type Ladder, type Mere, onLadder } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
-import type { WeaponId } from "../../shared/src/classes.ts";
+import type { Held } from "./motion/clips.ts";
 import {
   animateAvatar,
   setAvatarBroom,
@@ -82,6 +82,9 @@ export class RemotePlayers {
     this.clock = clock;
   }
 
+  // What everyone who comes in has in hand (setWeapon changes it).
+  holding: Held | null = null;
+
   get count(): number {
     return this.remotes.size;
   }
@@ -89,6 +92,7 @@ export class RemotePlayers {
   add(info: PlayerInfo, serverTime: number): void {
     this.remove(info.id);
     const avatar = createAvatar(info.id, info.name, info.look, info.admin);
+    if (this.holding) setAvatarWeapon(avatar, this.holding);
     this.scene.add(avatar);
     const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track(), turn: 0, depth: -Infinity, swum: 0 };
     this.remotes.set(info.id, remote);
@@ -193,7 +197,7 @@ export class RemotePlayers {
     if (remote) setAvatarHealth(remote.avatar, hp, shield);
   }
 
-  setWeapon(id: number, weapon: WeaponId | null): void {
+  setWeapon(id: number, weapon: Held | null): void {
     const remote = this.remotes.get(id);
     if (remote) setAvatarWeapon(remote.avatar, weapon);
   }

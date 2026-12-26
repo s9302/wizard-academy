@@ -30,11 +30,14 @@ import {
   STRIKE_DELAY_MS,
   STRIKE_RADIUS,
   type StrikeKind,
+  type TeamUp,
+  teamUp,
   TYRANT,
   WAVE_HEIGHT,
   WAVE_RANGE,
   WAVE_SPEED,
   WAVE_WIDTH,
+  YEAR_BOSSES,
 } from "../../../shared/src/bosses.ts";
 import { SPELLS } from "../../../shared/src/combat.ts";
 import { segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
@@ -117,6 +120,9 @@ export class Boss {
   private leap: Leap | null = null;
   private phase = 1;
   private nextSummon = 0;
+  // How many it woke up against, and what that does to it.
+  private crowd = 1;
+  private team: TeamUp = teamUp(1, false);
 
   constructor(kind: BossKind, arena: Zone, home: Vec3, host: BossHost) {
     this.kind = kind;
@@ -229,12 +235,25 @@ export class Boss {
     // (Out of the founder's mouth.)
     const [mouth] = this.host.pipes ?? [];
     if (this.kind === "basilisk" && mouth) this.crawl = { stage: "out", from: mouth, into: mouth, until: now + 7000 };
-    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * (1 + 0.6 * ((this.host.crowd?.() ?? count) - 1)));
+    this.crowd = this.host.crowd?.() ?? count;
+    const year = YEAR_BOSSES.includes(this.kind);
+    this.team = teamUp(this.crowd, year);
+    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * this.team.hp);
     this.state = "fight";
     this.phase = 1;
     this.nextAttack = now + 1800;
     this.nextSummon = now + 8000;
-    this.host.broadcast({ t: "announce", text: `${BOSSES[this.kind].name} awakens!` });
+    this.host.broadcast({ t: "announce", text: `${BOSSES[this.kind].name} awakens!${year && this.crowd > 1 ? ` Against ${this.crowd} of you, it's fiercer.` : ""}` });
+  }
+
+  private hurt(id: number, by: string, amount: number): void {
+    this.host.hurt(id, by, Math.round(amount * this.team.damage));
+  }
+
+  // Whom it aims at in one go: this one, and (against a team) others too.
+  private marks(first: BossFighter, fighters: BossFighter[]): BossFighter[] {
+    const others = fighters.filter((f) => f.id !== first.id).sort(() => Math.random() - 0.5);
+    return [first, ...others].slice(0, this.team.marks);
   }
 
   private think(fighters: { id: number; p: Vec3 }[], now: number, dt: number): void {
@@ -585,11 +604,11 @@ export class Boss {
       }
     }
     if (now < this.nextAttack) return;
-    this.nextAttack = now + [0, 2500, 2000, 1600][phase];
+    this.nextAttack = now + [0, 2500, 2000, 1600][phase] / this.team.pace;
     if (phase >= 2 && now >= this.nextSummon && (this.host.summoned?.() ?? 0) < MAGISTER.knights) {
       this.nextSummon = now + MAGISTER.summonMs;
       this.windup(800, "call", () => {
-        this.host.summon?.("knight", this.p, MAGISTER.knights);
+        this.host.summon?.("knight", this.p, Math.min(5, MAGISTER.knights + this.crowd - 1));
         this.host.broadcast({ t: "announce", text: "The Magister calls his ivory knights!" });
       });
       return;
@@ -597,8 +616,8 @@ export class Boss {
     const lance = MAGISTER.lanceMs - (phase - 1) * 150;
     const mark = fighters[Math.floor(Math.random() * fighters.length)];
     this.pick([
-      [3, () => this.windup(lance, "lance", () => this.lance(mark.id))],
-      [2.5, () => this.orbs(near, now, phase === 1 ? 3 : 5)],
+      [3, () => this.windup(lance, "lance", () => this.marks(mark, fighters).forEach((f) => this.lance(f.id)))],
+      [2.5, () => this.marks(near, fighters).forEach((f) => this.orbs(f, now, phase === 1 ? 3 : 5))],
       [phase === 1 ? 1 : 2, () => this.windup(700, "cast", () => this.orbRing(now + 700, phase === 1 ? 1 : 2))],
       [away < 7 ? 3 : 0.5, () => this.windup(900, "slam", () => this.slam(now + 900))],
       [phase === 1 ? 0 : 2, () => this.lightning(fighters, now, phase)],
@@ -693,7 +712,7 @@ export class Boss {
       this.p = stride(grid, this.p, busy ? [] : this.path, this.body, { speed: def.speed * (phase === 3 ? 1.35 : 1), accel: 9, stop: this.roamTo ? 0.5 : 4, height: def.height, heading: this.body.ry }, dt);
     }
     if (this.windingUp(now) || this.gaze || now < this.nextAttack) return;
-    this.nextAttack = now + [0, 2500, 2100, 1500][phase];
+    this.nextAttack = now + [0, 2500, 2100, 1500][phase] / this.team.pace;
     if (phase < 3 && now >= this.nextGaze) {
       this.nextGaze = now + (phase === 1 ? 13_000 : 10_000);
       this.windup(BASILISK.gazeWarnMs, "gaze", () => (this.gaze = { until: Date.now() + BASILISK.gazeMs, hit: new Set() }));
@@ -715,7 +734,7 @@ export class Boss {
     const options: [number, () => void][] = [
       [prey ? 4 : 0, () => this.windup(550, "leap", () => this.leapAt(prey!.p, now + 550))],
       [away < 7 ? 3 : 0.4, () => this.windup(900, "slam", () => this.slam(now + 900))],
-      [3, () => this.windup(700, "breath", () => this.spit(near.p, now + 700, phase === 1 ? 5 : 7))],
+      [3, () => this.windup(700, "breath", () => this.marks(near, fighters).forEach((f) => this.spit(f.p, now + 700, phase === 1 ? 5 : 7)))],
     ];
     if (phase >= 2) options.push([2, () => this.windup(700, "call", () => this.geysers(fighters, now + 700, phase === 3 ? 3 : 2))]);
     this.pick(options);
@@ -738,7 +757,7 @@ export class Boss {
       if ((-Math.sin(yaw) * (this.p[0] - f.p[0]) - Math.cos(yaw) * (this.p[2] - f.p[2])) / d < BASILISK.gazeCos) continue;
       if (segmentHitsLevel([f.p[0], f.p[1] + 0.7, f.p[2]], eyes, this.host.boxes(), 0.05) !== null) continue;
       this.gaze.hit.add(f.id);
-      this.host.hurt(f.id, "the Basilisk's gaze", BASILISK.gazeDamage);
+      this.hurt(f.id, "the Basilisk's gaze", BASILISK.gazeDamage);
     }
   }
 
@@ -947,7 +966,7 @@ export class Boss {
       const wall = segmentHitsLevel(prev, p, this.host.boxes(), 0.05);
       let hit: BossFighter | null = null;
       for (const f of fighters) if (segmentHitsPlayer(prev, p, f.p, s.radius) !== null) hit = f;
-      if (hit) this.host.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom", lance: "the Magister's ember lance" }[s.kind], TYRANT.damage[s.kind]);
+      if (hit) this.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom", lance: "the Magister's ember lance" }[s.kind], TYRANT.damage[s.kind]);
       if (hit || wall !== null || t * s.speed > SHOT_RANGE) {
         this.shots.delete(s.id);
         this.host.broadcast({ t: "bossShotEnd", id: s.id, p });
@@ -965,7 +984,7 @@ export class Boss {
         const feet = f.p[1] - 0.9 - w.o[1];
         if (Math.abs(flat - r) < WAVE_WIDTH && feet < WAVE_HEIGHT) {
           w.hit.add(f.id);
-          this.host.hurt(f.id, "the shockwave", TYRANT.damage.slam);
+          this.hurt(f.id, "the shockwave", TYRANT.damage.slam);
         }
       }
       return true;
@@ -979,7 +998,7 @@ export class Boss {
       for (const f of fighters) {
         // A fighter on something high (a platform) is safe from the Tyrant's landing.
         if (s.kind === "leap" && f.p[1] - s.p[1] > 2.5) continue;
-        if (Math.hypot(f.p[0] - s.p[0], f.p[2] - s.p[2]) < s.r) this.host.hurt(f.id, by, TYRANT.damage[s.kind]);
+        if (Math.hypot(f.p[0] - s.p[0], f.p[2] - s.p[2]) < s.r) this.hurt(f.id, by, TYRANT.damage[s.kind]);
       }
       return false;
     });

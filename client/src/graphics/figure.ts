@@ -20,6 +20,7 @@ import * as THREE from "three";
 import { HEAD_Y } from "../motion/rig.ts";
 import type { Skirt } from "../motion/skirt.ts";
 import { type Quality, quality, ultra } from "../quality.ts";
+import type { BodyShape, Limbs } from "./bodyShape.ts";
 import { type Aura, aura } from "./aura.ts";
 import { FACE_NUMBERS, FACE_VERTEX, FACE_VERTEX_TOP, faceRow, faceTable } from "./faceMoves.ts";
 import { GLOWS, MIRROR, PATTERNS } from "./held.ts";
@@ -44,6 +45,7 @@ export type FigurePart = {
   press?: (v: THREE.Vector3, color: string) => void; // moves corners first (hair under a hat); color: what it's painted with
   cut?: (v: THREE.Vector3) => boolean; // leaves out triangles that are in there with all their corners
   strict?: boolean; // (with any of them)
+  wrap?: { role: Role; from: number; to: number }; // only its bare trunk between these heights, as a loose cloth of this color
 };
 
 // The skeleton's joints by name; those in models/people.pack, and any others
@@ -78,11 +80,12 @@ export class Figure {
   readonly eyeAt = new THREE.Vector3(0.0459, -0.0077, 1); // the middle of the right one, and its size
   face: Float32Array = new Float32Array(FACE_NUMBERS); // how much of each shape: right, left, right... (motion/face.ts)
 
-  // joints: standing straight, before they've moved.
-  constructor(parts: FigurePart[], joints: FigureJoints, skirt: Skirt | null) {
+  // joints: standing straight, before they've moved. shape: a body of another
+  // build than the clothes were made for.
+  constructor(parts: FigurePart[], joints: FigureJoints, skirt: Skirt | null, shape: BodyShape | null = null) {
     const others = [...new Set(parts.flatMap((p) => (p.on && !SKIN_JOINTS.includes(p.on) ? [p.on] : [])))];
     const names = [...SKIN_JOINTS, ...others];
-    const { geometry, nearCount, count } = pour(parts, names);
+    const { geometry, nearCount, count } = pour(parts, names, shape);
     this.mesh = new THREE.SkinnedMesh(geometry, this.material());
     this.mesh.castShadow = true;
     this.mesh.customDepthMaterial = SHADOW;
@@ -200,7 +203,11 @@ function standing(o: THREE.Object3D): THREE.Matrix4 {
 
 // ---- The mesh ----
 
-function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeometry; nearCount: number; count: number } {
+// What part of the body each joint belongs to.
+const limbOf = (joint: string): "arm" | "leg" | "head" | null =>
+  /^(arm|elbow|hand|grip)[LR]$/.test(joint) ? "arm" : /^(leg|knee|foot)[LR]$/.test(joint) ? "leg" : /^(head|tail|lid[LR])$/.test(joint) ? "head" : null;
+
+function pour(parts: FigurePart[], names: string[], shape: BodyShape | null): { geometry: THREE.BufferGeometry; nearCount: number; count: number } {
   const near = parts.map((p) => ({ p, m: model(p.model) }));
   const all = [...near, ...near.map(({ p, m }) => ({ p, m: m.far ?? m }))];
   const corners = all.reduce((n, a) => n + a.m.n, 0);
@@ -217,6 +224,16 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
   let nearCount = 0;
   const v = new THREE.Vector3();
   const turn = new THREE.Matrix3();
+  const facing = new THREE.Vector3();
+  const loose = new THREE.Vector3(); // the way a wrap faces
+  const limbs = names.map((name) => ({ limb: limbOf(name), side: name.endsWith("L") ? -1 : 1 }));
+  const hung: Limbs = { arm: 0, leg: 0, head: 0, side: 1 };
+  const hangs = (joint: number, much: number): void => {
+    const l = limbs[joint]; // (none: cloth)
+    if (!l?.limb || !much) return;
+    hung[l.limb] += much;
+    if (l.limb !== "head") hung.side = l.side;
+  };
   const gone = new Uint8Array(Math.max(...all.map((a) => a.m.n)));
   for (const [i, { p, m }] of all.entries()) {
     if (i === near.length) nearCount = idx.length;
@@ -228,16 +245,39 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
     for (let c = 0, k = first; c < m.n; c++, k++) {
       v.fromArray(m.pos, c * 3);
       p.press?.(v, m.parts[m.sur[c * 3 + 2]].color);
+      if (p.wrap) {
+        const { from, to } = p.wrap;
+        let onLimbs = 0;
+        for (let j = 0; j < 4; j++) if (m.skin && m.skin[c * 8 + j] < names.length && limbOf(names[m.skin[c * 8 + j]])) onLimbs += m.skin[c * 8 + 4 + j];
+        // (Straight edges: what's past them is folded back onto them.)
+        gone[c] = m.parts[m.sur[c * 3 + 2]].color !== "skin" || onLimbs > 90 || v.y < from || v.y > to ? 1 : 0;
+        const y = Math.max(from, Math.min(to, v.y));
+        // It hangs smoothly from the chest: an oval, a little rounder than an egg.
+        const up = (y - from) / (to - from);
+        const [wide, deep] = [0.18 + 0.03 * up, 0.14 + 0.016 * up];
+        const far = (Math.abs(v.x / wide) ** 2.4 + Math.abs(v.z / deep) ** 2.4) ** (1 / 2.4) || 1;
+        const over = Math.max(1 / far, 1.04); // (never inside what it covers)
+        v.set(v.x * over, y, v.z * over);
+        loose.set(v.x / (wide * wide), 0, v.z / (deep * deep)).normalize();
+      }
       if (p.cut) gone[c] = p.cut(v) ? 1 : 0;
-      v.applyMatrix4(place).toArray(pos, k * 3);
-      v.set(m.nor[c * 3], m.nor[c * 3 + 1], m.nor[c * 3 + 2]).applyMatrix3(turn).normalize();
-      nor[k * 4] = v.x * 127;
-      nor[k * 4 + 1] = v.y * 127;
-      nor[k * 4 + 2] = v.z * 127;
+      v.applyMatrix4(place);
+      facing.set(m.nor[c * 3], m.nor[c * 3 + 1], m.nor[c * 3 + 2]).applyMatrix3(turn).normalize();
+      if (p.wrap) facing.copy(loose);
+      if (shape) {
+        hung.arm = hung.leg = hung.head = 0;
+        if (m.skin && on < 0) for (let j = 0; j < 4; j++) hangs(m.skin[c * 8 + j] < SKIN_JOINTS.length ? m.skin[c * 8 + j] : -1, m.skin[c * 8 + 4 + j] / 255);
+        else hangs(on, 1);
+        shape.apply(v, facing, hung);
+      }
+      v.toArray(pos, k * 3);
+      nor[k * 4] = facing.x * 127;
+      nor[k * 4 + 1] = facing.y * 127;
+      nor[k * 4 + 2] = facing.z * 127;
       if (row) face[k * 2] = row + c;
       uv[k * 2] = m.uv[c * 2];
       uv[k * 2 + 1] = m.uv[c * 2 + 1];
-      const look = looks[m.sur[c * 3 + 2]];
+      const look = p.wrap ? { role: ROLES.indexOf(p.wrap.role), kind: Pattern.Cloth, rgb: [0, 0, 0] } : looks[m.sur[c * 3 + 2]];
       what[k * 4] = look.role;
       what[k * 4 + 1] = look.kind;
       what[k * 4 + 2] = slot;
@@ -260,7 +300,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
     const flip = place.determinant() < 0;
     for (let t = 0; t < m.idx.length; t += 3) {
       const [a, b, c] = [m.idx[t], m.idx[t + (flip ? 2 : 1)], m.idx[t + (flip ? 1 : 2)]];
-      if (p.cut && (p.strict ? gone[a] || gone[b] || gone[c] : gone[a] && gone[b] && gone[c])) continue;
+      if ((p.cut || p.wrap) && (p.strict ? gone[a] || gone[b] || gone[c] : gone[a] && gone[b] && gone[c])) continue;
       idx.push(first + a, first + b, first + c);
     }
     first += m.n;

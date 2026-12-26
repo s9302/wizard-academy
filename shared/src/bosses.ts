@@ -16,7 +16,7 @@ export type BossAct = "slam" | "leap" | "cast" | "call" | "breath" | "gaze" | "l
 export type BossDef = {
   name: string;
   title: string; // shown over its health bar
-  hp: number; // for one wizard; +60% for each extra
+  hp: number; // for one wizard; more for each extra (teamUp)
   radius: number; // its body, for your spells
   height: number; // body center above the arena floor
   speed: number;
@@ -42,6 +42,23 @@ export const BOSSES: Record<BossKind, BossDef> = {
   // The Warden's Vault, after its four trials. Its numbers are in MAGISTER below.
   magister: { name: "The Hollow Magister", title: "Nobody Behind the Sun", hp: 3000, radius: 1.2, height: 2.9, speed: 3, color: "#ff8a3a", rises: "opens his mask", hint: "hide from the ember lance behind a pillar", tip: "When he raises his arm and the mask flares, an ember lance is coming: put a pillar between you. Get out of the circles, jump the shockwaves, and get up close whenever he's winding up: he stands still for it." },
 };
+
+// How much harder a fight is against a team of n. Most bosses only have more
+// health. The first-year trial (the Warden's Vault, its Magister) and the
+// second-year one (the Chamber's Basilisk) also hit harder, attack more often
+// and go for several of you at once, since a team shares out the attacks.
+export type TeamUp = { hp: number; damage: number; pace: number; marks: number };
+export function teamUp(n: number, yearTrial: boolean): TeamUp {
+  const extra = Math.max(0, n - 1);
+  if (!yearTrial) return { hp: 1 + 0.6 * extra, damage: 1, pace: 1, marks: 1 };
+  return {
+    hp: 1 + 0.85 * extra,
+    damage: 1 + Math.min(0.4, 0.08 * extra),
+    pace: 1 + Math.min(0.35, 0.07 * extra), // attacks per second
+    marks: Math.min(4, 1 + extra), // how many it aims at in one go
+  };
+}
+export const YEAR_BOSSES: BossKind[] = ["basilisk", "magister"];
 
 // The Storm Tyrant (Trial VII). It walks after the nearest fighter and gets
 // meaner as it's hurt: phase 2 below 66% health, phase 3 below 33%.

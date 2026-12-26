@@ -82,11 +82,12 @@ import { ParkourHud } from "./ParkourHud.ts";
 import { PlayerController } from "./PlayerController.ts";
 import { RemotePlayers } from "./RemotePlayers.ts";
 import { Royale } from "./royale/Royale.ts";
+import { dressFor, Viewmodel } from "./royale/Viewmodel.ts";
 import { BOSSES } from "../../shared/src/bosses.ts";
 import { BossView } from "./bosses/BossView.ts";
 import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
-import { createAvatar, feelAvatar } from "./Avatar.ts";
+import { broomModel, createAvatar, feelAvatar, wandTip } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
 import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, UPDRAFT } from "../../shared/src/charms.ts";
 import { EMOTE_GAP_MS, type EmoteId } from "../../shared/src/emotes.ts";
@@ -95,7 +96,7 @@ import { CharmList } from "./ui/charmList.ts";
 import type { Feeling } from "./motion/face.ts";
 import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
-import { lookOf } from "../../shared/src/unlocks.ts";
+import { type Look, lookOf } from "../../shared/src/unlocks.ts";
 import { sound } from "./audio/Sound.ts";
 import { type Heard, voices } from "./audio/voice.ts";
 import { shouted, VERDICT } from "../../shared/src/sorting.ts";
@@ -221,6 +222,7 @@ export class Game {
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
   private giantUntil = 0; // your own Giant Form
   private charms: Charms | null = null;
+  private ownHands: Viewmodel | null = null; // in first person (a battle has its own: Royale.ts)
   private spinUntil = 0; // caught in a tornado: the view turns on its own
   private clickedAt = -Infinity;
   private sunOffset = new THREE.Vector3();
@@ -402,6 +404,11 @@ export class Game {
         feed: (text) => this.addFeed(text),
       });
       npcs.errands = (who, asleep) => this.quests?.choices(who, asleep) ?? [];
+    }
+    if (room.mode === "hub") this.remotes.holding = "wand"; // (nobody walks around the castle without one)
+    if (!this.royale) {
+      this.scene.add(this.camera); // your hands are children of the camera
+      this.ownHands = new Viewmodel(this.camera);
     }
     if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on));
     if (level.stations) {
@@ -771,6 +778,7 @@ export class Game {
       case "welcome":
         this.myId = msg.id;
         this.royale?.setLook(msg.id, lookOf(this.profile.loadout));
+        this.dressHands(msg.id, lookOf(this.profile.loadout));
         this.clock.note(msg.time);
         this.teleportCount = 0;
         this.player.teleport(...msg.spawn);
@@ -998,6 +1006,7 @@ export class Game {
           const { t: _t, ...saved } = msg;
           this.profile.loadout = saved;
           this.view.setLook(this.myId, lookOf(saved));
+          this.dressHands(this.myId, lookOf(saved));
         }
         this.hubPanel?.update(this.profile);
         this.onProfile(this.profile);
@@ -1084,6 +1093,7 @@ export class Game {
     this.charmedAt = now;
     this.charmList.wake(now);
     this.view.swing();
+    this.ownHands?.swing();
     this.net.send({ t: "charm", c, ...(target ? { on: target.on, npc: target.npc } : {}) });
   }
 
@@ -1107,6 +1117,7 @@ export class Game {
         name: who.name,
         body: () => remotes.who(on)?.avatar ?? null,
         at: () => who.avatar.position,
+        tip: () => wandTip(who.avatar),
         resize: () => {}, // (they say how big they are: there may be no room to grow)
         hold: (ms) => remotes.hold(on, ms),
         float: () => {}, // (their own game moves them)
@@ -1139,6 +1150,7 @@ export class Game {
     name: "you",
     body: () => this.view.self,
     at: () => this.view.middle,
+    tip: () => this.ownHands?.tip ?? (this.view.self && wandTip(this.view.self)),
     resize: (size) => {
       this.player.wantedSize = size;
       this.player.speedMul = size < 1 ? CHARM_PACE.dwindle! : size > 1 ? CHARM_PACE.loom! : 1;
@@ -1596,6 +1608,7 @@ export class Game {
     this.emotes.dispose();
     this.charmList.dispose();
     this.charms?.dispose();
+    this.ownHands?.dispose();
     this.wilds?.dispose();
     this.royale?.dispose();
     this.chase?.dispose();
@@ -1698,13 +1711,30 @@ export class Game {
       input: this.input,
       alpha: this.accumulator / FIXED_DT,
       fighting: this.royale !== null,
-      weapon: this.royale?.currentWeapon ?? null,
+      weapon: this.royale?.currentWeapon ?? this.remotes.holding,
       upsideDown: now < this.invertUntil,
       giant: now < this.giantUntil,
       size: this.player.size,
       ground: this.ground,
     });
     this.royale?.setThirdPerson(this.view.outside);
+    this.showHands();
+  }
+
+  // Your own hands in first person: on your broomstick, or holding your wand.
+  private showHands(): void {
+    const hands = this.ownHands;
+    if (!hands) return;
+    const { broom, ladder, swimming } = this.player;
+    const what = broom ? "broom" : ladder || swimming ? null : this.remotes.holding;
+    if (what) hands.show(what);
+    hands.setVisible(what !== null && !this.view.outside && !this.view.fallen);
+    hands.update(this.view.hands);
+  }
+
+  private dressHands(id: number, look: Look): void {
+    this.ownHands?.setDress(dressFor(id, look));
+    this.ownHands?.setOwner(id, broomModel(look));
   }
 
   // The floor's height under a point (feet stand on it).

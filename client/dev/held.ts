@@ -5,19 +5,18 @@
 //   /dev/held.html, then window.held({ weapons: ["sword"], ms: [-1, 80, 160, 240] })
 
 import * as THREE from "three";
-import type { WeaponId } from "../../shared/src/classes.ts";
 import { magicTime } from "../src/graphics/magic.ts";
 import { loadModels } from "../src/graphics/models.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
-import { DRAWING, POSE, Viewmodel } from "../src/royale/Viewmodel.ts";
+import { DRAWING, type InHand, POSE, Viewmodel } from "../src/royale/Viewmodel.ts";
 import { type Dress, makeWeapon, PLAIN, setBowDraw } from "../src/royale/WeaponModels.ts";
 import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
 export type Sheet = {
-  weapons: WeaponId[];
+  weapons: InHand[];
   ms?: number[]; // since the attack began (-1: just holding it)
   dress?: Partial<Dress>;
   cell?: [number, number];
@@ -27,6 +26,8 @@ export type Sheet = {
   yaw?: number; // which way you look
   pitch?: number;
   spell?: string;
+  id?: number; // whose wand
+  broom?: string; // which broom (a model)
   others?: boolean; // the weapon by itself, as others see it, from a few sides
   pose?: Partial<typeof POSE>; // try out how a weapon is held
   drawing?: [number, number, number];
@@ -82,10 +83,11 @@ async function held(o: Sheet): Promise<string> {
   Object.assign(POSE, o.pose);
   if (o.drawing) for (const i of [0, 1, 2]) DRAWING[i] = o.drawing[i];
   const own = new Viewmodel(camera);
+  own.setOwner(o.id ?? 0, o.broom ?? "broom");
   own.setDress({ ...PLAIN, ...o.dress });
   let n = 0;
   for (const weapon of o.weapons) {
-    const alone = o.others ? new THREE.Group().add(makeWeapon(weapon, o.spell)) : null;
+    const alone = o.others ? new THREE.Group().add(makeWeapon(weapon === "broom" ? "wand" : weapon, o.spell)) : null;
     if (alone) camera.add(alone);
     else own.show(weapon, o.spell);
     for (const t of ms) {

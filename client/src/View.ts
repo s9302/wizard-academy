@@ -15,7 +15,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { GIANT } from "../../shared/src/abilities.ts";
-import type { WeaponId } from "../../shared/src/classes.ts";
+import type { Held } from "./motion/clips.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
 import type { Mere } from "../../shared/src/levels/types.ts";
@@ -46,7 +46,7 @@ export type Situation = {
   input: Input;
   alpha: number; // how far between the last two physics steps it is
   fighting: boolean; // a mode with weapons: your body always faces your aim
-  weapon: WeaponId | null;
+  weapon: Held | null; // what's in your hand
   upsideDown: boolean; // Inversion
   giant: boolean; // Giant Form
   size?: number; // a charm has made you smaller or bigger (1: neither)

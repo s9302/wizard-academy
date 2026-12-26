@@ -12,16 +12,19 @@
 
 import * as THREE from "three";
 import { SKIN_COLORS } from "../../../shared/src/appearance.ts";
-import type { WeaponId } from "../../../shared/src/classes.ts";
 import type { Look } from "../../../shared/src/unlocks.ts";
-import { robeColor } from "../Avatar.ts";
+import { robeColor, stickOf } from "../Avatar.ts";
 import { type HeldPart, magicOrb } from "../graphics/held.ts";
 import { model } from "../graphics/models.ts";
+import type { Held } from "../motion/clips.ts";
 import type { Hands } from "../View.ts";
-import { chiRing, disposeWeapon, type Dress, heldMesh, heldParts, makeBow, MIRROR, PLAIN, setBowDraw } from "./WeaponModels.ts";
+import { chiRing, disposeWeapon, type Dress, heldMesh, heldParts, makeBow, MIRROR, PLAIN, setBowDraw, WAND_TIP, wandOf } from "./WeaponModels.ts";
+
+// A weapon, your wand, or the broomstick you're on.
+export type InHand = Held | "broom";
 
 // How long each weapon's attack animation takes.
-const SWING_MS: Partial<Record<WeaponId, number>> = { sword: 340, mace: 420, staff: 300, daggers: 200, shield: 300 };
+const SWING_MS: Partial<Record<InHand, number>> = { sword: 340, mace: 420, staff: 300, daggers: 200, shield: 300, wand: 420, broom: 620 };
 const DEFAULT_SWING_MS = 280;
 
 const ease = (t: number) => t * t * (3 - 2 * t); // smoothstep
@@ -33,7 +36,7 @@ const HALF = 0.62; // a bow drawn all the way would fill the screen with your ow
 
 type Triple = [number, number, number];
 // Where each weapon sits in view (camera space: x right, y up, -z ahead).
-export const POSE: Record<WeaponId, { pos: Triple; rot: Triple; scale: number }> = {
+export const POSE: Record<InHand, { pos: Triple; rot: Triple; scale: number }> = {
   sword: { pos: [0.34, -0.31, -0.58], rot: [-0.45, 0.25, -0.12], scale: 0.9 },
   shield: { pos: [-0.4, -0.33, -0.72], rot: [0.05, 0.35, 0.05], scale: 0.8 },
   bow: { pos: [0.1, -0.23, -0.8], rot: [0.14, 0.12, -1], scale: 0.85 },
@@ -45,6 +48,8 @@ export const POSE: Record<WeaponId, { pos: Triple; rot: Triple; scale: number }>
   thorns: { pos: [0.32, -0.3, -0.58], rot: [-0.35, 0.1, -0.12], scale: 0.95 },
   sickle: { pos: [0.34, -0.31, -0.58], rot: [-0.4, 0.2, -0.16], scale: 0.9 },
   fists: { pos: [0, -0.27, -0.5], rot: [0, 0, 0], scale: 0.95 },
+  wand: { pos: [0.3, -0.27, -0.56], rot: [-0.85, 0.28, 0.05], scale: 1 },
+  broom: { pos: [0, -0.4, -0.12], rot: [0.16, 0, 0], scale: 1 },
   guard: { pos: [0.2, -0.2, -0.5], rot: [0.1, -0.25, 0.08], scale: 0.9 },
 };
 // Where your elbows are (the second: the right one, drawing a bow).
@@ -73,7 +78,11 @@ export class Viewmodel {
   private current: THREE.Group | null = null;
   private arms: Arm[] = [];
   private pair: [left: THREE.Object3D, right: THREE.Object3D] | null = null; // daggers, fists
-  private weapon: WeaponId | null = null;
+  private weapon: InHand | null = null;
+  private who = 0; // (everyone has their own wand)
+  private broom = "broom";
+  private steering: THREE.Object3D | null = null; // on a broom: your right hand on the stick...
+  private casting: THREE.Object3D | null = null; // ...or up, with your wand
   private spellColor: string | undefined;
   private dress: Dress = PLAIN;
   private swingAt = -Infinity;
@@ -92,7 +101,20 @@ export class Viewmodel {
     if (this.weapon) this.build(this.weapon);
   }
 
-  show(weapon: WeaponId, spellColor?: string): void {
+  // Whose hands, and the broom they ride.
+  setOwner(id: number, broom: string): void {
+    if (id === this.who && broom === this.broom) return;
+    [this.who, this.broom] = [id, broom];
+    if (this.weapon) this.build(this.weapon);
+  }
+
+  // Where your wand's tip is, in the world (null: it's away, or out of view).
+  get tip(): THREE.Vector3 | null {
+    const wand = this.weapon === "wand" ? this.current : this.casting?.visible ? this.casting : null;
+    return wand && this.root.visible ? wand.localToWorld(new THREE.Vector3(0, WAND_TIP, 0)) : null;
+  }
+
+  show(weapon: InHand, spellColor?: string): void {
     if (weapon === this.weapon && spellColor === this.spellColor) return;
     if (this.weapon !== null && weapon !== this.weapon) this.swapAt = performance.now();
     this.weapon = weapon;
@@ -108,9 +130,10 @@ export class Viewmodel {
     this.current = null;
     this.arms = [];
     this.pair = null;
+    this.steering = this.casting = null;
   }
 
-  private build(weapon: WeaponId): void {
+  private build(weapon: InHand): void {
     this.clear();
     const made = heldParts(this.dress, true);
     const move = (x: number, y = 0, z = 0) => new THREE.Matrix4().makeTranslation(x, y, z);
@@ -148,6 +171,26 @@ export class Viewmodel {
         this.pair = [one(-1), one(1)];
         group.add(...this.pair);
         on = this.pair;
+        break;
+      }
+      case "wand":
+        group.add(heldMesh(made, { model: wandOf(this.who) }, hand("handGrip", 1)));
+        break;
+      case "broom": {
+        // Each fist comes at the stick from its own side.
+        const stick = heldMesh(made, { model: this.broom });
+        const grips = stickOf(stick.geometry);
+        const fist = (side: 1 | -1): THREE.Object3D => {
+          const [at] = grips[side < 0 ? 0 : 1];
+          const turn = new THREE.Matrix4().makeRotationZ(side * -1.15).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+          return heldMesh(made, hand("handStaff", side, move(at.x, at.y, at.z).multiply(turn)));
+        };
+        const left = fist(-1);
+        this.steering = fist(1);
+        this.casting = heldMesh(made, { model: wandOf(this.who) }, hand("handGrip", 1));
+        group.add(stick, left, this.steering);
+        this.root.add(this.casting);
+        on = [left, this.steering, this.casting];
         break;
       }
       case "guard":
@@ -205,14 +248,39 @@ export class Viewmodel {
     this.current.position.set(pose.pos[0] + hands.x, pose.pos[1] + hands.y - dip, pose.pos[2] + hands.z);
     this.current.rotation.set(pose.rot[0] - dip * 0.8, pose.rot[1], pose.rot[2] + hands.tilt);
     this.current.scale.setScalar(pose.scale);
+    if (this.casting && this.steering) this.wave(this.casting, this.steering, now - this.swingAt);
     if (this.pair) for (const [i, one] of this.pair.entries()) this.hold(one, i ? 1 : -1, this.weapon);
     this.animate(this.current, this.weapon, now - this.swingAt);
     this.current.updateMatrix();
     for (const arm of this.arms) this.reach(arm);
   }
 
+  // Casting from a broom: one hand lets go of it and brings your wand up.
+  private wave(wand: THREE.Object3D, steering: THREE.Object3D, ms: number): void {
+    const k = ms / SWING_MS.broom!;
+    const up = span(k, 0, 0.16) * (1 - span(k, 0.68, 1));
+    wand.visible = up > 0;
+    steering.visible = !wand.visible;
+    if (!wand.visible) return;
+    const { pos, rot } = POSE.wand;
+    wand.position.set(pos[0], pos[1] - (1 - up) * 0.3, pos[2]);
+    wand.rotation.set(rot[0], rot[1], rot[2]);
+    this.flick(wand, clamp01(k / 0.75));
+  }
+
+  // The wand: tipped back, then snapped forward at whatever you're looking at.
+  private flick(m: THREE.Object3D, k: number): void {
+    const back = span(k, 0, 0.22) * (1 - span(k, 0.22, 0.42));
+    const out = span(k, 0.22, 0.42) * (1 - span(k, 0.6, 1));
+    m.position.x += back * 0.03 - out * 0.1;
+    m.position.y += back * 0.1 + out * 0.07;
+    m.position.z += back * 0.05 - out * 0.12;
+    m.rotation.x += back * 0.95 - out * 0.12;
+    m.rotation.z += back * -0.25 + out * 0.12;
+  }
+
   // Each of a pair, held a little inward.
-  private hold(one: THREE.Object3D, side: number, weapon: WeaponId): void {
+  private hold(one: THREE.Object3D, side: number, weapon: InHand): void {
     if (weapon === "fists") {
       one.position.set(side * 0.17, side > 0 ? 0 : 0.015, side > 0 ? 0 : -0.06);
       one.rotation.set(0.35, side * 0.35, side * -0.25);
@@ -231,7 +299,10 @@ export class Viewmodel {
   // Lays a forearm from the wrist toward the elbow.
   private reach(arm: Arm): void {
     const { m, at, back, x, y } = this;
-    m.copy(this.current!.matrix);
+    arm.sleeve.visible = arm.on.visible;
+    if (!arm.on.visible) return;
+    if (arm.on === this.casting) m.identity();
+    else m.copy(this.current!.matrix);
     if (arm.on !== this.current) {
       arm.on.updateMatrix();
       m.multiply(arm.on.matrix);
@@ -248,7 +319,7 @@ export class Viewmodel {
     arm.sleeve.matrixWorldNeedsUpdate = true;
   }
 
-  private animate(m: THREE.Group, weapon: WeaponId, ms: number): void {
+  private animate(m: THREE.Group, weapon: InHand, ms: number): void {
     if (weapon === "bow") {
       // Held drawn. A shot: the string snaps forward (the arrow's gone), your
       // hand fetches another arrow from behind you, nocks it and draws again
@@ -274,6 +345,11 @@ export class Viewmodel {
     const k = ms / dur;
     if (k < 0 || k >= 1) return;
     switch (weapon) {
+      case "broom":
+        break; // (see wave)
+      case "wand":
+        this.flick(m, k);
+        break;
       case "sword": {
         // Cock up and right, sweep across to the left, settle back.
         const up = span(k, 0, 0.25) * (1 - span(k, 0.25, 0.55));
@@ -344,4 +420,4 @@ export class Viewmodel {
 }
 
 // How you hold it: which hand, and how high up its handle.
-const GRIPS: Partial<Record<WeaponId, [hand: string, y: number]>> = { mace: ["handGrip", -0.02], staff: ["handStaff", 0], thorns: ["handGrip", -0.05], sickle: ["handGrip", -0.02], holy: ["handGrip", -0.005] };
+const GRIPS: Partial<Record<InHand, [hand: string, y: number]>> = { mace: ["handGrip", -0.02], staff: ["handStaff", 0], thorns: ["handGrip", -0.05], sickle: ["handGrip", -0.02], holy: ["handGrip", -0.005] };

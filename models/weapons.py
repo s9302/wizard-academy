@@ -15,6 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import noise
 
 from lib import hand, pack
+from lib.body import curve
 from lib.shapes import *
 
 STEEL = "#c9d0dc:metal"
@@ -126,6 +127,45 @@ def dagger(name="dagger"):
     wrapped(p, -0.052, 0.064, 0.0135, "#33262f:cloth", 6, "#8d94a3:metal")
     p.add(lathe([(0.0125, -0.05), (0.017, -0.056), (0.0185, -0.066), (0.013, -0.077), (0.0, -0.083)], 10, cap=False), GOLD)
     return p
+
+
+# Wands, 35 cm or so: held near the thick end, like a conductor's baton.
+def wand(name, wood, knob, rings, shaft, bumps=0.0004, bend=0.0):
+    """knob: the end and the handle, as (radius, y); rings: (y, radius, color);
+    shaft: (y, radius) from the handle to the tip."""
+    p = Piece(name, on=None, smooth=40, tri=1100)
+    p.add(lathe(knob, 14, cap=False), wood)
+    rad = curve(shaft)
+    a, b = shaft[0][0], shaft[-1][0]
+    ys = [lerp(a, b, i / 26) for i in range(27)]
+    bm = tube([(bend * math.sin((y - a) * 26), y, bend * 0.7 * math.sin((y - a) * 19 + 1)) for y in ys], [rad(y) for y in ys], 10)
+    displace(bm, lambda q, n: bumps * noise.noise(Vector((q.x * 160, q.y * 34, q.z * 160))))
+    p.add(bm, wood)
+    for y, r, color in rings:
+        p.add(ringlet(y, r, 0.0042, 0.0018), color)
+    return p
+
+
+def wands():
+    # Holly: plain, turned on a lathe, with a leather-dark band.
+    yield wand("wand0", "#8a5a34:grain", [(0.0, -0.066), (0.009, -0.064), (0.0125, -0.056), (0.0105, -0.046), (0.0118, -0.02), (0.0126, 0.02), (0.0112, 0.05), (0.0135, 0.058), (0.0135, 0.066), (0.0085, 0.074)],
+               [(-0.047, 0.0108, "#3a2418:grain"), (0.052, 0.0114, "#3a2418:grain")], [(0.07, 0.0088), (0.18, 0.0066), (0.292, 0.0032)])
+    # Elder: a string of carved berries down its length.
+    elder = wand("wand1", "#a5917a:grain", [(0.0, -0.07), (0.011, -0.067), (0.0145, -0.058), (0.0115, -0.047), (0.0105, -0.03), (0.0122, 0.0), (0.0105, 0.035), (0.0095, 0.05)],
+                 [], [(0.045, 0.0092), (0.16, 0.0064), (0.31, 0.0029)])
+    for y, r in ((-0.044, 0.0142), (0.052, 0.0152), (0.108, 0.0122), (0.164, 0.0102), (0.214, 0.0085)):
+        elder.add(ball(r, r * 0.95, r, 12, 8), "#8b7860:grain", move(0, y, 0))
+        elder.add(ringlet(y, r, 0.0022, 0.0009), "#5c4c3a:grain")
+    yield elder
+    # Vine: crooked, a tendril wound up its handle.
+    vine = wand("wand2", "#6a4a2c:bark", [(0.0, -0.064), (0.010, -0.061), (0.0135, -0.05), (0.0118, -0.03), (0.0124, 0.02), (0.0105, 0.06), (0.0082, 0.085)],
+                [], [(0.08, 0.0085), (0.17, 0.0068), (0.285, 0.0033)], 0.0014, 0.0035)
+    turns = [(math.cos(k * 0.42) * lerp(0.0135, 0.0088, k / 60), lerp(-0.045, 0.15, k / 60), math.sin(k * 0.42) * lerp(0.0135, 0.0088, k / 60)) for k in range(61)]
+    vine.add(tube(turns, 0.0021, 5), "#4b6b34:bark")
+    yield vine
+    # Blackthorn: nearly black, silver at both ends of the grip.
+    yield wand("wand3", "#2b2328:grain", [(0.0, -0.07), (0.0075, -0.068), (0.0118, -0.054), (0.0112, -0.03), (0.012, 0.0), (0.0112, 0.04), (0.0096, 0.066)],
+               [(-0.052, 0.0118, "#c9ced8:metal"), (-0.045, 0.0116, "#c9ced8:metal"), (0.05, 0.0106, "#c9ced8:metal"), (0.06, 0.0100, "#c9ced8:metal")], [(0.06, 0.0094), (0.17, 0.0067), (0.30, 0.0028)])
 
 
 def mace(name="mace"):
@@ -646,7 +686,7 @@ def bare(name="armBare"):
 
 
 def build():
-    held = (sword(), dagger(), mace(), staff(), holy(), thorns(), sickle(), shield(), bow_grip(), bow_limb(), arrow())
+    held = (sword(), dagger(), mace(), staff(), holy(), thorns(), sickle(), shield(), bow_grip(), bow_limb(), arrow(), *wands())
     hands = (holding("handGrip", 0.0165), holding("handStaff", 0.029), fist(), palm(), cupped(), drawing())
     return [(m, 0.12, 24) for m in held] + [(m, 0.06, 24) for m in hands] + [(m, 0.12, 24) for m in (sleeve(), bracer(), bare())]
 

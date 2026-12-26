@@ -724,6 +724,8 @@ time).
   venom bursts up through the floor.
 - **Below 33%** Fawkes has its eyes. It can't stare any more, and it's furious.
 
+It gets fiercer the more of you there are, like the Magister below.
+
 `node server/scripts/basilisk-sim.ts` plays the fight in a second or two,
 without a server, and checks that it keeps moving and stays out of the walls.
 
@@ -744,6 +746,13 @@ time). `vaultRules.ts` (rooms, doors, waves), `vault.ts` (the level),
 5. **The Hollow Magister** (3000 health): a brass sun mask with only fire behind
    it. Hide from his ember lance behind a pillar; he slips away when cornered,
    calls ivory knights below 66%, and brings the ceiling down below 33%.
+
+**Bigger teams have it harder**, here and in the Chamber of Secrets (`teamUp` in
+`bosses.ts`). For each extra wizard (bots count): +85% health, +8% damage (up to
++40%) and 7% quicker attacks (up to 35%). The boss aims at up to four of you in
+one go, the Magister calls an extra knight, and every wave of chessmen brings an
+extra pawn (up to four). Alone, nothing changes. The birds and the vials are the
+same for everybody. `node server/scripts/team-sim.ts` measures it.
 
 Fall in rooms 1 to 4 and you're back in a moment; fall to him, and you're back
 at his door if everybody is down (he heals).
@@ -814,6 +823,10 @@ A chapter is complete once you have a time on its trial. The text is in
   spell; see your perks.
 - **Wardrobe** (right of the path, or "Customize your wizard" in the Esc
   panel): everything about how you look, with a picture of every choice.
+  A boy's or a girl's body (`client/src/graphics/bodyShape.ts` bends the one
+  body all clothes are made for, so everything fits both; it doesn't change how
+  tall or fast you are, or how easy to hit), and a Buffness slider from skinny
+  to buff.
   Clothes, hair, beards, makeup and marks, eye colors, 20 sliders for the face
   (`SCULPTS` in `shared/src/appearance.ts`, bent by
   `client/src/graphics/faceShape.ts`), and eight brooms (`models/brooms.py`;
@@ -1087,6 +1100,9 @@ what they say depends on what they're doing.
   slipover, frock coat; `WEAR` in `shared/src/npcs.ts`), and everyone a face
   shape (`client/src/graphics/faceShape.ts`). You can pick all of it in the
   Wardrobe too.
+- **Hagrid** is 3.5 m tall, with a build of his own ("giant" in
+  `bodyShape.ts`). `client/scripts/tall-check.ts` checks that he fits through
+  every door on his way.
 - **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
   this seat in Potions, to learn". Names, looks and lines are in
   `shared/src/npcs.ts` (`at`: what they say in a certain place).

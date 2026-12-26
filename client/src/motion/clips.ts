@@ -17,6 +17,9 @@
 
 import type { WeaponId } from "../../../shared/src/classes.ts";
 
+// What can be in someone's hand: a weapon, or (in the castle) their wand.
+export type Held = WeaponId | "wand";
+
 export const CHANNELS = ["rx", "ry", "rz", "re", "rw", "lx", "ly", "lz", "le", "lw", "cx", "cy", "cz", "go", "down"] as const;
 export type Channel = (typeof CHANNELS)[number];
 export type Pose = Partial<Record<Channel, number>>;
@@ -31,8 +34,10 @@ export type Clip = { ms: number; keys: Key[] };
 export type Hold = { pose: Pose; run?: Pose; swing: [number, number]; side: number; stagger: number };
 
 const EMPTY: Hold = { pose: {}, swing: [1, 1], side: 0, stagger: 0.03 };
-export const HOLDS: Record<WeaponId | "none", Hold> = {
+export const HOLDS: Record<Held | "none", Hold> = {
   none: EMPTY,
+  // Down at their side, pointing ahead of their feet.
+  wand: { pose: { rx: 0.06, ry: 0.04, rz: 0.17, re: 0.42, rw: 0.7, lx: 0, le: 0.2, lz: 0.17 }, run: { rx: -0.05, rz: 0.2, re: 1.3, rw: 0.5, le: 1.2 }, swing: [0.7, 1], side: 0, stagger: 0.03 },
   sword: { pose: { rx: 0.18, ry: 0.1, rz: 0.2, re: 1.25, rw: 0.15, lx: 0.12, le: 0.75, lz: 0.16 }, run: { rx: -0.1, rz: 0.3, re: 1.15, rw: -0.2 }, swing: [0.3, 0.8], side: -0.35, stagger: 0.13 },
   mace: { pose: { rx: 0.2, ry: 0.05, rz: 0.22, re: 1.3, rw: 0.05, lx: 0.12, le: 0.75, lz: 0.16 }, run: { rx: -0.1, rz: 0.3, re: 1.2, rw: -0.2 }, swing: [0.3, 0.8], side: -0.35, stagger: 0.13 },
   sickle: { pose: { rx: 0.3, ry: 0.15, rz: 0.15, re: 1.35, rw: 0.2, lx: 0.3, le: 1.0, lz: 0.14 }, run: { rx: 0, rz: 0.25, re: 1.3 }, swing: [0.35, 0.7], side: -0.3, stagger: 0.12 },
@@ -79,6 +84,26 @@ const cast = (ms: number): Clip[] => [
   },
 ];
 
+// A wand: up over the shoulder and flicked at them; the next one swept across.
+const flick = (ms: number): Clip[] => [
+  {
+    ms,
+    keys: [
+      { at: 0.13, pose: { rx: 1.75, ry: -0.35, rz: 0.12, re: 1.6, rw: 0.35, cy: -0.28, cx: 0.06, lx: 0.35, le: 0.6 }, shape: "out" },
+      { at: 0.29, pose: { rx: 1.42, ry: 0.12, rz: 0, re: 0.14, rw: 1.45, cy: 0.32, cx: -0.1, lx: -0.25, le: 0.7, go: 0.06 }, shape: "hit" },
+      { at: 0.56, pose: { rx: 1.38, ry: 0.12, re: 0.2, rw: 1.4, cy: 0.28, cx: -0.07, lx: -0.2, go: 0.05 }, shape: "out" },
+    ],
+  },
+  {
+    ms,
+    keys: [
+      { at: 0.13, pose: { rx: 1.15, ry: 1.0, rz: 0, re: 1.5, rw: 0.8, cy: 0.35, lx: 0.1, le: 0.6 }, shape: "out" },
+      { at: 0.29, pose: { rx: 1.45, ry: -0.05, rz: 0.05, re: 0.12, rw: 1.45, cy: -0.12, cx: -0.08, lx: 0.2, go: 0.05 }, shape: "hit" },
+      { at: 0.56, pose: { rx: 1.4, ry: -0.1, re: 0.2, rw: 1.4, cy: -0.12, cx: -0.05, go: 0.04 }, shape: "out" },
+    ],
+  },
+];
+
 const stab = (ms: number, wrist: number): Clip[] => [
   {
     ms,
@@ -98,7 +123,8 @@ const stab = (ms: number, wrist: number): Clip[] => [
   },
 ];
 
-export const CLIPS: Record<WeaponId | "none", Clip[]> = {
+export const CLIPS: Record<Held | "none", Clip[]> = {
+  wand: flick(520),
   none: cast(440),
   sword: slash(560, 1),
   sickle: slash(480, 0.8),

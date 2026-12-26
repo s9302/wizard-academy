@@ -50,6 +50,7 @@ export class Skirt {
   private readonly top: number;
   private readonly length: number;
   private readonly flare: number;
+  private readonly wide: number;
   private fits = 1;
   // Each point: how far out it is in its own direction, how far along (to its right), and how much lifted.
   private readonly out = new Float32Array(POINTS);
@@ -59,10 +60,12 @@ export class Skirt {
   private readonly still = new Float32Array(POINTS * 3);
   private readonly faces = new Float32Array(POINTS * 9);
 
-  constructor(top: number, length: number, flare: number) {
+  // wide: how much wider it hangs by itself, on a body of another build.
+  constructor(top: number, length: number, flare: number, wide = 1) {
     this.top = top;
     this.length = length;
     this.flare = flare;
+    this.wide = wide;
     for (let row = 0; row <= DOWN; row++) {
       for (let i = 0; i < AROUND; i++) {
         const base = this.rest(row / DOWN);
@@ -79,7 +82,7 @@ export class Skirt {
   }
 
   private rest(t: number): number {
-    return WAIST + this.flare * t;
+    return (WAIST + this.flare * t) * this.wide;
   }
 
   // ground: how far down the ground is from the hips (cloth lies on it, not in

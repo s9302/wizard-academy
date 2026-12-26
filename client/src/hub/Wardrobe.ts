@@ -10,6 +10,8 @@ import {
   ACCESSORIES,
   ACCESSORY_NAMES,
   BEARDS,
+  BODIES,
+  BODY_NAMES,
   BROOM_NAMES,
   BROOMS,
   type Details,
@@ -50,6 +52,16 @@ type Change = Partial<Loadout>;
 type Option = { name: string; change: (l: Loadout) => Change; on: (l: Loadout) => boolean; lock?: string; color?: string };
 
 const SECTIONS: { id: string; name: string; view: Framing; build: (w: Wardrobe) => void }[] = [
+  {
+    id: "body",
+    name: "Body",
+    view: "body",
+    build: (w) => {
+      w.cards("Body type", "body", BODIES.map((v) => ({ name: BODY_NAMES[v], change: () => ({ body: v === "boy" ? undefined : v }), on: (l) => (l.body ?? "boy") === v })));
+      w.sliders("Build", ["buff"]);
+      w.note("All clothes, hair and faces go with every body. It only changes how you look: big muscles don't hit any harder.");
+    },
+  },
   {
     id: "outfit",
     name: "Outfit",
@@ -168,7 +180,7 @@ const SECTIONS: { id: string; name: string; view: Framing; build: (w: Wardrobe) 
 ];
 
 const title = (s: string): string => s[0].toUpperCase() + s.slice(1);
-let lastSection = "outfit"; // (where you were when you closed it)
+let lastSection = "body"; // (where you were when you closed it)
 
 export class Wardrobe {
   private readonly preview: WardrobePreview;
@@ -288,6 +300,7 @@ export class Wardrobe {
     };
     this.change({
       ...details,
+      body: chance(0.5) ? "girl" : undefined,
       skin: pick(chance(0.9) ? SKINS.slice(0, 18) : SKINS),
       hair: pick(HAIRS),
       hairColor: pick(HAIR_COLORS),

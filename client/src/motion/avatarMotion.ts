@@ -20,8 +20,7 @@
 
 import * as THREE from "three";
 import { MANEUVER_MS, type Maneuver } from "../../../shared/src/protocol.ts";
-import type { WeaponId } from "../../../shared/src/classes.ts";
-import { CHANNELS, type Channel, type Clip, CLIPS, type Hold, HOLDS, sample } from "./clips.ts";
+import { CHANNELS, type Channel, type Clip, CLIPS, type Held, type Hold, HOLDS, sample } from "./clips.ts";
 import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
 import { type Emote, Stance } from "./emotes.ts";
 import { elbowHinge, FOREARM, HIP_X, type Joints, reach, SHIN, SHOULDER_Y, SOLE, THIGH, UPPER_ARM } from "./rig.ts";
@@ -65,7 +64,15 @@ export type Extras = {
   shield: THREE.Object3D; // on the left arm, always facing forward
   skirt: Skirt | null;
   dangles: Dangle[];
+  stick?: Stick; // the broom they're on
 };
+// Where the hands go on a broomstick: a spot (in the broom's own space) and
+// which way the stick runs there; left, then right.
+export type Stick = [at: THREE.Vector3, along: THREE.Vector3][];
+// How far down the stick (z), left and right. And how a broom sits under its
+// rider (in the space of their body): below the seat, its nose a little up.
+export const GRIPS_AT = [-0.33, -0.44];
+export const SEAT = new THREE.Matrix4().makeRotationX(0.12).setPosition(0, -0.155, -0.05);
 // Something that swings from its top: a cape, a ponytail. back: it hangs this
 // far back at a run (radians); most: and never swings further.
 export type Dangle = { o: THREE.Object3D; rest: number; back: number; most: number; loose: number; x: number; vx: number; z: number; vz: number };
@@ -128,6 +135,10 @@ const q2 = new THREE.Quaternion();
 const q3 = new THREE.Quaternion();
 const m1 = new THREE.Matrix4();
 const m2 = new THREE.Matrix4();
+const grab = new THREE.Vector3();
+const along = new THREE.Vector3();
+const down = new THREE.Vector3();
+const qHand = new THREE.Quaternion();
 const euler = new THREE.Euler(0, 0, 0, "YXZ");
 const armTurn = new THREE.Euler();
 
@@ -194,7 +205,7 @@ export class Motion {
   style: Style | null = null;
 
   // Attack with what's in hand.
-  attack(weapon: WeaponId | null, now: number): void {
+  attack(weapon: Held | null, now: number): void {
     const list = CLIPS[weapon ?? "none"];
     // One after the other within a moment: the next in the combo.
     this.combo = this.clip && now - this.clipAt < this.clip.ms + 500 ? this.combo + 1 : 0;
@@ -268,7 +279,7 @@ export class Motion {
     this.squash = this.squashV = this.drop = this.dropV = 0;
   }
 
-  update(group: THREE.Object3D, j: Joints, extras: Extras, now: number, m: Moves, weapon: WeaponId | null): void {
+  update(group: THREE.Object3D, j: Joints, extras: Extras, now: number, m: Moves, weapon: Held | null): void {
     const dt = this.last < 0 ? 1 / 60 : clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     if (dt <= 0) return;
@@ -804,7 +815,7 @@ export class Motion {
       j.body.rotation.z = mix(j.body.rotation.z, bank - this.sideways(aim) * 0.02, w);
       j.body.position.set(0, mix(j.body.position.y, -0.02 + Math.sin(t * 2.1) * 0.025, w), mix(j.body.position.z, 0.06, w));
       j.hips.rotation.y *= 1 - w;
-      j.chest.rotation.x = mix(j.chest.rotation.x, -0.28 - 0.5 * flat, w);
+      j.chest.rotation.x = mix(j.chest.rotation.x, -0.52 - 0.26 * flat, w);
       j.chest.rotation.y *= 1 - 0.7 * w;
       j.body.updateMatrix();
       for (const [i, f] of this.feet.entries()) {
@@ -892,7 +903,7 @@ export class Motion {
   // ---- Arms ----
 
   // The pose's numbers: how the weapon's held, the arms' swing, the attack.
-  private arms(weapon: WeaponId | null, speed: number, run: number, now: number, t: number, dt: number, m: Moves): void {
+  private arms(weapon: Held | null, speed: number, run: number, now: number, t: number, dt: number, m: Moves): void {
     const h = this.style?.hold ?? HOLDS[weapon ?? "none"];
     const sprint = h.run ? smooth((speed - 4.6) / 3) * this.go : 0;
     const k = easing(12, dt);
@@ -953,7 +964,7 @@ export class Motion {
     }
   }
 
-  private poseArms(j: Joints, x: Extras, weapon: WeaponId | null, pitch: number, now: number): void {
+  private poseArms(j: Joints, x: Extras, weapon: Held | null, pitch: number, now: number): void {
     const c = this.now;
     // Aiming up or down: the chest does part of it, a raised arm the rest.
     const rest = pitch * 0.55;
@@ -969,9 +980,12 @@ export class Motion {
     const busy = Math.max(this.ladder, this.broom);
     // Armed on a broom, the right hand keeps its weapon and the left one steers,
     // unless it's needed too: for a shield, or for a shot.
-    const armed = !!weapon && this.broom > this.ladder;
+    // A wand is put away, and comes out only to cast.
+    const cast = weapon === "wand" && this.clip ? smooth((now - this.clipAt) / this.clip.ms / 0.1) * (1 - smooth(((now - this.clipAt) / this.clip.ms - 0.72) / 0.28)) : 0;
+    const armed = !!weapon && weapon !== "wand" && this.broom > this.ladder;
     const both = armed && (x.shield.children.length > 0 || ((weapon === "bow" || weapon === "staff") && !!this.clip));
-    const [busyL, busyR] = [both ? 0 : busy, armed ? 0 : busy];
+    const [busyL, busyR] = [both ? 0 : busy, armed ? 0 : busy * (1 - cast)];
+    j.armR.rotation.x -= j.chest.rotation.x * this.broom * cast; // (leaning forward, but aiming level)
     x.gripR.visible = Math.max(busyR, this.swimming) < 0.5;
     x.gripL.visible = x.shield.visible = Math.max(busyL, this.swimming) < 0.5;
 
@@ -992,19 +1006,21 @@ export class Motion {
       for (const [side, arm, elbow] of [[-1, j.armL, j.elbowL], [1, j.armR, j.elbowR]] as const) {
         const busy = side < 0 ? busyL : busyR;
         if (!busy) continue;
-        if (this.ladder >= this.broom) v1.set(side * 0.16, 0.6 + rung(this.climbed + (side < 0 ? 0.5 : 0)) * 0.42, -0.32);
-        else v1.set(side * 0.035, -0.2, -0.4 - (side > 0 ? 0.12 : 0)).applyMatrix4(j.body.matrix);
-        v1.applyMatrix4(m1);
+        const stick = this.ladder >= this.broom ? undefined : x.stick?.[side < 0 ? 0 : 1];
+        if (stick) this.grasp(j, stick, arm, side < 0 ? x.gripL : x.gripR, busy);
+        else v1.set(side * 0.16, 0.6 + rung(this.climbed + (side < 0 ? 0.5 : 0)) * 0.42, -0.32).applyMatrix4(m1);
         v1.x -= arm.position.x;
         v1.y -= SHOULDER_Y;
         q1.copy(arm.quaternion);
         q2.copy(elbow.quaternion);
         // (Elbows out to the sides on a ladder, down on a broom.)
         if (this.ladder >= this.broom) elbowOut.set(side, -0.45, 0.35);
-        else elbowOut.set(side * 0.5, -0.35, 0.8);
+        else elbowOut.set(side * 0.75, -0.3, 0.6);
         reach(arm, elbow, v1, elbowHinge(v1, elbowOut, hinge), UPPER_ARM, FOREARM, false);
         arm.quaternion.slerpQuaternions(q1, q3.copy(arm.quaternion), busy);
         elbow.quaternion.slerpQuaternions(q2, q3.copy(elbow.quaternion), busy);
+        // The wrist bends so that the fist stays round the stick.
+        if (stick) (side < 0 ? j.handL : j.handR).quaternion.slerp(q3.copy(arm.quaternion).multiply(elbow.quaternion).invert().multiply(qHand), busy);
       }
     }
     if (x.shield.children.length) {
@@ -1016,6 +1032,21 @@ export class Motion {
       x.shield.position.set(v1.x + 0.06, v1.y - 0.06, Math.min(v1.z - 0.09, v2.z - 0.07));
       x.shield.rotation.set(-j.chest.rotation.x * 0.7, -j.chest.rotation.y * 0.75 + 0.12, 0);
     }
+  }
+
+  // A fist round a broomstick: sets how the hand is turned (qHand) and where
+  // its wrist is (v1), as the chest sees it (m1: into the chest's space).
+  private grasp(j: Joints, [at, way]: Stick[number], arm: THREE.Object3D, grip: THREE.Object3D, w: number): void {
+    m2.multiplyMatrices(m1, j.body.matrix).multiply(SEAT);
+    grab.copy(at).applyMatrix4(m2);
+    along.copy(way).transformDirection(m2);
+    // The knuckles away from the shoulder, the thumb toward the broom's nose.
+    down.subVectors(grab, arm.position);
+    down.addScaledVector(along, -down.dot(along)).normalize();
+    m2.makeBasis(v1.crossVectors(down, along), v2.copy(down).negate(), along.negate());
+    qHand.setFromRotationMatrix(m2);
+    grip.rotation.x = mix(grip.rotation.x, -Math.PI / 2, w);
+    v1.copy(grip.position).applyQuaternion(qHand).negate().add(grab);
   }
 
   // The left hand on the bowstring: let go of it, reach for an arrow, draw.

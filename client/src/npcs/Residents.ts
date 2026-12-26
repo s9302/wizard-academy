@@ -104,7 +104,8 @@ export class Residents {
       scene.add(avatar);
       const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
       tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
-      this.people.push({ id, voice: id, chat: null, filling, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
+      this.people.push({ id, voice: id, reach: size > 1.5 ? 2 * size : undefined, // (you needn't stand on a giant's feet)
+         chat: null, filling, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
     }
   }
 

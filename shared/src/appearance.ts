@@ -237,6 +237,7 @@ export const SCULPTS = {
   mouthWide: ["Mouth width", "Narrow", "Wide"],
   mouthHigh: ["Mouth height", "Low", "High"],
   lips: ["Lips", "Thin", "Full"],
+  buff: ["Buffness", "Skinny", "Buff"], // (the one that's for the body: graphics/bodyShape.ts)
 } as const satisfies Record<string, readonly [string, string, string]>;
 export type SculptId = keyof typeof SCULPTS;
 export const SCULPT_IDS = Object.keys(SCULPTS) as SculptId[];
@@ -305,10 +306,18 @@ export const LOCKED_BROOMS: Partial<Record<Broom, string>> = {
   wyrmfrost: "broom:wyrmfrost",
 };
 
+// The body under the clothes (client/src/graphics/bodyShape.ts bends it). Only
+// how it looks: everyone's as tall, as fast and as easy to hit.
+export const BODIES = ["boy", "girl"] as const;
+export type Body = (typeof BODIES)[number];
+export const BODY_NAMES: Record<Body, string> = { boy: "Boy", girl: "Girl" };
+// Nobody can choose to be a giant: that's Hagrid's.
+export type Build = Body | "giant";
+
 // What's left out is as it always was (so looks saved before there was a
 // choice stay the same). eyeL: the left eye, if it has a color of its own.
-export type Details = { sculpt?: Sculpt; eyes?: EyeColor; eyeL?: EyeColor; lipColor?: Makeup; shadow?: Makeup; broom?: Broom };
-const DETAILS = ["sculpt", "eyes", "eyeL", "lipColor", "shadow", "broom"] as const satisfies readonly (keyof Details)[];
+export type Details = { body?: Build; sculpt?: Sculpt; eyes?: EyeColor; eyeL?: EyeColor; lipColor?: Makeup; shadow?: Makeup; broom?: Broom };
+const DETAILS = ["body", "sculpt", "eyes", "eyeL", "lipColor", "shadow", "broom"] as const satisfies readonly (keyof Details)[];
 
 export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit; shape: Shape } & Details;
 export const DEFAULT_APPEARANCE: Appearance = { skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", shape: "classic" };
@@ -325,7 +334,7 @@ export function randomAppearance(seed: number): Appearance {
   let s = (Math.abs(Math.floor(seed)) % 2147483646) + 1;
   const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
   const pick = <T>(list: readonly T[]): T => list[Math.floor(r() * list.length)];
-  return {
+  const a: Appearance = {
     skin: pick(SKINS.slice(0, 18)),
     hair: pick(HAIRS),
     hairColor: pick(HAIR_COLORS.slice(0, 8)),
@@ -335,6 +344,10 @@ export function randomAppearance(seed: number): Appearance {
     outfit: pick(["robe", "robe", "tunic", "cloak", "scholar", "uniform", "uniform", "gown", "wrap", "winter", "traveler", ...UNIFORMS.slice(1)] as const),
     shape: pick(SHAPES),
   };
+  // (Last, so everyone keeps the face they had.)
+  const hairy = a.features.some((f) => f === "beard" || f === "mustache" || f === "stubble");
+  if (r() < 0.6 && !hairy) a.body = "girl";
+  return a;
 }
 
 // Keep valid choices; anything else falls back to the default. Locked
@@ -380,7 +393,9 @@ function sanitizeDetails(raw: Record<string, unknown>, unlocked: Set<string>): D
   }
   const broom = some(raw.broom, BROOMS);
   const needs = broom && LOCKED_BROOMS[broom];
+  const body = some(raw.body, BODIES);
   return detailsOf({
+    body: body === "boy" ? undefined : body,
     sculpt: Object.keys(sculpt).length ? sculpt : undefined,
     eyes: some(raw.eyes, EYE_COLORS),
     eyeL: some(raw.eyeL, EYE_COLORS),
