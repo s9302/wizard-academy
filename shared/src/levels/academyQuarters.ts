@@ -398,9 +398,9 @@ export function staffQuarters(boxes: Box[], props: Prop[]): { stations: Station[
 
   labels.push(
     { pos: [out + 0.4, ground + 3.5, (dn + ds) / 2], title: "The Professors' Quarters", subtitle: "Quietly, please", color: "#ffd25a", near: 12, width: 3 },
-    { pos: [mid, ground + 3.5, Q.landing + 0.4], title: "The Professors' Quarters", subtitle: "Sprout · Hooch · Flitwick · Snape · Lupin · Filch", color: "#ffd25a", near: 7, width: 2.6 },
-    { pos: [mid, Q.floors[1] + 3.5, Q.landing + 0.4], title: "First floor", subtitle: "Vector · Babbling · Burbage · Pomfrey · Pince · Binns", color: "#ffd25a", near: 7, width: 2.6 },
-    { pos: [mid, Q.floors[2] + 3.5, Q.landing + 0.4], title: "Second floor", subtitle: "Dumbledore · McGonagall · Trelawney · Sinistra · Moody", color: "#ffd25a", near: 7, width: 2.6 },
+    { pos: [Q.hall[1] + 1.65, ground + 3.6, Q.landing + 0.6], yaw: S, title: "The Professors' Quarters", subtitle: "Sprout · Hooch · Flitwick · Snape · Lupin · Filch", color: "#ffd25a", near: 7, width: 2.6 },
+    { pos: [Q.hall[1] + 1.65, Q.floors[1] + 3.6, Q.landing + 0.6], yaw: S, title: "First floor", subtitle: "Vector · Babbling · Burbage · Pomfrey · Pince · Binns", color: "#ffd25a", near: 7, width: 2.6 },
+    { pos: [Q.hall[1] + 1.65, Q.floors[2] + 3.6, Q.landing + 0.6], yaw: S, title: "Second floor", subtitle: "Dumbledore · McGonagall · Trelawney · Sinistra · Moody", color: "#ffd25a", near: 7, width: 2.6 },
   );
   return { stations: [{ id: "quarters", kind: "tablet", pos: [63.6, ground, Q.landing + 1.1], label: "The house rules", tablet: "quarters" }], labels, lights };
 }
