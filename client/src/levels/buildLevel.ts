@@ -37,8 +37,8 @@ function addCollider(world: RAPIER.World, box: Box): void {
 }
 
 // A magic barrier: see-through, its own mesh.
-function addBarrier(parent: THREE.Object3D, box: Box): void {
-  const mesh = magic("barrier", { color: box.color, size: 1 }, new THREE.BoxGeometry(...box.size));
+function addBarrier(parent: THREE.Object3D, box: Box, look: "barrier" | "edge" = "barrier"): void {
+  const mesh = magic(look, { color: box.color, size: 1 }, new THREE.BoxGeometry(...box.size));
   mesh.applyMatrix4(boxMatrix(box));
   parent.add(mesh);
   place(mesh);
@@ -119,6 +119,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   for (const box of here) {
     if (box.solid) continue;
     addCollider(world, box);
+    if (map && box.clear) addBarrier(parent, { ...box, color: "#8fb4ff" }, "edge"); // (the edge of the map: seen from close by)
     if (box.invisible || box.clear) continue;
     if (box.gate) addBarrier(parent, box);
     else if (box.glow) {
