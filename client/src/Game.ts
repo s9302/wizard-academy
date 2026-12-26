@@ -55,6 +55,8 @@ import { Doors } from "./levels/Doors.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
 import { Lake } from "./levels/Lake.ts";
+import { Mere } from "./levels/Mere.ts";
+import { bubbles, splash, stroke } from "./levels/waterFx.ts";
 import { Serpent } from "./levels/Serpent.ts";
 import { HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
@@ -120,6 +122,7 @@ const HINTS: Record<string, Keys> = {
   ditchquid: [["Look", "to steer"], ["Space", "up"], ["C", "down"], ["Click", "throw or jinx"]],
 };
 const BROOM_HINTS: Keys = [["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"], ["B", "get off"]];
+const SWIM_HINTS: Keys = [["W", "swim where you look"], ["Space", "up, climb out"], ["C", "down"], ["Shift", "fast"]];
 const STATION_REACH = 2.2; // meters, to use a hub station
 const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
 // Gryffindor's test: you fell in, or stopped in front of a wall of flame.
@@ -182,6 +185,7 @@ export class Game {
   private tries = { fell: 0, blown: 0 };
   private doors: Doors | null = null;
   private serpent: Serpent | null = null; // the one over Slytherin's door,
+  private mere: Mere | null = null; // the lake you can swim in
   private lake: Lake | null = null; // and what's outside their windows
   private secrets: SecretsFound | null = null;
   private trial: Trial | null = null;
@@ -423,7 +427,7 @@ export class Game {
     this.markers = buildLevel(this.levelRoot, this.world, level, parts, unlocked);
     this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
     this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime());
-    addOutskirts(this.levelRoot, level, this.sky);
+    const country = addOutskirts(this.levelRoot, level, this.sky);
     this.mirrorSky();
     this.sun.shadow.camera.far = (level.shadowReach ?? SUN_DISTANCE) + 75;
     this.sun.shadow.camera.updateProjectionMatrix();
@@ -440,6 +444,7 @@ export class Game {
     if (this.hat) this.levelRoot.add(this.hat.root);
     this.lake = level.lake ? new Lake(level.lake, this.sky.daylight) : null;
     if (this.lake) this.levelRoot.add(this.lake.root, this.lake.light);
+    this.mere = level.mere ? new Mere(this.levelRoot, level, country, this.sky.daylight, moving.boat) : null;
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
     this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
     this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
@@ -457,6 +462,8 @@ export class Game {
       });
     }
     for (const it of [this.serpent, this.lake, this.hat]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
+    const { mere } = this;
+    if (mere) this.occlusion.watch(mere.box, (on) => hideMeshes(mere.root, on));
     const whips = this.willow?.mesh;
     if (whips) this.occlusion.watch(this.willow!.box, (on) => hideMeshes(whips, on));
     parts.glow.build(this.levelRoot);
@@ -475,6 +482,7 @@ export class Game {
     this.player = new PlayerController(this.world, level.killY);
     this.player.ladders = level.ladders ?? [];
     this.player.jumpPads = level.jumpPads ?? [];
+    this.player.mere = level.mere;
     if (old) {
       this.player.perks = old.perks;
       this.player.speedMul = old.speedMul;
@@ -1125,8 +1133,8 @@ export class Game {
   private keysFor = "";
   private showKeys(): void {
     const { mode } = this.room;
-    const { broom, perks } = this.player;
-    this.keysFor = `${broom}`;
+    const { broom, swimming, perks } = this.player;
+    this.keysFor = `${broom}${swimming}`;
     const air = mode === "ditchquid" || broom;
     const all: Keys = [
       ...(air ? FLY : WALK),
@@ -1145,7 +1153,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? BROOM_HINTS : (HINTS[mode] ?? []);
+    const hints = broom ? BROOM_HINTS : swimming ? SWIM_HINTS : (HINTS[mode] ?? []);
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
@@ -1471,10 +1479,35 @@ export class Game {
       const p = this.player.position;
       launch([p.x, p.y - 0.85, p.z], "#7dffb0");
     }
+    if (this.level.mere && e.splash) splash(this.player.position.x, this.level.mere.y, this.player.position.z, e.splash);
+    if (e.stroke) stroke(this.player.position.toArray(), this.player.depth);
     if (e.climbing && Math.random() < dt * 3) sound.play("wood0", { volume: 0.25, rate: 1.3 });
-    this.player.events = { jumped: false, dashed: false, landed: 0, walked: 0, padded: false, climbing: false };
+    this.player.events = { jumped: false, dashed: false, landed: 0, walked: 0, padded: false, climbing: false, splash: 0, stroke: false };
   }
   private tmpDir = new THREE.Vector3();
+
+  // The lake: how to swim, the first time you do, and how long you can stay under.
+  private toldToSwim = false;
+  private breathEl: HTMLElement | null = null;
+  private showBreath(): void {
+    const { swimming, breath, depth } = this.player;
+    if (swimming && !this.toldToSwim) {
+      this.toldToSwim = true;
+      this.addFeed("Swimming: look down and press W to dive, C to sink, Space to come up. Shift is faster. At the edge, Space climbs out.");
+    }
+    this.breathEl ??= document.getElementById("breath");
+    if (breath >= 1 && !this.breathEl) return;
+    if (!this.breathEl) {
+      this.breathEl = document.createElement("div");
+      this.breathEl.id = "breath";
+      this.breathEl.append(document.createElement("i"));
+      document.getElementById("hud")!.append(this.breathEl);
+    }
+    this.breathEl.classList.toggle("on", breath < 1);
+    this.breathEl.classList.toggle("low", breath < 0.25);
+    (this.breathEl.firstChild as HTMLElement).style.width = `${(breath * 100).toFixed(1)}%`;
+    if (depth > 1 && Math.random() < 0.02) bubbles([this.view.eye.x, this.view.eye.y - 0.1, this.view.eye.z], 3);
+  }
 
   private start(): void {
     if (this.running) return;
@@ -1595,6 +1628,8 @@ export class Game {
     this.changeView();
     this.updateSelf(dt);
     this.passTime(dt);
+    this.mere?.update(this.camera.position, this.scene.fog as THREE.Fog | null);
+    this.showBreath();
     this.moveSun(pos);
     worldLight.update(dt);
     magicTime.value = (performance.now() / 1000) % 3600;
@@ -1618,7 +1653,7 @@ export class Game {
       this.net.send(move);
     }
 
-    this.remotes.update(this.camera.position, this.ground, this.player.ladders);
+    this.remotes.update(this.camera.position, this.ground, this.player.ladders, this.level.mere);
     this.markers.update(now / 1000);
     this.portals?.update(now / 1000);
     this.royale?.update(now / 1000, this.player.position, this.clock.now(), this.view.hands, this.ground);
@@ -1628,7 +1663,7 @@ export class Game {
     if (hand && this.royale) this.royale.switchHand(hand);
     this.updateStations();
     this.updateEmotes(now, clicked, rightClicked);
-    if (this.keysFor !== `${this.player.broom}`) this.showKeys(); // (you're thrown off a broom in many ways)
+    if (this.keysFor !== `${this.player.broom}${this.player.swimming}`) this.showKeys(); // (you leave a broom or the water in many ways)
     if (this.perkEl) this.perkEl.classList.toggle("cooling", this.player.dashCooldown > 0);
     if (this.portals) {
       const p = this.player.position;

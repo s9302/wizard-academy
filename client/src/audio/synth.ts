@@ -10,7 +10,7 @@ export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
   | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
-  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout";
+  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -148,6 +148,16 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       hiss(ctx, out, "lowpass", 900, 90, 0.8, t, 0.28, 0.9, 0.004);
       hiss(ctx, out, "highpass", 2600, 4200, 0.5, t + 0.05, 0.5, 0.1, 0.05); // its leaves settle
       return 0.8;
+    case "splash": // into the lake: a slap, the water closing over it, drops falling back
+      tone(ctx, out, "sine", 190 * r, 55, t, 0.2, 0.5, 0.004);
+      hiss(ctx, out, "lowpass", 2600 * r, 320, 0.7, t, 0.55, 0.8, 0.008);
+      hiss(ctx, out, "bandpass", 3200 * r, 1500, 0.8, t + 0.09, 0.7, 0.2, 0.08);
+      for (let i = 0; i < 5; i++) tone(ctx, out, "sine", (500 + Math.random() * 700) * r, 1500 * r, t + 0.28 + i * 0.1 + Math.random() * 0.06, 0.05, 0.05);
+      return 1.1;
+    case "stroke": // an arm through the water
+      hiss(ctx, out, "bandpass", 420 * r, 950 * r, 0.9, t, 0.26, 0.5, 0.12);
+      for (let i = 0; i < 2; i++) tone(ctx, out, "sine", (380 + Math.random() * 300) * r, 900 * r, t + 0.16 + i * 0.09, 0.05, 0.05);
+      return 0.45;
     case "jump":
       hiss(ctx, out, "bandpass", 700, 1500, 1, t, 0.1, 0.12, 0.02);
       return 0.15;

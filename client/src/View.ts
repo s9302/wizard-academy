@@ -8,7 +8,8 @@
 // - The crosshair points along the camera's line, whatever is between the
 //   camera and you (see Game.aim).
 // - Through your own eyes, a little of what your body does reaches the camera:
-//   a slight bob with your steps, knees giving on a landing, a hair of lean.
+//   a slight bob with your steps, knees giving on a landing, a hair of lean,
+//   and a barrel roll on your broom turns the whole view over.
 //   "Camera motion" in the pause panel turns all of that off.
 
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -17,6 +18,7 @@ import { GIANT } from "../../shared/src/abilities.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
+import type { Mere } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, holdAvatar, isEmoting, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
@@ -51,6 +53,13 @@ export type Situation = {
   ground: Ground;
 };
 
+// The camera is either over the water or under it: right at the surface you'd
+// see half of each, and neither well.
+function clearOfSurface(y: number, eye: number, m: Mere): number {
+  const under = eye < m.y;
+  return under ? Math.min(y, m.y - 0.14) : Math.max(y, m.y + 0.2);
+}
+
 // How what's in your hands moves in first person: aside, up, toward you (m)
 // and tilted (radians).
 export type Hands = { x: number; y: number; z: number; tilt: number };
@@ -83,6 +92,7 @@ export class View {
   private bulk = 0; // how much bigger than a person you are, as a dragon
   private bulkGoal = 0;
   private roll = 0; // Inversion, eased
+  private barrel = 0; // a barrel roll on your broom, seen through your own eyes
   private kick = 0; // the view widens with speed (degrees)
   // First person: the rhythm of your steps, and a spring for landings.
   private phase = 0;
@@ -232,6 +242,7 @@ export class View {
     this.lift += (this.wantedLift(s) - this.lift) * easing(6, dt);
     this.eye.y += this.lift;
     if (this.lift < 0) this.eye.y = Math.max(this.eye.y, this.at.y - TALL + 0.3); // (small, and crouching)
+    if (this.lift < 0 && player.swimming && player.mere) this.eye.y = Math.max(this.eye.y, Math.min(player.mere.y + 0.22, this.at.y + EYE_HEIGHT)); // (small people float too)
     this.broom += ((player.broom ? 1 : 0) - this.broom) * easing(5, dt);
     this.bulk += (this.bulkGoal - this.bulk) * easing(4, dt);
     this.roll += ((s.upsideDown ? Math.PI : 0) - this.roll) * easing(9, dt);
@@ -246,12 +257,11 @@ export class View {
     this.rhythm(dt, s, speed);
     const maneuver = this.diedAt === null ? player.maneuver(now) : undefined;
     const dash = maneuver?.kind === "dash" ? dashLean(maneuver.ms) : 0;
-    let bank = 0;
+    // All the way round, in step with your body (avatarMotion.ts). Cut short
+    // (off your broom, say), the view turns back upright the short way.
     if (maneuver && maneuver.kind !== "dash") {
-      const progress = maneuver.ms / MANEUVER_MS[maneuver.kind];
-      const sign = maneuver.kind === "rollLeft" ? 1 : -1;
-      bank = sign * 0.11 * Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI);
-    }
+      this.barrel = wrap((maneuver.kind === "rollLeft" ? 1 : -1) * 2 * Math.PI * smooth(maneuver.ms / MANEUVER_MS[maneuver.kind]));
+    } else this.barrel -= this.barrel * easing(12, dt);
     if (dash > 0) this.stepped = false;
     this.hands.y -= 0.095 * dash * calm;
     this.hands.z += 0.08 * dash * calm;
@@ -268,7 +278,7 @@ export class View {
     camera.position.x += Math.cos(input.yaw) * waver * own;
     camera.position.y += (bob + this.dip) * own;
     camera.position.z -= Math.sin(input.yaw) * waver * own;
-    camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + bank * (1 - out)));
+    camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + this.barrel * (1 - out)));
     // Just knocked out: for a moment the view sinks toward the ground and
     // rolls, like falling over; then it's back for spectating.
     if (since < DEATH_VIEW_MS) {
@@ -284,6 +294,9 @@ export class View {
       focus.copy(this.eye).y -= this.down * 0.8;
       const behind = this.cam.update(dt, { world: s.world, eye: focus, yaw: input.yaw, pitch, airborne: player.airborne, fighting: s.fighting || player.broom, broom: this.broom, big: (this.lift < 0 ? 0.5 : 1) * (this.lift / GIANT_LIFT) + this.bulk + 0.6 * this.down });
       camera.position.lerp(behind, out);
+      const m = player.mere;
+      const c = camera.position;
+      if (m && player.depth > -1.2 && c.x > m.area[0] && c.x < m.area[1] && c.z > m.area[2] && c.z < m.area[3]) c.y = clearOfSurface(c.y, this.eye.y, m);
     } else this.cam.reset();
 
     // Speed widens the view a little.
@@ -337,7 +350,7 @@ export class View {
   // Your steps, landings, and leaning.
   private rhythm(dt: number, s: Situation, speed: number): void {
     const { player, input } = s;
-    const onFoot = !player.airborne && !player.ladder && !player.broom && !player.flying;
+    const onFoot = !player.airborne && !player.ladder && !player.broom && !player.flying && !player.swimming;
     const walking = onFoot && speed > 0.5;
     this.stepped = false;
     if (walking) {
@@ -410,7 +423,7 @@ export class View {
 
     const scale = body.scale.x;
     body.position.copy(this.at);
-    body.position.y += (scale - 1) * TALL;
+    if (!player.swimming) body.position.y += (scale - 1) * TALL;
     body.rotation.y = this.facing;
     if (this.diedAt === null) {
       setAvatarBroom(body, player.broom);
@@ -426,6 +439,7 @@ export class View {
       crouch: player.crouched,
       air: player.airborne,
       ladder: player.ladder !== null,
+      swim: player.swimming ? player.depth : undefined,
       broom: player.broom,
       maneuver,
       floor: s.ground,

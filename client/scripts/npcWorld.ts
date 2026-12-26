@@ -5,6 +5,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
+import { addBed } from "../src/levels/landforms.ts";
 
 await RAPIER.init();
 
@@ -16,6 +17,7 @@ export function castleWorld(): RAPIER.World {
   };
   for (const b of academy.boxes) solid(b.pos, b.size, b.rot);
   for (const d of academy.doors!) solid([d.pos[0], d.pos[1] + d.size[1] / 2, d.pos[2]], d.size, [0, d.yaw, 0]);
+  addBed(world, academy);
   world.step();
   return world;
 }

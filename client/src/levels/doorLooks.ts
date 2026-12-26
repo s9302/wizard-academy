@@ -45,6 +45,13 @@ export class MovingParts {
     this.build(into, still, glow);
   }
 
+  // A boat on the lake (Mere.ts).
+  boat = (): THREE.Object3D => {
+    const group = new THREE.Group();
+    this.model(group, "rowboat", new THREE.Matrix4());
+    return group;
+  };
+
   // A flight of the Grand Staircase. (They're all alike.)
   flight = (_s: MovingStair): THREE.Object3D => {
     const group = new THREE.Group();

@@ -874,7 +874,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   back lawn behind the East Range, and up the stair round the hall
   (`levels/academyBadger.ts`). So is **the Owlery**, in the tower Slytherins
   used to have; a pad takes you up.
-- **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
+- **Nine secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
   standing stones, a broom pitch, and on the west lawn the **Thumping Willow**.
@@ -882,6 +882,12 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   about a second later where you're heading, and throws you off its lawn (or
   off your broom). Keep changing direction, or run for the knot on its trunk:
   press that, and it holds still for eight seconds.
+- **The Black Lake**: through the gate in the orchard's wall and down the
+  cliff's stair, to a quay, a pier and **the boathouse**. You can swim: look
+  down and press W to dive, C sinks, Space comes up and climbs out at an edge,
+  Shift is faster. A breath lasts half a minute; after that you're carried up,
+  nobody drowns. There's an isle to swim to, and one of the secrets lies on
+  the bed.
 
 How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
@@ -905,6 +911,13 @@ How it works:
   (`client/src/levels/Serpent.ts`), so everyone watching sees the same. The
   lake outside the windows is a shallow bowl with shaders that make it look
   endless (`client/src/levels/Lake.ts`).
+- **The lake**: `academyMere.ts` has the stair, the boathouse and where the
+  land is dug away; the shores and the bed are one piece of land, worked out in
+  `client/src/levels/landforms.ts` for the drawing (`outskirts.ts`), the
+  physics and the tests alike. `Mere.ts` draws the water from above and below,
+  the boats and the fish. Swimming is `PlayerController.ts`, and what it looks
+  like `motion/avatarMotion.ts`. Nothing about it is sent: anyone out of their
+  depth in the lake is swimming (`depthAt` in `levels/types.ts`).
 - **The willow's blows** come from the server (`rooms/Willow.ts`): which
   branch, where and when, so everyone sees the same one. The branches move in
   each player's own game (`levels/Willow.ts`), which also decides if you were
@@ -916,6 +929,7 @@ How it works:
 ```sh
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
+node client/scripts/swim-lake.ts     # down to the lake, into it, under it, across it and out again
 node client/scripts/walk-lion.ts     # the test of courage, the right way and every wrong one
 GAME_PIN=... node server/scripts/lion-check.ts http://localhost:3000    # who gets carried, who hears the lion
 node client/scripts/willow-poses.ts  # the willow's branches: they land where they should, and hit who's there

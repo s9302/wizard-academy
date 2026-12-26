@@ -12,6 +12,7 @@ import { SINKS } from "../../shared/src/levels/academyPlan.ts";
 import { HOUSE_TOWERS, TOWER_FLOOR, TOWER_UPPER } from "../../shared/src/levels/academyHouses.ts";
 import { PlayerController } from "../src/PlayerController.ts";
 import type { Input } from "../src/Input.ts";
+import { addBed } from "../src/levels/landforms.ts";
 
 await RAPIER.init();
 const world = new RAPIER.World({ x: 0, y: -20, z: 0 });
@@ -20,6 +21,7 @@ for (const box of academy.boxes) {
   const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(box.rot ?? [0, 0, 0])));
   world.createCollider(RAPIER.ColliderDesc.cuboid(box.size[0] / 2, box.size[1] / 2, box.size[2] / 2).setTranslation(...box.pos).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
 }
+addBed(world, academy);
 world.step();
 const player = new PlayerController(world, academy.killY);
 const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: false, ascend: false, descend: false, crouch: false, consumeJump: () => false, consumeManeuver: () => false };

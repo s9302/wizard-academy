@@ -6,6 +6,9 @@ import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { particles } from "../graphics/Particles.ts";
 
 export const waterTime = { value: 0 };
+// x is 1 while the camera is under water (Mere.ts): then the lake's own murk
+// hides what's far off, not the haze of the open air.
+export const underWater = { value: new THREE.Vector4() };
 
 // The sky's own direction, color and brightness (they change where time passes).
 export type Shine = { sunDir: THREE.Vector3; sky: THREE.Color; daylight: { value: number } };

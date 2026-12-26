@@ -15,6 +15,7 @@ import { Pattern } from "../graphics/surface.ts";
 import { worldLight } from "../graphics/worldLight.ts";
 import { dress } from "./dress.ts";
 import { isFire } from "./Features.ts";
+import { addBed } from "./landforms.ts";
 import type { LevelParts } from "./parts.ts";
 import { plant } from "./plants.ts";
 
@@ -103,6 +104,7 @@ export class CheckpointMarkers {
 
 // unlocked: what this player has opened (barriers they've earned are left out).
 export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: Level, parts: LevelParts, unlocked = new Set<string>()): CheckpointMarkers {
+  addBed(world, level);
   const solid: Box[] = [];
   const here = level.boxes.filter((b) => !(b.gate && unlocked.has(b.gate))); // opened barriers aren't there at all
   for (const box of here) {

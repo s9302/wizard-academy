@@ -4,6 +4,7 @@
 
 import type { Vec3 } from "../protocol.ts";
 import { CIDER, KITCHEN, LIBRARY_SHAFT, TAPESTRY_SHAFT, TUNNEL, WILLOW } from "./academyCellars.ts";
+import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
 import { CHAMBER_ZONE } from "./academyBaths.ts";
 import type { Furnisher } from "./furnish.ts";
@@ -96,5 +97,11 @@ export const secrets: Secret[] = [
     name: "The Chamber of Secrets",
     hint: "On the second floor of the Schoolroom Wing there's a bathroom that has been out of order for fifty years. One of its taps has never worked. Look closely at it, and whisper.",
     zones: [CHAMBER_ZONE],
+  },
+  {
+    id: "drowned",
+    name: "The Drowned Circle",
+    hint: "The Listening Stones in the wood have sisters. They stand where it's quieter still: north-east of the boathouse, a long breath down.",
+    zones: [DROWNED_ZONE],
   },
 ];
