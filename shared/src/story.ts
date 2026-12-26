@@ -138,7 +138,7 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
   notices: {
     title: "Start-of-term notices",
     lines: [
-      "First: welcome. Second: the stairs in the Grand Staircase like to move. If yours sets off while you're on it, hold on and enjoy the view.",
+      "First: welcome. If you have no house yet, the hat on the stool beside me will find you one. Second: the stairs in the Grand Staircase like to move. If yours sets off while you're on it, hold on and enjoy the view.",
       "Third: there is nothing on the second floor of the east range, in the long wall opposite the windows. Nothing at all. Would whoever keeps walking past it please stop.",
       "Fourth: Mr. Filch, our caretaker, has asked me to say that the fruit in the larder corridor is not to be tickled. Fifth: tuck in!",
     ],

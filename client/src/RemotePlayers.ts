@@ -119,6 +119,10 @@ export class RemotePlayers {
     if (remote) reviveAvatar(remote.avatar);
   }
 
+  nameOf(id: number): string | undefined {
+    return this.remotes.get(id)?.name;
+  }
+
   // A copy of someone's avatar (name tag and all), for Mirror Images.
   cloneOf(id: number): THREE.Group | null {
     const remote = this.remotes.get(id);

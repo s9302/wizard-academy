@@ -3,11 +3,13 @@
 // hub's jobs are putting people who come back in front of the portal they
 // used, keeping the portal signs' player counts up to date, saving loadouts
 // from the Spellbook and Wardrobe (only here, where they stand), the castle's
-// secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts), and
-// Gryffindor's test of courage (Courage.ts).
+// secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts),
+// Gryffindor's test of courage (Courage.ts), and deciding for the Sorting Hat.
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
+import type { HouseId } from "../../../shared/src/houses.ts";
+import { SORT_REACH, type SortAnswer, sortInto } from "../../../shared/src/sorting.ts";
 import { lookOf } from "../../../shared/src/unlocks.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { portalPoint } from "../../../shared/src/levels/types.ts";
@@ -20,6 +22,7 @@ import { VigilKeeper } from "./Vigil.ts";
 import { WillowTemper } from "./Willow.ts";
 
 const COUNTS_INTERVAL_MS = 2000;
+const SORT_MS = 2000; // the hat takes its time: at most this often per player
 const LOADOUT_SAVE_MS = 400; // at most this often per player (each one is a database write)
 // How far in front of its portal someone coming back appears.
 const ARRIVAL_DISTANCE = 3.5;
@@ -35,6 +38,7 @@ export class HubRoom extends Room {
   private lastCounts = "";
   private nextCountsAt = 0;
   private lastSave = new Map<number, number>();
+  private lastSort = new Map<number, number>();
   private doors: DoorKeeper;
   private vigil: VigilKeeper | null;
   private willow: WillowTemper | null;
@@ -66,6 +70,7 @@ export class HubRoom extends Room {
 
   protected override onPlayerLeft(player: Player): void {
     this.lastSave.delete(player.conn.id);
+    this.lastSort.delete(player.conn.id);
     this.doors.left(player.conn.id);
     this.vigil?.left(player.conn.id);
     this.willow?.left(player.conn.id);
@@ -80,6 +85,7 @@ export class HubRoom extends Room {
 
   protected override onMessage(player: Player, msg: ClientMsg): void {
     if (msg.t === "useDoor") return this.doors.use(player, msg.id, msg.answer);
+    if (msg.t === "sort") return this.sort(player, msg.answers);
     if (msg.t !== "loadout") return;
     const conn = player.conn;
     const account = conn.account;
@@ -89,13 +95,33 @@ export class HubRoom extends Room {
     // Checked against fresh unlocks: anything locked falls back to the default.
     // The class and arena abilities aren't part of this message: keep the
     // saved ones. A message without a house keeps yours (you can only switch).
-    saveLoadout(account.id, { ...msg, cls: account.loadout.cls, abil: account.loadout.abil, house: msg.house ?? account.loadout.house })
+    this.save(player, { ...msg, cls: account.loadout.cls, abil: account.loadout.abil, house: msg.house ?? account.loadout.house });
+  }
+
+  // The Sorting Hat has heard someone out: their house is saved, and everyone
+  // in the academy is told.
+  private sort(player: Player, answers: SortAnswer[]): void {
+    const { conn, p } = player;
+    const hat = this.level.sorting;
+    const now = Date.now();
+    if (!hat || !conn.account || now - (this.lastSort.get(conn.id) ?? 0) < SORT_MS) return;
+    if (Math.hypot(p[0] - hat.pos[0], p[1] - hat.pos[1], p[2] - hat.pos[2]) > SORT_REACH) return;
+    this.lastSort.set(conn.id, now);
+    const house: HouseId = sortInto(answers, Math.random());
+    this.save(player, { ...conn.account.loadout, house }, () => this.broadcast({ t: "sorted", id: conn.id, house }));
+  }
+
+  private save(player: Player, wanted: unknown, then?: () => void): void {
+    const conn = player.conn;
+    const account = conn.account!;
+    saveLoadout(account.id, wanted)
       .then(({ loadout, unlocked }) => {
         account.loadout = loadout;
         account.unlocked = unlocked;
         conn.look = lookOf(loadout);
         conn.send({ t: "loadoutSaved", ...loadout });
         if (conn.room === this) this.broadcast({ t: "look", id: conn.id, look: conn.look }, conn.id);
+        if (conn.room === this) then?.();
       })
       .catch((err) => console.error("saving loadout for %s failed:", account.username, err));
   }

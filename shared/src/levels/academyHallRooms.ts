@@ -8,6 +8,7 @@
 
 import { HOUSES, type HouseId } from "../houses.ts";
 import { ANTE, ANTE_BRIDGE, HALL, L1 } from "./academyPlan.ts";
+import type { Sorting } from "../sorting.ts";
 import { Furnisher } from "./furnish.ts";
 import type { Box, Label, Prop, Station } from "./types.ts";
 
@@ -20,6 +21,9 @@ const PLUM = "#4a2a9e"; // the academy's own color
 const TABLES: [HouseId, number][] = [["liondor", -8], ["ravenhand", -3.3], ["simpletonpuff", 3.3], ["snakerins", 8]];
 // Its hourglass, on the west wall of the Hourglass Hall.
 const HOURGLASSES: [HouseId, number][] = [["snakerins", -58.6], ["ravenhand", -55.8], ["liondor", -47.2], ["simpletonpuff", -44.4]];
+
+// The Sorting Hat's stool: on the dais, beside the owl, looking down the hall.
+export const SORTING: Sorting = { pos: [HALL.dais - 1, HALL.daisHigh, HALL.z + 3.6], yaw: E, seat: 0.8 };
 
 export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[] } {
   const kit = new Furnisher(boxes, props);
@@ -143,6 +147,14 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.in("owlLectern", H.dais - 1, D, H.z, E);
   kit.solid([H.dais - 1, D + 0.65, H.z], [0.8, 1.3, 0.9]);
   stations.push({ id: "notices", kind: "tablet", pos: [H.dais - 1.9, D, H.z], label: "The start-of-term notices", tablet: "notices" });
+  // The Sorting Hat, on its stool (the hat itself: client/src/levels/SortingHat.ts).
+  {
+    const [x, y, z] = SORTING.pos;
+    kit.in("sortingStool", x, y, z, SORTING.yaw);
+    kit.solid([x, y + 0.6, z], [0.44, 1.2, 0.44]);
+    stations.push({ id: "sorting", kind: "sorting", pos: [x, y, z], label: "The Sorting Hat" });
+    labels.push({ pos: [x, y + 2.45, z], title: "The Sorting Hat", subtitle: "Which house is yours?", color: "#ffd25a", near: 14, width: 1.7 });
+  }
   boxes.push({ pos: [H.dais - 4.6, D + 0.005, H.z], size: [7.2, 0.01, 17], color: "#5a1f3a" });
   for (const z of [-10.2, 10.2]) props.push({ kind: "torch", pos: [H.dais - 0.6, D, H.z + z], light: true });
 

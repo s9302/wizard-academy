@@ -1,7 +1,8 @@
 // The window that opens when you press E at a hub station: the Spellbook
 // (pick your left-click spell, see your perks), the Wardrobe (hat and robe),
 // the Chronicle (the story so far), the lore tablets, the riddles of
-// Ravenclaw's bronze eagle, and the Prowler's Map (the secrets you've found).
+// Ravenclaw's bronze eagle, the Sorting Hat (SortingTalk.ts), and the Prowler's
+// Map (the secrets you've found).
 //
 // Choices go to the server ("loadout"), which checks they're unlocked and
 // saves them; the panel redraws when the server confirms.
@@ -28,7 +29,8 @@ import {
 } from "../../../shared/src/appearance.ts";
 import { getHallOfFame, TRIALS } from "./hallOfFame.ts";
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
-import { drawEmblem } from "../levels/paintings.ts";
+import { crest, el } from "./elements.ts";
+import { SortingTalk, type SortingCalls } from "./SortingTalk.ts";
 import { WardrobePreview } from "./WardrobePreview.ts";
 import { formatTime } from "../ParkourHud.ts";
 import { levelInfo } from "../../../shared/src/progression.ts";
@@ -62,14 +64,6 @@ const SPELL_TEXT: Record<PrimarySpell, string> = {
   spark: "Three sparks in a fan, 9 damage each. Only reaches 20 m.",
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, text = "", className = ""): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (text) node.textContent = text; // never innerHTML
-  if (className) node.className = className;
-  parent.appendChild(node);
-  return node;
-}
-
 export class HubPanel {
   private root: HTMLElement;
   private body: HTMLElement;
@@ -88,10 +82,12 @@ export class HubPanel {
   private tab = "outfit";
   private asked: { msg: RiddleMsg; send: (answer?: string) => void } | null = null;
   private secrets: () => SecretsFound | null;
+  private hat: SortingTalk | null;
 
-  constructor(profile: PanelProfile, save: (loadout: Loadout) => void, onClose: () => void, myId: () => number = () => 1, myName: () => string = () => "", secrets: () => SecretsFound | null = () => null) {
+  constructor(profile: PanelProfile, save: (loadout: Loadout) => void, onClose: () => void, myId: () => number = () => 1, myName: () => string = () => "", secrets: () => SecretsFound | null = () => null, hat?: SortingCalls) {
     this.myName = myName;
     this.secrets = secrets;
+    this.hat = hat ? new SortingTalk(hat, () => this.station?.kind === "sorting" && this.render()) : null;
     this.profile = profile;
     this.sendLoadout = save;
     this.onClose = onClose;
@@ -106,6 +102,7 @@ export class HubPanel {
   }
 
   open(station: Station): void {
+    if (station.kind === "sorting") this.hat?.begin(this.current.house);
     this.station = station;
     this.root.hidden = false;
     this.root.classList.toggle("wide", station.kind === "wardrobe");
@@ -130,6 +127,11 @@ export class HubPanel {
     if (this.station?.kind === "riddle" && this.station.id === door) this.close(yours);
   }
 
+  // The Sorting Hat has decided about you.
+  sorted(house: HouseId): void {
+    this.hat?.decided(house);
+  }
+
   // Leaving the hub. (The page's own Close button outlives us: as long as it
   // knew this panel, the panel's game and its whole castle stayed in memory.)
   dispose(): void {
@@ -141,6 +143,7 @@ export class HubPanel {
   close(relock = false): void {
     if (!this.station) return;
     this.flushSave();
+    this.hat?.stop();
     this.station = null;
     this.root.hidden = true;
     this.preview?.dispose();
@@ -194,6 +197,7 @@ export class HubPanel {
     else if (s.kind === "leaderboard") this.champions();
     else if (s.kind === "house" && s.house) this.houseRoll(s.house);
     else if (s.kind === "riddle") this.eagle();
+    else if (s.kind === "sorting") this.hat?.render(this.body, () => this.close(true));
     else if (s.kind === "secrets") this.prowlersMap();
     else this.tablet(s.tablet ?? "");
   }
@@ -360,22 +364,7 @@ export class HubPanel {
     const b = this.body;
     const h = HOUSES[id];
     const mine = this.current.house;
-    const crest = el("canvas", b, "", "house-crest");
-    crest.width = crest.height = 120;
-    const g = crest.getContext("2d")!;
-    g.fillStyle = h.color;
-    g.beginPath();
-    g.moveTo(14, 8);
-    g.lineTo(106, 8);
-    g.lineTo(106, 60);
-    g.quadraticCurveTo(106, 96, 60, 112);
-    g.quadraticCurveTo(14, 96, 14, 60);
-    g.closePath();
-    g.fill();
-    g.lineWidth = 5;
-    g.strokeStyle = h.trim;
-    g.stroke();
-    drawEmblem(g, h.emblem, 60, 54, 64, h.trim);
+    crest(b, h);
     el("h2", b, h.name).style.color = h.color;
     el("p", b, `“${h.motto}”`, "panel-hint");
     if (mine === id) {

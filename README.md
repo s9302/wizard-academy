@@ -790,7 +790,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 
 - **The Great Hall** (west, through the Hourglass Hall with the four houses'
   hourglasses): four long house tables, a few hundred floating candles, and a
-  ceiling that shows a night sky.
+  ceiling that shows a night sky. On the dais sits **the Sorting Hat**: it asks
+  four questions out of ten and lets you whisper something, then shouts your
+  house through the hall. The answers and what they count for are in
+  `shared/src/sorting.ts`; the server decides (`HubRoom.ts`). The rolls in the
+  common rooms still let you switch by hand.
 - **The Grand Staircase** (east, in the clock tower): flights of stairs that
   swing round to another landing every so often, and walls full of portraits
   that watch you go by. Where a flight stands follows from the server's clock,
