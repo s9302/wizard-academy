@@ -66,8 +66,8 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     for (const x of [-49.7, -61.4]) torch(x, F + 2.3, z0 + 0.1, S);
     torch(x1 - 0.1, F + 2.3, (z0 + z1) / 2 - 0.4, W);
     props.push({ kind: "painting", pos: [-55.6, F + 1.95, z0 + 0.06], yaw: S, size: [2.4, 1.7], name: "seascape|The lake, from below", inside: true });
-    props.push({ kind: "armor", pos: [-43, F, z0 + 0.75], yaw: -0.5, color: GREEN });
-    kit.solid([-43, F + 1, z0 + 0.75], [0.7, 2, 0.7]);
+    props.push({ kind: "armor", pos: [-47.7, F, z0 + 0.75], yaw: 0.2, color: GREEN });
+    kit.solid([-47.7, F + 1, z0 + 0.75], [0.7, 2, 0.7]);
     for (const [i, [a, b]] of CELLS.entries()) {
       const mid = (a + b) / 2;
       const open = i === 1;

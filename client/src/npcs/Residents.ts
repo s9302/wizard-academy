@@ -45,7 +45,7 @@ type Resident = Speaker & {
 const PLACES: [string, string][] = [
   ["hall.", "the Great Hall"],
   ["high.", "the Great Hall"],
-  ["potions.", "Potions"],
+  ["potions.", "Potions, down in the dungeons"],
   ["charms.", "Charms"],
   ["defence.", "Defence Against the Dark Arts"],
   ["transfiguration.", "Transfiguration"],

@@ -818,6 +818,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   you up through the common room's hearth, while the head outside breathes fire
   and the whole academy hears it. From then on (your browser remembers) the
   fires in the balcony and in the little door by the gate let you through.
+- **The Potions Classroom is in the dungeons**, straight across from the foot of
+  the long stair. Professor Snape's old room upstairs is the Study Hall now.
 - **Snakerins live in the dungeons**: down the long stair at the end of the
   larder corridor (or by the pad on the front lawn), past the cells, to a blank
   wall with a stone serpent over it. It wants no password, only patience: it

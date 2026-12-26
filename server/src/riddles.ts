@@ -15,7 +15,7 @@ export const RIDDLES: Riddle[] = [
   { ask: "I have two hands and a face, yet I cannot clap or smile. What am I?", answers: ["clock", "watch", "pocket watch", "grandfather clock"], hint: "I'm at work on the stair tower, night and day." },
   { ask: "I can fill this whole tower and still weigh nothing at all. What am I?", answers: ["light", "darkness", "dark", "air", "sound", "silence", "sunlight", "moonlight", "shadow", "smell", "music", "smoke", "daylight"], hint: "Open the curtains and I'm there at once." },
   { ask: "What grows wetter the more it dries?", answers: ["towel", "dishcloth", "dish towel", "cloth", "mop", "tea towel", "rag"], hint: "You reach for it after a bath." },
-  { ask: "I have a neck but no head, and I wear a cork for a hat. What am I?", answers: ["bottle", "potion bottle", "vial", "flask", "phial"], hint: "The Potions Classroom has shelves full of me." },
+  { ask: "I have a neck but no head, and I wear a cork for a hat. What am I?", answers: ["bottle", "potion bottle", "vial", "flask", "phial"], hint: "The Potions Classroom, down in the dungeons, has shelves full of me." },
   { ask: "The more of me there is, the less you can see. What am I?", answers: ["darkness", "dark", "fog", "mist", "night", "smoke", "gloom"], hint: "I come every evening, and nobody invites me." },
   { ask: "I have many keys, but I cannot open this door or any other. What am I?", answers: ["piano", "organ", "keyboard", "harpsichord", "accordion", "typewriter", "music", "pipe organ", "grand piano"], hint: "Press a few of me and people may dance." },
   { ask: "Say my name and I am broken. What am I?", answers: ["silence", "quiet", "the quiet", "peace and quiet"], hint: "The librarian is very fond of me." },

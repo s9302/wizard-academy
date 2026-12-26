@@ -1,7 +1,8 @@
-// The dungeons, and Snakerins' common room at the end of them.
+// The dungeons: the Potions Classroom, and Snakerins' common room at the end.
 //
 // From the larder corridor a long stair goes down into the rock, to a passage
-// with old cells. It ends at a blank wall with a stone serpent over it (see
+// with old cells. Straight across it is the Potions Classroom
+// (academyPotions.ts). It ends at a blank wall with a stone serpent over it (see
 // vigil.ts). Behind the wall: a vaulted room under the lake, with windows that
 // look out into the water (client/src/levels/Lake.ts), a dormitory with
 // portholes, and, for whoever finds it, something much older.
@@ -10,14 +11,15 @@
 // but for the stair. What's in the rooms: academySnakeRooms.ts.
 
 import type { Vec3 } from "../protocol.ts";
-import { CELLAR } from "./academyPlan.ts";
+import { CELLAR, DEEP, POTIONS, POTIONS_DOOR } from "./academyPlan.ts";
+import { potionsClassroom } from "./academyPotions.ts";
 import { snakeRooms } from "./academySnakeRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
 import type { Box, Door, Label, Lake, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
 import type { Vigil } from "./vigil.ts";
 
-export const DEEP = -15; // the dungeons' floor
+export { DEEP };
 const L = 0.4; // how thick the walls are
 const F = DEEP;
 
@@ -39,7 +41,7 @@ export const HOLLOW_WAY: Rect = [-76.8, -74, -95.6, -93.8];
 
 export const DOOR_Z = -85; // the wall that opens
 export const DORM_DOOR: [number, number] = [-81.6, -79.6]; // x
-export const TOPS = { passage: F + 4, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4, hollow: F + 6.1 };
+export const TOPS = { passage: F + 4, potions: F + 6.1, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4, hollow: F + 6.1 };
 export const HOLLOW_ZONE: { min: Vec3; max: Vec3 } = { min: [HOLLOW[0], F - 1, HOLLOW[2]], max: [HOLLOW[1], TOPS.hollow, HOLLOW[3]] }; // (for the map of secrets)
 // The common room's windows: how wide, their sills and tops, and where.
 export const WINDOW = { wide: 3.8, sill: F + 0.9, top: F + 5.3 };
@@ -108,6 +110,7 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
     room(PASSAGE, TOPS.passage, {
       s: [[DEEP_STAIR[0], DEEP_STAIR[1], 3.9], ...CELLS.map(([a, b]): Hole => [a, b, 3])],
       w: [[DOOR_Z - 1.7, DOOR_Z + 1.7, 3.4]],
+      n: [[POTIONS_DOOR[0], POTIONS_DOOR[1], 3.2]],
     });
     void x0, x1;
     for (const [a, b] of CELLS) {
@@ -118,6 +121,9 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
       m.box(a - L, b + L, F, TOPS.cell, CELL_BACK, CELL_BACK + L, WALL);
     }
   }
+
+  // ---- The Potions Classroom ----
+  room(POTIONS, TOPS.potions, { s: [[POTIONS_DOOR[0], POTIONS_DOOR[1], 3.2]] });
 
   // ---- The hall before the wall ----
   room(VIGIL_HALL, TOPS.vigil, { e: [[DOOR_Z - 1.7, DOOR_Z + 1.7, 3.4]], w: [[DOOR_Z - 1.2, DOOR_Z + 1.2, 3.2]] });
@@ -206,6 +212,9 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
   for (const s of [-1, 1]) kit.solid([PAD[0] + s * 1.82, 2.2, PAD[2]], [0.84, 4.4, 0.8]);
 
   const rooms = snakeRooms(boxes, props);
+  const potions = potionsClassroom(boxes, props);
+  rooms.labels.push(...potions.labels);
+  rooms.lights.push(...potions.lights);
   rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Snakerins Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
   return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, teleporters, doors };
 }
