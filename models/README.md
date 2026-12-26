@@ -25,6 +25,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `lake.py` | `lake.pack` | The boathouse: its roof and gables, the arch over the water, rowing boats, reeds, lily pads |
 | `sorting.py` | `sorting.pack` | The Sorting Hat, torn in two so that it can talk, and its stool |
 | `quidditch.py` | `quidditch.pack` | The Ditchquid stadium: the towers in the houses' colors, the stands, the hoops' poles |
+| `elves.py` | `elves.pack` | Where the house-elves sleep: double bunks with patchwork quilts, a line of odd socks |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh

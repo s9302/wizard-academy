@@ -6,6 +6,7 @@
 // stone walls inside. What's in them is in academyCellarRooms.ts.
 
 import { cellarRooms } from "./academyCellarRooms.ts";
+import { ELVES, ELVES_DOOR, ELVES_TOP, elvesRoom } from "./academyElves.ts";
 import { CELLAR, HALL, L1, MAIN } from "./academyPlan.ts";
 import { ANTE_STAIR } from "./academyHall.ts";
 import { DEEP_STAIR } from "./academySnake.ts";
@@ -51,7 +52,7 @@ const grow = ([a, b, c, d]: Rect, by = LINING): Rect => [a - by, b + by, c - by,
 
 // For academyGrounds.ts: where the earth is open to the sky, and where it's dug out below.
 export const OPEN: Rect[] = [ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT];
-export const UNDER: Rect[] = [CORRIDOR, LANDING, KITCHEN, CIDER, LIBRARY_WAY, TAPESTRY_WAY, ...TUNNEL, ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT, DEEP_STAIR].map((r) => grow(r));
+export const UNDER: Rect[] = [CORRIDOR, LANDING, KITCHEN, ELVES, CIDER, LIBRARY_WAY, TAPESTRY_WAY, ...TUNNEL, ANTE_STAIR, WILLOW_SHAFT, LIBRARY_SHAFT, TAPESTRY_SHAFT, DEEP_STAIR].map((r) => grow(r));
 
 export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[]; ladders: Ladder[] } {
   const m = new Mason(boxes);
@@ -91,7 +92,8 @@ export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; lab
   }
   room({ at: LANDING, top: -2.2, doors: [["s", -33.2, -30, 4.4], ["w", -67.4, -64.8, 3.2], ["n", -36, -34.4, 2.3]] });
   room({ at: CORRIDOR, top: -2.6, doors: [["n", DEEP_STAIR[0], DEEP_STAIR[1], 3], ["e", -67.4, -64.8, 3.2], ["w", -52.5, -50.5, 2.6], ["e", -53.5, -50.5, 2.9]] });
-  room({ at: KITCHEN, top: -1.2, doors: [["e", -52.5, -50.5, 2.6], ["w", -61, -59.7, 2.3]] });
+  room({ at: KITCHEN, top: -1.2, doors: [["e", -52.5, -50.5, 2.6], ["w", -61, -59.7, 2.3], ["s", ...ELVES_DOOR]] });
+  room({ at: ELVES, top: ELVES_TOP, doors: [["n", ...ELVES_DOOR]] });
   room({ at: CIDER, top: -2.2, doors: [["w", -53.5, -50.5, 2.9], ["s", -38.9, -36.3, 2.5]] });
 
   // ---- The library's hidden stair ----
@@ -224,8 +226,9 @@ export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; lab
   for (const [x, z] of [[-36, -66], [-43.4, -60], [-43.4, -46], [-37.5, -56.5], [-37.5, -46.5]]) lights.push({ pos: [x, F + 2.6, z], color: "#ffb36a", intensity: 15, distance: 12 });
   for (const [x, z] of [[-37.6, -30.6], [-55, -19.2], [-69.8, -5.4]]) lights.push({ pos: [x, F + 1.9, z], color: "#ffb36a", intensity: 9, distance: 11 });
   const rooms = cellarRooms(boxes, props, { corridor: CORRIDOR, landing: LANDING, kitchen: KITCHEN, cider: CIDER, tunnel: TUNNEL });
-  labels.push(...rooms.labels);
-  lights.push(...rooms.lights);
+  const elves = elvesRoom(boxes, props);
+  labels.push(...rooms.labels, ...elves.labels);
+  lights.push(...rooms.lights, ...elves.lights);
   return { stations, labels, lights, doors, ladders };
 
   // A narrow way between two rooms' walls: its floor, sides and ceiling.

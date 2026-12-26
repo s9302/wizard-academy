@@ -163,6 +163,8 @@ go("behind the bookcase, down to the cellars", [-26, L1, lz], [[-28, lz], "libra
 shut("the fruit painting", [-43.4, F, -51.5], [-46.5, -51.5]);
 go("past the pear into the kitchens", [-43.4, F, -51.5], [[CORRIDOR[0] + 1, -51.5], "pear", [KITCHEN[1] - 3, -51.5, F]]);
 go("back out of the kitchens", [KITCHEN[1] - 3, F, -51.5], [[KITCHEN[1] - 0.6, -51.5], "pear", [-43.4, -51.5, F]]);
+go("from the kitchens to the elves' beds, and to their fire", [-74.5, F, -46.5], [[-74.5, -42.5], [-74.5, -39], [-73.4, -37.4, F], [-71.6, -38.6, F]]);
+go("out of the elves' room again", [-71.6, F, -38.6], [[-74.5, -39], [-74.5, -42.5], [-74.5, -46.5, F]]);
 shut("the great barrel", [-37.6, F, CIDER[3] - 3], [-37.6, -40]);
 go("through the barrel into the tunnel", [-37.6, F, -46], [[-37.6, CIDER[3] - 2.1], "barrel", [-37.6, -38, F]]);
 go("out of the tunnel through the barrel", [-37.6, F, -38], [[-37.6, CIDER[3] + 0.3], "barrel", [-37.6, -46, F]]);

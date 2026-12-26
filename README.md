@@ -910,6 +910,10 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   fires in the balcony and in the little door by the gate let you through.
 - **The Potions Classroom is in the dungeons**, straight across from the foot of
   the long stair. Professor Snape's old room upstairs is the Study Hall now.
+- **The house-elves sleep off the kitchens** (`levels/academyElves.ts`,
+  `models/elves.py`): through the arch beside the ovens there are bunks their
+  own size, a fire, and a great many socks. Dobby, Winky and Kreacher sit by
+  the fire in the evening and are in bed by eleven.
 - **Slytherins live in the dungeons**: down the long stair at the end of the
   larder corridor, past the cells, to a blank
   wall with a stone serpent over it. It wants no password, only patience: it
@@ -998,8 +1002,10 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-74 people live in the castle. Twelve students, three to a house table, never
-leave the Great Hall, and three in each common room never leave that; the other 50 go by names you may know, and each has a day of
+137 people live in the castle. 74 students never leave the Great Hall: they sit
+in twos and threes along all four tables (`shared/src/hallStudents.ts` has their
+names, seats and faces), and about 20 more join them for meals. Three in each
+common room never leave that; the other 51 go by names you may know, and each has a day of
 their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
 with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
 evening by the fire in their common room, and bed. The teachers have their

@@ -5,6 +5,7 @@
 // aside for each other.
 
 import * as THREE from "three";
+import { HALL_STUDENTS } from "../../../shared/src/hallStudents.ts";
 import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants.ts";
@@ -17,7 +18,13 @@ import { clamp, easing, wrap } from "../motion/ease.ts";
 import { TIMETABLES } from "./castleLife.ts";
 import { CASTLE_WAYS } from "./castleWays.ts";
 import type { Speaker } from "./Npcs.ts";
+import { quality } from "../quality.ts";
 import { makeRoutines, type Routine, type Where, whereIs } from "./routines.ts";
+
+// Those who only fill the tables in the Great Hall. There are a lot of them, all
+// in one room, so they're drawn more cheaply: no shadow from a sun that never
+// reaches them, slower to update from afar, and half as many on Low.
+const FILLING = new Map(HALL_STUDENTS.map((s, i) => [s.id, i]));
 
 const FEET = 0.905;
 const DRAW_RANGE = 80;
@@ -29,6 +36,7 @@ const PATIENCE = 2500; // ms they wait for you to get out of the way
 export type Resident = Speaker & {
   id: string;
   who: Npc;
+  filling: boolean; // one of the many in the Great Hall
   routine: Routine;
   is: Where;
   tag: THREE.Object3D | null;
@@ -78,6 +86,7 @@ const PLACES: [string, string][] = [
   ["staff.", "the teachers' lounge"],
   ["library.", "the library"],
   ["greenhouse.", "the greenhouse"],
+  ["elves.", "bed. We has beds now"],
   ["pitch.", "the broom pitch"],
   ["pumpkins", "Hagrid's pumpkin patch"],
   ["duel.", "a lesson with Professor Moody"],
@@ -105,10 +114,13 @@ export class Residents {
     const routines = makeRoutines(level, CASTLE_WAYS);
     let n = 0;
     for (const id of Object.keys(TIMETABLES)) {
+      if (quality() === "low" && (FILLING.get(id) ?? 1) % 2 === 0) continue;
       const who = NPCS[id];
       const routine = routines.get(id)!;
       const pupil = UNIFORMS.includes(who.look.outfit);
       const avatar = createAvatar(6000 + n, who.name, who.look, false, { tagColor: pupil ? "#ffffff" : "#ffe58a" });
+      const filling = FILLING.has(id);
+      if (filling) avatar.traverse((o) => (o.castShadow = false));
       const size = who.size ?? 1;
       avatar.scale.setScalar(size);
       if (who.ghost) {
@@ -121,7 +133,7 @@ export class Residents {
       scene.add(avatar);
       const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
       tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
-      this.people.push({ id, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
+      this.people.push({ id, filling, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
     }
   }
 
@@ -236,7 +248,7 @@ export class Residents {
 
       // ---- What they do ----
       // Out of sight they hardly move, and far away not every frame.
-      const every = isHidden(a) ? 10 : near > 34 ? 3 : near > 20 ? 2 : 1;
+      const every = isHidden(a) ? 10 : near > 34 ? (p.filling ? 5 : 3) : near > 20 ? (p.filling ? 4 : 2) : p.filling && near > 9 ? 2 : 1;
       if (++p.skipped < every) continue;
       p.skipped = 0;
       if ((this.frame + i) % 60 < every) p.company = this.people.some((o) => o !== p && o.is.doing === is.doing && !o.is.going && o.avatar.position.distanceToSquared(a.position) < 7);

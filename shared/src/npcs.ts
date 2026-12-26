@@ -4,6 +4,7 @@
 // Where the castle's people are at what hour: client/src/npcs/castleLife.ts.
 
 import { SHAPES } from "./appearance.ts";
+import { HALL_STUDENTS } from "./hallStudents.ts";
 import type { Look } from "./unlocks.ts";
 
 // What somebody's busy with.
@@ -310,6 +311,7 @@ export const NPCS: Record<string, Npc> = {
     size: 0.6,
     says: {
       sleep: "Dobby is... zzz... a free... elf...",
+      rest: "Dobby has a bed! With a quilt! Dobby is lying on it AND under it!",
     },
     lines: [
       "Dobby is a free elf! Dobby has a sock!",
@@ -327,6 +329,7 @@ export const NPCS: Record<string, Npc> = {
     lines: [
       "Winky is a good elf. Winky is scrubbing this pot since Tuesday.",
       "You is not telling anyone Winky was sitting down.",
+      "Winky is sleeping in the bunk by the cupboard. Winky is not used to pillows. Winky is hugging it.",
     ],
   },
   kreacher: {
@@ -1203,6 +1206,10 @@ export const STUDENT_LINES = [
   "They say the Slytherin common room is under the lake, and something swims past the windows.",
   "Somebody told me there's a whole room on the second floor that isn't there.",
 ];
+
+// The rest of the school, at the tables in the Great Hall.
+const CLOTH = { liondor: "crimson", ravenhand: "frost", simpletonpuff: "gold", snakerins: "emerald" } as const;
+for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], s.look as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
 
 // No two faces quite alike: whoever has no shape of their own above gets one by
 // their place in the list.

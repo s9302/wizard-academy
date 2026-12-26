@@ -107,7 +107,7 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
       lights.push({ pos: [x0 + 2, F + 1, z], color: "#ff9a4a", intensity: 9, distance: 9 });
     }
     kit.in("panRack", x0 + 3.1, top, mid, E);
-    for (const [x, z, yaw] of [[x1, -57.4, W], [x1, -46.4, W], [-50.4, z0, S], [-50.4, z1, N], [-75, z1, N]]) {
+    for (const [x, z, yaw] of [[x1, -57.4, W], [x1, -46.4, W], [-50.4, z0, S], [-50.4, z1, N]]) {
       kit.in("dresser", x, F, z, yaw);
       const [s, c] = [Math.sin(yaw), Math.cos(yaw)];
       kit.solid([x + s * 0.29, F + 1.6, z + c * 0.29], Math.abs(s) > 0.5 ? [0.58, 3.2, 2.5] : [2.5, 3.2, 0.58]);
@@ -118,7 +118,7 @@ export function cellarRooms(boxes: Box[], props: Prop[], at: CellarPlan): { labe
     sacks(-47.4, z0 + 1.1, W);
     cask(-46.8, z1 - 0.9);
     for (const x of [-70.4, -59.2]) props.push({ kind: "chandelier", pos: [x, top - 0.34, mid], size: [1.3, 1.1], light: false, inside: true });
-    for (const x of [-73.2, -62, -56.4]) for (const [z, yaw] of [[z0 + 0.1, S], [z1 - 0.1, N]]) sconce(x, z, yaw, 2.6);
+    for (const x of [-73.2, -62, -56.4]) for (const [z, yaw] of [[z0 + 0.1, S], [z1 - 0.1, N]]) sconce(z > z0 + 1 && x < -73 ? -72.4 : x, z, yaw, 2.6);
     for (const x of [-73, -62.5, -52]) lights.push({ pos: [x, F + 3.7, mid], color: "#ffc07a", intensity: 34, distance: 17 });
     labels.push({ pos: [x1 - 2.2, F + 3.6, mid], title: "The Kitchens", subtitle: "You didn't see this", color: "#ffb36a", near: 7, width: 1.7 });
   }
