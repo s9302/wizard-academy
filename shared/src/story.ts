@@ -152,6 +152,15 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
       "The wardrobe stays SHUT until Thursday's lesson. It has already been Minerva's exam results, and nobody enjoyed it. (R.L.)",
     ],
   },
+  quarters: {
+    title: "The house rules",
+    lines: [
+      "Quiet after eleven. Before three in the afternoon, quiet for Professor Sinistra, who has been up all night looking at things so that you don't have to.",
+      "The bathroom is NOT for growing gillyweed. Pomona, this means you.",
+      "Whoever is charming the snoring into opera: it is very good. Please stop. (M. McG.)",
+      "Students may knock. Students may not count to three and run. Alastor does not find it funny, and he is quicker than you.",
+    ],
+  },
   boggart: {
     title: "The rattling wardrobe",
     lines: [

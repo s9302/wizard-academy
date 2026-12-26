@@ -6,7 +6,7 @@
 //
 //                              Library      Ravenclaw Tower
 //        Great     Owlery       hall          |bridge|
-//        Hall   <  antechamber  main building  East Range      | Schoolroom
+//        Hall   <  antechamber  main building  East Range      | Schoolroom (north of it: the teachers' own house)
 //                  Gryffindor     (Hall of      Grand Staircase | Wing
 //                               Trials)
 //    west ward  |          plaza court         |   east ward
@@ -65,6 +65,16 @@ export const SCHOOL = {
 };
 // Its own stairs, in a square tower at its north end. half: outside.
 export const SCHOOL_STAIR = { x: 57.6, z: -69.4, half: 3.4, wall: 0.5, wide: 1.4, top: L3 + 4.6 };
+// The Professors' Quarters, north of that stair (academyQuarters.ts): outside,
+// but for hall (the corridor's x). floors: each floor's height; the first is
+// where the stair's first corner is. high: up to the ceilings. landing: where the
+// landings end and the rooms begin (z). stair: its own flights, along the south
+// wall, x from and to, and from where on the floor above is open over them.
+export const QUARTERS = {
+  x0: 51.4, x1: 66.2, z0: -93.8, z1: -72.8, wall: 0.6, hall: [57.5, 60.1] as [number, number], landing: -78,
+  floors: [1.94, 6.74, 11.54], high: 4.4, eaves: 16.34, ridge: 24.6,
+  stair: { x0: 57, x1: 62.8, wide: 1.4, open: [58.6, 62.8] as [number, number] },
+};
 // The Divination tower on its roof, over the south room, and a little out over
 // the edge of it. half: outside. Three floors: the classroom, the Prophecy Room
 // (over: its floor), and on the very top (top) the Observatory, under a dome of

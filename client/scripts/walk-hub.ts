@@ -176,6 +176,7 @@ const routes: Record<string, [number, number][]> = {
   champions: [...upEast, [13, -48.4], [0, -48.4], [0, -53], [0, -57], [3.6, -67], [3.6, -73]],
   // The Schoolroom Wing: through the Grand Staircase, along the corridor, and up the stair at its end.
   staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],
+  quarters: [...wing, [55.6, -64], [55.4, -67.2], [55.4, -71.6], [55.4, -75], [62, -76]],
   boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
   mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.8, -62.4], [66, -62.4]],
   crystal: seer,

@@ -20,6 +20,7 @@ import { wingBeds, type Dorm } from "../../../shared/src/levels/academyDorms.ts"
 import { TOWER_THIRD, TOWER_UPPER } from "../../../shared/src/levels/academyHouses.ts";
 import { LION_DORMS } from "../../../shared/src/levels/academyLion.ts";
 import { RAVEN_DORMS } from "../../../shared/src/levels/academyRaven.ts";
+import { quartersBeds } from "../../../shared/src/levels/academyQuarters.ts";
 import { DORMS, SNAKE_BEDS } from "../../../shared/src/levels/academySnake.ts";
 import type { HouseId } from "../../../shared/src/houses.ts";
 import type { Level, Prop } from "../../../shared/src/levels/types.ts";
@@ -143,6 +144,11 @@ export function castleSpots(level: Level): Record<string, Spot> {
   [[64.1, -48.8], [65.5, -48.8], [64.1, -44.2], [65.5, -44.2]].forEach(([x, z], i) => seat(`staff.arm.${i}`, x, 0, z));
   sofa("staff.sofa", 62.2, 0, -46.5);
   stand("staff.letters", 65.6, 0, -51.4, 0);
+  // Everybody's own bed, in the Professors' Quarters.
+  for (const { who, at } of quartersBeds()) {
+    const p = furniture(["bed"], ...at);
+    stand(`quarters.${who}`, p.pos[0], p.pos[1], p.pos[2], (p.yaw ?? 0) - HALF, { lie: 0.72 });
+  }
   // Up on the roof: Divination, and the telescopes.
   stand("divination.front", 62.4, L3, -36.9, Math.PI);
   seat("divination.chair", 66.6, L3, -38.6);
@@ -298,25 +304,25 @@ const day = (text: string): Stop[] =>
 
 export const TIMETABLES: Record<string, Stop[]> = {
   // ---- Those who teach ----
-  mcgonagall: day("6.3 high.1 eat; 8 transfiguration.front teach; 11.9 staff.table.0 eat; 13.4 staff.letters work; 14.8 plaza.spellbook rest; 18.2 high.1 eat; 20 trials patrol; 21.6 portraits.west patrol; 23 liondor.a sleep"),
-  dumbledore: day("5.8 high.0 eat; 8.8 plaza.chronicle rest; 12 high.0 eat; 13.7 lookout.s.0 rest; 16.2 plaza.chronicle rest; 18.1 high.0 eat; 20.2 office.chair work; 1 office.window work; 4 office.chair work"),
-  snape: day("6.2 high.-1 eat; 8.1 potions.desk teach; 11.7 high.-1 eat; 13.5 potions.desk teach; 16.4 potions.brew work; 18.1 high.-1 eat; 20.1 potions.brew work; 22.2 trials patrol; 23.7 larder.end patrol; 1.4 snakerins.b sleep"),
-  flitwick: day("4.4 high.2 eat; 7.9 charms.front teach; 11.4 high.2 eat; 13.3 charms.front teach; 15.6 choir.front teach; 17.6 high.2 eat; 20 charms.front work; 21.9 ravenhand.c sleep"),
-  sprout: day("6.2 high.-2 eat; 8.6 greenhouse.end teach; 12.2 high.-2 eat; 13.8 greenhouse.end teach; 18.1 high.-2 eat; 20.3 simpletonpuff.a sleep"),
-  moody: day("6.7 high.-4 eat; 8.8 duel.teacher teach; 12.2 plaza.arena patrol; 18.3 high.-4 eat; 20 plaza.arena patrol; 23 court.south patrol; 0.8 court.east patrol; 2.4 court.west patrol; 4 plaza.arena patrol"),
-  hooch: day("5.7 high.4 eat; 8.3 pitch.whistle teach; 11.2 high.4 eat; 13.5 pitch.whistle teach; 17.4 high.4 eat; 20.1 staff.sofa.0 rest; 22.8 staff.sofa.0 sleep"),
+  mcgonagall: day("5.6 high.1 eat; 8 transfiguration.front teach; 11.9 staff.table.0 eat; 13.4 staff.letters work; 14.8 plaza.spellbook rest; 18.2 high.1 eat; 20 trials patrol; 21.6 portraits.west patrol; 23 quarters.mcgonagall sleep"),
+  dumbledore: day("5.8 high.0 eat; 8.8 plaza.chronicle rest; 12 high.0 eat; 13.7 lookout.s.0 rest; 16.2 plaza.chronicle rest; 18.1 high.0 eat; 20.2 office.chair work; 0.4 office.window work; 1.6 quarters.dumbledore sleep"),
+  snape: day("5.4 high.-1 eat; 8.1 potions.desk teach; 11.7 high.-1 eat; 13.5 potions.desk teach; 16.4 potions.brew work; 18.1 high.-1 eat; 20.1 potions.brew work; 22.2 trials patrol; 23.6 larder.end patrol; 0.9 quarters.snape sleep"),
+  flitwick: day("5.2 high.2 eat; 7.9 charms.front teach; 11.4 high.2 eat; 13.3 charms.front teach; 15.6 choir.front teach; 17.6 high.2 eat; 20 charms.front work; 21.9 quarters.flitwick sleep"),
+  sprout: day("5.5 high.-2 eat; 8.6 greenhouse.end teach; 12.2 high.-2 eat; 13.8 greenhouse.end teach; 18.1 high.-2 eat; 20.3 quarters.sprout sleep"),
+  moody: day("6 high.-4 eat; 8.8 duel.teacher teach; 12.2 plaza.arena patrol; 18.3 high.-4 eat; 20 plaza.arena patrol; 23 court.south patrol; 0.4 court.east patrol; 1.8 quarters.moody sleep"),
+  hooch: day("5.4 high.4 eat; 8.3 pitch.whistle teach; 11.2 high.4 eat; 13.5 pitch.whistle teach; 17.4 high.4 eat; 20.1 staff.sofa.0 rest; 22.8 quarters.hooch sleep"),
   hagrid: day("6 high.5 eat; 8.7 hut work; 11.6 high.5 eat; 13.4 pumpkins teach; 16.3 wood patrol; 18 high.5 eat; 20 wood patrol; 21.8 hut.night sleep"),
   // (These hardly ever leave the Schoolroom Wing.)
-  lupin: day("6.6 high.-3 eat; 8.8 defence.front work; 12 staff.table.1 eat; 13.2 defence.front teach; 17.5 high.-3 eat; 20 staff.arm.0 read; 23 staff.arm.0 sleep"),
-  vector: day("6.8 staff.table.2 eat; 8.6 arithmancy.front work; 11.7 staff.table.2 eat; 13.2 arithmancy.front teach; 17.6 staff.table.2 eat; 19.6 staff.arm.1 read; 22 staff.arm.1 sleep"),
-  babbling: day("7 staff.table.3 eat; 8.7 runes.front work; 12.1 staff.table.3 eat; 13.4 runes.front work; 16 runes.front teach; 18.2 staff.table.3 eat; 19.8 staff.arm.2 read; 22.2 staff.arm.2 sleep"),
-  burbage: day("7.1 staff.table.5 eat; 8.9 muggles.front work; 11.9 staff.table.5 eat; 13.3 muggles.front teach; 17.7 staff.table.5 eat; 19.7 staff.arm.3 rest; 22.4 staff.arm.3 sleep"),
-  trelawney: day("8 divination.chair rest; 10 divination.front work; 13 divination.front teach; 17.5 divination.chair rest; 20.2 staff.table.5 eat; 22.3 divination.chair sleep"),
-  sinistra: day("4 staff.sofa.2 sleep; 14.6 staff.table.1 eat; 17 astronomy.front work; 21.2 astronomy.front teach; 0.4 astronomy.front work"),
+  lupin: day("6.1 high.-3 eat; 8.8 defence.front work; 12 staff.table.1 eat; 13.2 defence.front teach; 17.5 high.-3 eat; 20 staff.arm.0 read; 23 quarters.lupin sleep"),
+  vector: day("6.8 staff.table.2 eat; 8.6 arithmancy.front work; 11.7 staff.table.2 eat; 13.2 arithmancy.front teach; 17.6 staff.table.2 eat; 19.6 staff.arm.1 read; 22 quarters.vector sleep"),
+  babbling: day("7 staff.table.3 eat; 8.7 runes.front work; 12.1 staff.table.3 eat; 13.4 runes.front work; 16 runes.front teach; 18.2 staff.table.3 eat; 19.8 staff.arm.2 read; 22.2 quarters.babbling sleep"),
+  burbage: day("7.1 staff.table.5 eat; 8.9 muggles.front work; 11.9 staff.table.5 eat; 13.3 muggles.front teach; 17.7 staff.table.5 eat; 19.7 staff.arm.3 rest; 22.4 quarters.burbage sleep"),
+  trelawney: day("8 divination.chair rest; 10 divination.front work; 13 divination.front teach; 17.5 divination.chair rest; 20.2 staff.table.5 eat; 22.3 quarters.trelawney sleep"),
+  sinistra: day("4 quarters.sinistra sleep; 14.6 staff.table.1 eat; 17 astronomy.front work; 21.2 astronomy.front teach; 0.4 astronomy.front work"),
   // ---- Those who keep it running ----
-  filch: day("7.2 hall.door patrol; 9.2 ante patrol; 11 grandstairs patrol; 12.6 hall.door patrol; 14 portraits.east patrol; 16 trials patrol; 18.2 hall.door patrol; 20.2 ante patrol; 21.8 portraits.east patrol; 23.4 landing patrol; 0.8 trials patrol; 2.2 larder.end patrol; 3.9 ante.bench.0 sleep"),
-  pince: day("6.3 high.-5 eat; 8.3 library.desk work; 11.8 high.-5 eat; 13.6 library.desk work; 15.4 library.stacks work; 16.2 library.gallery work; 17 library.desk work; 18.2 high.-5 eat; 20.1 library.desk work; 22.6 library.8 sleep"),
-  pomfrey: day("6 high.3 eat; 8.3 infirmary work; 10.4 infirmary.beds work; 11.8 high.3 eat; 13.8 infirmary work; 16 infirmary.beds work; 18 high.3 eat; 20.2 infirmary work; 22.8 infirmary.chair sleep"),
+  filch: day("7 hall.door patrol; 9.2 ante patrol; 11 grandstairs patrol; 12.6 hall.door patrol; 14 portraits.east patrol; 16 trials patrol; 18.2 hall.door patrol; 20.2 ante patrol; 21.8 portraits.east patrol; 23.4 landing patrol; 0.8 trials patrol; 1.9 larder.end patrol; 3 quarters.filch sleep"),
+  pince: day("5.6 high.-5 eat; 8.3 library.desk work; 11.8 high.-5 eat; 13.6 library.desk work; 15.4 library.stacks work; 16.2 library.gallery work; 17 library.desk work; 18.2 high.-5 eat; 20.1 library.desk work; 22.6 quarters.pince sleep"),
+  pomfrey: day("5.5 high.3 eat; 8.3 infirmary work; 10.4 infirmary.beds work; 11.8 high.3 eat; 13.8 infirmary work; 16 infirmary.beds work; 18 high.3 eat; 20.2 infirmary work; 22.6 quarters.pomfrey sleep"),
   molly: day("4.6 kitchen.prep.1 work; 7 kitchen.middle work; 9.5 kitchen.table.0 work; 11 kitchen.prep.1 work; 12.6 kitchen.middle work; 15.4 kitchen.table.1 work; 17 kitchen.prep.1 work; 18.8 kitchen.middle work; 23.4 kitchen.middle sleep"),
   dobby: day("4.4 kitchen.range.0 work; 5.6 kitchen.prep.0 work; 7 kitchen.table.0 work; 8.6 kitchen.range.0 work; 10.4 kitchen.prep.0 work; 12 kitchen.table.0 work; 14 kitchen.range.1 work; 16 kitchen.prep.0 work; 18 kitchen.table.0 work; 20 kitchen.range.0 work; 22.8 kitchen.warm.0 sleep"),
   winky: day("5 kitchen.range.2 work; 7.4 kitchen.table.1 work; 9 kitchen.range.2 work; 11.4 kitchen.table.1 work; 13.2 kitchen.prep.2 work; 14.8 kitchen.range.2 work; 17.4 kitchen.prep.2 work; 19 kitchen.table.1 work; 21.4 kitchen.warm.1 sleep"),
