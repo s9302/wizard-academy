@@ -74,6 +74,16 @@ const before = a.charmed().length;
 for (let i = 0; i < 15; i++) a.send({ t: "charm", c: "loom" });
 await wait(300);
 check(a.charmed().length === before + 1, "a flood counts once");
+// How big someone is goes round with where they are.
+const moves = () => a.got.filter((m) => m.t === "moved" && m.id === b.id) as { s?: number }[];
+const move = { t: "move", p: b.spawn, ry: 0, tp: 0 };
+const tp = (b.got.filter((m) => m.t === "teleport").at(-1) as { tp: number } | undefined)?.tp ?? 0;
+b.send({ ...move, tp, s: 0.4 });
+await wait(200);
+check(moves().at(-1)?.s === 0.4, "everyone hears how small you are");
+b.send({ ...move, tp });
+await wait(200);
+check(moves().length > 1 && moves().at(-1)?.s === undefined, "and when you're not anymore");
 b.socket.close();
 await wait(300);
 check(!(await a.cast({ c: "loom", on: b.id })), "nobody there anymore");
@@ -81,6 +91,12 @@ late.socket.close();
 await wait(300);
 const trial = await join(2, "trial1");
 check(!(await trial.cast({ c: "loom" })), "no charms outside the academy");
+const watcher = await join(1, "trial1");
+trial.send({ t: "move", p: trial.spawn, ry: 0, tp: 0, s: 0.4 });
+await wait(200);
+const seen = watcher.got.filter((m) => m.t === "moved" && m.id === trial.id) as { s?: number }[];
+check(seen.length > 0 && seen.every((m) => m.s === undefined), "nor being small");
+watcher.socket.close();
 trial.socket.close();
 // Junk: like any malformed message, it ends the connection.
 a.socket.close();
@@ -88,6 +104,14 @@ for (const m of [{ c: "avocado" }, { c: "loom", on: "1" }, { c: "loom", npc: "co
   await wait(150);
   const x = await join(0, "hub");
   check(!(await x.cast(m)) && x.socket.readyState !== WebSocket.OPEN, `${JSON.stringify(m)} is junk`);
+  x.socket.close();
+}
+for (const s of [0.1, 3, "1"]) {
+  await wait(150);
+  const x = await join(0, "hub");
+  x.send({ t: "move", p: x.spawn, ry: 0, tp: 0, s });
+  await wait(200);
+  check(x.socket.readyState !== WebSocket.OPEN, `being ${JSON.stringify(s)} times as big is junk`);
   x.socket.close();
 }
 console.log(failures ? `${failures} failed` : "all good");

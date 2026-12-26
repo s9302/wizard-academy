@@ -199,6 +199,10 @@ export function depthAt(m: Mere | undefined, p: Vec3): number | null {
   return m.y - p[1];
 }
 // Swimming, rather than wading: how deep the middle of you is.
+// The same for someone `size` times as tall: as deep as it feels to them.
+export function depthFor(depth: number, size: number): number {
+  return (depth + FEET) / size - FEET;
+}
 export const AFLOAT = 0.45; // m, with your head out
 export const WADING = 0.36; // less than this, and your feet are on the ground
 

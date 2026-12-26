@@ -8,7 +8,7 @@ import { type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, type Vec3
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
-import { isCharm } from "../../shared/src/charms.ts";
+import { CHARM_SIZE, isCharm } from "../../shared/src/charms.ts";
 import { isEmote } from "../../shared/src/emotes.ts";
 import { isSorting } from "../../shared/src/sorting.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
@@ -57,6 +57,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.a !== undefined && msg.a !== true) return null;
       if (msg.l !== undefined && msg.l !== true) return null;
       if (msg.rx !== undefined && (!isFiniteNumber(msg.rx) || Math.abs(msg.rx) > 1.6)) return null;
+      if (msg.s !== undefined && (!isFiniteNumber(msg.s) || msg.s < CHARM_SIZE.dwindle! || msg.s > CHARM_SIZE.loom!)) return null;
       if (msg.ct !== undefined && (!isFiniteNumber(msg.ct) || msg.ct < 0)) return null;
       const move: MoveMsg = { t: "move", p: [msg.p[0], msg.p[1], msg.p[2]], ry: msg.ry, tp: msg.tp as number };
       if (msg.c) move.c = true;
@@ -64,6 +65,7 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.a) move.a = true;
       if (msg.l) move.l = true;
       if (msg.rx !== undefined) move.rx = msg.rx;
+      if (msg.s !== undefined) move.s = msg.s;
       if (msg.ct !== undefined) move.ct = msg.ct;
       if (msg.maneuver && typeof msg.maneuver === "object") {
         const { kind, ms } = msg.maneuver as Record<string, unknown>;

@@ -35,9 +35,10 @@ export type Maneuver = { kind: ManeuverKind; ms: number }; // elapsed since it s
 // c = crouching (p stays the standing capsule's center, 0.9 m above the feet).
 // c: crouching, b: on a broom, a: in the air, l: on a ladder, rx: how far up
 // (or down) you're looking, in radians.
+// s: how big you are, if not your usual size (charmed; only the academy passes it on).
 // ct: what your own clock read (ms) when you were there; the server uses it to
 // even out the network's unsteady timing.
-export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true; a?: true; l?: true; rx?: number; ct?: number; maneuver?: Maneuver };
+export type MoveMsg = { t: "move"; p: Vec3; ry: number; tp: number; c?: true; b?: true; a?: true; l?: true; rx?: number; s?: number; ct?: number; maneuver?: Maneuver };
 // "I fell off the level, put me somewhere safe."
 export type RespawnMsg = { t: "respawn" };
 
@@ -121,8 +122,8 @@ export type JoinMsg = { t: "join"; player: PlayerInfo; time: number };
 export type LeaveMsg = { t: "leave"; id: number };
 // Another player's position, relayed by the server. "time" is when they were
 // there by the server's clock (ms), which clients use for interpolation.
-// (c, b, a, l, rx and maneuver: as in MoveMsg.)
-export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true; a?: true; l?: true; rx?: number; maneuver?: Maneuver };
+// (c, b, a, l, rx, s and maneuver: as in MoveMsg.)
+export type MovedMsg = { t: "moved"; id: number; p: Vec3; ry: number; time: number; c?: true; b?: true; a?: true; l?: true; rx?: number; s?: number; maneuver?: Maneuver };
 // The server moves your player: a respawn, or a snap back after a rejected move.
 export type TeleportMsg = { t: "teleport"; p: Vec3; tp: number; yaw?: number };
 export type ErrorMsg = { t: "error"; message: string };
