@@ -27,6 +27,10 @@ export class EmoteList {
     this.until = this.until > now ? 0 : now + OPEN_MS;
   }
 
+  close(): void {
+    this.until = 0;
+  }
+
   picked(n: number | null): EmoteId | null {
     if (n === null || !this.until) return null;
     this.until = 0;

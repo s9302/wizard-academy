@@ -4,7 +4,8 @@
 // used, keeping the portal signs' player counts up to date, saving loadouts
 // from the Spellbook and Wardrobe (only here, where they stand), the castle's
 // secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts),
-// Gryffindor's test of courage (Courage.ts), and deciding for the Sorting Hat.
+// Gryffindor's test of courage (Courage.ts), charms (Charms.ts), and deciding
+// for the Sorting Hat.
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
@@ -15,6 +16,7 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import { portalPoint } from "../../../shared/src/levels/types.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants.ts";
+import { CharmKeeper } from "./Charms.ts";
 import { CourageKeeper } from "./Courage.ts";
 import { DoorKeeper } from "./DoorKeeper.ts";
 import { type Player, Room } from "./Room.ts";
@@ -43,6 +45,7 @@ export class HubRoom extends Room {
   private vigil: VigilKeeper | null;
   private willow: WillowTemper | null;
   private courage: CourageKeeper | null;
+  private charms = new CharmKeeper(this.players, (msg) => this.broadcast(msg));
 
   constructor(info: RoomInfo, level: Level, counts: () => Record<string, number>) {
     super(info, level);
@@ -66,6 +69,7 @@ export class HubRoom extends Room {
     player.conn.send({ t: "roomCounts", counts: this.counts() });
     this.doors.joined(player);
     this.vigil?.joined(player);
+    this.charms.joined(player);
   }
 
   protected override onPlayerLeft(player: Player): void {
@@ -75,6 +79,7 @@ export class HubRoom extends Room {
     this.vigil?.left(player.conn.id);
     this.willow?.left(player.conn.id);
     this.courage?.left(player.conn.id);
+    this.charms.left(player.conn.id);
   }
 
   protected override onPlayerMoved(player: Player, from: Vec3, to: Vec3, now: number): void {
@@ -86,6 +91,7 @@ export class HubRoom extends Room {
   protected override onMessage(player: Player, msg: ClientMsg): void {
     if (msg.t === "useDoor") return this.doors.use(player, msg.id, msg.answer);
     if (msg.t === "sort") return this.sort(player, msg.answers);
+    if (msg.t === "charm") return this.charms.cast(player, msg);
     if (msg.t !== "loadout") return;
     const conn = player.conn;
     const account = conn.account;
