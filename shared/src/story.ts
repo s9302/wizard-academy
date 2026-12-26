@@ -295,8 +295,24 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
       "Madam Pince has added a note underneath: \"Return this book to the Restricted Section. That means you.\"",
     ],
   },
-  office: {
-    title: "Vale's journal, open on his desk",
+  goblet: {
+    title: "The Goblet of Fire",
+    lines: [
+      "A big, roughly hewn wooden cup. You wouldn't look at it twice, if it weren't full to the brim with dancing blue flames.",
+      "You write your name on a scrap of parchment and drop it in. The flames turn red, spit sparks, and hand it back, slightly singed. On it, in somebody else's writing: \"Nice try.\"",
+      "The gold line on the floor is an Age Line. It gives a long white beard to anybody who cheats. Fred and George Weasley say it was worth it.",
+    ],
+  },
+  egg: {
+    title: "The golden egg",
+    lines: [
+      "You undo the clasp. The WAILING! You shut it again. By the door, a suit of armor has put its hands over its helmet.",
+      "The card says: \"First Task. Taken from under a Hungarian Horntail by H. Potter, on a broom. The dragon is well. The broom is well. The stands are not.\"",
+      "Underneath, in pencil: \"Try it in the bath. C. Diggory.\"",
+    ],
+  },
+  journal: {
+    title: "Vale's journal, left open in the library",
     lines: [
       "Day 41. The storm grows louder at night. Thorne said the first Headmaster heard it too, before he stopped coming down to dinner.",
       "Day 43. I have had his portrait's face scratched out. The students said its eyes followed them. They were right.",

@@ -723,6 +723,60 @@ def triwizard_cup(name="triwizardCup"):
     return p
 
 
+def goblet(name="goblet"):
+    """The Goblet of Fire on its plinth: a big, roughly hewn wooden cup, full
+    of flames (the game's own: they start at y = 2.12)."""
+    p = Piece(name, smooth=30)
+    p.add(prismatic([(1.1, 0), (1.1, 0.18), (1.04, 0.24), (0, 0.24)], 8, cap=False), TRIM)
+    p.add(prismatic([(0.5, 0.24), (0.5, 0.36), (0.38, 0.46), (0.32, 0.54), (0.32, 0.92), (0.4, 1.02), (0.48, 1.08), (0.48, 1.18), (0, 1.18)], 8, cap=False), TRIM)
+    # Eleven sides and no two alike: it was cut with an axe.
+    r = Rand(31)
+    cup = lathe([(0.27, 1.18), (0.28, 1.25), (0.15, 1.32), (0.09, 1.42), (0.12, 1.5), (0.09, 1.58), (0.2, 1.7), (0.31, 1.86), (0.36, 2.06), (0.4, 2.28), (0.35, 2.28), (0.31, 2.08), (0.24, 1.94), (0, 1.9)], 11, cap=False, sides=True)
+    for v in cup.verts:
+        if math.hypot(v.co.x, v.co.z) > 0.05:
+            k = r(0.94, 1.06)
+            v.co.x *= k
+            v.co.z *= k
+    p.add(cup, "#7a5230:wood")
+    for y, rad in ((1.5, 0.125), (2.16, 0.385)):  # iron bands, runes round the upper one
+        p.add(tube([(math.sin(TAU * i / 22) * rad, y, math.cos(TAU * i / 22) * rad) for i in range(23)], 0.018, 5, caps=False), BRASS)
+    for i in range(11):
+        p.add(box(-0.018, 0.018, -0.05, 0.05, 0, 0.012, 0.003), "#7fc4ff:plain+glow", rot("Y", 360 * i / 11) @ move(0, 1.98, 0.338) @ rot("X", 12))
+    p.add(lathe([(0, 2.1), (0.3, 2.1)][::-1], 16, cap=False), "#2f8cff:plain+glow")
+    return p
+
+
+def age_line(name="ageLine", r=2.9):
+    """The Age Line: a thin gold ring on the floor, with runes inside it."""
+    p = Piece(name, smooth=30)
+    for rad, w in ((r, 0.05), (r - 0.42, 0.02)):
+        p.add(lathe([(rad + w, 0), (rad + w * 0.6, 0.008), (rad - w * 0.6, 0.008), (rad - w, 0)], 72, cap=False), "#ffd25a:plain+glow")
+    q = Rand(7)
+    for i in range(36):
+        m = rot("Y", 10 * i) @ move(0, 0, r - 0.21)
+        for k in range(3):
+            p.add(box(-0.012, 0.012, 0, 0.006, -0.1, 0.1), "#ffd25a:plain+glow", m @ move(q(-0.06, 0.06), 0, 0) @ rot("Y", (0, 40, -40)[k] + q(-12, 12)) @ scale(1, 1, q(0.5, 1)))
+    return p
+
+
+def golden_egg(name="goldenEgg"):
+    """The golden egg from the First Task, in a nest on a pedestal, 1.6 m in all."""
+    p = Piece(name, smooth=46)
+    p.add(prismatic([(0.4, 0), (0.4, 0.12), (0.3, 0.2), (0.26, 0.28), (0.26, 0.8), (0.34, 0.9), (0.4, 0.96), (0.4, 1.04), (0, 1.04)], 8, cap=False), TRIM)
+    r = Rand(5)
+    for i in range(46):
+        a, rad = r(0, TAU), r(0.17, 0.32)
+        p.add(tube([(math.cos(a) * rad, 1.05 + r(0, 0.09), math.sin(a) * rad), (math.cos(a + 0.7) * (rad + 0.03), 1.06 + r(0, 0.11), math.sin(a + 0.7) * (rad + 0.03))], 0.011, 3), "#b8954a:plain+fine")
+    m = move(0, 1.35, 0)
+    p.add(ball(0.2, 0.28, 0.2, 24, 16), GOLD, m)
+    for a in (0, 60, 120):  # the seams it opens along
+        ring = [(math.sin(TAU * i / 32) * 0.203, math.cos(TAU * i / 32) * 0.284, 0) for i in range(33)]
+        p.add(tube(ring, 0.006, 4, caps=False), BRASS, m @ rot("Y", a))
+    p.add(tube([(math.sin(TAU * i / 28) * 0.202, 0, math.cos(TAU * i / 28) * 0.202) for i in range(29)], 0.009, 5, caps=False), BRASS, m)
+    p.add(lathe([(0.06, 0.25), (0.05, 0.285), (0.025, 0.3), (0.035, 0.33), (0, 0.355)], 12, cap=False), BRASS, m)
+    return p
+
+
 def build():
     """Everything in school.pack: (piece, how far shade reaches, rays)."""
     return [
@@ -753,6 +807,9 @@ def build():
         (square_top("stairTop", 3.4, 8.5), 1.0, 24),
         (seer_dome(), 1.0, 24),
         (triwizard_cup(), 0.25, 20),
+        (goblet(), 0.3, 24),
+        (age_line(), 0.05, 8),
+        (golden_egg(), 0.2, 20),
     ]
 
 
