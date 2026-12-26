@@ -10,7 +10,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import { MAZE_WAY } from "../../shared/src/levels/academyMaze.ts";
-import { PIPES, SEER } from "../../shared/src/levels/academyPlan.ts";
+import { HEAD, PIPES, SEER, UNDER_FLOOR } from "../../shared/src/levels/academyPlan.ts";
+import { DOORS as CD } from "../../shared/src/levels/academyCloister.ts";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { inPortal, type Portal, portalPoint } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
@@ -183,11 +184,27 @@ const routes: Record<string, [number, number][]> = {
   prophecy: [...seer, ...flight, [61.6, -28], [61.6, -33.4]],
   library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17.6, -64.5], [-18.4, -77.6], [-11.5, -77.6], [-10, -81.8], ...down(4), [-12.2, -81.8], [-12.2, -78.2]],
 };
+// The Cloister's are checked from just inside their room's door: walk-castle.ts
+// and walk-stone.ts walk there, past the gargoyle and the dog.
+const L1 = 7.6;
+const starts: Record<string, Vec3> = {
+  filch: [47.4, 0, CD.filch],
+  trophies: [47.4, 0, 17.3],
+  duel: [59, 0, 25.4],
+  decrees: [47.6, L1, 10.6],
+  lockhart: [47.4, L1, 18.6],
+  slug: [CD.slughorn, L1, 25],
+  headmaster: [HEAD.x + 2.9, HEAD.floor, HEAD.z - 1],
+  pensieve: [HEAD.x + 2.9, HEAD.floor, HEAD.z - 1],
+  flasks: [46, UNDER_FLOOR, 1.6],
+};
+Object.assign(routes, Object.fromEntries(Object.keys(starts).map((id) => [id, []])), { pensieve: [[HEAD.x, -1.4]], trophies: [[47.3, 13.7], [43.4, 13.9]] });
 const AREAS: Record<string, string> = { garden: "area:garden", observatory: "area:observatory", sanctum: "area:sanctum" };
 
 function reaches(id: string): number {
   const st = stations.get(id)!;
-  player.teleport(...academy.spawn);
+  const from = starts[id];
+  player.teleport(...(from ? [from[0], from[1] + 1, from[2]] as Vec3 : academy.spawn));
   walk([...routes[id], [st.pos[0], st.pos[2]]]);
   const p = player.position;
   return Math.hypot(p.x - st.pos[0], p.z - st.pos[2]) + Math.max(0, Math.abs(p.y - 0.9 - st.pos[1]) - 0.3);
