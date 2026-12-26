@@ -172,7 +172,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   kit.table(-inner + 5.6, F, CR.z, 1.6, 1, 0.5);
   props.push({ kind: "candle", pos: [-inner + 5.6, F + 0.5, CR.z], scale: 1 });
   kit.in("openBook", -inner + 5.9, F + 0.5, CR.z + 0.1, 0.5, { color: "#7a3b9e" });
-  painting(-SCREEN_IN - 0.08, F + 3.2, CR.z - 3.6, -Math.PI / 2, 3.4, 2.2, "landscape|The Lake at Dusk");
+  painting(-SCREEN_IN - 0.08, F + 3.2, CR.z - 3.6, -Math.PI / 2, 3.4, 2.2, "landscape|The Hills in Summer");
   painting(-SCREEN_IN - 0.08, F + 3.2, CR.z + 3.6, -Math.PI / 2, 3.4, 2.2, "dragon|A Dragon, Resting");
   // A chess table by the wall.
   const CH = { x: -WING - 3.2, z: front - 17 };
