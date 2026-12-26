@@ -1,12 +1,12 @@
 // The castle's secrets: the list on the Prowler's Map (by the fountain), and
 // the pair of Vanishing Cabinets. The passages themselves are in
-// academyCellars.ts, academyStairs.ts and academySnake.ts.
+// academyCellars.ts, academyStairs.ts and academyBaths.ts.
 
 import type { Vec3 } from "../protocol.ts";
 import { CIDER, KITCHEN, LIBRARY_SHAFT, TAPESTRY_SHAFT, TUNNEL, WILLOW } from "./academyCellars.ts";
 import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
-import { HOLLOW_ZONE } from "./academySnake.ts";
+import { CHAMBER_ZONE } from "./academyBaths.ts";
 import type { Furnisher } from "./furnish.ts";
 import type { Mason, Rect } from "./mason.ts";
 import type { Secret, Teleporter, Zone } from "./types.ts";
@@ -93,10 +93,10 @@ export const secrets: Secret[] = [
     zones: CABINETS.map(({ at: [x, y, z] }) => ({ min: [x - 0.75, y - 0.2, z - 0.75], max: [x + 0.75, y + 3, z + 0.75] })),
   },
   {
-    id: "hollow",
-    name: "The Hollow",
-    hint: "In the Slytherin common room a row of stone snakes looks out from the wall. One of them likes to be scratched under the chin.",
-    zones: [HOLLOW_ZONE],
+    id: "chamber",
+    name: "The Chamber of Secrets",
+    hint: "On the second floor of the Schoolroom Wing there's a bathroom that has been out of order for fifty years. One of its taps has never worked. Look closely at it, and whisper.",
+    zones: [CHAMBER_ZONE],
   },
   {
     id: "drowned",

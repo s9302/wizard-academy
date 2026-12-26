@@ -94,6 +94,8 @@ export class Doors {
 // Puts the moving part where it belongs, k of the way open. (Its own frame: x to
 // the right as you look at the door's front, y up, z toward you.)
 export function pose(d: Door, moving: THREE.Object3D, k: number): void {
-  if ("slide" in d.move) moving.position.set(...d.move.slide).multiplyScalar(k);
+  if ("parts" in d.look) {
+    for (const [i, { at, move }] of d.look.parts.entries()) moving.children[i]?.position.set(at[0] + move[0] * k, at[1] + move[1] * k, at[2] + move[2] * k);
+  } else if ("slide" in d.move) moving.position.set(...d.move.slide).multiplyScalar(k);
   else moving.rotation.y = d.move.turn * k * (d.move.hinge === "left" ? -1 : 1);
 }

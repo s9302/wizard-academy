@@ -338,9 +338,9 @@ export class Game {
         myId: () => this.myId,
       });
     }
-    // Trial VII: the arena's combat, plus the boss.
+    // A boss fight: the arena's combat, plus the boss.
     if (room.mode === "boss" && level.bossFight) {
-      this.bossView = new BossView(this.scene, hud, this.clock, level.bossFight.boss, level.bossFight.home);
+      this.bossView = new BossView(this.scene, hud, this.clock, level.bossFight.boss, level.bossFight.home, level.bossFight.pipes);
       if (this.royale) this.royale.hud.bossHint = BOSSES[level.bossFight.boss].hint ?? this.royale.hud.bossHint;
       if (chapterForTrial(room.id)) this.story = new StoryCard(hud);
     }
@@ -1330,8 +1330,8 @@ export class Game {
       pos = [(f.min[0] + f.max[0]) / 2, f.min[1], (f.min[2] + f.max[2]) / 2];
       from = course.checkpoints.at(-1)?.respawn ?? this.level.spawn;
     } else if (this.level.bossFight) {
-      const home = this.level.bossFight.home;
-      pos = [home[0], home[1] - 3, home[2] + 0.5];
+      const { home, exit } = this.level.bossFight;
+      pos = exit ?? [home[0], home[1] - 3, home[2] + 0.5];
       from = this.level.spawn;
     } else return;
     const dx = from[0] - pos[0];
@@ -1642,7 +1642,7 @@ export class Game {
     this.still?.update(this.camera.position);
     this.decor?.update(now / 1000, this.camera, this.player.position);
     this.trial?.update(now / 1000, this.ground);
-    this.bossView?.update(this.ground);
+    this.bossView?.update(this.ground, this.camera);
     this.ctfView?.update(now / 1000, this.ground);
     this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground);
     this.charms?.update(dt);

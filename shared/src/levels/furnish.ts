@@ -134,8 +134,9 @@ export class Furnisher {
   // A room's wall, from left to right as you look at it: wooden paneling, and
   // painted plaster above it up to the ceiling. gaps: what stands against it
   // or leads through it, [from, to, height] (distances from the left end); the
-  // plaster carries on above that height, if it's given.
-  wall(x0: number, z0: number, x1: number, z1: number, y: number, top: number, paint: string, panel = 1.2, gaps: Gap[] = []): void {
+  // plaster carries on above that height, if it's given. (low: tiles instead of
+  // the paneling, in a bathroom.)
+  wall(x0: number, z0: number, x1: number, z1: number, y: number, top: number, paint: string, panel = 1.2, gaps: Gap[] = [], low: "wainscot" | "tileWall" = "wainscot"): void {
     const len = Math.hypot(x1 - x0, z1 - z0);
     const yaw = Math.atan2(-(z1 - z0), x1 - x0);
     const at = (t: number): [number, number] => [x0 + ((x1 - x0) * t) / len, z0 + ((z1 - z0) * t) / len];
@@ -147,7 +148,7 @@ export class Furnisher {
     for (const [a, b, high] of [...gaps, [len, len] as Gap]) {
       if (a - from > 0.2) {
         const [p, q] = [at(from), at(a)];
-        this.row("wainscot", 2, p[0], p[1], q[0], q[1], y, [panel / 1.3, 1], { inside: true });
+        this.row(low, 2, p[0], p[1], q[0], q[1], y, [panel / (low === "wainscot" ? 1.3 : 1.6), 1], { inside: true });
         plaster(from, a, panel - 0.05);
       }
       if (high) plaster(a, b, high);

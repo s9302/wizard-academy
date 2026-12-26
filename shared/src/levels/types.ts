@@ -139,6 +139,10 @@ export type MovingStair = { id: string; pos: Vec3; rise: number; reach: number; 
 // A door that doesn't open for just anyone (the academy's secret passages, and
 // Ravenclaw's common room). The server keeps track of which are open, so
 // everyone sees the same; the client moves them (client/src/levels/Doors.ts).
+//
+// One made of several pieces: each a model that stands `at` from the door's
+// foot (as the world lies, not the door) and moves that far as it opens.
+export type DoorPart = { model: string; at: Vec3; yaw: number; move: Vec3 };
 export type Door = {
   id: string;
   pos: Vec3; // the middle of its foot
@@ -146,7 +150,7 @@ export type Door = {
   size: Vec3; // what's solid about it: width, height, thickness
   // What you see: a model (its foot at pos), a painting ("subject|caption"), or
   // a stretch of plain wall in this color.
-  look: { model: string; color?: string; stretch?: Vec3 } | { painting: string; color?: string } | { wall: string };
+  look: { model: string; color?: string; stretch?: Vec3 } | { painting: string; color?: string } | { wall: string } | { parts: DoorPart[] };
   // It swings round its left or right edge (seen from the front), by this many
   // radians (more than 0: toward you), or slides (across, up, out).
   move: { hinge: "left" | "right"; turn: number } | { slide: Vec3 };
@@ -270,6 +274,10 @@ export const PORTAL_WIDTH = 3.6;
 export const PORTAL_HEIGHT = 4.6;
 export const PORTAL_STEP = 0.3; // the stone step in front of and under the opening
 
+// The mouth of a pipe in a wall: the middle of its lower edge, on the floor,
+// and the way it faces ((sin yaw, cos yaw), like a prop).
+export type Pipe = { pos: Vec3; yaw: number };
+
 export type Level = {
   id: string; // also the room name
   name: string;
@@ -309,7 +317,10 @@ export type Level = {
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).
   arena?: { size: "small" | "medium" | "large"; stormRadius: number; stormScale: number };
-  bossFight?: { boss: BossKind; home: Vec3 }; // a boss room (Trial VII): where the boss starts
+  // A boss room (Trial VII): where the boss starts. pipes: ways through the
+  // walls for the Basilisk. exit: where the portal home opens once it has
+  // fallen, if not where it started.
+  bossFight?: { boss: BossKind; home: Vec3; pipes?: Pipe[]; exit?: Vec3 };
   // Capture the flag: each team's flag stand (red, blue) and where it spawns.
   ctf?: { flags: [Vec3, Vec3]; spawns: [Vec3[], Vec3[]] };
   // Ditchquid: the hoops, each team's spawns, where the ball starts, and

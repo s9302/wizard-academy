@@ -1,5 +1,5 @@
-// Draws a boss: its body (bossModels.ts; how it moves is in motion/giants.ts
-// and fliers.ts) and its health bar. What it throws and calls down is in
+// Draws a boss: its body (bossModels.ts; how it moves is in motion/giants.ts,
+// fliers.ts and basilisk.ts) and its health bar. What it throws and calls down is in
 // BossAttacks.ts. Used by the trials with a boss (trials/Trial.ts) and by
 // Trial VII's boss fight (Game.ts, alongside the battle royale's combat).
 //
@@ -10,9 +10,10 @@
 // gone when it does.
 
 import * as THREE from "three";
-import { BOSSES, type BossKind, LEAP_HIGH, leapPoint, TYRANT } from "../../../shared/src/bosses.ts";
+import { BASILISK, BOSSES, type BossKind, LEAP_HIGH, leapPoint, TYRANT } from "../../../shared/src/bosses.ts";
 import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
+import type { Pipe } from "../../../shared/src/levels/types.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
@@ -23,15 +24,17 @@ import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import type { Creature } from "../motion/creature.ts";
 import { clamp, mix, smooth } from "../motion/ease.ts";
+import { Serpent } from "../motion/basilisk.ts";
 import { Track } from "../motion/Track.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { BossAttacks } from "./BossAttacks.ts";
 import { bossBody } from "./bossModels.ts";
+import { Gaze } from "./Gaze.ts";
 
 const DOWN_MS = 3200; // knocked out: how long it lies there,
 const SINK_MS = 1300; // the last of it sinking away
 // Lying on the ground: how high its middle is.
-const THICK: Record<BossKind, number> = { golem: 0.9, wraith: 0.5, tyrant: 0.9, wyrm: 0.9, lich: 0.4 };
+const THICK: Record<BossKind, number> = { golem: 0.9, wraith: 0.5, tyrant: 0.9, wyrm: 0.9, lich: 0.4, basilisk: 0.8 };
 
 export class BossView {
   readonly kind: BossKind;
@@ -54,14 +57,21 @@ export class BossView {
   private at = new THREE.Vector3();
   private ahead = new THREE.Vector3();
 
-  constructor(scene: THREE.Scene, hud: HTMLElement, clock: ServerClock, kind: BossKind, home: Vec3) {
+  private snake: Serpent | null = null;
+  private gaze: Gaze | null = null;
+
+  constructor(scene: THREE.Scene, hud: HTMLElement, clock: ServerClock, kind: BossKind, home: Vec3, pipes?: Pipe[]) {
     this.scene = scene;
     this.clock = clock;
     this.kind = kind;
     const big = kind === "tyrant" ? 2 : 1.6;
-    const { model, mover } = bossBody(kind, (x, z, hard) => stomp(this.root, BOSSES[kind].height, x, z, hard, big));
+    const { model, mover } = bossBody(kind, (x, z, hard) => stomp(this.root, BOSSES[kind].height, x, z, hard, big), pipes);
     this.model = model;
     this.mover = mover;
+    if (mover instanceof Serpent) {
+      this.snake = mover;
+      this.gaze = new Gaze(hud);
+    }
     this.attacks = new BossAttacks(scene, kind);
     this.root.add(model.body);
     this.root.position.set(...home);
@@ -89,7 +99,14 @@ export class BossView {
   firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
     if (this.state === "dead") return null;
     const t = segmentHitsCapsule(from.toArray(), from.clone().addScaledVector(dir, range).toArray(), this.root.position.toArray(), 0, BOSSES[this.kind].radius, 0);
-    return t === null ? null : t * range;
+    let near = t === null ? Infinity : t * range;
+    // The rest of a long one.
+    const to = from.clone().addScaledVector(dir, range).toArray();
+    for (const [i, p] of (this.snake?.along ?? []).entries()) {
+      const k = i % 2 ? segmentHitsCapsule(from.toArray(), to, p.toArray(), 0, BASILISK.thick * (i > 18 ? 0.5 : 0.9), 0) : null;
+      if (k !== null) near = Math.min(near, k * range);
+    }
+    return near === Infinity ? null : near;
   }
 
   // Returns true if it was a boss message.
@@ -121,6 +138,7 @@ export class BossView {
         this.state = msg.state;
         this.windup = msg.windup;
         this.hp = msg.hp;
+        if (this.snake) this.snake.blind = msg.state !== "sleep" && msg.hp < msg.max * TYRANT.phase3;
         this.fill.style.width = `${(100 * msg.hp) / Math.max(1, msg.max)}%`;
         return true;
       }
@@ -128,7 +146,7 @@ export class BossView {
         const { shot } = msg;
         this.attacks.shoot(shot);
         // (Thrown without drawing back first; else it's in the middle of it already.)
-        if (shot.kind !== "frost") this.mover.act.strike(shot.kind === "rock" ? "throw" : "cast", performance.now());
+        if (shot.kind !== "frost" && shot.kind !== "venom") this.mover.act.strike(shot.kind === "rock" ? "throw" : "cast", performance.now());
         return true;
       }
       case "bossShotEnd":
@@ -137,6 +155,7 @@ export class BossView {
       case "bossWave":
         this.attacks.wave(msg.o, msg.time);
         this.mover.act.strike("slam", performance.now()); // (down out of a leap)
+        if (this.snake) stomp(this.root, BOSSES[this.kind].height, 0, -3.4, 1, 2);
         return true;
       case "bossStrike": {
         const kind = msg.kind ?? "lightning";
@@ -164,8 +183,8 @@ export class BossView {
     sound.fx("victory");
   }
 
-  // ground: the floor's height under a point.
-  update(ground: Ground): void {
+  // ground: the floor's height under a point. camera: yours.
+  update(ground: Ground, camera?: THREE.Camera): void {
     const now = performance.now();
     const serverNow = this.clock.now();
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
@@ -178,6 +197,7 @@ export class BossView {
       this.attacks.gather(jaws.getWorldPosition(this.at), jaws.getWorldDirection(this.ahead).negate(), this.down ? 0 : jaws.scale.x * 0.26, now);
     }
     this.attacks.update(serverNow, now, dt);
+    if (camera && this.snake && this.gaze) this.gaze.update(this.down ? 0 : this.snake.open, this.snake.staring(now), this.model.joints.head.getWorldPosition(this.at), camera, now, dt);
   }
 
   private move(serverNow: number, now: number, dt: number, ground: Ground): void {
@@ -212,7 +232,7 @@ export class BossView {
   // Snow, sparks and shreds of cloud. (each: how many a second)
   private trail(dt: number): void {
     const { x, y, z } = this.root.position;
-    const each = { golem: 0, wraith: 14, tyrant: this.state === "fight" ? 15 : 0, wyrm: 22, lich: 16 }[this.kind];
+    const each = { golem: 0, wraith: 14, tyrant: this.state === "fight" ? 15 : 0, wyrm: 22, lich: 16, basilisk: 0 }[this.kind];
     if (Math.random() >= each * dt) return;
     if (this.kind === "wyrm") {
       particles.emit({ at: [x, y, z], kind: "flake", count: 1, color: "#ffffff", color2: "#a8e4ff", speed: 0.5, spread: 3, gravity: 1.1, wander: 0.5, spin: 1.5, size: 0.13, grow: 0.9, life: 2 });
@@ -249,6 +269,7 @@ export class BossView {
     this.scene.remove(this.root);
     discard(this.root);
     this.attacks.dispose();
+    this.gaze?.dispose();
     this.bar.remove();
   }
 }

@@ -68,6 +68,18 @@ export const SCHOOL_STAIR = { x: 57.6, z: -69.4, half: 3.4, wall: 0.5, wide: 1.4
 // The Divination tower on its roof, over the south room. half: outside.
 export const SEER = { x: 62.9, z: -33.1, half: 6.1, wall: 0.6, door: 60.4, top: L3 + 5.8 };
 
+// The Bath Wing, against the Grand Staircase's south side: a washroom, and the
+// Prefects' bathroom over it. (Outside; its north wall is the staircase's.)
+// door: the x of the doors from the staircase.
+export const BATHS = { x0: 41, x1: 53, z0: -27, z1: -18.4, wall: 0.6, door: 46.8 };
+// Moaning Myrtle's bathroom, on the second floor of the Schoolroom Wing: the
+// middle of the ring of sinks. There's a pipe under it...
+export const SINKS = { x: 62.9, z: -58.1 };
+// ...that comes out down here: tunnels as deep as the dungeons, x from, x to,
+// z from, z to (and the z of the pipe). At their west end is the way into the
+// Chamber of Secrets.
+export const PIPES = { x0: -73.6, x1: -50, z0: -110, z1: -92, floor: -15, top: -8.9, mid: -101, pipe: -107 };
+
 // Ravenclaw Tower, the tallest. r: outside; the turret with its stairs stands
 // against its east side.
 export const RAVEN = { x: 36, z: -98, r: 9, wall: 1, floor: 44, gallery: 48.6, top: 53.6, turret: { x: 48.2, r: 3.7, wall: 0.55 } };

@@ -1,11 +1,12 @@
 // What's in the Schoolroom Wing (academySchool.ts): seven classrooms, the
-// teachers' lounge, a room nobody uses any more, Divination up in its tower,
+// teachers' lounge, a bathroom nobody uses any more, Divination up in its tower,
 // and the astronomers' instruments on the roof.
 //
 // Every classroom is laid out from the wall its blackboard is on: `v` meters
 // from there into the room. (flip: that's the south wall, not the north one.)
 
-import { L1, L2, L3, SCHOOL, SEER } from "./academyPlan.ts";
+import { L1, L2, L3, SCHOOL, SEER, SINKS } from "./academyPlan.ts";
+import { stallSolid, tileFloor } from "./academyBaths.ts";
 import { Furnisher, type Gap } from "./furnish.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
 
@@ -40,15 +41,16 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
   // ---- What the rooms have in common ----
 
   // Its walls, windows and light, and what's the way to where in it.
-  const room = ({ y, i, flip }: Room, paint: string, light = "#ffd7a0", lamps?: [number, number][]) => {
+  const room = ({ y, i, flip }: Room, paint: string, light = "#ffd7a0", lamps?: [number, number][], tiled = false) => {
     const [z0, z1] = SCHOOL.rooms[i];
     const top = y + L1 - SLAB;
     const f = y || 0.04;
     const door = SCHOOL.doors[i];
-    kit.wall(X0, z0, X1, z0, f, top, paint);
-    kit.wall(X1, z0, X1, z1, f, top, paint);
-    kit.wall(X1, z1, X0, z1, f, top, paint);
-    kit.wall(X0, z1, X0, z0, f, top, paint, 1.2, [[z1 - door - 1.35, z1 - door + 1.35, 3.3]]);
+    const [panel, low] = tiled ? [1.6, "tileWall"] as const : [1.2, "wainscot"] as const;
+    kit.wall(X0, z0, X1, z0, f, top, paint, panel, [], low);
+    kit.wall(X1, z0, X1, z1, f, top, paint, panel, [], low);
+    kit.wall(X1, z1, X0, z1, f, top, paint, panel, [], low);
+    kit.wall(X0, z1, X0, z0, f, top, paint, panel, [[z1 - door - 1.35, z1 - door + 1.35, 3.3]], low);
     for (const dz of [-3.7, 0, 3.7]) kit.glass(X1, y + 1.7, (z0 + z1) / 2 + dz, W, 2.1);
     for (const [x, z] of lamps ?? [[61.4, (z0 + z1) / 2], [65, (z0 + z1) / 2]]) chandelier(x, top, z);
     lights.push({ pos: [MID, y + 4.4, (z0 + z1) / 2], color: light, intensity: 34, distance: 17 });
@@ -81,7 +83,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
   };
   // Bookcases along the wall at the back of the room.
   const shelves = (r: Laid, x: number, len: number, h = 3.6) => kit.books(x, r.z(LONG - 0.3), len, r.back, r.f, h, 0.55, { inside: true });
-  const sign = (r: Laid, z: number, title: string, subtitle: string, color: string) => labels.push({ pos: [X0 + 1.4, r.f + 4.5, z], title, subtitle, color, near: 11 });
+  const sign = (r: Laid, z: number, title: string, subtitle: string, color: string, width?: number) => labels.push({ pos: [X0 + 1.4, r.f + 4.5, z], title, subtitle, color, near: 11, width });
   const armor = (x: number, y: number, z: number, yaw: number, color: string) => {
     props.push({ kind: "armor", pos: [x, y, z], yaw, color });
     kit.solid([x, y + 1, z], [0.7, 2, 0.7]);
@@ -335,34 +337,40 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     sign(r, SCHOOL.doors[1], "Muggle Studies", "Please don't plug anything in", "#ff9a7a");
   }
 
-  // ---- The room nobody uses ----
+  // ---- Moaning Myrtle's bathroom ----
+  // Out of order for fifty years. One of the taps on the ring of sinks has
+  // never worked: whisper to the snake on it (academyBaths.ts).
   {
-    const r = room({ y: L2, i: 2 }, "#5f6070", "#b8c4e0");
+    const r = room({ y: L2, i: 2 }, "#7f8f8c", "#c4d8dc", [[59.9, -54.8], [66, -54.8]], true);
     const f = r.f;
-    // Desks and chairs, stacked along the walls and forgotten about.
-    for (const [k, x] of [59.4, 61.4].entries()) {
-      kit.in("schoolDesk", x, f, r.z(LONG - 0.6), r.out);
-      kit.in("schoolDesk", x + 0.15, f + 0.8, r.z(LONG - 0.6), r.out + 0.12 - k * 0.3);
-      kit.solid([x, f + 0.8, r.z(LONG - 0.6)], [2, 1.6, 0.8]);
+    tileFloor(kit, X0, X1, r.z(0), r.z(LONG), f, "tiles", [SINKS.x, SINKS.z]);
+    // The cubicles, along the north wall. (One door never stays shut.)
+    for (let i = 0; i < 5; i++) {
+      const x = X0 + 0.75 + i * 1.3;
+      kit.in("toilet", x, f, r.z(0.02), S);
+      kit.in(i === 3 ? "stallOpen" : "stall", x, f, r.z(0), S);
+      stallSolid(kit, x, f, r.z(0), S, i === 3);
     }
-    for (const v of [6.4, 7.5, 8.6]) {
-      kit.in("chair", X1 - 0.6, f, r.z(v), W);
-      kit.in("chair", X1 - 0.6, f + 0.5, r.z(v) + 0.06, W + 0.3);
-      kit.solid([X1 - 0.6, f + 0.7, r.z(v)], [0.6, 1.4, 0.6]);
+    kit.solid([X0 + 0.1 + 6.5, f + 1.1, r.z(0.85)], [0.08, 2.2, 1.7]); // the last one's other side
+    boxes.push({ pos: [X0 + 6.6, f + 1.16, r.z(0.85)], size: [0.06, 1.98, 1.7], color: "#5b3f33" });
+    // Basins, along the south wall.
+    for (const x of [60.2, 61.8, 63.4, 65]) {
+      kit.in("basin", x, f, r.z(LONG), N);
+      kit.solid([x, f + 0.5, r.z(LONG - 0.3)], [0.86, 1, 0.6]);
     }
-    kit.in("junk2", 65.8, f, r.z(LONG - 0.8), r.back, { color: "#5a4a6a", scale: 0.85 });
-    kit.solid([65.8, f + 0.9, r.z(LONG - 0.8)], [2.5, 1.8, 1]);
-    // And at the far end, by itself, a mirror.
-    kit.in("desireMirror", MID, f, r.z(1.5), r.out);
-    kit.solid([MID, f + 1.6, r.z(1.5)], [2.1, 3.2, 0.3]);
-    tablet("mirror", MID, f, r.z(3), "The tall old mirror");
-    kit.rug(MID, f, r.z(3.6), 3.4, 2.6, "#3a3a5a");
-    for (const s of [-1, 1]) {
-      kit.in("candelabra", MID + s * 1.9, f, r.z(1.8));
-      kit.solid([MID + s * 1.9, f + 0.8, r.z(1.8)], [0.4, 1.6, 0.4]);
-    }
-    lights.push({ pos: [MID, f + 2, r.z(3)], color: "#dfe6ff", intensity: 10, distance: 7 });
-    sign(r, SCHOOL.doors[2], "Room 2C", "Not in use. Hasn't been for years.", "#a8b0c8");
+    kit.in("towels", 58.5, f, r.z(LONG), N, { color: "#7a5a8a" });
+    kit.in("towels", 66.9, f, r.z(LONG), N, { color: "#7a5a8a" });
+    // She floods it when she's upset.
+    for (const [x, z, w, d] of [[60.4, -61.9, 2.6, 1.5], [65.4, -60.6, 1.9, 2.3], [59.2, -55.3, 1.7, 1.5]]) props.push({ kind: "water", name: "underground", pos: [x, f + 0.022, z], size: [w, d], color: "#5f8088" });
+    kit.in("pipeTop", SINKS.x, L2, SINKS.z);
+    // Somebody left a mirror in the corner, long ago.
+    const mx = X1 - 1.5;
+    kit.in("desireMirror", mx, f, r.z(0.75), r.out);
+    kit.solid([mx, f + 1.6, r.z(0.75)], [2.1, 3.2, 0.3]);
+    tablet("mirror", mx, f, r.z(2.2), "The tall old mirror");
+    lights.push({ pos: [mx, f + 2, r.z(2.4)], color: "#dfe6ff", intensity: 8, distance: 6 });
+    lights.push({ pos: [SINKS.x, f + 4.4, SINKS.z], color: "#a8f0cc", intensity: 9, distance: 8 });
+    sign(r, SCHOOL.doors[2], "Out of Order", "Moaning Myrtle's bathroom. Best not to.", "#a8c8d8", 2.6);
   }
 
   // ---- Divination, up in its tower ----

@@ -394,7 +394,22 @@ export const NPCS: Record<string, Npc> = {
       "They locked me in a cell down here in the winter of the great flood. The door was open by spring. I had got used to it.",
       "That dripping? That's the lake. It's right above the dungeons. And beside them. I shouldn't think about it.",
       "Something swims past their windows, in the green room. Long. It was here before the castle, and it looks in. I believe it's lonely.",
-      "There's an older door in there than the one you came for. Eight stone snakes look out of the wall. Seven are stone.",
+      "There used to be something behind that wall, older than all of this. I can hear it at night. It goes round by the pipes now.",
+    ],
+  },
+  myrtle: {
+    name: "Moaning Myrtle",
+    look: S("frost", { skin: "porcelain", hair: "pigtails", hairColor: "white", face: "sleepy", acc: "round" }),
+    ghost: true,
+    at: {
+      "ghost.sinks": "Nobody ever comes in here. They hold their noses and walk faster. Well, YOU'VE come in. What do you want?",
+    },
+    lines: [
+      "It was in that very cubicle. I'd gone in to cry, and I heard somebody come in, talking. Hissing, really. So I opened the door to tell them to go away. And then I died.",
+      "All I remember is a pair of great big yellow eyes. If I'd looked at the floor, I'd have been late for Potions, and that's all.",
+      "That tap there has never worked. There's a tiny snake scratched on the side of it. Go on, whisper to it. Everybody does what they like in here.",
+      "If you die down there, you're welcome to share my toilet.",
+      "It hates the pillars, you know. It can't see round them. I float down sometimes, to look. It isn't as if it can do it to me twice.",
     ],
   },
   // ---- Gryffindor ----

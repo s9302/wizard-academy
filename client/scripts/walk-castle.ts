@@ -9,10 +9,10 @@ import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
 import { HALL_FLOOR } from "../../shared/src/levels/academyBadger.ts";
-import { ANTE, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, STAIRS } from "../../shared/src/levels/academyPlan.ts";
-import { COMMON, DEEP, DOOR_Z, HOLLOW, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
+import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, PIPES, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { COMMON, DEEP, DOOR_Z, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
-import { atDoor } from "../../shared/src/levels/types.ts";
+import { atDoor, onPad } from "../../shared/src/levels/types.ts";
 import { ROOM } from "../../shared/src/levels/vigil.ts";
 import type { Input } from "../src/Input.ts";
 import { Doors } from "../src/levels/Doors.ts";
@@ -219,8 +219,6 @@ if ("up the willow".includes(only)) {
   go("to the dormitory and along the beds", [-79.5, D, -83.6], [[-80.6, -80, D], [-80.6, -76.2, D], [-80.8, -72.6, D], [-95, -72.5, D]]);
   shut("the little stone snakes", [-78.5, D, -94.7], [-75, -94.7]);
   go("to the little stone snakes", [-79.5, D, DOOR_Z], [[-80, -90, D], [-79.6, -93, D], [-78.5, -94.7, D]]);
-  go("into the Hollow, up to the great mouth", [-78.5, D, -94.7], ["hollow", [-75.4, -94.7, D], [-72, -94.7, D], [-72, -101, D], [HOLLOW[1] - 5, -101, D]]);
-  go("round the Hollow's far end", [HOLLOW[1] - 5, D, -101], [[HOLLOW[1] - 5, -94, D]]);
 }
 
 // ---- The Grand Staircase ----
@@ -302,6 +300,43 @@ if (!only || "pushed".includes(only)) {
     highest = Math.max(highest, feet());
   }
   check(highest < 0.4, `pushed along by a flight's foot, not thrown up (${highest.toFixed(2)} m)`);
+}
+
+// ---- The bathrooms, and what's under one of them ----
+{
+  const D = BATHS.door;
+  go("into the washroom, and into the open cubicle", [D, 0, -30.4], [[D, -26, 0], [45.4, -23.6, 0], [42.95, -23.65, 0]]);
+  go("along the basins", [D, 0, -25.6], [[50.6, -21.4, 0], [44.2, -20.4, 0]]);
+  go("into the Prefects' bathroom, round the pool", [D, L1, -30.4], [[D, -25.8, L1], [51.4, -25.6, L1], [51.3, -20, L1]]);
+  go("into the Prefects' pool", [D, L1, -25.8], [[D, -25.7, L1], [D, -22.6, L1 + 0.24]]);
+  const { x, z } = SINKS;
+  shut("the ring of sinks", [x - 2.6, L2, z], [x, z]);
+  go("into Myrtle's bathroom", [55.6, L2, -59.1], [[59.4, -59.1, L2], [x - 2.1, z, L2]]);
+  go("round Myrtle's bathroom", [59.4, L2, -59.1], [[59.8, -61.8, L2], [x, -61.8, L2], [66.6, -61.8, L2], [66.6, -55, L2], [61, -54.6, L2]]);
+  go("to the tall old mirror", [59.4, L2, -59.1], [[59.8, -62.4, L2], [66.6, -62.4, L2]]);
+  // Into the pipe, from every side: between the sinks, and over the edge.
+  for (let i = 0; i < 6; i++) {
+    const a = (i * Math.PI) / 3;
+    const name = `jump into the pipe, side ${i + 1}`;
+    if (!name.includes(only)) continue;
+    start([x + Math.sin(a) * 2.6, L2, z + Math.cos(a) * 2.6]);
+    doors.set("sinks", clock + 20_000);
+    for (let t = 0; t < 1.5; t += DT) tick();
+    const pad = academy.teleporters!.find((t) => t.hidden && Math.hypot(t.pos[0] - x, t.pos[2] - z) < 0.1)!;
+    check(!onPad(player.position.toArray(), pad.pos, 0.9), `${name}: not before you jump`);
+    let fell = false;
+    for (let t = 0; t < 3 && !fell; t += DT) {
+      input.yaw = Math.atan2(player.position.x - x, player.position.z - z);
+      input.forward = 1;
+      tick();
+      fell = onPad(player.position.toArray(), pad.pos, 0.9);
+    }
+    check(fell, `${name}: ${player.position.toArray().map((v) => v.toFixed(2))}`);
+  }
+  const P = PIPES.floor;
+  go("out of the pipe, to the Chamber's door", [PIPES.x1 + 4.2, P, PIPES.pipe], [[PIPES.x1 - 1.5, PIPES.pipe, P], [PIPES.x1 - 4, PIPES.mid, P], [-61, PIPES.mid + 1.6, P], [PIPES.x0 + 3, PIPES.mid, P], [PIPES.x0 + 0.6, PIPES.mid, P + 0.3]]);
+  go("to Fawkes", [PIPES.x1 - 4, P, PIPES.mid], [[-53, -94.6, P]]);
+  go("off the pad in Myrtle's bathroom", [x - 3.6, L2, z + 2.6], [[59, -59.1, L2], [55.6, -59.1, L2]]);
 }
 
 // ---- The Schoolroom Wing ----

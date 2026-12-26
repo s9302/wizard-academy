@@ -68,17 +68,19 @@ export class Dresser {
   readonly loose = new Set<Box>(); // replaced by something you can see past
   private props: Prop[];
   private grid: BoxGrid;
-  private taken: { pos: readonly number[]; r: number; h: number }[]; // ladders and things on walls: keep clear
+  private taken: { pos: readonly number[]; r: number; h: number; whole?: boolean }[]; // ladders and things on walls: keep clear
   private still: LevelParts["still"];
   private low = quality() === "low";
   private lo = [Infinity, Infinity];
   private hi = [-Infinity, -Infinity];
   floor: Box | null = null;
+  private snakes: boolean; // the Chamber of Secrets: its banners are all one house's
   private woods: boolean; // a village in the trees: its tall posts are trunks
 
   constructor(level: Level, all: Box[], parts: LevelParts) {
     this.still = parts.still;
     this.props = parts.props;
+    this.snakes = level.bossFight?.boss === "basilisk";
     this.woods = level.id === "treetops" || level.id === "canopy";
     const here = all.filter((b) => !b.gate && !b.part && !b.invisible);
     this.grid = new BoxGrid(here);
@@ -93,11 +95,19 @@ export class Dresser {
       ...(level.ladders ?? []).map((l) => ({ pos: [l.pos[0], l.pos[1] + l.height / 2, l.pos[2]], r: 0.95, h: l.height / 2 + 1 })),
       ...(level.props ?? []).filter((p) => ["sconce", "banner", "window", "painting", "board", "model"].includes(p.kind)).map((p) => ({ pos: p.pos, r: 1.3, h: 2.5 })),
       ...(level.portals ?? []).map((p) => ({ pos: p.pos, r: 2.2, h: 3 })),
+      ...(level.bossFight?.pipes ?? []).map((p) => ({ pos: p.pos, r: 2.6, h: 4, whole: true })),
+      ...(level.props ?? []).filter((p) => p.name === "founderFace").map((p) => ({ pos: p.pos, r: 6.5, h: 99, whole: true })),
     ];
   }
 
   private clearOf(x: number, y: number, z: number): boolean {
     return !this.taken.some((t) => Math.abs(y - t.pos[1]) < t.h && Math.hypot(x - t.pos[0], z - t.pos[2]) < t.r);
+  }
+
+  // Is there no pipe or great stone face on the wall here? (The rest of what's
+  // `taken` may have a pier behind it.)
+  private open(x: number, y: number, z: number): boolean {
+    return !this.taken.some((t) => t.whole && Math.abs(y - t.pos[1]) < t.h && Math.hypot(x - t.pos[0], z - t.pos[2]) < t.r);
   }
 
   // True: the block has been replaced, don't draw it.
@@ -751,13 +761,13 @@ export class Dresser {
     const clear = (t: number, r: number) => free.some(([p, q]) => p <= t - r && q >= t + r);
     for (let i = 0; i <= bays; i++) {
       const t = Math.min(long - 0.6, Math.max(0.6, (i / bays) * long));
-      if (clear(t, 0.5)) this.pier(piers, side, t, 1.0, 0.2, y0, y1 - 0.5);
+      if (clear(t, 0.5) && this.open(...this.at(b, side.a[0] + side.dir[0] * t, y0 + 2, side.a[1] + side.dir[1] * t))) this.pier(piers, side, t, 1.0, 0.2, y0, y1 - 0.5);
       const m = ((i + 0.5) / bays) * long;
       if (i === bays || y1 - y0 < 4 || !clear(m, 1)) continue;
       const at = (y: number, o: number): P3 => this.at(b, side.a[0] + side.dir[0] * m + side.out[0] * o, y, side.a[1] + side.dir[1] * m + side.out[1] * o);
       const yaw = Math.atan2(side.out[0], side.out[1]);
       if (!this.clearOf(...at(y0 + 2.7, 0))) continue;
-      if (i % 2) this.props.push({ kind: "banner", pos: [...at(y1 - 0.9, 0.12)], yaw, size: [1.3, Math.min(3.4, y1 - y0 - 2.4)], color: ["#8c2a3c", "#2f4f9e", "#3b2a6b", "#3f7a4a"][Math.floor(rand() * 4)] });
+      if (i % 2) this.props.push({ kind: "banner", pos: [...at(y1 - 0.9, 0.12)], yaw, size: [1.3, Math.min(3.4, y1 - y0 - 2.4)], ...(this.snakes ? { color: "#1f5a3c", name: "snake" } : { color: ["#8c2a3c", "#2f4f9e", "#3b2a6b", "#3f7a4a"][Math.floor(rand() * 4)] }) });
       else this.props.push({ kind: "sconce", pos: [...at(y0 + 2.7, 0.32)], yaw, light: true });
     }
     this.put(b, piers, trim);

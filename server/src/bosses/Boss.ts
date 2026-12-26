@@ -13,7 +13,9 @@
 // and wolves in phase 2, and meteor rain and more speed in phase 3.
 
 import {
+  BASILISK,
   BOSS_HEARTS,
+  BOSS_BODY_ID,
   type BossAct,
   type BossKind,
   type BossShot,
@@ -35,7 +37,7 @@ import {
 } from "../../../shared/src/bosses.ts";
 import { SPELLS } from "../../../shared/src/combat.ts";
 import { segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
-import { inZone, type Box, type Zone } from "../../../shared/src/levels/types.ts";
+import { inZone, type Box, type Pipe, type Zone } from "../../../shared/src/levels/types.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import type { MonsterKind } from "../../../shared/src/monsters.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
@@ -48,6 +50,9 @@ export type BossHost = {
   fighters(): BossFighter[]; // who it may fight (runners in the arena, or fighters still in the round)
   // A hit: a trial takes a heart (amount unused); BossRoom deals the damage.
   hurt(id: number, by: string, amount: number): void;
+  // Which way they're facing (nothing for bots, who know better than to look).
+  facing?(id: number): number | null;
+  pipes?: Pipe[]; // the Basilisk's ways in and out
   defeated(ids: number[]): void; // these were there when it fell
   broadcast(msg: ServerMsg): void;
   boxes(): Box[];
@@ -66,7 +71,7 @@ const HP_SCALE = Math.min(1, Math.max(0.01, Number(process.env.BOSS_HP_SCALE || 
 const RESPAWN_MS = 12_000;
 const STATE_MS = 100;
 // How fast each can turn to face you (radians/s).
-const TURN: Record<BossKind, number> = { golem: 2, wraith: 3, tyrant: 2.4, wyrm: 2.2, lich: 4 };
+const TURN: Record<BossKind, number> = { golem: 2, wraith: 3, tyrant: 2.4, wyrm: 2.2, lich: 4, basilisk: 2.6 };
 
 type Bolt = { id: number; caster: number; o: Vec3; d: Vec3; t: number; p: Vec3 };
 type Wave = { o: Vec3; start: number; hit: Set<number> };
@@ -185,6 +190,7 @@ export class Boss {
       this.think(fighters, now, dt);
     }
     this.trail.add(now, this.p);
+    if (this.kind === "basilisk") this.drag();
     this.stepBolts(dt, now);
     this.stepShots(fighters, now);
     this.stepWaves(fighters, now);
@@ -210,10 +216,17 @@ export class Boss {
     this.shots.clear();
     this.waves = [];
     this.strikes = [];
+    this.crawl = null;
+    this.gaze = null;
+    this.been = [];
     this.host.broadcast(this.stateMsg());
   }
 
   private wake(count: number, now: number): void {
+    this.nextGaze = 0;
+    // (Out of the founder's mouth.)
+    const [mouth] = this.host.pipes ?? [];
+    if (this.kind === "basilisk" && mouth) this.crawl = { stage: "out", from: mouth, into: mouth, until: now + 7000 };
     this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * (1 + 0.6 * (count - 1)));
     this.state = "fight";
     this.phase = 1;
@@ -226,6 +239,7 @@ export class Boss {
     if (this.kind === "tyrant") return this.thinkTyrant(fighters, now, dt);
     if (this.kind === "wyrm") return this.thinkWyrm(fighters, now, dt);
     if (this.kind === "lich") return this.thinkLich(fighters, now, dt);
+    if (this.kind === "basilisk") return this.thinkBasilisk(fighters, now, dt);
     const def = BOSSES[this.kind];
     // Face (and, for the golem, lumber toward) the nearest wizard.
     let near = fighters[0];
@@ -533,6 +547,215 @@ export class Boss {
     this.pick(options);
   }
 
+  // ---- The Basilisk (the Chamber of Secrets) ----
+  // It slithers up to someone, then past them and round again, rather than
+  // standing there. Its gaze, its bite (a marked lunge), venom, its tail; and
+  // the pipes.
+  private been: Vec3[] = []; // where its head has been, newest first: its body lies along it
+  private gaze: { until: number; hit: Set<number> } | null = null;
+  // Through the pipes: into one (straight on, into the wall), out of another.
+  private crawl: { stage: "to" | "in" | "out"; from: Pipe; into: Pipe; until: number } | null = null;
+  private nextCrawl = 0;
+  private nextGaze = 0;
+  private roamTo: Vec2 | null = null;
+  private roamUntil = 0;
+
+  private thinkBasilisk(fighters: BossFighter[], now: number, dt: number): void {
+    const def = BOSSES.basilisk;
+    if (this.phase === 1 && !this.nextGaze) [this.nextGaze, this.nextCrawl] = [now + 7000, now + 4000];
+    const phase = this.phaseCheck(now, ["The Basilisk hisses, and the pipes hiss back!", "Fawkes claws at its eyes! It's blind, and furious!"]);
+    this.stare(fighters, now, phase);
+    if (this.leap) {
+      const k = Math.min(1, (now - this.leap.start) / (this.leap.end - this.leap.start));
+      const { from, to } = this.leap;
+      this.p = leapPoint(from, to, k * k * (3 - 2 * k), LEAP_HIGH.basilisk!);
+      if (k >= 1) {
+        this.leap = null;
+        this.body = newBody(this.body.ry);
+        this.nextAttack = now + 1100; // (its fangs are in the floor)
+      }
+      return;
+    }
+    if (this.crawl) return this.throughPipes(now, dt);
+    let near = fighters[0];
+    for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
+    const away = dist(near.p, this.p);
+    const grid = this.host.grid?.();
+    const busy = this.windupUntil > 0 || !!this.gaze;
+    if (grid) {
+      if (now >= this.roamUntil) {
+        this.roamUntil = now + 2600;
+        this.roamTo = null;
+        // Close by: on past them, and round.
+        for (let i = 0; i < 12 && away < 9; i++) {
+          const spot = grid.randomSpot();
+          const d = Math.hypot(spot[0] - this.p[0], spot[1] - this.p[2]);
+          if (d < 8 || d > 18) continue;
+          this.roamTo = spot;
+          break;
+        }
+        this.replanAt = 0;
+      }
+      if (!busy && (now >= this.replanAt || !this.path.length)) {
+        this.path = grid.findPath([this.p[0], this.p[2]], this.roamTo ?? [near.p[0], near.p[2]], false) ?? [];
+        this.replanAt = now + 700;
+      }
+      // It goes the way it faces; to attack, it stops and turns to them.
+      const next = this.path[0];
+      if (busy || !next || (away < 6 && !this.roamTo)) this.face(near.p, dt);
+      else this.face([next[0], 0, next[1]], dt);
+      this.p = stride(grid, this.p, busy ? [] : this.path, this.body, { speed: def.speed * (phase === 3 ? 1.35 : 1), accel: 9, stop: this.roamTo ? 0.5 : 4, height: def.height, heading: this.body.ry }, dt);
+    }
+    if (this.windingUp(now) || this.gaze || now < this.nextAttack) return;
+    this.nextAttack = now + [0, 2500, 2100, 1500][phase];
+    if (phase < 3 && now >= this.nextGaze) {
+      this.nextGaze = now + (phase === 1 ? 13_000 : 10_000);
+      this.windup(BASILISK.gazeWarnMs, "gaze", () => (this.gaze = { until: Date.now() + BASILISK.gazeMs, hit: new Set() }));
+      return;
+    }
+    const pipes = this.host.pipes ?? [];
+    if (phase >= 2 && now >= this.nextCrawl && pipes.length > 1) {
+      this.nextCrawl = now + (phase === 2 ? 15_000 : 11_000);
+      const from = pipes.reduce((a, b) => (dist(b.pos, this.p) < dist(a.pos, this.p) ? b : a));
+      const others = pipes.filter((p) => p !== from);
+      this.crawl = { stage: "to", from, into: others[Math.floor(Math.random() * others.length)], until: now + 7000 };
+      this.path = [];
+      this.replanAt = 0;
+      return;
+    }
+    const far = fighters.reduce((a, b) => (dist(b.p, this.p) > dist(a.p, this.p) ? b : a));
+    // (Not through a pillar.)
+    const prey = [near, far].find((f) => dist(f.p, this.p) > 5 && dist(f.p, this.p) < 22 && grid?.walkLine([this.p[0], this.p[2]], [f.p[0], f.p[2]]));
+    const options: [number, () => void][] = [
+      [prey ? 4 : 0, () => this.windup(550, "leap", () => this.leapAt(prey!.p, now + 550))],
+      [away < 7 ? 3 : 0.4, () => this.windup(900, "slam", () => this.slam(now + 900))],
+      [3, () => this.windup(700, "breath", () => this.spit(near.p, now + 700, phase === 1 ? 5 : 7))],
+    ];
+    if (phase >= 2) options.push([2, () => this.windup(700, "call", () => this.geysers(fighters, now + 700, phase === 3 ? 3 : 2))]);
+    this.pick(options);
+  }
+
+  // Its eyes are open: anyone facing them, with nothing in between, is hurt (once).
+  private stare(fighters: BossFighter[], now: number, phase: number): void {
+    if (!this.gaze) return;
+    if (now >= this.gaze.until || phase === 3) {
+      this.gaze = null;
+      this.nextAttack = Math.max(this.nextAttack, now + 700);
+      return;
+    }
+    const eyes: Vec3 = [this.p[0], this.p[1] + BASILISK.eyes, this.p[2]];
+    for (const f of fighters) {
+      const yaw = this.host.facing?.(f.id) ?? null;
+      if (yaw === null || this.gaze.hit.has(f.id)) continue;
+      const d = dist(f.p, this.p);
+      if (d > BASILISK.gazeRange || d < 0.1) continue;
+      if ((-Math.sin(yaw) * (this.p[0] - f.p[0]) - Math.cos(yaw) * (this.p[2] - f.p[2])) / d < BASILISK.gazeCos) continue;
+      if (segmentHitsLevel([f.p[0], f.p[1] + 0.7, f.p[2]], eyes, this.host.boxes(), 0.05) !== null) continue;
+      this.gaze.hit.add(f.id);
+      this.host.hurt(f.id, "the Basilisk's gaze", BASILISK.gazeDamage);
+    }
+  }
+
+  // A fan of venom.
+  private spit(at: Vec3, now: number, n: number): void {
+    const o: Vec3 = [this.p[0] - Math.sin(this.body.ry) * 1.6, this.p[1] + 1, this.p[2] - Math.cos(this.body.ry) * 1.6];
+    for (let i = 0; i < n; i++) this.shoot(o, at, 15, 0.42, "venom", now, (i - (n - 1) / 2) * 0.13);
+  }
+
+  // Venom, up through the floor: under everyone, and around them.
+  private geysers(fighters: BossFighter[], now: number, each: number): void {
+    const grid = this.host.grid?.();
+    for (const f of fighters) {
+      for (let i = 0; i < each; i++) {
+        const [x, z] = i ? [f.p[0] + (Math.random() - 0.5) * 9, f.p[2] + (Math.random() - 0.5) * 9] : [f.p[0], f.p[2]];
+        if (grid && !grid.isWalkable(x, z)) continue;
+        this.strike([x, this.groundBelow([x, 0, z]), z], now + STRIKE_DELAY_MS + i * 180, 2.6, "venom");
+      }
+    }
+  }
+
+  private throughPipes(now: number, dt: number): void {
+    const c = this.crawl!;
+    const { height, speed } = BOSSES.basilisk;
+    const front = (p: Pipe, out: number): Vec3 => [p.pos[0] + Math.sin(p.yaw) * out, p.pos[1] + height, p.pos[2] + Math.cos(p.yaw) * out];
+    const DEEP = BASILISK.long + 2;
+    const grid = this.host.grid?.();
+    if (c.stage === "to") {
+      const to = front(c.from, 4);
+      if (dist(this.p, to) > 1.6 && now < c.until && grid) {
+        if (now >= this.replanAt || !this.path.length) {
+          this.path = grid.findPath([this.p[0], this.p[2]], [to[0], to[2]], false) ?? [];
+          this.replanAt = now + 700;
+        }
+        const next = this.path[0] ?? [to[0], to[2]];
+        this.face([next[0], 0, next[1]], dt);
+        this.p = stride(grid, this.p, this.path, this.body, { speed: speed * 1.6, accel: 12, stop: 0.6, height, heading: this.body.ry }, dt);
+        return;
+      }
+      if (dist(this.p, to) > 3) {
+        this.crawl = null; // (it couldn't get there)
+        return;
+      }
+      c.stage = "in";
+    }
+    const end = c.stage === "in" ? front(c.from, -DEEP) : front(c.into, 3.5);
+    const left = dist(this.p, end);
+    const go = Math.min(left, 15 * dt);
+    this.body.ry = c.stage === "in" ? this.body.ry : yawOf(Math.sin(c.into.yaw), Math.cos(c.into.yaw));
+    if (c.stage === "in") turnTo(this.body, yawOf(-Math.sin(c.from.yaw), -Math.cos(c.from.yaw)), 6, dt);
+    if (left > 0.05) this.p = [this.p[0] + ((end[0] - this.p[0]) / left) * go, end[1], this.p[2] + ((end[2] - this.p[2]) / left) * go];
+    if (left > 0.3) return;
+    if (c.stage === "in") {
+      c.stage = "out";
+      this.p = front(c.into, -DEEP);
+      this.been = [];
+      this.body = newBody(yawOf(Math.sin(c.into.yaw), Math.cos(c.into.yaw)));
+      this.lastState = 0;
+    } else {
+      this.crawl = null;
+      this.body = newBody(this.body.ry);
+      this.nextAttack = now + 400;
+      this.roamUntil = 0;
+    }
+  }
+
+  // Its body is where its head has been.
+  private drag(): void {
+    const last = this.been[0];
+    if (last && dist(last, this.p) < 0.25) return;
+    if (last && dist(last, this.p) > 4) this.been = [];
+    this.been.unshift([...this.p]);
+    if (this.been.length > 90) this.been.pop();
+  }
+
+  // The rest of it, for the hit tests: spots along its body.
+  coils(): { id: number; p: Vec3; radius: number; height: number }[] {
+    if (this.kind !== "basilisk" || this.state !== "fight") return [];
+    const { segments, every, thick } = BASILISK;
+    const out: { id: number; p: Vec3; radius: number; height: number }[] = [];
+    let at = this.p;
+    let gone = 0; // along its body, so far
+    const y = this.groundBelow(this.p);
+    const add = (x: number, z: number) => out.push({ id: BOSS_BODY_ID + 1 + out.length, p: [x, (Number.isFinite(y) ? y : 0) + thick, z], radius: thick, height: thick });
+    for (const next of this.been) {
+      const d = dist(at, next);
+      while (d > 0 && out.length < segments && gone + d >= (out.length + 1) * every) {
+        const k = ((out.length + 1) * every - gone) / d;
+        add(at[0] + (next[0] - at[0]) * k, at[2] + (next[2] - at[2]) * k);
+      }
+      gone += d;
+      at = next;
+    }
+    // (It hasn't gone that far yet: straight back from there.)
+    const prev = this.been.at(-2);
+    const back = this.been.length > 6 && prev ? yawOf(prev[0] - at[0], prev[2] - at[2]) : this.body.ry;
+    while (out.length < segments) {
+      const d = (out.length + 1) * every - gone;
+      add(at[0] + Math.sin(back) * d, at[2] + Math.cos(back) * d);
+    }
+    return out;
+  }
+
   // Jump to a spot: the landing circle is marked first, then it comes down there.
   private leapAt(target: Vec3, now: number): void {
     const grid = this.host.grid?.();
@@ -611,7 +834,7 @@ export class Boss {
   }
 
   private slam(now: number): void {
-    const big = this.kind === "tyrant" || this.kind === "wyrm" || this.kind === "lich";
+    const big = this.kind === "tyrant" || this.kind === "wyrm" || this.kind === "lich" || this.kind === "basilisk";
     const o: Vec3 = [this.p[0], big ? this.groundBelow(this.p) : this.arena.min[1], this.p[2]];
     this.waves.push({ o, start: now, hit: new Set() });
     this.host.broadcast({ t: "bossWave", o, time: now });
@@ -638,7 +861,7 @@ export class Boss {
       const wall = segmentHitsLevel(prev, p, this.host.boxes(), 0.05);
       let hit: BossFighter | null = null;
       for (const f of fighters) if (segmentHitsPlayer(prev, p, f.p, s.radius) !== null) hit = f;
-      if (hit) this.host.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath" }[s.kind], TYRANT.damage[s.kind]);
+      if (hit) this.host.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom" }[s.kind], TYRANT.damage[s.kind]);
       if (hit || wall !== null || t * s.speed > SHOT_RANGE) {
         this.shots.delete(s.id);
         this.host.broadcast({ t: "bossShotEnd", id: s.id, p });
@@ -666,7 +889,7 @@ export class Boss {
   private stepStrikes(fighters: BossFighter[], now: number): void {
     this.strikes = this.strikes.filter((s) => {
       if (now < s.at) return true;
-      const by = s.kind === "leap" ? `the ${BOSSES[this.kind].name.replace(/^The /, "")}'s landing` : { lightning: "lightning", meteor: "a meteor", ice: "ice spikes" }[s.kind];
+      const by = s.kind === "leap" ? `the ${BOSSES[this.kind].name.replace(/^The /, "")}'s ${this.kind === "basilisk" ? "fangs" : "landing"}` : { lightning: "lightning", meteor: "a meteor", ice: "ice spikes", venom: "a burst of venom" }[s.kind];
       for (const f of fighters) {
         // A fighter on something high (a platform) is safe from the Tyrant's landing.
         if (s.kind === "leap" && f.p[1] - s.p[1] > 2.5) continue;
@@ -714,6 +937,7 @@ export class Boss {
     this.waves = [];
     this.strikes = [];
     this.windupUntil = 0;
+    this.gaze = this.crawl = null;
     this.host.broadcast(this.stateMsg());
     this.leap = null;
     this.host.broadcast({ t: "announce", text: `${BOSSES[this.kind].name} has fallen!` });

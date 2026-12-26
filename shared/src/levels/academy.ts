@@ -26,6 +26,7 @@ import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { schoolWing } from "./academySchool.ts";
 import { grandStairs } from "./academyStairs.ts";
+import { bathWing } from "./academyBaths.ts";
 import { cabinets, secrets } from "./academySecrets.ts";
 import { Furnisher } from "./furnish.ts";
 import { houseTowers } from "./academyHouses.ts";
@@ -320,15 +321,16 @@ const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
+const baths = bathWing(boxes, props);
 const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const shore = mere(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, library, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, school, below]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, baths, below]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels, ...shore.labels);
 lights.push(...outside.lights, ...shore.lights);
 
@@ -485,14 +487,14 @@ export const academy: Level = {
   shadowReach: 110,
   boxes,
   props,
-  portals,
+  portals: [...portals, ...baths.portals],
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters],
   ladders: [...below.ladders, ...outside.ladders, ...shore.ladders],
   movingStairs: stairs.movingStairs,
-  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],
+  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],
   vigil: VIGIL,
   lake: LAKE,
   mere: MERE,

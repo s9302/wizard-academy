@@ -12,9 +12,10 @@ import * as THREE from "three";
 import { ARENAS as ROYALE_ARENAS } from "../../shared/src/levels/arenas.ts";
 import { skyrun } from "../../shared/src/levels/parkour.ts";
 import { trial7 } from "../../shared/src/levels/trial7.ts";
+import { chamber } from "../../shared/src/levels/chamber.ts";
 
 // The battle royale arenas, and Trial VII (a boss fight in the same kind of arena).
-const ARENAS = [...ROYALE_ARENAS, trial7, skyrun];
+const ARENAS = [...ROYALE_ARENAS, trial7, chamber, skyrun];
 import type { Level } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
 import { NavGrid } from "../../server/src/bots/NavGrid.ts";
@@ -63,7 +64,7 @@ for (const level of ARENAS) {
     if (!level.noBots && !grid.findPath([start[0], start[2]], [s[0], s[2]])) bad(`spawn ${s} unreachable for bots`);
     const p = new PlayerController(w, level.killY);
     p.teleport(...s);
-    const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: false, consumeJump: () => false, consumeRestart: () => false };
+    const input = { yaw: 0, pitch: 0, forward: 0, strafe: 0, running: false, consumeJump: () => false, consumeManeuver: () => false, consumeRestart: () => false };
     for (let t = 0; t < 0.5; t += DT) p.step(DT, input as unknown as Input);
     if (Math.hypot(p.position.x - s[0], p.position.z - s[2]) > 0.3 || p.position.y < s[1] - 0.5) bad(`spawn ${s} pushes the player out (${p.position.toArray().map((n) => n.toFixed(1))})`);
   }
@@ -98,6 +99,7 @@ function walkPath(w: RAPIER.World, level: Level, from: Vec3, path: [number, numb
     forward: 1,
     strafe: 0,
     running: true,
+    consumeManeuver: () => false,
     consumeJump: () => {
       const j = jump;
       jump = false;

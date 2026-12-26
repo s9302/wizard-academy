@@ -273,6 +273,8 @@ export function castleSpots(level: Level): Record<string, Spot> {
   stand("ghost.cell", -56.4, -15, -80.9, Math.PI);
   stand("ghost.vigil", -70.5, -15, -85, HALF);
   stand("ghost.history", 61.6, L1, SCHOOL.rooms[0][0] + 2.8, Math.PI);
+  stand("ghost.sinks", 62.4, 15.2, -61.7, 0.3);
+  stand("ghost.prefects", 48.6, L1, -22.2, Math.PI);
   stand("ghost.staff", 66.3, 0, -46.5, HALF);
   stand("ghost.under", -86.8, -15, -91, 0.4);
   return spots;
@@ -316,6 +318,7 @@ export const TIMETABLES: Record<string, Stop[]> = {
   // ---- Those who used to live here ----
   binns: day("7.4 ghost.history teach; 12 ghost.staff rest; 13.2 ghost.history teach; 17.6 ghost.staff rest"),
   nick: day("6.4 ghost.hall rest; 9.4 ghost.ante rest; 12 ghost.hall rest; 14.2 ghost.portraits rest; 17.8 ghost.hall rest; 20.8 ghost.ante rest; 23.6 ghost.terrace rest; 3 ghost.portraits rest"),
+  myrtle: day("5 ghost.sinks rest; 20.5 ghost.prefects rest; 22.4 ghost.sinks rest"),
   cadogan: day("5 ghost.lion rest; 21 ghost.court patrol; 0.4 ghost.lion rest; 2.6 ghost.court patrol"),
   greylady: day("6 ghost.bridge rest; 12.4 ghost.nowhere rest; 15.6 ghost.bridge rest; 23 ghost.library rest"),
   baron: day("6 ghost.cell rest; 12.2 ghost.hall rest; 13.8 ghost.cell rest; 17 ghost.vigil rest; 20.6 ghost.under rest; 1 ghost.cell rest"),

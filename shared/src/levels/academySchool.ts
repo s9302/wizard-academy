@@ -5,13 +5,13 @@
 // tower where Divination is taught.
 //
 //             ground floor        first floor         second floor
-//   north     Transfiguration     Ancient Runes       a room nobody uses
+//   north     Transfiguration     Ancient Runes       Moaning Myrtle's bathroom
 //   middle    Teachers' Lounge    Music               Muggle Studies
 //   south     Defence             History of Magic    Arithmancy
 //
 // What's in the rooms is in academySchoolRooms.ts.
 
-import { L1, L2, L3, RANGE, SCHOOL, SCHOOL_STAIR, SEER, STAIRS } from "./academyPlan.ts";
+import { L1, L2, L3, RANGE, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "./academyPlan.ts";
 import { schoolRooms } from "./academySchoolRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -40,7 +40,13 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   m.wallX(z1 - 0.8, z1, x0, x1 - 0.8, 0, L3, WALL, [[gate - 1.1, gate + 1.1, 0, 3]]);
   m.wallX(z0, z0 + 0.8, x0, x1 - 0.8, 0, L3, WALL, floors.map((y): Rect => [...toStair, y, y + 2.8]));
   m.slab(0, 0.04, x0, x1, z0, z1, STONE);
-  for (const y of [L1, L2, L3]) m.box(x0, x1, y - FLOOR, y, z0, z1, STONE);
+  for (const y of [L1, L3]) m.box(x0, x1, y - FLOOR, y, z0, z1, STONE);
+  // (The second floor has a hole in it. A round one: three rectangles come
+  // close enough, under the rim of the pipe.)
+  const { x: sx, z: sz } = SINKS;
+  m.slab(L2 - 0.09, L2, x0, x1, z0, z1, STONE, [[0.97, 0.55], [0.8, 0.8], [0.55, 0.97]].map(([w, d]): Rect => [sx - w, sx + w, sz - d, sz + d]));
+  m.slab(L2 - FLOOR + 0.08, L2 - 0.09, x0, x1, z0, z1, STONE, [[sx - 1.15, sx + 1.15, sz - 1.15, sz + 1.15]]);
+  m.box(x0, x1, L2 - FLOOR, L2 - FLOOR + 0.08, z0, z1, STONE);
   for (const y of floors) {
     const [from, to] = [y || 0.04, y + L1 - FLOOR];
     m.wallZ(hall, hall + 0.4, z0 + 0.8, z1 - 0.8, from, to, WALL, SCHOOL.doors.map((z): Rect => [z - DOOR.half, z + DOOR.half, from, y + DOOR.high]));

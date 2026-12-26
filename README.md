@@ -84,7 +84,7 @@ docker compose -p wizard-test --env-file .env.test down -v         # delete it a
 
 Scripts: `security-check`, `parkour-check`, `chase-check`, `bots-check`,
 `hub-check`, `doors-check`, `royale-check`, `classes-check`, `abilities-check`, `arena-check`, `unlocks-check`, `story-check`, `admin-check`,
-`trials-check`, `features-check`, `boss-check` (`BOSS_ROOM=trial8` or `trial9` for the later bosses), `teams-check`, `horde-check`, `druid-monk-check` and `nullzone-imps-check` (all need an admin account), `ready-check` (needs `ROUND_READY=on`), `mastery-check` (needs an admin account) (the boss ones want `BOSS_HP_SCALE=0.05` on the server),
+`trials-check`, `features-check`, `boss-check` (`BOSS_ROOM=trial8`, `trial9` or `chamber` for the later bosses), `teams-check`, `horde-check`, `druid-monk-check` and `nullzone-imps-check` (all need an admin account), `ready-check` (needs `ROUND_READY=on`), `mastery-check` (needs an admin account) (the boss ones want `BOSS_HP_SCALE=0.05` on the server),
 `accounts-check` (run it last:
 it trips the login rate limit for your IP). Each new test account starts with
 a failed login (try login, then register), so running everything back to
@@ -660,6 +660,27 @@ are in the Sanctum: VIII on the west wall, IX by the Sanctum's doors.
 
 Each also gives a robe (Wyrmfrost, Sovereign).
 
+## The Chamber of Secrets: the Basilisk
+
+A boss fight that isn't a trial: no portal in the Sanctum leads to it and
+nothing unlocks it. You find the way in (a bathroom; see
+[The castle](#the-castle)), and it's open to everyone from the start. Same
+rules as Trial VII otherwise (`chamber.ts`, 2800 health, 900 XP the first
+time).
+
+- It is **twenty meters of snake**. Its body goes where its head went, and all
+  of it can be hit: the server keeps eight spots along it (`coils()` in
+  `Boss.ts`), and one blast that catches several counts once.
+- **Look away!** When its eyes light up, turn your back on it (or get a pillar
+  between you) within 1.7 seconds. Whoever is looking at it then is hurt badly.
+- It also bites, slams, and spits fans of venom.
+- **Below 66%** it takes to the pipes: in at one mouth, out of another, and
+  venom bursts up through the floor.
+- **Below 33%** Fawkes has its eyes. It can't stare any more, and it's furious.
+
+`node server/scripts/basilisk-sim.ts` plays the fight in a second or two,
+without a server, and checks that it keeps moving and stays out of the walls.
+
 ## Monsters
 
 Let in from the arena's Esc panel (up to 10: pick a kind, or Mix, then +;
@@ -799,6 +820,13 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   swing round to another landing every so often, and walls full of portraits
   that watch you go by. Where a flight stands follows from the server's clock,
   so everybody sees the same (`shared/src/levels/movingStairs.ts`).
+- **The Bath Wing**, on the staircase's south side: a washroom on the ground
+  floor, and over it the **Prefects' bathroom**, with a pool full of foam.
+- **The Chamber of Secrets**: one of the taps in Myrtle's bathroom has a snake
+  on it. Whisper to it, and the ring of sinks slides apart for 16 seconds. Jump
+  into the pipe, and you land in the tunnels under the dungeons; past the shed
+  skin, a door of iron serpents leads to the Basilisk. (Fawkes, by his perch,
+  takes you back up.)
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
 - **The Library**, upstairs behind the Portrait Gallery. Three arches at its far
   end lead into a hall that's open right up to its roof, with books round the
@@ -808,7 +836,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 - **The Schoolroom Wing**, along the east side of both, three rooms to a floor.
   Ground floor: Defence Against the Dark Arts, **the teachers' lounge** and
   Transfiguration. First: History of Magic, Music and Ancient Runes. Second:
-  Arithmancy, Muggle Studies, and a room nobody uses, with a mirror in it. On
+  Arithmancy, Muggle Studies, and **Moaning Myrtle's bathroom**: out of order, with
+  its ghost, and a mirror in the corner. On
   the roof: Divination, in a tower of its own, and the astronomers' telescopes.
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
@@ -859,7 +888,8 @@ How it works:
 - `academyPlan.ts` has the measurements everything else goes by; the
   `academy*.ts` files next to it each build one part. (`academySchool.ts` is
   the Schoolroom Wing's walls and stair, `academySchoolRooms.ts` what's in its
-  rooms, and `client/src/levels/blackboards.ts` what's on their blackboards.)
+  rooms, `academyBaths.ts` the bathrooms and the tunnels, and
+  `client/src/levels/blackboards.ts` what's on their blackboards.)
 - **The test of courage**: its rules are in `shared/src/levels/courage.ts`,
   among them the path the fire carries you along. The client moves you
   (`client/src/levels/Courage.ts`, drawn by `courageLooks.ts`). The server
