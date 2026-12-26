@@ -7,11 +7,10 @@
 // beds round it, and a dome painted with stars.
 
 import type { HouseId } from "../houses.ts";
-import { BRIDGE, L3, RAVEN } from "./academyPlan.ts";
+import { L3, RAVEN } from "./academyPlan.ts";
 import type { Vec3 } from "../protocol.ts";
 import { GALLERY_WELL, ravenRooms, STAIR } from "./academyRavenRooms.ts";
-import { Furnisher } from "./furnish.ts";
-import type { Box, Door, Label, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
+import type { Box, Door, Label, PointLightDef, Prop, Station } from "./types.ts";
 
 const WALL = "#857f99";
 const STONE = "#8d8aa6";
@@ -22,12 +21,10 @@ export const DOOR_SIDE = 4; // to the east, into the turret (they count from the
 export const BALCONY_SIDE = 14; // south-west: what you see from the plaza
 const BLIND = [5, 8, 10, 11, 12]; // no window in the common room: books, the fireplace, the statue
 
-export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; doors: Door[] } {
-  const kit = new Furnisher(boxes, props);
+export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[] } {
   const stations: Station[] = [];
   const labels: Label[] = [];
   const lights: PointLightDef[] = [];
-  const teleporters: Teleporter[] = [];
   const doors: Door[] = [];
   const R = RAVEN;
   const T = R.turret;
@@ -160,23 +157,11 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
     });
   }
 
-  // ---- Up and down on foot ----
-  // A pad on the front lawn saves you the Grand Staircase, but not the riddle:
-  // it leads to the bridge. One inside takes you back down.
-  const lawn: Vec3 = [29.7, 0.05, -23];
-  teleporters.push(
-    { pos: lawn, to: [BRIDGE.x, L3 + 1, -88], yaw: 0, color: "#1f4f9e" },
-    { pos: [R.x + 4.5, F + 0.05, R.z - 4.5], to: [lawn[0], 1, lawn[2] + 3], yaw: Math.PI, color: "#1f4f9e" },
-  );
-  props.push({ kind: "model", name: "gateArch", pos: [lawn[0], 0, lawn[2]], yaw: 0, color: "#1f4f9e" });
-  for (const s of [-1, 1]) kit.solid([lawn[0] + s * 1.82, 2.2, lawn[2]], [0.84, 4.4, 0.8]);
-  labels.push({ pos: [lawn[0], 7.2, lawn[2]], title: "To Ravenclaw Tower", subtitle: "The pad takes you to the bridge. The door is up to you.", color: "#1f4f9e" });
-
   lights.push({ pos: [R.x, F + 3.4, R.z], color: "#cfe0ff", intensity: 34, distance: 18 }, { pos: [R.x, R.gallery + 4, R.z], color: "#ffd7a0", intensity: 34, distance: 18 });
   for (const y of [L3 + 3, L3 + 8, L3 + 14, F + 3]) lights.push({ pos: [T.x + 1.5, y, R.z + 1], color: "#ffb36a", intensity: 14, distance: 9 });
   // The winding stair's angle at a height, for what hangs along it.
   labels.push(...ravenRooms(boxes, props, (y) => from + (turn * (y - L3)) / (F - L3)).labels);
   const house: HouseId = "ravenhand";
   stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenclaw house roll", house });
-  return { stations, labels, lights, teleporters, doors };
+  return { stations, labels, lights, doors };
 }

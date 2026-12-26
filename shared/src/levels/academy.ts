@@ -484,7 +484,7 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],

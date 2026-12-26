@@ -12,9 +12,8 @@
 import type { Vec3 } from "../protocol.ts";
 import { CELLAR } from "./academyPlan.ts";
 import { snakeRooms } from "./academySnakeRooms.ts";
-import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
-import type { Box, Door, Label, Lake, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
+import type { Box, Door, Label, Lake, PointLightDef, Prop, Station } from "./types.ts";
 import type { Vigil } from "./vigil.ts";
 
 export const DEEP = -15; // the dungeons' floor
@@ -52,7 +51,6 @@ export const PORT = { half: 0.85, y: F + 2.1 };
 export const LAKE: Lake = { x0: -105.2, x1: -77.2, z0: -112.4, z1: -66, y0: F - 2.2, y1: -8.45, room: [COMMON[0] - 0.5, COMMON[1], COMMON[2] - 0.5, DORM[3]], floor: [COMMON, F + 0.03] };
 
 export const VIGIL_RING = -73.7; // x: where to stand and wait
-export const PAD: Vec3 = [-23.5, 0.05, -23]; // on the front lawn
 
 export const VIGIL: Vigil = {
   door: "serpent",
@@ -65,9 +63,8 @@ export const VIGIL: Vigil = {
   }),
 };
 
-export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; doors: Door[] } {
+export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[] } {
   const m = new Mason(boxes);
-  const kit = new Furnisher(boxes, props);
   const clear = { clear: true };
 
   // A room: floor, ceiling, and walls with openings in them (from, to, how
@@ -195,17 +192,6 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
     },
   ];
 
-  // ---- Down and up without the stairs ----
-  // A pad on the front lawn, as far as the passage; one inside, back up.
-  const color = "#1f7a3f";
-  const teleporters: Teleporter[] = [
-    { pos: PAD, to: [-61, F + 1, DOOR_Z - 0.2], yaw: Math.PI / 2, color },
-    { pos: [COMMON[1] - 1.5, F + 0.05, -90.2], to: [PAD[0], 1, PAD[2] + 3], yaw: Math.PI, color },
-  ];
-  props.push({ kind: "model", name: "gateArch", pos: [PAD[0], 0, PAD[2]], yaw: 0, color });
-  for (const s of [-1, 1]) kit.solid([PAD[0] + s * 1.82, 2.2, PAD[2]], [0.84, 4.4, 0.8]);
-
   const rooms = snakeRooms(boxes, props);
-  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Slytherin Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
-  return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, teleporters, doors };
+  return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, doors };
 }
