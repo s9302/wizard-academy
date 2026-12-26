@@ -173,8 +173,8 @@ export function forest(boxes: Box[], props: Prop[]): { labels: Label[]; lights: 
     kit.solid([G, 3, GATE_Z + t * 2.3], [0.5, 6, 0.4]);
     lights.push({ pos: [G + 0.9, 2.9, GATE_Z + t * 2.1], color: "#9fd0a8", intensity: 6, distance: 8 });
   }
-  labels.push({ pos: [G + 0.6, 5.7, GATE_Z], title: "The Forbidden Forest", subtitle: "Out of bounds to all students. You have been told.", color: "#8fbf8a", near: 34 });
-  labels.push({ pos: [-86.4, 1.9, 15.4], title: "Into the Forest", subtitle: "West, past the pumpkins. Walk softly, keep to the path, and don't follow the spiders.", color: "#8fbf8a", near: 16 });
+  labels.push({ pos: [G + 2.4, 0, GATE_Z - 3.4], yaw: Math.PI / 2, stands: true, width: 2.3, title: "The Forbidden Forest", subtitle: "Out of bounds to all students. You have been told.", color: "#8fbf8a", near: 34 });
+  labels.push({ pos: [-88.9, 0, 16.2], yaw: Math.PI / 2, stands: true, title: "Into the Forest", subtitle: "West, past the pumpkins. Walk softly, keep to the path, and don't follow the spiders.", color: "#8fbf8a", near: 16 });
   for (const [i, [x, z]] of [[-88.6, 13.8], [-90.4, 13.4], [-92.1, 12.7], [-93.9, 12.5], [-95.8, 12.1], [-97.6, 11.9], [-99.4, 11.6], [-101.3, 11.6]].entries()) {
     boxes.push({ pos: [x, 0.02, z], size: [0.8 + (i % 3) * 0.09, 0.1, 0.68 + (i % 2) * 0.13], color: "#9c9384", rot: [0, i * 1.9, 0] });
   }
@@ -265,4 +265,4 @@ export function forest(boxes: Box[], props: Prop[]): { labels: Label[]; lights: 
   return { labels, lights };
 }
 
-export const HOLLOW_ZONE: Zone = { min: [PLACES.spiders.x - 9, -8, PLACES.spiders.z - 9], max: [PLACES.spiders.x + 9, 1, PLACES.spiders.z + 9] }; // (for the map of secrets)
+export const HOLLOW_ZONE: Zone = { min: [PLACES.spiders.x - 9, -5.5, PLACES.spiders.z - 9], max: [PLACES.spiders.x + 9, 1, PLACES.spiders.z + 9] }; // (for the map of secrets)

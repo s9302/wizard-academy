@@ -153,7 +153,7 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
     kit.in("sortingStool", x, y, z, SORTING.yaw);
     kit.solid([x, y + 0.6, z], [0.44, 1.2, 0.44]);
     stations.push({ id: "sorting", kind: "sorting", pos: [x, y, z], label: "The Sorting Hat" });
-    labels.push({ pos: [x, y + 2.45, z], title: "The Sorting Hat", subtitle: "Which house is yours?", color: "#ffd25a", near: 14, width: 1.7 });
+    labels.push({ pos: [x + 0.1, y, z - 1.4], yaw: E, stands: true, title: "The Sorting Hat", subtitle: "Which house is yours?", color: "#ffd25a", near: 14, width: 1.1 });
   }
   boxes.push({ pos: [H.dais - 4.6, D + 0.005, H.z], size: [7.2, 0.01, 17], color: "#5a1f3a" });
   for (const z of [-10.2, 10.2]) props.push({ kind: "torch", pos: [H.dais - 0.6, D, H.z + z], light: true });
@@ -187,9 +187,9 @@ export function hallRooms(boxes: Box[], props: Prop[]): { stations: Station[]; l
     for (const a of [0, Math.PI / 4]) kit.solid([A.x0 + 1.05, 3, z], [1.76, 6, 1.76], a);
     kit.solid([A.x0 + 0.5, 3, z], [1, 6, 1.6]);
     props.push({ kind: "banner", pos: [A.x0 + 0.14, 13.2, z], yaw: E, size: [1.5, 5], color: h.color, name: h.emblem });
-    labels.push({ pos: [A.x0 + 1.6, 6.9, z], title: h.name, color: h.color, near: 5 });
+    labels.push({ pos: [A.x0 + 1.6, 6.9, z], title: h.name, color: h.color, near: 9, width: 2.1 });
   }
-  labels.push({ pos: [A.x0 + 0.9, 6.9, H.z], title: "The Great Hall", subtitle: "Mind the candles", color: "#ffd25a", near: 26 });
+  labels.push({ pos: [A.x0 + 0.9, 6.7, H.z], width: 2.2, title: "The Great Hall", subtitle: "Mind the candles", color: "#ffd25a", near: 26 });
   // Carpets: from the Hall of Trials' door across to the great doors.
   const red = "#8c2a3c";
   boxes.push({ pos: [-36.6, 0.05, A.door], size: [13.2, 0.03, 2.4], color: red }, { pos: [-37.8, 0.052, (A.door + H.z) / 2], size: [2.4, 0.03, Math.abs(A.door - H.z) + 2.4], color: red }, { pos: [-40.8, 0.051, H.z], size: [3.6, 0.03, 2.4], color: red });

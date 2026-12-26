@@ -6,6 +6,7 @@
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
+import { labelWidth, signSpot, tabletHeight } from "../../../shared/src/levels/signSpots.ts";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { requirementText, UNLOCKS } from "../../../shared/src/unlocks.ts";
 import { Sign } from "./Sign.ts";
@@ -132,14 +133,16 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
     const locked = label.unlock && !unlocked.has(label.unlock);
     if (label.onlyLocked && !locked) continue;
     const requires = UNLOCKS.find((u) => u.id === label.unlock)?.requires;
-    const sign = new Sign({
-      title: label.title,
-      subtitle: locked && requires ? requirementText(requires) : label.subtitle,
-      color: locked ? "#9a93b0" : label.color,
-    }, label.width ?? 4.2);
-    sign.sprite.position.set(...label.pos);
-    parent.add(sign.sprite);
-    if (label.near) parts.small.push({ obj: sign.sprite, pos: sign.sprite.position, reach: label.near, floor: 5.5 });
+    const spot = signSpot(label, here);
+    if (!spot) continue; // (signs-check.ts finds these)
+    const subtitle = locked && requires ? requirementText(requires) : label.subtitle;
+    const width = labelWidth(label);
+    const height = spot.standing ? width * 0.5 : tabletHeight(width, !!subtitle);
+    const { mesh } = new Sign(parts.still, spot, { title: label.title, subtitle, color: locked ? "#9a93b0" : label.color }, width, height);
+    parent.add(mesh);
+    if (spot.standing) addCollider(world, { pos: [spot.pos[0], spot.pos[1] + 0.8, spot.pos[2]], size: [width + 0.7, 1.6, 0.36], rot: [0, spot.yaw, 0], color: "" });
+    // (Letters are too small to see from farther off; the stone stays.)
+    parts.small.push({ obj: mesh, pos: mesh.position, reach: Math.max(18, width * 14, (label.near ?? 0) * 1.5) });
   }
   for (const l of level.lights ?? []) worldLight.add(l);
   // Stone plates for the runes (trials/Trial.ts lights them up).

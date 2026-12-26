@@ -166,7 +166,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   }
   kit.glass(-inner, F + 1.5, front - 17.3, Math.PI / 2, 2.2);
   for (const [x, z] of [[-inner + 1, sz0 - 1], [-WING - 1.2, zMidN + 1.2]]) kit.potted(x, F, z);
-  labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a", near: 24 });
+  labels.push({ pos: [-20, F + 4.5, zMidN + 1], title: "The Common Room", color: "#ff9a6a", near: 24 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
 
   // ---- The Study Hall (east wing) ----
@@ -193,7 +193,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // Books on the inner wall, either side of the gallery door.
   for (const cx of [14.6, 25.4]) kit.books(cx, zMidN + 0.3, 5.2, 0, F, 4.4);
   kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
-  labels.push({ pos: [SH.x, F + 4.2, SH.z], title: "The Study Hall", color: "#8fb8ff", near: 24 });
+  labels.push({ pos: [20, F + 4.5, zMidN + 1], title: "The Study Hall", color: "#8fb8ff", near: 24 });
   lights.push({ pos: [SH.x, F + 4, SH.z], color: "#ffd7a0", intensity: 30, distance: 18 });
 
   // ---- The upper floor over the Sanctum ----
@@ -251,9 +251,9 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // the East Range.
   for (const s of [-1, 1]) kit.put("doorway3", s * (inner + 0.3), F, (CORR + zMidS) / 2, Math.PI / 2);
   labels.push(
-    { pos: [-18, F + 4.5, (CORR + zMidS) / 2], title: "The Library", color: "#8fb8ff", near: 14 },
-    { pos: [0, F + 4.5, (CORR + zMidS) / 2], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD, near: 14 },
-    { pos: [19, F + 4.5, (CORR + zMidS) / 2], title: "The Headmaster's Office", color: "#ff8fb8", near: 14 },
+    { pos: [-18, F + 4.5, (CORR + zMidS) / 2], title: "The Library", color: "#8fb8ff", yaw: 0, near: 14 },
+    { pos: [0, F + 4.5, (CORR + zMidS) / 2], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD, yaw: 0, near: 14 },
+    { pos: [19, F + 4.5, (CORR + zMidS) / 2], title: "The Headmaster's Office", color: "#ff8fb8", yaw: 0, near: 14 },
   );
   lights.push({ pos: [0, F + 4.5, (CORR + zMidS) / 2], color: "#ffd7a0", intensity: 30, distance: 32 });
 

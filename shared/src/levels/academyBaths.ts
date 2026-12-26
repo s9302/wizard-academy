@@ -114,7 +114,7 @@ function tunnels(m: Mason, kit: Furnisher, props: Prop[], lights: PointLightDef[
   m.box(x0, x0 + 1.5, F, F + PORTAL_STEP / 2, mid - 2.2, mid + 2.2, OLD);
   m.box(x0, x0 + 0.95, F, F + PORTAL_STEP, mid - 1.8, mid + 1.8, OLD);
   light(x0 + 2.4, F + 3, mid, "#7dffb0", 12, 9);
-  const portals: Portal[] = [{ room: "chamber", pos: [x0 + 0.42, F, mid], yaw: W, color: "#58e07a", signY: PORTAL_HEIGHT + 0.75 }];
+  const portals: Portal[] = [{ room: "chamber", pos: [x0 + 0.42, F, mid], yaw: W, color: "#58e07a", signY: PORTAL_STEP + PORTAL_HEIGHT + 0.6 }];
 
   // ---- Fawkes, and the way back up ----
   const [fx, , fz] = FAWKES;
@@ -122,7 +122,7 @@ function tunnels(m: Mason, kit: Furnisher, props: Prop[], lights: PointLightDef[
   kit.solid([fx + 1.7, F + 0.8, fz + 1], [0.6, 1.6, 0.6]);
   light(fx + 1.2, F + 2.4, fz + 0.4, "#ffb35a", 12, 8);
   labels.push({ pos: [fx + 0.6, F + 3.4, fz + 0.4], title: "Fawkes", subtitle: "He'll carry you back up. Hold on to his tail.", color: "#ffb35a", near: 11, width: 2.4 });
-  labels.push({ pos: [x1 - 6.4, F + 4.7, mid], title: "The Pipes", subtitle: "Something has shed its skin down here", color: "#6fe0a8", near: 12, width: 2.6 });
+  labels.push({ pos: [x1 - 1.5, F + 4.2, mid], title: "The Pipes", subtitle: "Something has shed its skin down here", color: "#6fe0a8", near: 12, width: 2.6 });
 
   // ---- The sinks ----
   const { x, z } = SINKS;

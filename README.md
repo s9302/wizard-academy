@@ -861,6 +861,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
   where it is.
+- **The Professors' Quarters**, a tall house at the north end of that wing: in
+  from the Steady Stair's first corner, or up the steps on its west side. Three
+  floors of bedrooms, one each for the teachers (and Filch, Madam Pince and
+  Madam Pomfrey), with their name by the door; at night they're in them. Who has
+  which room is in `ROOMS` in `levels/academyQuarters.ts`.
 - **Ravenclaw's tower**, across the High Bridge from the top of the stairs.
   Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
@@ -945,6 +950,7 @@ How it works:
   draw as the much smaller castle before it.
 
 ```sh
+node client/scripts/signs-check.ts    # every name has a wall for its stone tablet
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
 node client/scripts/swim-lake.ts     # down to the lake, into it, under it, across it and out again
@@ -988,6 +994,16 @@ After changing a timetable, or anything solid in the castle:
 node client/scripts/npc-ways.ts        # find the ways again (10 s)
 node client/scripts/npc-check.ts       # everyone's day adds up, and a physics bot walks every way
 ```
+
+### Names carved in stone
+
+Every `Label` in a level is a stone tablet (`client/src/levels/Sign.ts`), not a
+floating card, so it can't show through walls. `shared/src/levels/signSpots.ts`
+looks for the nearest flat, empty piece of wall to the label's `pos` and hangs it
+there; `yaw` picks a wall by the way it faces, and `stands: true` makes it a
+stone on the ground between two piers instead. Portals carry theirs as a lintel
+(`Portals.ts`). The lettering is Cinzel (`client/public/fonts`, SIL Open Font
+License).
 
 ## Admin accounts
 

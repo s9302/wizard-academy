@@ -109,7 +109,7 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
     box(cx - 2.55, cx + 2.55, F1 - 0.3, F1, zf, zf + d * 2.75, STONE_LIGHT, { invisible: true });
     for (const s of [-1, 1]) box(cx + s * 2.35 - 0.16, cx + s * 2.35 + 0.16, F1, F1 + 1.05, zf, zf + d * 2.75, STONE_LIGHT, { invisible: true });
     for (const s of [-1, 1]) props.push({ kind: "banner", pos: [cx + s * 3.05, F1 - 0.9, zf + d * 0.2], yaw: toFront, size: [1.5, 5], color: H.color, name: H.emblem });
-    labels.push({ pos: [cx, ROOM_TOP + 1.6, zf + d * 2.6], title: H.name, subtitle: H.motto, color: H.color });
+    labels.push({ pos: [cx, ROOM_TOP - 0.6, zf + d * 1.6], title: H.name, subtitle: H.motto, color: H.color });
 
     if (house === "owls") {
       kit.planks(X(0), X(U), Z(0), Z(W), F1, "#6b4a30");

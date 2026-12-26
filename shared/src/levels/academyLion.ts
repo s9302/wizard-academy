@@ -78,7 +78,6 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.put("lionGate", L.x, 0, Z(L.foot.z));
   for (const u of [-5, 5]) props.push({ kind: "banner", pos: [X(u), 32, front + 0.3], yaw: 0, size: [1.9, 7], color: RED, name: "lion" });
   for (const w of [-4.4, 4.4]) props.push({ kind: "banner", pos: [X(-L.half) - 0.3, 24, Z(w)], yaw: -Math.PI / 2, size: [1.5, 5], color: RED, name: "lion" });
-  labels.push({ pos: [L.x, T + 5.6, front + 1.5], title: "Gryffindor", subtitle: HOUSES.liondor.motto, color: RED });
 
   // Its foot: solid, but for the lion's throat and, beside it, a niche with a
   // shorter way for those it knows.
@@ -97,8 +96,8 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     kit.solid([X(s * 1.8), 1.2, -20.6], [1.36, 2.4, 1.8]);
     props.push({ kind: "sconce", pos: [X(s * 2.9), 2.9, Z(L.foot.z) + 0.5], yaw: 0, light: s > 0 });
   }
-  labels.push({ pos: [L.x, 7.6, Z(L.foot.z) + 2.4], title: "Gryffindor Tower", subtitle: "Walk in. It hardly ever bites.", color: RED });
-  labels.push({ pos: [X(-1.7), 2.55, Z(3)], title: "For friends of the lion", subtitle: "Straight up, once you've made the leap", color: GOLD, near: 5, width: 1.7 });
+  labels.push({ pos: [L.x, 7.0, Z(L.foot.z) + 2.4], title: "Gryffindor Tower", subtitle: "Walk in. It hardly ever bites.", color: RED });
+  labels.push({ pos: [X(-0.8), 3.35, Z(3)], yaw: Math.PI / 2, title: "For friends of the lion", subtitle: "Straight up, once you've made the leap", color: GOLD, near: 5, width: 1.3 });
 
   // ---- The keep ----
   m.slab(L.foot.high, L.pit, X(-L.half), X(L.half), Z(-L.half), Z(L.half), WALL);

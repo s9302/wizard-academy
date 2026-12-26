@@ -56,7 +56,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   const T = WILLOW;
   kit.put("willow", T.x, 0, T.z);
   // (Its sign's by the path, where the branches don't reach.)
-  labels.push({ pos: [T.x, 2.5, T.z - 11.6], title: "The Thumping Willow", subtitle: "It doesn't like visitors", color: "#7fae5c", near: 22 });
+  labels.push({ pos: [T.x + 1.5, 0, T.z - 12], yaw: Math.PI, stands: true, title: "The Thumping Willow", subtitle: "It doesn't like visitors", color: "#7fae5c", near: 22 });
 
   // The way from the court's west gate, past it (not too near), to the hut.
   const gate = -COURT;
@@ -73,7 +73,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     kit.solid([x, 3.9, z], [5.4, 2, 5.4], yaw);
     kit.solid([x, 5.7, z], [2.8, 2, 2.8], yaw);
     lights.push({ pos: [x + 2.6, 2.2, z - 4], color: "#ffb36a", intensity: 9, distance: 9 });
-    labels.push({ pos: [x + 1.9, 5.2, z - 3.4], title: "The Groundskeeper", subtitle: "Knock loudly. Mind the dog.", color: "#c98a4a", near: 15 });
+    labels.push({ pos: [x + 5.3, 0, z - 3.5], yaw, stands: true, title: "The Groundskeeper", subtitle: "Knock loudly. Mind the dog.", color: "#c98a4a", near: 15 });
     // The pumpkin patch, fenced.
     fence([[-82.4, 25.2], [-82.4, 34], [-68.6, 34], [-68.6, 23.6], [-78.4, 23.6]]);
     for (const [px, pz, k] of [[-80, 26.6, 1.1], [-76.6, 25.8, 0.8], [-73.4, 26.9, 1.25], [-70.6, 25.4, 0.7], [-79.6, 30.4, 0.75], [-76, 29.8, 1.4], [-72.3, 30.9, 0.95], [-70.4, 32.4, 0.6], [-78.6, 32.8, 0.55], [-74.2, 33, 0.7]] as [number, number, number][]) {
@@ -97,7 +97,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
       for (const e of [-1, 1]) kit.solid([x + e * 5.44, 1.4, z + s * 1.76], [0.16, 2.8, 1.95]);
     }
     kit.solid([x, 4.35, z], [11, 0.3, 3.4]);
-    labels.push({ pos: [x + 6.6, 3.9, z], title: "The Greenhouse", subtitle: "Some of it bites", color: "#7fae5c", near: 13 });
+    labels.push({ pos: [x + 6.7, 0, z - 2.5], yaw: 0.9, stands: true, title: "The Greenhouse", subtitle: "Some of it bites", color: "#7fae5c", near: 13 });
     steps([[-50, COURT_GATE - 0.6], [-53, -22], [x + 6.4, z]]);
     props.push({ kind: "flowers", pos: [x - 2.4, 0, z + 4.2], size: [5, 1.3] }, { kind: "flowers", pos: [x + 3.2, 0, z + 4.2], size: [4.4, 1.3] });
     for (const dx of [-5, -2.5, 0.4, 4.8]) kit.put("fern", x + dx, 0, z - 3.8, rand(0, 6), { scale: 1.5 });
@@ -157,7 +157,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     boxes.push({ pos: [clearing[0], 0.25, clearing[1]], size: [2.4, 0.5, 1.5], color: "#9c9384", rot: [0, 0.5, 0] });
     props.push({ kind: "crystal", pos: [clearing[0], 0.5, clearing[1]], scale: 0.9, color: "#9ad0ff" });
     lights.push({ pos: [clearing[0], 2, clearing[1]], color: "#9ad0ff", intensity: 16, distance: 12 });
-    labels.push({ pos: [-48.6, 4.6, -70.6], title: "The Hushed Wood", subtitle: "Students are asked not to. They are asked every year.", color: "#9ad0ff", near: 15 }, { pos: [clearing[0], 4.4, clearing[1]], title: "The Listening Stones", subtitle: "Nobody knows what for", color: "#9ad0ff", near: 11 });
+    labels.push({ pos: [-50.2, 0, -69.4], yaw: E, stands: true, title: "The Hushed Wood", subtitle: "Students are asked not to. They are asked every year.", color: "#9ad0ff", near: 15 }, { pos: [clearing[0] + 4.4, 0, clearing[1] + 2.6], yaw: E, stands: true, title: "The Listening Stones", subtitle: "Nobody knows what for", color: "#9ad0ff", near: 11 });
   }
 
   // ---- The broom pitch, behind the castle ----
@@ -194,7 +194,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
       kit.solid([x, 9.9, z], [3.4, 1.6, 2.9]);
       ladders.push({ pos: [x, 0, z - 1.5], height: 6.05, yaw: N, width: 0.9 });
     });
-    labels.push({ pos: [6, 6, z1 + 1.5], title: "The Broom Pitch", subtitle: "House practice, weather and tempers permitting", color: "#ffd25a", near: 26 });
+    labels.push({ pos: [8.5, 0, z1 + 3.05], yaw: S, stands: true, width: 2, title: "The Broom Pitch", subtitle: "House practice, weather and tempers permitting", color: "#ffd25a", near: 26 });
     for (const x of [4, 13]) bench(x, z1 + 5, N);
     rand(); // (as above)
     rand(); // (as above)
@@ -213,8 +213,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
       kit.put("larderCrate1", x, 0, z, rand(0, 3));
       kit.solid([x, 0.25, z], [0.9, 0.5, 0.9]);
     }
-    for (const [x, z, k] of [[41, -11, 1.1], [39, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [63.4, -72.6, 1.1], [66.4, -84, 1.4], [57.6, -103, 1.2]]) bush(x, z, k);
-    for (const [x, z, k] of [[66, -76, 1.6], [59.6, -82, 1.4], [65.6, -98, 1.8], [56.8, -109, 1.5]]) tree(boxes, props, x, z, k, "pine");
+    for (const [x, z, k] of [[41, -11, 1.1], [39, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [68.4, -68, 1.1], [57.6, -103, 1.2]]) bush(x, z, k);
+    for (const [x, z, k] of [[65.6, -98, 1.8], [56.8, -109, 1.5]]) tree(boxes, props, x, z, k, "pine");
     props.push({ kind: "flowers", pos: [63, 0, -25.6], size: [9, 1.2] });
     rand(); // (as above)
     rand(); // (as above)
@@ -229,7 +229,9 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   rand(); // (as above)
   // The Schoolroom Wing's two doors.
   steps([[55.6, -26], [55.4, -21], [53.4, -17.4]]);
-  steps([[62, -67.3], [59, -76], [50.4, -80], [48.2, -84]]);
+  steps([[62, -67.3], [67.8, -71], [67.8, -94], [57, -97], [51.6, -92], [48.2, -84]]);
+  // To the Professors' Quarters.
+  steps([[50.7, -70.8], [48.2, -68]]);
   // From the East Range's back door round to Hufflepuff's.
   steps([[48.2, -68], [44.4, -72], [43.6, -80], [40, -84.4], [35, -84.4]]);
   return { labels, ladders, lights };

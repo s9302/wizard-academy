@@ -11,7 +11,7 @@
 //
 // What's in the rooms is in academySchoolRooms.ts.
 
-import { L1, L2, L3, RANGE, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "./academyPlan.ts";
+import { L1, L2, L3, QUARTERS, RANGE, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "./academyPlan.ts";
 import { schoolRooms } from "./academySchoolRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -58,7 +58,7 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   const [a, b, c, d] = [T.x - T.half, T.x + T.half, T.z - T.half, T.z + T.half];
   const corner = d - T.wall - T.wide / 2; // z of the landings
   m.slab(0, 0.04, a, b, c, d, STONE);
-  m.wallX(c, c + T.wall, a, b, 0, T.top, WALL);
+  m.wallX(c, c + T.wall, a, b, 0, T.top, WALL, [[...toStair, QUARTERS.floors[0], QUARTERS.floors[0] + 2.8]]); // (to the Professors' Quarters)
   m.wallX(d - T.wall, d, a, b, 0, T.top, WALL, [0, L1, L2, L3].map((y): Rect => [...toStair, y, y + 2.8]));
   m.wallZ(a, a + T.wall, c + T.wall, d - T.wall, 0, T.top, WALL);
   m.wallZ(b - T.wall, b, c + T.wall, d - T.wall, 0, T.top, WALL, [[corner - 0.7, corner + 0.65, 0, 2.7]]);
@@ -148,7 +148,7 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   kit.put("stairTop", T.x, T.top, T.z);
   for (const [y, h, w] of [[0.8, 1.8, 6.4], [3.2, 3, 4], [6.4, 3.6, 1.8]]) kit.solid([T.x, T.top + y, T.z], [w, h, w]);
   for (const y of [L1 - 2.6, L2 - 2.6, L3 - 2.6]) {
-    kit.put("window2", T.x, y, c, N);
+    if (y > QUARTERS.eaves) kit.put("window2", T.x, y, c, N);
     kit.put("window2", b, y, T.z - 0.4, E);
     kit.put("window2", a, y, T.z - 0.4, W);
   }

@@ -9,7 +9,7 @@ import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
 import { HALL_FLOOR } from "../../shared/src/levels/academyBadger.ts";
-import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, PIPES, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, PIPES, QUARTERS, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
 import { wingSpot } from "../../shared/src/levels/academyDorms.ts";
 import { RAVEN_DORMS } from "../../shared/src/levels/academyRaven.ts";
 import { COMMON, DEEP, DOOR_Z, DORMS, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
@@ -377,6 +377,26 @@ if (!only || "pushed".includes(only)) {
   go("up the choir's steps", [63.4, L1, -46.6], [[63.4, -44.9, L1 + 0.3], [63.4, -43.4, L1 + 0.6], [63.4, -42, L1 + 0.9]]);
   go("over the roof into Divination", [hall, L3, -64], [[hall, -46, L3], [SEER.door, -42, L3], [SEER.door, SEER.z - SEER.half + 1.6, L3]]);
   go("onto the roof from the East Range", [48, L3, SCHOOL.ways.range], [[56, SCHOOL.ways.range, L3]]);
+}
+
+// ---- The Professors' Quarters ----
+{
+  const Q = QUARTERS;
+  const T = SCHOOL_STAIR;
+  const far = T.half - T.wide / 2 - T.wall;
+  const a = Q.floors[0];
+  const mid = (Q.hall[0] + Q.hall[1]) / 2;
+  const stair = Q.z1 - Q.wall - Q.stair.wide / 2;
+  go("off the Steady Stair into the Professors' Quarters", [55.6, 0, -64], [[T.x - far, T.z + far], [T.x - far, T.z - far, a], [T.x - far, -75.4, a]]);
+  go("in at their front door", [50.7, 0, -70.4], [[50.7, -75, a], [54, -75, a]]);
+  go("round their house by the cliff", [63, 0, -69.5], [[67.8, -71.5], [67.8, -95], [54, -96, 0]]);
+  for (const [n, y] of Q.floors.entries()) {
+    if (n) go(`the Quarters: up to floor ${n}`, [57.4, Q.floors[n - 1], -76.1], [[56.3, stair], [Q.stair.x1 + 0.6, stair, y], [Q.stair.x1 + 0.6, -75.9], [mid, -76.2, y]]);
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+      const z = -79.4 - i * 5.0667;
+      go(`the Quarters, floor ${n}: into room ${i + (s < 0 ? 0 : 3)} and out`, [mid, y, z], [[mid + s * 2.8, z, y], [mid + s * 4.2, z - 1.5, y], [mid + s * 2.8, z, y], [mid, z, y]]);
+    }
+  }
 }
 
 // ---- Hufflepuff's tower, in at the front door ----

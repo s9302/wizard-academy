@@ -106,7 +106,8 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
       const [x, , z] = wall.at(u, y);
       kit.glass(x, y + 1.6, z, wall.yaw, 2.4);
     }
-    const keep: Rect[] = [...doors.map(([a, b, y, t]): Rect => [a - 0.45, b + 0.45, y, t + 0.5]), ...glass.map(([u, y]): Rect => [u - 1.5, u + 1.5, y + 1.2, y + 5.9])];
+    const keep: Rect[] = [...doors.map(([a, b, y, t]): Rect => [a - 0.45, b + 0.45, y, t + 0.5]), ...doors.map(([a, b, , t]): Rect => [(a + b) / 2 - 1.65, (a + b) / 2 + 1.65, t + 0.5, t + 1.8]), // (their names)
+      ...glass.map(([u, y]): Rect => [u - 1.5, u + 1.5, y + 1.2, y + 5.9])];
     for (const u of [T.x, T.z].slice(k % 2, (k % 2) + 1)) keep.push([u - 6.6, u - 5.6, 3, 4.2], [u + 5.6, u + 6.6, 3, 4.2]); // (sconces)
     [0, L1, L2].forEach((y, i) => hangPortraits(props, wall, [from + 0.3, to - 0.3, y + 1.15, y + 6.7], keep, 4000 + k * 97 + i * 13, 22));
     const high: Rect[] = HIGH.find(([, w]) => w.yaw === wall.yaw)![2].map((u) => [u - 2.2, u + 2.2, L3 + 1.9, 40]);
@@ -312,7 +313,7 @@ function rooms(kit: Furnisher, boxes: Box[], props: Prop[], labels: Label[]): vo
     for (const x of [33.2, 38, 42.8, 48.2]) kit.glass(x, y + 1.9, z0, S, 2.1);
     for (const x of [36.6, 47.4]) kit.books(x, -55.9, 4, N, y, 3.6, 0.55, { inside: true });
     for (const x of [37, 45.6]) props.push({ kind: "chandelier", pos: [x, top, -60.4], size: [1.3, 1.9], light: false, inside: true });
-    labels.push({ pos: [36, y + 5, -60.4], title: "Charms", subtitle: "Mind the feathers", color: "#ff8fb8", near: 11 });
+    labels.push({ pos: [42, y + 4.6, -57.4], title: "Charms", subtitle: "Mind the feathers", color: "#ff8fb8", near: 11 });
   }
 
   // Second floor: a corridor with a long bare wall, and somebody's cat.

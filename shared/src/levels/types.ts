@@ -99,12 +99,16 @@ export type Station = {
   house?: HouseId; // "house": which house's roll
 };
 
-// A floating sign. If `unlock` is set and the player doesn't have it, the
-// sign says how to get it.
-// onlyLocked: show it only until the unlock (e.g. a portal that has its own sign).
-// near: a room's own sign, for people within this many meters on its floor.
-// width: in meters, for places with a low ceiling (default 4.2).
-export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean; near?: number; width?: number };
+// A name carved in stone. Its tablet goes on the nearest wall (signSpots.ts).
+// If `unlock` is set and the player doesn't have it, it says how to get it.
+// onlyLocked: it's there only until the unlock (e.g. a portal that has its own sign).
+// near: for a small thing or a room's own sign: only drawn for people about
+// this near, on its floor.
+// width: of the tablet, in meters.
+// yaw: which way it faces ((sin yaw, cos yaw), like a prop), if the nearest
+// wall isn't the right one.
+// stands: a stone standing on the ground, with its foot at pos.
+export type Label = { pos: Vec3; title: string; subtitle?: string; color: string; unlock?: string; onlyLocked?: boolean; near?: number; width?: number; yaw?: number; stands?: boolean };
 
 // A warm light (indoors, where the sun doesn't reach).
 export type PointLightDef = { pos: Vec3; color: string; intensity: number; distance: number };
@@ -270,7 +274,7 @@ export type Portal = {
   pos: Vec3; // center of the opening, at floor level
   yaw: number; // the way its front faces, radians (same convention as spawnYaw)
   color: string;
-  signY?: number; // how high its sign floats (default PORTAL_STEP + PORTAL_HEIGHT + 3.6); lower indoors
+  signY?: number; // it has no arch to carry its name: the middle of the tablet on the wall over it
 };
 
 // Opening size, shared by the level geometry, the visuals and inPortal().

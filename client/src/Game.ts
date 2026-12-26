@@ -456,7 +456,7 @@ export class Game {
     this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
     this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
-    this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes) : null;
+    this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
     // Everything's been added: turn it into meshes, and work out its light.
     const solid = levelMaterial();
     parts.still.build(this.levelRoot, solid);
@@ -1409,7 +1409,7 @@ export class Game {
     const len = Math.hypot(dx, dz) || 1;
     // A portal's front is (-sin yaw, -cos yaw): point it back toward `from`.
     const yaw = Math.atan2(-dx / len, -dz / len);
-    this.portals = new Portals(this.levelRoot, [{ room: HUB_ROOM, pos, yaw, color: "#ffd25a" }], this.profile.bestTimes, true);
+    this.portals = new Portals(this.levelRoot, [{ room: HUB_ROOM, pos, yaw, color: "#ffd25a" }], this.profile.bestTimes);
     this.addFeed("A portal home has opened. Walk through it to return to the Academy.");
   }
 
