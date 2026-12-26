@@ -1,4 +1,4 @@
-// Goes through Liondor's test of courage with the game's real physics (Rapier,
+// Goes through Gryffindor's test of courage with the game's real physics (Rapier,
 // no rendering), the right way and every wrong one: across the steps nobody
 // sees, through the walls of flame, off the plank, up into the common room, on
 // to the beds and the balcony. And: who fell, who dawdled, who came on a broom.

@@ -162,7 +162,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
   props.push({ kind: "floatingCandles", pos: [T.x, L3 + 6, T.z], size: [15, 15], scale: 8 });
   labels.push(
     { pos: [x0 + 2.4, 6.4, T.z], title: "The Grand Staircase", subtitle: "The stairs like to change", color: "#ffd25a", near: 22 },
-    { pos: [doorN, L3 + 4.9, z0 + 1.7], title: "The High Bridge", subtitle: "To Ravenhand Tower", color: "#5a8fe0", near: 16 },
+    { pos: [doorN, L3 + 4.9, z0 + 1.7], title: "The High Bridge", subtitle: "To Ravenclaw Tower", color: "#5a8fe0", near: 16 },
     { pos: [doorN, 4.7, z0 + 1.7], title: "The Infirmary", subtitle: "Quiet, please", color: "#e8e4dc", near: 13 },
     { pos: [T.x, L1 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Charms · Classrooms", color: "#ff8fb8", near: 13 },
     { pos: [T.x, L2 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Nothing to see here", color: "#9a93b0", near: 13 },
@@ -172,7 +172,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
   const R = RANGE;
   const back = facing(N, R.z0);
   for (const y of [0, L1, L2]) {
-    for (const x of [42.8, ...(y ? [48.2] : [])]) outer(back, "window3", x, y + 1.5); // (Simpletonpuff's tower hides the rest)
+    for (const x of [42.8, ...(y ? [48.2] : [])]) outer(back, "window3", x, y + 1.5); // (Hufflepuff's tower hides the rest)
   }
   kit.row("plinth", 4, R.x1, R.z0, 49.6, R.z0, 0);
   kit.row("plinth", 4, 46.8, R.z0, R.x0, R.z0, 0);

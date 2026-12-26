@@ -1,4 +1,4 @@
-// The stone serpent over Snakerins' door, and its patience. Someone who stands
+// The stone serpent over Slytherin's door, and its patience. Someone who stands
 // still in front of the wall gets looked at; if they're still standing still
 // when it's done, the wall opens. Whoever moves starts again. It looks at one
 // person at a time: whoever has waited longest.

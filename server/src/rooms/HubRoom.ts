@@ -4,7 +4,7 @@
 // used, keeping the portal signs' player counts up to date, saving loadouts
 // from the Spellbook and Wardrobe (only here, where they stand), the castle's
 // secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts), and
-// Liondor's test of courage (Courage.ts).
+// Gryffindor's test of courage (Courage.ts).
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";

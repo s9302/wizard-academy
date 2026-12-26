@@ -1,4 +1,4 @@
-// The dungeons: the Potions Classroom, and Snakerins' common room at the end.
+// The dungeons: the Potions Classroom, and Slytherin's common room at the end.
 //
 // From the larder corridor a long stair goes down into the rock, to a passage
 // with old cells. Straight across it is the Potions Classroom

@@ -1,4 +1,4 @@
-// Liondor's test of courage: what's in it, and the rules the server and the
+// Gryffindor's test of courage: what's in it, and the rules the server and the
 // client both need. (The tower round it: academyLion.ts.)
 //
 // Under the common room is a pit of fire. You cross it on stones you can't see

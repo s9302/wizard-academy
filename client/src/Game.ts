@@ -102,7 +102,7 @@ const HELP: Record<string, string> = {
 };
 const STATION_REACH = 2.2; // meters, to use a hub station
 const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
-// Liondor's test: you fell in, or stopped in front of a wall of flame.
+// Gryffindor's test: you fell in, or stopped in front of a wall of flame.
 const FELL = [
   "The fire throws you back. Falling isn't leaping: it knows the difference.",
   "Singed, but whole. The steps are there: they only show themselves to someone who's nearly on them.",
@@ -156,11 +156,11 @@ export class Game {
   // a tree that hits.
   private stairs: MovingStairs | null = null;
   private willow: Willow | null = null;
-  private courage: Courage | null = null; // Liondor's test
+  private courage: Courage | null = null; // Gryffindor's test
   private courageLooks: CourageLooks | null = null;
   private tries = { fell: 0, blown: 0 };
   private doors: Doors | null = null;
-  private serpent: Serpent | null = null; // the one over Snakerins' door,
+  private serpent: Serpent | null = null; // the one over Slytherin's door,
   private lake: Lake | null = null; // and what's outside their windows
   private secrets: SecretsFound | null = null;
   private trial: Trial | null = null;
@@ -1014,7 +1014,7 @@ export class Game {
     return w;
   }
 
-  // Liondor's test of courage: what you hear and read as it goes.
+  // Gryffindor's test of courage: what you hear and read as it goes.
   private testEvents: CourageEvents = {
     caught: (how) => {
       sound.fx("flare", { volume: 1 });
@@ -1025,7 +1025,7 @@ export class Game {
       if (how === "fall") return this.addFeed(FELL[this.tries.fell++ % FELL.length]);
       if (!first) return;
       sound.fx("victory", { volume: 0.7 });
-      this.addFeed("You leapt, and the fire carried you up. The lion knows a brave heart: welcome to Liondor.");
+      this.addFeed("You leapt, and the fire carried you up. The lion knows a brave heart: welcome to Gryffindor.");
       this.addFeed("From now on, the little door beside its throat takes you straight up here.");
     },
     blown: () => {

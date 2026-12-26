@@ -1,4 +1,4 @@
-// The riddles the bronze eagle asks at Ravenhand's door. They live on the
+// The riddles the bronze eagle asks at Ravenclaw's door. They live on the
 // server only: the page never sees an answer, so there's nothing to look up.
 
 export type Riddle = {

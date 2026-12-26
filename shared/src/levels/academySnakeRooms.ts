@@ -1,5 +1,5 @@
 // What's in the dungeons: the long stair, the cells, the hall with the stone
-// serpent, Snakerins' common room and dormitory under the lake, and the Hollow.
+// serpent, Slytherin's common room and dormitory under the lake, and the Hollow.
 // (Walls, floors and doors: academySnake.ts.)
 
 import { HOUSES } from "../houses.ts";
@@ -201,7 +201,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     // The house roll: E to join.
     kit.in("lectern", -81.7, F, -88.1, W, look);
     kit.solid([-81.7, F + 0.6, -88.1], [0.8, 1.2, 0.8]);
-    stations.push({ id: "house:snakerins", kind: "house", pos: [-80.6, F, -88.1], label: "Snakerins house roll", house: "snakerins" });
+    stations.push({ id: "house:snakerins", kind: "house", pos: [-80.6, F, -88.1], label: "Slytherin house roll", house: "snakerins" });
     // The south wall either side of the fire.
     props.push({ kind: "painting", pos: [-92.2, F + 2.1, z1 - 0.06], yaw: N, size: [2.1, 1.35], name: `notices|${HOUSES.snakerins.name}`, color: GREEN, inside: true });
     props.push({ kind: "globe", pos: [-95.4, F, z1 - 1] });
@@ -213,7 +213,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
       candle(x, F + 1.62, z, 0.9);
       kit.solid([x, F + 0.8, z], [0.5, 1.6, 0.5]);
     }
-    labels.push({ pos: [-86.8, F + 4.6, -88.1 + 3.3], title: "Snakerins", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
+    labels.push({ pos: [-86.8, F + 4.6, -88.1 + 3.3], title: "Slytherin", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
   }
 
   // ---- The dormitory: beds along both walls, portholes to fall asleep by ----
@@ -246,7 +246,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     for (const z of [-74.6, -70.4]) torch(x1 - 0.1, F + 2.2, z, W);
     for (const x of [-92.6, -85]) lamp(x, top, -72.5, 1.1, 20);
     for (const x of [-89.35, -82.75]) light(x, F + 1.9, z1 - 1.6, WARM, 7, 7);
-    labels.push({ pos: [-80.6, F + 3.25, z0 + 1.6], title: "Snakerins Dormitory", subtitle: "Lights out when the lake goes dark", color: GREEN, near: 9, width: 2 });
+    labels.push({ pos: [-80.6, F + 3.25, z0 + 1.6], title: "Slytherin Dormitory", subtitle: "Lights out when the lake goes dark", color: GREEN, near: 9, width: 2 });
   }
 
   // ---- The Hollow ----

@@ -1,4 +1,4 @@
-// What Liondor's test of courage looks like: the fire at the bottom of the
+// What Gryffindor's test of courage looks like: the fire at the bottom of the
 // pit, the walls of flame, the steps that rise out of nothing, and the great
 // lion's head breathing fire over the plaza when someone has made the leap.
 
