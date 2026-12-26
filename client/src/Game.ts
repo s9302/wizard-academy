@@ -554,7 +554,7 @@ export class Game {
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
     // Everything's been added: turn it into meshes, and work out its light.
-    const solid = levelMaterial();
+    const solid = levelMaterial(parts.still.photos);
     parts.still.build(this.levelRoot, solid);
     this.forest = level.wood ? new Forest(this.levelRoot, level, solid, this.sky.daylight) : null;
     setStill([...parts.still.meshes, ...(this.forest?.shades ?? [])]);

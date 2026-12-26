@@ -22,7 +22,7 @@ export const NOWHERE = -32768;
 
 type Head = {
   bin: Record<string, [offset: number, length: number]>;
-  palette: [color: string, pattern: number, top: number][];
+  palette: [color: string, pattern: number, top: number, photo?: string][]; // (photo: its texture in the realistic look, realLook.ts)
   nav: { cols: number; rows: number; x: number; z: number };
   plants: ["tree" | "pine" | "bush", x: number, y: number, z: number, scale: number][];
   lights: [x: number, y: number, z: number, color: string, intensity: number, reach: number][];
@@ -45,7 +45,11 @@ export class SolidMap {
   readonly navFloor: Int16Array;
   readonly navWays: Uint16Array; // which of the cells around it you can step to
   // What's drawn (left out on the server).
-  readonly drawn: { pos: Int16Array; nor: Int8Array; tone: Uint8Array; mat: Uint8Array; index: Uint32Array } | null;
+  readonly drawn: { pos: Int16Array; nor: Int8Array; tone: Uint8Array; mat: Uint8Array; index: Uint32Array; alpha?: Uint8Array } | null;
+  // The realistic look only (realLook.ts): ground that thins out over other
+  // ground (alpha), and which of the triangles above it's drawn instead of.
+  readonly soft: SolidMap["drawn"];
+  readonly hidden: Uint32Array;
 
   // Which hulls and triangles stand in each column: those of column c are
   // items[starts[c]] to items[starts[c + 1]] (hulls first, then triangles + hulls).
@@ -81,6 +85,9 @@ export class SolidMap {
     this.navFloor = part("nav", Int16Array);
     this.navWays = part("ways", Uint16Array);
     this.drawn = draw ? { pos: part("pos", Int16Array), nor: part("nor", Int8Array), tone: part("tone", Uint8Array), mat: part("mat", Uint8Array), index: part("index", Uint32Array) } : null;
+
+    this.soft = draw ? { pos: part("softPos", Int16Array), nor: part("softNor", Int8Array), tone: part("softTone", Uint8Array), alpha: part("softAlpha", Uint8Array), mat: part("softMat", Uint8Array), index: part("softIndex", Uint32Array) } : null;
+    this.hidden = draw ? part("hidden", Uint32Array) : new Uint32Array(0);
 
     this.flags = new Uint8Array(n);
     this.hullColor = new Uint8Array(n);

@@ -19,6 +19,7 @@ import type { Box } from "../../../shared/src/levels/types.ts";
 import { DETAIL_METERS, detailMaps } from "./detailMaps.ts";
 import { noiseTexture } from "./noiseTexture.ts";
 import type { TexFamily } from "./textureAtlas.ts";
+import { realUniforms } from "./realLook.ts";
 import { textureLayer, textureUniforms } from "./textures.ts";
 import { quality } from "../quality.ts";
 import { withWorldLight } from "./worldLight.ts";
@@ -539,13 +540,61 @@ vec3 surfacePbrNormal(vec3 n) {
 }
 `;
 
+// The Call of Duty maps' photo textures (realLook.ts): their own colors, a
+// little lighter and darker over the meters so the tiling doesn't show, and
+// their heights as relief.
+const REAL_FUNCTIONS = /* glsl */ `
+uniform sampler2DArray uReal;
+uniform float uRealOn;
+varying vec2 vRealUv;
+varying vec4 vReal;
+float realHeight = 0.5;
+bool isReal() { return uRealOn > 0.5 && vReal.x > 0.5; }
+vec4 realAt(vec2 uv) { return texture(uReal, vec3(uv, floor(vReal.x - 0.5))); }
+vec4 realShade(vec4 base) {
+  vec4 t = realAt(vRealUv);
+  realHeight = t.a;
+  // (Its tone is squared: the light the map's makers painted on.)
+  float tone = vReal.z / 200.0;
+  vec3 c = vReal.y > 128.0 ? t.rgb * 2.0 * base.rgb : t.rgb * tone * tone * REAL_GAIN;
+  c *= 0.8 + 0.4 * texture(uNoise, vRealUv * 0.083).g;
+  #ifdef SOFT_GROUND
+  // Its high spots (blades of grass, pebbles) are the last to go.
+  float much = vReal.w / 255.0;
+  base.a = smoothstep(0.3, 0.7, much + (t.a - 0.5) * 0.9 * (1.0 - abs(2.0 * much - 1.0)));
+  #endif
+  return vec4(c * mix(0.72, 1.06, t.a), base.a);
+}
+vec3 realNormal(vec3 at, vec3 n) {
+  float keep = 1.0 - smoothstep(0.004, 0.03, length(fwidth(vRealUv)));
+  if (keep <= 0.0) return n;
+  const float step1 = 1.0 / 512.0;
+  float h = realHeight;
+  vec2 lean = -vec2(realAt(vRealUv + vec2(step1, 0.0)).a - h, realAt(vRealUv + vec2(0.0, step1)).a - h) * 3.0 * keep;
+  vec3 px = dFdx(at);
+  vec3 py = dFdy(at);
+  vec2 ux = dFdx(vRealUv);
+  vec2 uy = dFdy(vRealUv);
+  float det = ux.x * uy.y - ux.y * uy.x;
+  if (abs(det) < 1e-12) return n;
+  vec3 t = normalize((px * uy.y - py * ux.y) / det);
+  vec3 b = normalize((py * ux.x - px * uy.x) / det);
+  return normalize(n + t * clamp(lean.x, -1.0, 1.0) + b * clamp(lean.y, -1.0, 1.0));
+}
+`.replace("REAL_GAIN", "1.35");
+
 // Seconds, for leaves in the wind.
 export const wind = { value: 0 };
 
+// Whether a material shows the Call of Duty maps' photo textures: no, yes, or
+// yes and thinning out at its edges.
+export type Photos = false | true | "soft";
+
 // Teach a Lambert or Standard material to draw the patterns (procedural:
 // false on low quality, where only the OpenGameArt textures are drawn).
+// photos: for the Call of Duty maps, which have photo textures as well.
 // relief: "none", "bump" (cheap), or "pbr" (Ultra; Standard materials only).
-export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.MeshStandardMaterial>(material: T, relief: "none" | "bump" | "pbr", procedural = true): T {
+export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.MeshStandardMaterial>(material: T, relief: "none" | "bump" | "pbr", procedural = true, photos: Photos = false): T {
   const pbr = relief === "pbr";
   material.onBeforeCompile = (shader) => {
     withWorldLight(shader);
@@ -554,6 +603,12 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
     shader.uniforms.uNoise = { value: noiseTexture() };
     shader.uniforms.uWind = wind;
     if (pbr) shader.uniforms.uDetail = { value: detailMaps() };
+    if (photos) {
+      Object.assign(shader.uniforms, realUniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nattribute vec2 aRealUv;\nattribute vec4 aReal;\nvarying vec2 vRealUv;\nvarying vec4 vReal;\nuniform float uRealOn;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRealUv = aRealUv;\nvReal = aReal;" + (photos === "soft" ? "" : "\nif (uRealOn > 0.5 && aReal.w > 0.5) transformed = vec3(0.0); // (soft ground is there instead)"));
+    }
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 aUv;\nattribute vec4 aSurf;\nvarying vec2 vSurfUv;\nvarying vec4 vSurf;\nvarying float vSurfY;\nuniform float uWind;")
       .replace(
@@ -579,10 +634,10 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
         }`,
       );
     let f = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nuniform float uWind;\n" + SHADER_FUNCTIONS + (pbr ? PBR_FUNCTIONS : ""))
+      .replace("#include <common>", "#include <common>\nuniform float uWind;\n" + SHADER_FUNCTIONS + (pbr ? PBR_FUNCTIONS : "") + (photos === "soft" ? "#define SOFT_GROUND\n" : "") + (photos ? REAL_FUNCTIONS : ""))
       .replace(
         "#include <color_fragment>",
-        `#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 2.0); // (it can be off at a triangle's very edge)${pbr ? "\nsurfCracks = 0.35;" : ""}\nif (uTexOn > 0.5 && vSurf.y > 0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade(vViewPosition);" : ""}`,
+        `#include <color_fragment>\ndiffuseColor.rgb = clamp(diffuseColor.rgb, 0.0, 2.0); // (it can be off at a triangle's very edge)${pbr ? "\nsurfCracks = 0.35;" : ""}\n${photos ? "if (isReal()) diffuseColor = realShade(diffuseColor);\nelse " : ""}if (uTexOn > 0.5 && vSurf.y > 0.5) diffuseColor.rgb = textureShade(diffuseColor.rgb);${procedural ? "\nelse diffuseColor.rgb *= surfaceShade(vViewPosition);" : ""}`,
       );
     // How open to the sky each corner is (nooks modeled into a shape).
     let shade = "float open = vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.4);";
@@ -609,7 +664,7 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
       }`;
     if (relief !== "none") shade += ice + basalt;
     if (relief === "bump") {
-      f = f.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePerturb(-vViewPosition, normal, faceDirection);");
+      f = f.replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${photos ? "if (isReal()) normal = realNormal(-vViewPosition, normal);\nelse " : ""}normal = surfacePerturb(-vViewPosition, normal, faceDirection);`);
       // Metal mirrors what's around it, which High doesn't work out: it gets
       // the idea of it instead, bright sky over a dark horizon.
       shade += `
@@ -626,27 +681,29 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
       // reflection (scene.environment) is used for shine only: its soft light
       // already comes from the hemisphere light.
       f = f
-        .replace("#include <roughnessmap_fragment>", "surfacePbr();\nfloat roughnessFactor = pbrRough;")
+        .replace("#include <roughnessmap_fragment>", `${photos ? "if (isReal()) pbrRough = 0.9;\nelse " : ""}surfacePbr();\nfloat roughnessFactor = pbrRough;`)
         .replace("#include <metalnessmap_fragment>", "float metalnessFactor = pbrMetal;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = surfacePbrNormal(normal);")
+        .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${photos ? "if (isReal()) normal = realNormal(-vViewPosition, normal);\nelse " : ""}normal = surfacePbrNormal(normal);`)
         .replace("#include <lights_fragment_maps>", "#include <lights_fragment_maps>\n#ifdef USE_ENVMAP\niblIrradiance = vec3(0.0);\n#endif")
         .replace("void main() {", PBR_LEVEL_FUNCTIONS + "\nvoid main() {");
       shade = "float open = pbrAO * vSurf.w / 255.0;\nreflectedLight.indirectDiffuse *= open;\nreflectedLight.indirectSpecular *= open * open;\nreflectedLight.directDiffuse *= mix(1.0, open, 0.35);" + ice + basalt;
     }
     shader.fragmentShader = f.replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + shade);
   };
-  material.customProgramCacheKey = () => `surface15-${relief}-${procedural}`;
+  material.customProgramCacheKey = () => `surface15-${relief}-${procedural}-${photos}`;
   return material;
 }
 
-// The one material everything still in a level is drawn with.
-export function levelMaterial(): THREE.Material {
+// The one material everything still in a level is drawn with. photos: it's one
+// of the Call of Duty maps.
+export function levelMaterial(photos: Photos = false): THREE.Material {
+  const base = { vertexColors: true, ...(photos === "soft" ? { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 } : {}) };
   switch (quality()) {
     case "ultra":
-      return withSurfaceDetail(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0 }), "pbr");
+      return withSurfaceDetail(new THREE.MeshStandardMaterial({ ...base, metalness: 0 }), "pbr", true, photos);
     case "high":
-      return withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), "bump");
+      return withSurfaceDetail(new THREE.MeshLambertMaterial(base), "bump", true, photos);
     case "low":
-      return withSurfaceDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), "none", false); // the OpenGameArt textures only
+      return withSurfaceDetail(new THREE.MeshLambertMaterial(base), "none", false, photos); // the OpenGameArt textures only
   }
 }

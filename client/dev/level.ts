@@ -13,6 +13,7 @@ import { Particles, particles } from "../src/graphics/Particles.ts";
 import { PostFX } from "../src/graphics/PostFX.ts";
 import { installSoftShadows, softenShadow } from "../src/graphics/softShadows.ts";
 import { levelMaterial } from "../src/graphics/surface.ts";
+import { setCodLook } from "../src/graphics/realLook.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
@@ -55,6 +56,7 @@ export type View = {
   test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Gryffindor's test: as it looks at that moment (rides, roars: for how many seconds so far)
   stone?: { asleep?: boolean; open?: boolean; lit?: boolean; time?: number }; // under the trapdoor: the dog asleep, the plant and the doors open, purple fire behind you
   vault?: VaultState; // the Warden's Vault: how far you are
+  look?: "storybook" | "realistic"; // the Call of Duty maps' (realLook.ts)
   hour?: number; // the time of day (0 to 24)
   now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
@@ -151,7 +153,7 @@ function build(o: View): void {
   if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
   if (level.wood) forest = new Forest(root, level, levelMaterial(), sky.daylight);
-  parts.still.build(root, levelMaterial());
+  parts.still.build(root, levelMaterial(parts.still.photos));
   parts.glow.build(root);
   parts.clear.build(root, sky.sunDirection, sky.horizon);
   parts.flames.build(root);
@@ -176,6 +178,7 @@ async function view(o: View): Promise<string> {
       await new Promise((r) => setTimeout(r, 30));
     }
   }
+  await setCodLook(o.look ?? "storybook");
   const t1 = performance.now();
   const [x, y, z, yaw, pitch] = o.at ?? [0, 0, 30, 0, 0.1];
   const [w, h] = [o.width ?? innerWidth, o.height ?? innerHeight];

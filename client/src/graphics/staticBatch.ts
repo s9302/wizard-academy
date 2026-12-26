@@ -19,10 +19,11 @@
 import * as THREE from "three";
 import type { Box } from "../../../shared/src/levels/types.ts";
 import type { SolidMap } from "../../../shared/src/levels/solidMap.ts";
+import { codMapDrawn, realTexture } from "./realLook.ts";
 import { quality } from "../quality.ts";
 import { BoxGrid } from "./boxGrid.ts";
 import type { Model } from "./models.ts";
-import { facePattern, faceTexture, family, Pattern, type PatternId, patternTexture, propPattern, type Turn } from "./surface.ts";
+import { facePattern, faceTexture, family, levelMaterial, Pattern, type PatternId, patternTexture, propPattern, type Turn } from "./surface.ts";
 
 const CELL = 16; // meters
 const STOREY = 7.6;
@@ -61,6 +62,8 @@ class Chunk {
   private uv = new Floats(); // u, v, openness (0..1)
   private mat: number[] = []; // pattern, layer + 1, meters x 16
   private idx: number[] = [];
+  // Only in the Call of Duty maps: their photo textures (realLook.ts).
+  private real: { uv: Floats; mat: number[] } | null = null; // u, v in tiles; layer + 1, painted, tone x 200, see photo()
   count = 0;
 
   vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, r: number, g: number, b: number, u: number, v: number, m: Material, open = 1): number {
@@ -70,6 +73,18 @@ class Chunk {
     this.uv.push(u, v, open);
     this.mat.push(m.pattern, m.layer + 1, Math.round(m.meters * 16));
     return this.count++;
+  }
+  // The photo that corner i shows, and where. (Corners without one: none.)
+  // more: 1 if it's gone in the realistic look; in soft ground, how much of it
+  // there is (0..255).
+  photo(i: number, layer: number, painted: boolean, tone: number, u: number, v: number, more = 0): void {
+    const r = (this.real ??= { uv: new Floats(), mat: [] });
+    while (r.mat.length < i * 4) {
+      r.uv.push(0, 0, 0);
+      r.mat.push(0, 0, 0, 0);
+    }
+    r.uv.push(u, v, 0);
+    r.mat.push(layer + 1, painted ? 255 : 0, Math.min(255, Math.round(tone * 200)), more);
   }
   tri(a: number, b: number, c: number): void {
     this.idx.push(a, b, c);
@@ -98,6 +113,18 @@ class Chunk {
 
   // Takes over everything in another one.
   absorb(o: Chunk): void {
+    if (this.real || o.real) {
+      const none = { uv: new Floats(), mat: [] as number[] };
+      const [mine, theirs] = [(this.real ??= none), o.real];
+      while (mine.mat.length < this.count * 4) {
+        mine.uv.push(0, 0, 0);
+        mine.mat.push(0, 0, 0, 0);
+      }
+      if (theirs) {
+        mine.uv.append(theirs.uv);
+        for (const v of theirs.mat) mine.mat.push(v);
+      }
+    }
     for (const k of ["pos", "nor", "col", "uv"] as const) this[k].append(o[k]);
     for (const v of o.mat) this.mat.push(v);
     for (const v of o.idx) this.idx.push(v + this.count);
@@ -128,6 +155,17 @@ class Chunk {
     g.setAttribute("color", packed(colors));
     g.setAttribute("aUv", new THREE.BufferAttribute(uvs, 2));
     g.setAttribute("aSurf", new THREE.BufferAttribute(surf, 4));
+    if (this.real) {
+      const at = new Float32Array(n * 2);
+      const what = new Uint8Array(n * 4);
+      what.set(this.real.mat);
+      for (let i = 0; i < this.real.mat.length / 4; i++) {
+        at[i * 2] = this.real.uv.data[i * 3];
+        at[i * 2 + 1] = this.real.uv.data[i * 3 + 1];
+      }
+      g.setAttribute("aRealUv", new THREE.BufferAttribute(at, 2));
+      g.setAttribute("aReal", new THREE.BufferAttribute(what, 4));
+    }
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.idx), 1) : new THREE.BufferAttribute(new Uint16Array(this.idx), 1));
     g.computeBoundingSphere();
     g.computeBoundingBox();
@@ -152,6 +190,8 @@ export class StaticBatch {
   private c = new THREE.Color();
 
   private levelId: string;
+  private soft: StaticBatch | null = null;
+  photos = false; // it's one of the Call of Duty maps, which have photo textures too
 
   // levelId: each map gets its own mix of textures (textures.ts).
   constructor(levelId: string) {
@@ -265,7 +305,8 @@ export class StaticBatch {
     const mats = m.parts.map((p) => {
       const color = colors[p.color] ?? p.color;
       this.c.set(color);
-      return { skip: p.glow || (low && p.fine), r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(p.pattern, color) };
+      const photo = this.photos ? realTexture(p.pattern === Pattern.Foliage || p.pattern === Pattern.Leaf ? "leaves*" : p.pattern === Pattern.Bark ? "bark" : undefined) : null;
+      return { skip: p.glow || (low && p.fine), r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(p.pattern, color), photo };
     });
     const nm = new THREE.Matrix3().getNormalMatrix(matrix).elements;
     const flip = matrix.determinant() < 0;
@@ -289,7 +330,7 @@ export class StaticBatch {
       ny *= l;
       nz *= l;
       const tone = m.sur[a * 3 + 1] / 127.5;
-      return to.vertex(
+      const id = to.vertex(
         e[0] * x + e[4] * y + e[8] * z + e[12],
         e[1] * x + e[5] * y + e[9] * z + e[13],
         e[2] * x + e[6] * y + e[10] * z + e[14],
@@ -298,6 +339,8 @@ export class StaticBatch {
         p.m.pattern === Pattern.Foliage ? m.uv[a * 2 + 1] + e[12] + e[14] : m.uv[a * 2 + 1] * sv + e[13],
         p.m, m.sur[a * 3] / 255,
       );
+      if (p.photo) to.photo(id, p.photo.layer, p.photo.painted, tone, (m.uv[a * 2] * su) / p.photo.meters, (-m.uv[a * 2 + 1] * sv) / p.photo.meters);
+      return id;
     };
     for (let i = 0; i < m.idx.length; i += 3) {
       const [a, b, c] = [m.idx[i], m.idx[i + 1], m.idx[i + 2]];
@@ -313,18 +356,27 @@ export class StaticBatch {
 
   // ---- A whole map of triangles (solidMap.ts) ----
 
-  map(m: SolidMap): void {
-    const { pos, nor, tone, mat, index } = m.drawn!;
-    const paint = m.head.palette.map(([color, pattern]) => {
+  // soft: ground that thins out over other ground, only in the realistic look
+  // (there it's drawn on its own, see-through, instead of what's `hidden`).
+  map(m: SolidMap, soft = false): void {
+    const drawn = soft ? m.soft : m.drawn;
+    if (!drawn) return;
+    const { pos, nor, tone, mat, index, alpha } = drawn;
+    const hidden = new Set(soft ? [] : m.hidden);
+    if (!soft && m.soft?.index.length) (this.soft = new StaticBatch(this.levelId)).map(m, true);
+    this.photos = true;
+    const paint = m.head.palette.map(([color, pattern, , photo]) => {
       this.c.set(color);
-      return { r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(pattern as PatternId, color), grain: pattern === Pattern.Wood || pattern === Pattern.Grain || pattern === Pattern.Bark };
+      return { photo: realTexture(photo), r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(pattern as PatternId, color), grain: pattern === Pattern.Wood || pattern === Pattern.Grain || pattern === Pattern.Bark };
     });
     // Corners already in a chunk, per direction the pattern is laid on from.
     const put = new Map<Chunk, Map<number, number>>();
-    const corner = (to: Chunk, i: number, side: number): number => {
+    // way: how a photo lies on it (see below).
+    const corner = (to: Chunk, i: number, side: number, way: number, gone: boolean): number => {
       let seen = put.get(to);
       if (!seen) put.set(to, (seen = new Map()));
-      const old = seen.get(i * 3 + side);
+      const key = (i * 3 + side) * 2048 + way + (gone ? 1024 : 0);
+      const old = seen.get(key);
       if (old !== undefined) return old;
       const [x, y, z] = [pos[i * 3] / 200, pos[i * 3 + 1] / 200, pos[i * 3 + 2] / 200];
       const p = paint[mat[i]];
@@ -332,7 +384,18 @@ export class StaticBatch {
       const across = side === 0 ? z : x;
       const along = side === 1 ? z : y;
       const id = to.vertex(x, y, z, nor[i * 3] / 127, nor[i * 3 + 1] / 127, nor[i * 3 + 2] / 127, p.r * k, p.g * k, p.b * k, p.grain ? along : across, p.grain ? across : along, p.m);
-      seen.set(i * 3 + side, id);
+      seen.set(key, id);
+      if (p.photo) {
+        // On the flat, by the compass. On a wall, along it, whichever way it
+        // faces (by sixteenths of a turn, so a round tower's bricks meet up);
+        // a roof's rows, along its slope.
+        const turn = ((way & 15) * Math.PI) / 8;
+        const [c, s] = [Math.cos(turn), Math.sin(turn)];
+        const steep = way >> 5;
+        const u = way === 16 ? x : z * c - x * s;
+        const v = way === 16 ? z : steep ? -(x * c + z * s) / (steep / 20) : y;
+        to.photo(id, p.photo.layer, p.photo.painted, k, u / p.photo.meters, -v / p.photo.meters, alpha ? alpha[i] : gone ? 1 : 0);
+      }
       return id;
     };
     for (let t = 0; t < index.length; t += 3) {
@@ -340,12 +403,18 @@ export class StaticBatch {
       const lo = [0, 1, 2].map((k) => Math.min(pos[at[0] + k], pos[at[1] + k], pos[at[2] + k]) / 200);
       const hi = [0, 1, 2].map((k) => Math.max(pos[at[0] + k], pos[at[1] + k], pos[at[2] + k]) / 200);
       const size = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
-      const { near, far } = size > CELL ? this.wide() : this.cell((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, 0);
+      const { near, far } = soft || size > CELL ? this.wide() : this.cell((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, 0);
       const e = (a: number, k: number): number => (pos[at[a] + k] - pos[at[0] + k]) / 200;
-      const n = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)].map(Math.abs);
+      const f = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)];
+      const long = Math.hypot(...f) || 1;
+      const n = f.map(Math.abs);
       const side = n[1] > n[0] && n[1] > n[2] ? 1 : n[0] > n[2] ? 0 : 2;
-      near.tri(corner(near, index[t], side), corner(near, index[t + 1], side), corner(near, index[t + 2], side));
-      if (Math.max(size, hi[1] - lo[1]) > 0.3 && Math.hypot(...n) > 0.05) far.tri(corner(far, index[t], side), corner(far, index[t + 1], side), corner(far, index[t + 2], side));
+      const compass = Math.round((Math.atan2(f[2], f[0]) * 8) / Math.PI) & 15;
+      const up = n[1] / long;
+      const way = up > 0.97 ? 16 : paint[mat[index[t]]].photo?.laid && up > 0.25 ? compass | (Math.round(up * 20) << 5) : up > 0.7 ? 16 : compass;
+      const gone = hidden.has(t / 3);
+      near.tri(corner(near, index[t], side, way, gone), corner(near, index[t + 1], side, way, gone), corner(near, index[t + 2], side, way, gone));
+      if (!soft && Math.max(size, hi[1] - lo[1]) > 0.3 && Math.hypot(...n) > 0.05) far.tri(corner(far, index[t], side, way, gone), corner(far, index[t + 1], side, way, gone), corner(far, index[t + 2], side, way, gone));
     }
   }
 
@@ -523,6 +592,20 @@ export class StaticBatch {
       if (cell.near ?? cell.far) this.cells.push(cell);
     }
     this.chunks.clear();
+    if (this.photos) void codMapDrawn(this.soft?.softMeshes(parent) ?? []);
+  }
+
+  private softMeshes(parent: THREE.Object3D): THREE.Mesh[] {
+    const material = levelMaterial("soft");
+    const made = [...this.chunks.values()].filter((c) => c.near.count).map((c) => new THREE.Mesh(c.near.geometry(), material));
+    for (const mesh of made) {
+      mesh.name = "soft ground";
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      mesh.renderOrder = -1; // before anything else see-through
+      parent.add(mesh);
+    }
+    return made;
   }
 
   // Has the small cells join the neighbor with which they take up the least
