@@ -1593,7 +1593,8 @@ Recording needs a folder (`VOICE_KIT`, default `~/wizard-dev/voice`) with
 `model/kokoro-multi-lang-v1_0` (from sherpa-onnx's releases), `lame/` (the npm
 package `@breezystack/lamejs`, unpacked), `node/node_modules/sherpa-onnx-node`,
 and `ear/` (optional): a Parakeet speech recognizer. It listens to every line,
-and what it can't make out is read again. `SHARD=1/4` to `4/4` share the work.
+and what it can't make out is read again. `SHARD=1/4` to `4/4` share the work, and `MOST=50` stops after 50 (the engine
+leaks memory, so do long jobs in several goes).
 
 ## Music
 

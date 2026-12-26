@@ -111,7 +111,7 @@ const WOOD: Record<string, Voice> = {
   Bane: v("onyx 6 daniel 4", { pace: 0.92, pitch: 0.86 }),
   Ronan: v("lewis 6 george 4", { pace: 0.8, pitch: 0.92 }),
   Magorian: v("george 5 onyx 5", { pace: 0.86, pitch: 0.88 }),
-  Grawp: v("onyx 6 santa 4", { pace: 0.78, pitch: 0.66 }),
+  Grawp: v("onyx 6 santa 4", { pace: 0.8, pitch: 0.77 }),
   Aragog: v("santa 4 onyx 3 lewis 3", { pace: 0.76, pitch: 0.78, fx: "stone" }),
 };
 for (const w of WILDS) if (w.lines) CAST[w.id] = WOOD[w.name];

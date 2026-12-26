@@ -41,11 +41,13 @@ const todo = lines.filter((l) => (redo ? redo.has(l.who) || redo.has(l.file) : !
 // Several at once, each its share: SHARD=1/4 ... SHARD=4/4 (one processor core each).
 const [share, shares] = (process.env.SHARD ?? "1/1").split("/").map(Number);
 if (shares > 1) {
-  const order = [...new Set(todo.map((l) => l.file))].sort();
+  const order = lines.map((l) => l.file).sort(); // (of all of them, so it stays the same share)
   const mine = new Set(order.filter((_, i) => i % shares === share - 1));
   todo.splice(0, todo.length, ...todo.filter((l) => mine.has(l.file)));
 }
 console.log(`${lines.length} lines, ${todo.length} to record`);
+// (The speech engine never gives all its memory back. MOST=50: stop after so many, to go on in a new process.)
+if (process.env.MOST) todo.splice(Number(process.env.MOST));
 
 // ---- How words sound ----
 
