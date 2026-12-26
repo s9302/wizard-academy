@@ -119,6 +119,7 @@ back can trip the limit too: restart the test server between batches.
 | **Left click** (hold it to keep attacking) | attack; a click up to 0.2 s early still counts |
 | **V** | first person or over your shoulder; remembered |
 | **X** | the camera looks over your other shoulder |
+| **G**, then **1** to **9** | wave, bow, cheer, laugh, dance and so on; moving ends it |
 | **Mouse wheel** | camera distance (in the arena it switches hands) |
 | **Esc** | releases the mouse and opens the pause panel |
 
@@ -1041,7 +1042,7 @@ console to see effects frame by frame. (`boss golem rock`, `pickups` and
 ### People
 
 Everyone you meet, and your own body in third person, is put together from
-models (`models/people.py`): a head with one of eight expressions, hair, a hat,
+models (`models/people.py`): a head with a face that moves, hair, a hat,
 an outfit, and hands that are open or closed around something.
 
 - `Avatar.ts` picks the parts for a look. Hair is pressed flat under a hat, and
@@ -1053,6 +1054,19 @@ an outfit, and hands that are open or closed around something.
   away a version with a quarter of the triangles takes over.
 - Faces are painted by the graphics card: lips, freckles, stubble, scars, and
   irises that look around. The lids blink (`motion/eyes.ts`).
+- **Faces move.** There's one head, and ten small movements of it: jaw, corners
+  of the mouth, lips, cheeks, brows (`models/lib/head.py`). `motion/face.ts`
+  mixes them, each side of the face by itself, and the graphics card bends the
+  head and beard to match (`graphics/faceMoves.ts`). So people look hurt when hit,
+  strain when they attack, grin when they win and droop when they lose.
+- **Mouths follow the words.** `motion/speech.ts` turns a line into sounds, and
+  each sound into a shape of the mouth. There's no voice, only the lips.
+- **Emotes** (`motion/emotes.ts`) are moves on the same joints as walking. Most
+  are in `motion/takes.json`, made from recorded animations by
+  `client/scripts/takes.ts`; the rest are written by hand. The server passes them
+  on, at most two a second, and not from someone who's hidden or out of the round
+  (`server/scripts/emotes-check.ts`). The nearest castle person waves, bows,
+  cheers or laughs back.
 - A robe or skirt hangs from 84 points that the legs push around
   (`motion/skirt.ts`); capes, sashes and hair swing from joints of their own.
 - Whoever is "It", or cursed, has flames licking off them (`graphics/aura.ts`).
@@ -1061,7 +1075,15 @@ an outfit, and hands that are open or closed around something.
 
 With the dev server running, open `/dev/people.html` and call, say,
 `people({ who: [{ look: { outfit: "robe", hat: "classic" }, weapon: "sword", speed: 4 }] })`
-to see someone in any outfit, pose or light.
+to see someone in any outfit, pose or light. `feel: ["hurt", 200]`,
+`say: ["Good evening", 400]` and `emote: ["bow", 900]` go beside `look` (how far
+into it, in ms).
+
+Turning letters into sounds is `lipsync-en.mjs` from
+[TalkingHead](https://github.com/met4citizen/TalkingHead) by Mika Suominen (MIT).
+The recorded emotes are from Quaternius' Universal Animation Library
+[1](https://quaternius.com/packs/universalanimationlibrary.html) and
+[2](https://quaternius.com/packs/universalanimationlibrary2.html) (CC0).
 
 ### Monsters and bosses
 

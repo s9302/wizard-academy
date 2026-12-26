@@ -8,7 +8,7 @@ import * as THREE from "three";
 import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
-import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar, setAvatarBroom } from "../Avatar.ts";
+import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, feelAvatar, hauntAvatar, isSpeaking, sayAvatar, setAvatarBroom } from "../Avatar.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import type { Ground, Moves } from "../motion/avatarMotion.ts";
 import { clamp, easing, wrap } from "../motion/ease.ts";
@@ -40,7 +40,15 @@ type Resident = Speaker & {
   glance: number;
   aloft: boolean;
   skipped: number;
+  chatted: boolean; // was talking to the others a moment ago
+  said: number; // how many things they've said to them
+  greeted: boolean; // has smiled at you, this time
 };
+
+// Whoever smiles anyway smiles at you when you come up to them.
+const WARM = ["smile", "grin", "smirk", "wink"];
+const CLOSE = 14; // from further away nobody sees a mouth move
+const CAROL = "La, laaa, loo, la. Ohhh, laa, la-la, looo.";
 
 // What they call where they're going.
 const PLACES: [string, string][] = [
@@ -103,7 +111,7 @@ export class Residents {
       scene.add(avatar);
       const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
       tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
-      this.people.push({ name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10 });
+      this.people.push({ name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
     }
   }
 
@@ -121,6 +129,12 @@ export class Residents {
       if (place) return [`Can't stop long, I'm on my way to ${place}.`, ...p.lines];
     }
     return p.lines;
+  }
+
+  // Has their hands free, and is standing about awake? (Anyone else: yes.)
+  free(someone: Speaker): boolean {
+    const p = this.people.find((r) => r === someone);
+    return !p || (!p.is.going && !p.is.sit && !p.is.lie && !p.is.flying && p.is.doing !== "sleep");
   }
 
   update(now: number, dt: number, player: THREE.Vector3, clock: number, talkingTo: Speaker | null, ground?: Ground): void {
@@ -204,7 +218,16 @@ export class Residents {
       const beat = Math.floor(now / 5200 + p.routine.odd * 3.7) % 4;
       const chats = !is.going && ((is.doing === "teach" && beat !== 2) || (p.company && (is.doing === "rest" || is.doing === "eat") && beat === 0));
       const sings = !is.going && is.doing === "learn" && is.spot.startsWith("choir.");
-      moves.talk = mine ? !asleep : chats || sings;
+      const talks = !mine && (chats || sings);
+      if (near < CLOSE && talks && (!p.chatted || (sings && !isSpeaking(a, now)))) sayAvatar(a, sings ? CAROL : p.lines[p.said++ % p.lines.length], now);
+      else if (p.chatted && !talks && !mine) sayAvatar(a, null, now);
+      p.chatted = talks;
+      moves.talk = mine ? !asleep && isSpeaking(a, now) : talks && (near >= CLOSE || isSpeaking(a, now));
+      if (near > NOTICE + 2) p.greeted = false;
+      else if (noticing && near < 3.5 && !p.greeted && !p.who.ghost) {
+        p.greeted = true;
+        if (WARM.includes(p.who.look.face)) feelAvatar(a, "joy", 1300, 0.55, now);
+      }
       if (is.sit) moves.sit = is.sit;
       if (is.lie) moves.lie = true;
       if (asleep) moves.asleep = true;

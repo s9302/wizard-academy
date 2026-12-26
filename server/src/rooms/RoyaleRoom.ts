@@ -14,6 +14,7 @@
 // for spells (unlike tags): they fly against where players are *now* on the
 // server, which is what dodging needs.
 
+import type { EmoteId } from "../../../shared/src/emotes.ts";
 import {
   ABILITIES,
   type AbilityId,
@@ -215,6 +216,8 @@ const NO_STORM = process.env.ROYALE_STORM === "off";
 // Something besides players that attacks can hit (monsters, a boss).
 export type Body = { id: number; p: Vec3; radius: number; height: number };
 
+const BOT_CHEERS: EmoteId[] = ["cheer", "dance", "bow", "laugh"];
+
 export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected fighters = new Map<number, Fighter>();
   protected alive = new Set<number>();
@@ -394,6 +397,11 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.setZone(null);
     this.projectiles.clear();
     this.openVote();
+    // Bots still standing are pleased with themselves.
+    for (const id of this.alive) {
+      const p = this.players.get(id);
+      if (p?.conn.isBot && this.canEmote(p)) this.emote(p, BOT_CHEERS[Math.floor(Math.random() * BOT_CHEERS.length)]);
+    }
     // Class changes picked during the round take effect now, at the results
     // screen, rather than waiting for the next countdown.
     for (const player of this.players.values()) {
@@ -1355,6 +1363,12 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     if ((this.fighters.get(id)?.stealthUntil ?? 0) > now) return true;
     const p = this.players.get(id)?.p;
     return !!p && this.fields.size > 0 && this.inSmoke(p, now);
+  }
+
+  protected override canEmote(player: Player): boolean {
+    const id = player.conn.id;
+    if (this.state === "playing" && !this.alive.has(id)) return false;
+    return !this.isStealthed(id) && !this.fighters.get(id)?.rockUntil;
   }
 
   // While someone has vanished, nobody else's game hears where they are.

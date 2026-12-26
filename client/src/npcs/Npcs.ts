@@ -13,11 +13,12 @@ import { randomAppearance } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
-import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar } from "../Avatar.ts";
+import { animateAvatar, createAvatar, disposeAvatar, emoteAvatar, fadeAvatar, hauntAvatar, isSpeaking, sayAvatar } from "../Avatar.ts";
 import { sound } from "../audio/Sound.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import { wrap } from "../motion/ease.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
+import type { EmoteId } from "../../../shared/src/emotes.ts";
 import { Residents } from "./Residents.ts";
 
 const TALK_REACH = 2.8;
@@ -55,6 +56,7 @@ export class Npcs {
   private lineEl: HTMLElement;
   private talking: { person: Speaker; lines: string[]; line: number } | null = null;
   readonly residents: Residents | null; // the castle's
+  private now = 0; // the clock everyone's moved by, ms
 
   constructor(scene: THREE.Object3D, level: Level) {
     this.scene = scene;
@@ -148,23 +150,38 @@ export class Npcs {
     return true;
   }
 
+  // You waved, bowed, cheered: whoever is nearest does the same back.
+  private answer: { person: Speaker; e: EmoteId; at: number } | null = null;
+  emoted(e: EmoteId, p: THREE.Vector3): void {
+    if (e !== "wave" && e !== "bow" && e !== "cheer" && e !== "laugh") return;
+    const near = [...this.people, ...(this.residents?.people ?? [])].filter((x) => x.avatar.visible && x.avatar.position.distanceTo(p) < 6 && Math.abs(x.avatar.position.y - p.y) < 2 && (this.residents?.free(x) ?? true));
+    const person = near.sort((a, b) => a.avatar.position.distanceTo(p) - b.avatar.position.distanceTo(p))[0];
+    if (person) this.answer = { person, e, at: this.now + 650 };
+  }
+
   private show(): void {
     const t = this.talking!;
     this.nameEl.textContent = t.person.name; // textContent: plain text only
     this.lineEl.textContent = t.lines[t.line];
+    sayAvatar(t.person.avatar, t.lines[t.line], this.now);
     const last = t.line === t.lines.length - 1;
     this.box.dataset.more = last ? "E to close" : "E for more";
     this.box.hidden = false;
   }
 
   stop(): void {
+    if (this.talking) sayAvatar(this.talking.person.avatar, null, this.now);
     this.talking = null;
     this.box.hidden = true;
   }
 
   // clock: the server's, ms (the castle's people live by it). ground: for their feet, on stairs.
   update(time: number, dt: number, player: THREE.Vector3, clock = Date.now(), ground?: Ground): void {
-    const now = time * 1000;
+    const now = (this.now = time * 1000);
+    if (this.answer && now > this.answer.at) {
+      emoteAvatar(this.answer.person.avatar, this.answer.e, now);
+      this.answer = null;
+    }
     // Walked off mid-conversation.
     if (this.talking && this.talking.person.avatar.position.distanceTo(player) > TALK_REACH + 2.5) this.stop();
     this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground);
@@ -225,7 +242,8 @@ export class Npcs {
       // they aren't caught standing on one leg when you come round the corner.
       if (isHidden(a) && ++person.skipped < 10) continue;
       person.skipped = 0;
-      animateAvatar(a, now, person.ghost ? { vx: 0, vy: 0, vz: 0, glance: person.glance, talk: talkingToMe } : { vx, vy: 0, vz, glance: person.glance, talk: talkingToMe });
+      const talk = talkingToMe && isSpeaking(a, now);
+      animateAvatar(a, now, person.ghost ? { vx: 0, vy: 0, vz: 0, glance: person.glance, talk } : { vx, vy: 0, vz, glance: person.glance, talk });
     }
   }
 

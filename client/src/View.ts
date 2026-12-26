@@ -18,9 +18,11 @@ import type { WeaponId } from "../../shared/src/classes.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
-import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, flashAvatar, glowAvatar, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
+import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, isEmoting, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
 import type { Input } from "./Input.ts";
+import type { EmoteId } from "../../shared/src/emotes.ts";
+import type { Feeling } from "./motion/face.ts";
 import { cadence, dashLean, type Ground } from "./motion/avatarMotion.ts";
 import { clamp, easing, mix, smooth, wrap } from "./motion/ease.ts";
 import { DEATH_SHOW_MS } from "./motion/fall.ts";
@@ -147,6 +149,24 @@ export class View {
     if (this.body) swingAvatar(this.body);
   }
 
+  // Wave, dance...: you see yourself do it, whichever way you usually look.
+  emote(what: EmoteId): void {
+    if (this.body) emoteAvatar(this.body, what);
+  }
+
+  // Knocked out of the round?
+  get fallen(): boolean {
+    return this.diedAt !== null;
+  }
+
+  private get fromBehind(): boolean {
+    return controls.third || (!!this.body && isEmoting(this.body));
+  }
+
+  feel(what: Feeling, ms: number): void {
+    if (this.body) feelAvatar(this.body, what, ms);
+  }
+
   flash(): void {
     if (this.body) flashAvatar(this.body);
   }
@@ -216,7 +236,7 @@ export class View {
     // Out of the round, and your body gone: you look around without one.
     const since = this.diedAt === null ? Infinity : now - this.diedAt;
     const gone = this.diedAt !== null && since > DEATH_SHOW_MS;
-    const want = controls.third && !gone ? 1 : 0;
+    const want = this.fromBehind && !gone ? 1 : 0;
     this.third = want > this.third ? Math.min(want, this.third + dt / SWITCH_S) : Math.max(want, this.third - dt / SWITCH_S);
     const out = smooth(this.third);
     const calm = controls.motion ? 1 : 0;
@@ -334,7 +354,7 @@ export class View {
 
   private moveBody(body: THREE.Group, dt: number, s: Situation, now: number, out: number, gone: boolean, maneuver?: Maneuver): void {
     const { player, input } = s;
-    const { third } = controls;
+    const third = this.fromBehind;
     // Too close to the camera (backed into a corner), it would only be in the way.
     const near = this.camera.position.distanceTo(this.eye);
     body.visible = !gone && out > 0.3 && near > (body.visible ? 1 : 1.2);

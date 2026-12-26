@@ -19,6 +19,7 @@ from lib.shapes import *
 Piece.small = 0.02
 FACE = "skin:face"
 TEETH = "#f3eee2:plain"
+LOW_TEETH = "#eee8da:plain"  # (a color of their own: they go with the jaw)
 MOUTH = "#571c1c:plain"
 LASH = "#2a1a16:plain"
 HAIR = "hair:hair"
@@ -30,37 +31,49 @@ def on_face(cast, x, y, off=0.0):
     return p + n * off
 
 
-def head(face):
-    p = Piece(f"head_{face}", on=None, smooth=50, tri=2300)
-    how = heads.FACES[face]
-    skin, mouth = heads.head(face)
+JAW = 0.8  # how much of the way the lower teeth go with the lips
+
+
+def teeth(up, drop=0.0):
+    """One row, along the inside of the lip."""
+    rows = []
+    for i in range(11):
+        a = -1 + 2 * i / 10
+        x = a * 0.0315
+        z = -0.1375 + 0.0265 * a * a
+        top, low = (-0.0862, -0.0995) if up else (-0.1003 - drop, -0.1125 - drop)
+        rows.append([(x, top, z), (x, low, z - 0.001), (x, low, z + 0.004), (x, top, z + 0.004)])
+    return fix_normals(loft(rows))
+
+
+def brow_at(cast, x, how=(0.0, 0.0)):
+    """The middle of a brow at x from the nose, raised and tilted this much:
+    the skin there, and the way it faces."""
+    up, tilt = how
+    k = (abs(x) - 0.017) / 0.057
+    y = 0.0205 + 0.0095 * math.sin(math.pi * min(1, max(0, 0.18 + 0.72 * k))) + up + tilt * (abs(x) - 0.045)
+    return cast((x, y, -1), (0, 0, 1))
+
+
+def head(face=None):
+    """The head everyone has, as it's stored; or (for pictures) in one of its
+    expressions."""
+    p = Piece("head", on=None, smooth=50, tri=3000)
+    how = dict(heads.STILL, **heads.FACES[face]) if face else heads.BIND
+    skin, mouth = heads.head(how)
     p.add(skin, FACE)
-    if how["open"]:
-        p.add(mouth, MOUTH)
-        # (Behind the teeth it's dark, whichever way you look in.)
-        back = grid(10, 5, lambda u, v: ((u * 2 - 1) * 0.0365, lerp(-0.076, -0.128, v), -0.1330 + 17.0 * ((u * 2 - 1) * 0.0365) ** 2), closed=False)
-        p.add(fix_normals_out(back, Vector((0, -0.1, 0.1))), "#2c0d0d:plain")
-        # The upper teeth, along the inside of the lip; gritted, the lower ones too.
-        for up in (True, False) if face == "fierce" else (True,):
-            rows = []
-            for i in range(11):
-                a = -1 + 2 * i / 10
-                x = a * 0.0275
-                z = -0.1375 + 0.021 * a * a
-                top, low = (-0.0862, -0.0995) if up else (-0.1003, -0.1125)
-                rows.append([(x, top, z), (x, low, z - 0.001), (x, low, z + 0.004), (x, top, z + 0.004)])
-            p.add(fix_normals(loft(rows)), TEETH)
-    else:
-        mouth.free()
-    cast = heads.surface(face)
+    p.add(mouth, MOUTH)
+    # (Behind the teeth it's dark, whichever way you look in.)
+    back = grid(10, 5, lambda u, v: ((u * 2 - 1) * 0.0365, lerp(-0.076, -0.128, v), -0.1330 + 17.0 * ((u * 2 - 1) * 0.0365) ** 2), closed=False)
+    p.add(fix_normals_out(back, Vector((0, -0.1, 0.1))), "#2c0d0d:plain")
+    p.add(teeth(True), TEETH)
+    p.add(teeth(False, how["open"] * JAW), LOW_TEETH)
+    cast = heads.surface(how)
     # Brows: tapered toward the temples, thick over the nose.
-    for s, (up, tilt) in zip((1, -1), how["brows"]):
+    for s, by in zip((1, -1), how["brows"]):
         pts = []
         for i in range(8):
-            k = i / 7
-            x = lerp(0.017, 0.074, k)
-            y = 0.0205 + 0.0095 * math.sin(math.pi * min(1, 0.18 + 0.72 * k)) + up + tilt * (x - 0.045)
-            q, n = cast((s * x, y, -1), (0, 0, 1))
+            q, n = brow_at(cast, s * lerp(0.017, 0.074, i / 7), by)
             pts.append((q - n * 0.0012, n))
         p.add(ribbon(pts, 0.0125, 0.0052, lambda k: (0.62 + 0.38 * smooth(k / 0.25)) * (1 - 0.8 * smooth((k - 0.45) / 0.55))), HAIR)
         # The upper lashes, along the rim of the eye.
@@ -68,7 +81,55 @@ def head(face):
         edge = heads.rim(cast, s, n)
         pts = [(edge[i][0] + edge[i][1] * 0.0007, edge[i][1]) for i in range(0, n // 2)]
         p.add(ribbon(pts, 0.0046, 0.0016, lambda k: 1.15 - 0.75 * smooth(k * 1.05)), LASH)
+    p.moves = Moves()
     return p
+
+
+class Moves:
+    """For pack.py: how far each of heads.SHAPES moves each corner of a model,
+    and turns the way it faces. beard: it was made on a shut mouth, so it's
+    brought to where the head is stored first."""
+
+    stamp = "2"  # raise it when this or heads.Mover changes what comes out
+    shapes = list(heads.SHAPES)
+    _known = {}
+
+    def __init__(self, beard=False):
+        self.beard = beard
+
+    def __call__(self, pos, mats):
+        """-> (where each corner belongs, [corner][shape] = moved, turned)"""
+        key = "beard" if self.beard else "head"
+        if key not in self._known:
+            self._known[key] = heads.Mover(heads.STILL if self.beard else heads.BIND)
+        mover, cast = self._known[key], None
+        zero = Vector()
+        still = [(zero, zero)] * len(self.shapes)
+        out_, places, seen = [], [], {}
+        for p, mat in zip(pos, mats):
+            p = Vector([float(v) for v in p])
+            at = (tuple(round(v, 6) for v in p), mat)
+            if at not in seen:
+                q = p
+                if self.beard:
+                    by = mover.at(p)
+                    q = p + by[self.shapes.index("open")][0] * (heads.BIND["open"] / heads.SHAPES["open"]["open"])
+                elif mat == FACE or mat == MOUTH:
+                    by = mover.at(p, mat == MOUTH)
+                elif mat == LOW_TEETH:
+                    by = [(Vector((0, -heads.SHAPES["open"]["open"] * JAW, 0)), zero) if s == "open" else (zero, zero) for s in self.shapes]
+                elif mat == HAIR:
+                    cast = cast or heads.surface(heads.BIND)
+                    x = math.copysign(min(0.074, max(0.017, abs(p.x))), p.x)
+                    here = brow_at(cast, x)[0]
+                    by = [(brow_at(cast, x, heads.SHAPES[s]["brows"][0])[0] - here, zero) if "brows" in heads.SHAPES[s] else (zero, zero) for s in self.shapes]
+                else:
+                    by = still
+                seen[at] = (q, by)
+            q, by = seen[at]
+            places.append(q)
+            out_.append(by)
+        return places, out_
 
 
 def eyes():
@@ -225,10 +286,10 @@ def make():
 
 
 def everything():
-    for name, how in heads.FACES.items():
-        p = turning_neck(head(name))
-        p.extra["lids"] = list(how["lids"])
-        yield p, 0.12, 40
+    p = turning_neck(head())
+    p.extra["faces"] = {name: {"by": heads.amounts(how), "lids": list(how["lids"])} for name, how in heads.FACES.items()}
+    p.extra["bind"] = heads.amounts(heads.BIND)
+    yield p, 0.12, 40
     p = eyes()
     p.extra["eye"] = [round(v, 5) for v in heads.eye(1)]
     p.extra["shut"] = round(heads.SHUT, 4)
@@ -242,8 +303,9 @@ def everything():
             yield clothes.hands(way, side), 0.05, 24
     for style in hair.STYLES:
         yield style(), 0.06, 28
-    yield hair.beard(), 0.05, 28
-    yield hair.mustache(), 0.05, 24
+    for p, rays in ((hair.beard(), 28), (hair.mustache(), 24)):
+        p.moves = Moves(beard=True)
+        yield p, 0.05, rays
     for thing in hats.HATS:
         yield thing(), 0.12, 30
     for thing in hats.ACCESSORIES:
