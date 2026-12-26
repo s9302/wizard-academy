@@ -51,7 +51,7 @@ export class EmoteList {
   }
 
   picked(n: number | null): EmoteId | null {
-    if (n === null || !this.until) return null;
+    if (!n || !this.until) return null;
     this.until = 0;
     if (EMOTES[n - 1]) this.at = n - 1;
     return EMOTES[n - 1] ?? null;

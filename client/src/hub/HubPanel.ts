@@ -10,7 +10,7 @@
 import { SPELLS } from "../../../shared/src/combat.ts";
 import { getHallOfFame, TRIALS } from "./hallOfFame.ts";
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
-import { crest, el } from "./elements.ts";
+import { crest, el, houseCharms } from "./elements.ts";
 import { voices } from "../audio/voice.ts";
 import { DOOR_SAYS, EAGLE, GARGOYLE } from "../../../shared/src/voices.ts";
 import { SortingTalk, type SortingCalls } from "./SortingTalk.ts";
@@ -287,10 +287,13 @@ export class HubPanel {
     el("h2", b, h.name).style.color = h.color;
     el("p", b, `“${h.motto}”`, "panel-hint");
     if (mine === id) {
-      el("p", b, `You're in ${h.name}. Its crest is on your robe, and this common room is yours.`);
+      el("p", b, `You're in ${h.name}. Its crest is on your robe, and this common room is yours. So are two charms nobody else can cast (press 0):`);
+      houseCharms(b, id);
       return;
     }
     el("p", b, mine ? `You're in ${HOUSES[mine].name} now. You can switch, but your old house will miss you.` : "Sign the roll to join. Your house crest goes on your robe for everyone to see.");
+    el("p", b, "Its members know two charms nobody else can cast:");
+    houseCharms(b, id);
     const join = el("button", b, mine ? `Switch to ${h.name}` : `Join ${h.name}`);
     join.type = "button";
     join.onclick = () => this.save({ ...this.current, house: id });

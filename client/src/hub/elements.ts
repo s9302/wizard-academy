@@ -1,6 +1,7 @@
 // Bits of page that the hub's window is made of.
 
-import type { House } from "../../../shared/src/houses.ts";
+import { CHARM_INFO, HOUSE_CHARMS } from "../../../shared/src/charms.ts";
+import type { House, HouseId } from "../../../shared/src/houses.ts";
 import { drawEmblem } from "../levels/paintings.ts";
 
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLElement, text = "", className = ""): HTMLElementTagNameMap[K] {
@@ -9,6 +10,16 @@ export function el<K extends keyof HTMLElementTagNameMap>(tag: K, parent: HTMLEl
   if (className) node.className = className;
   parent.appendChild(node);
   return node;
+}
+
+// The two charms only this house knows.
+export function houseCharms(parent: HTMLElement, id: HouseId): void {
+  const list = el("ul", parent, "", "house-charms");
+  for (const c of HOUSE_CHARMS[id]) {
+    const li = el("li", list);
+    el("b", li, CHARM_INFO[c].name);
+    li.append(`: ${CHARM_INFO[c].does}`);
+  }
 }
 
 // A house's shield.

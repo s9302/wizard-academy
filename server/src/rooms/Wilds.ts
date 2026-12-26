@@ -11,7 +11,7 @@
 //   the edge of the forest, wrapped in silk. They keep away from light (the
 //   Glimmer charm), and any charm that hits one makes it run.
 
-import { CHARM_INFO, CHARM_RANGE, type CharmId, SHOO } from "../../../shared/src/charms.ts";
+import { CHARM_INFO, CHARM_RANGE, type CharmId, ROAR, SHOO } from "../../../shared/src/charms.ts";
 import { GRAVITY } from "../../../shared/src/constants.ts";
 import { FOREST, GATE_Z, PLACES } from "../../../shared/src/levels/academyForest.ts";
 import { BITES, type Doing, DOES, FEARS, KINDS, type Wild, WILDS } from "../../../shared/src/levels/forestLife.ts";
@@ -378,6 +378,11 @@ export class WildKeeper {
     }
     b.scared = now + (kind === "spider" ? 7000 : 3000);
     b.goal = this.away(b, by);
+  }
+
+  // A Gryffindor roars: everything close by that a charm can scare runs.
+  roared(by: Player, now = Date.now()): void {
+    for (const b of this.beasts) if (far(b, by.p[0], by.p[2]) < ROAR.reach + 2) this.charmed(b.def.id, "shoo", by, now);
   }
 
   // Someone bows. The hippogriff, if he sees it, bows back.

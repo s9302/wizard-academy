@@ -232,7 +232,7 @@ export class Npcs {
   choose(number: number | null, steps: number, clicked: boolean): void {
     const t = this.talking;
     if (!t?.menu) return;
-    if (number !== null) return this.pick(number - 1);
+    if (number) return this.pick(number - 1);
     if (clicked) return this.pick(t.chosen);
     if (!steps) return;
     t.chosen = (((t.chosen + steps) % t.menu.length) + t.menu.length) % t.menu.length;

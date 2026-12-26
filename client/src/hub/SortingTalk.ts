@@ -5,7 +5,7 @@
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
 import { ASKED, greeting, LOST_THREAD, MUTTERS, PONDERING, question, QUESTIONS, type SortAnswer, VERDICT, WHISPERED } from "../../../shared/src/sorting.ts";
 import { HAT, YOU } from "../../../shared/src/voices.ts";
-import { crest, el } from "./elements.ts";
+import { crest, el, houseCharms } from "./elements.ts";
 
 export type SortingCalls = {
   says(...what: [who: typeof HAT | typeof YOU, line: string][]): void; // aloud, one after the other; the hat opens its mouth
@@ -111,6 +111,8 @@ export class SortingTalk {
       el("h2", b, `${h.name.toUpperCase()}!`, "sorted").style.color = h.color;
       says(VERDICT[this.house]);
       el("p", b, this.mine === this.house ? "The same as before. The hat looks smug." : `You're in ${h.name} now. Its crest is on your robe, and its table is waiting.`);
+      el("p", b, "Your house has two charms of its own. Press 0 to choose them:");
+      houseCharms(b, this.house);
       button("Take off the hat", close);
       return;
     }

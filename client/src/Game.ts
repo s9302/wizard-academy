@@ -68,7 +68,7 @@ import { Lake } from "./levels/Lake.ts";
 import { Mere } from "./levels/Mere.ts";
 import { bubbles, splash, stroke } from "./levels/waterFx.ts";
 import { Serpent } from "./levels/Serpent.ts";
-import { HOUSES } from "../../shared/src/houses.ts";
+import { type HouseId, HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
 import { Quests } from "./hub/Quests.ts";
@@ -91,7 +91,7 @@ import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
 import { broomModel, createAvatar, feelAvatar, wandTip } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
-import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, UPDRAFT } from "../../shared/src/charms.ts";
+import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, HOUSE_CHARMS, LION_PACE, SKYWING, UPDRAFT } from "../../shared/src/charms.ts";
 import { EMOTE_GAP_MS, type EmoteId } from "../../shared/src/emotes.ts";
 import { type Charmable, Charms } from "./hub/Charms.ts";
 import { CharmList } from "./ui/charmList.ts";
@@ -122,7 +122,7 @@ const WALK: Keys = [["WASD", "move"], ["Shift", "run"], ["Space", "jump"], ["C",
 const FLY: Keys = [["WASD", "fly where you look"], ["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"]];
 const FIGHT: Keys = [["Click", "attack (hold to keep going)"], ["Scroll", "or 1/2: swap hands"], ["E, R", "abilities"], ["Right click", "Fireball"], ["F", "use powerup"]];
 const KEYS: Record<string, Keys> = {
-  hub: [["E", "talk, open, use"], ["Scroll", "or 1-9: choose a charm"], ["Click", "cast it"], ["Right click", "cast it on yourself"], ["B", "broom"]],
+  hub: [["E", "talk, open, use"], ["Scroll", "or 1-9: choose a charm"], ["0", "your house's own"], ["Click", "cast it"], ["Right click", "cast it on yourself"], ["B", "broom"]],
   parkour: [["R", "restart run"]],
   tag: [["Click", "tag"], ["R", "respawn"], ["F", "use powerup"]],
   infection: [["Click", "curse"], ["R", "respawn"], ["F", "use powerup"]],
@@ -413,7 +413,13 @@ export class Game {
       this.scene.add(this.camera); // your hands are children of the camera
       this.ownHands = new Viewmodel(this.camera);
     }
-    if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on));
+    if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on), {
+        people: (at, reach, high) => (this.npcs?.residents?.near(at, reach, high) ?? []).map((id) => this.charmable(id)).filter((p) => p !== null),
+        floor: (at) => {
+          const down = this.world.castRay(new RAPIER.Ray(at, { x: 0, y: -1, z: 0 }), 2.2, true, RAPIER.QueryFilterFlags.EXCLUDE_KINEMATIC);
+          return down ? at.y - down.timeOfImpact : null;
+        },
+      });
     if (level.stations) {
       this.hubPanel = new HubPanel(
         this.profile,
@@ -1099,7 +1105,10 @@ export class Game {
       this.charmLookAt = now;
       this.charmLook = CHARM_INFO[this.charmList.chosen].on === "self" ? null : (this.charmTarget()?.name ?? null);
     }
-    this.charmList.update(now, this.input.locked, this.charmLook);
+    this.charmList.update(now, this.input.locked, this.charmLook, this.profile.loadout.house);
+    // (Told once: whoever was in a house before these came never heard of them.)
+    const { house } = this.profile.loadout;
+    if (house && this.input.locked && localStorage.getItem("wa.houseCharms") !== house) this.houseCharmNews(house);
     this.crosshairEl.classList.toggle("charm", this.charmLook !== null);
   }
 
@@ -1117,13 +1126,20 @@ export class Game {
     this.net.send({ t: "charm", c, ...(target ? { on: target.on, npc: target.npc } : {}) });
   }
 
+  // You're in this house: these are yours now.
+  private houseCharmNews(house: HouseId): void {
+    localStorage.setItem("wa.houseCharms", house);
+    const [a, b] = HOUSE_CHARMS[house].map((c) => CHARM_INFO[c].name);
+    this.addFeed(`Only ${HOUSES[house].name} knows these two charms: ${a} and ${b}. Press 0 for them.`);
+  }
+
   // What happened to you, or didn't to them, in words.
   private charmNews(msg: CharmedMsg): void {
     if (!msg.by) return;
     const { name, does } = CHARM_INFO[msg.c];
     const called = (id: number | string) => this.charmable(id)?.name ?? "Someone";
-    if (msg.by === this.myId && msg.failed) this.addFeed(msg.failed === "ward" ? `${called(msg.on)}'s Hearthward stops your ${name}.` : `${called(msg.on)} has only just thawed. Give them a moment.`);
-    else if (msg.on === this.myId && msg.by !== this.myId) this.addFeed(msg.failed === "ward" ? `Your Hearthward stops ${called(msg.by)}'s ${name}.` : msg.failed ? `${called(msg.by)} tries to freeze you again.` : `${called(msg.by)} casts ${name} on you (${does}).`);
+    if (msg.by === this.myId && msg.failed) this.addFeed(msg.failed === "ward" ? `A ward round ${called(msg.on)} stops your ${name}.` : `${called(msg.on)} has only just thawed. Give them a moment.`);
+    else if (msg.on === this.myId && msg.by !== this.myId) this.addFeed(msg.failed === "ward" ? `A ward stops ${called(msg.by)}'s ${name}.` : msg.failed ? `${called(msg.by)} tries to freeze you again.` : `${called(msg.by)} casts ${name} on you (${does}).`);
   }
 
   // You, another player, or one of the castle's people.
@@ -1143,6 +1159,7 @@ export class Game {
         float: () => {}, // (their own game moves them)
         shove: () => {},
         disguise: (model) => remotes.disguise(on, model),
+        hide: (hidden) => remotes.setVisible(on, !hidden),
         feel: (what, ms) => remotes.feel(on, what, ms),
       };
     }
@@ -1166,6 +1183,7 @@ export class Game {
     };
   }
 
+  private readonly charmPace = { size: 1, lion: 1 }; // how much faster charms make you
   private readonly charmableSelf: Charmable = {
     name: "you",
     body: () => this.view.self,
@@ -1173,7 +1191,8 @@ export class Game {
     tip: () => this.ownHands?.tip ?? (this.view.self && wandTip(this.view.self)),
     resize: (size) => {
       this.player.wantedSize = size;
-      this.player.speedMul = size < 1 ? CHARM_PACE.dwindle! : size > 1 ? CHARM_PACE.loom! : 1;
+      this.charmPace.size = size < 1 ? CHARM_PACE.dwindle! : size > 1 ? CHARM_PACE.loom! : 1;
+      this.player.speedMul = this.charmPace.size * this.charmPace.lion;
     },
     hold: (ms) => {
       this.view.hold(ms);
@@ -1189,6 +1208,17 @@ export class Game {
       } else this.player.stopGliding();
     },
     shove: () => this.player.setBroom(false),
+    hide: (hidden) => this.view.vanish(hidden),
+    quicken: (on) => {
+      this.charmPace.lion = on ? LION_PACE : 1;
+      this.player.speedMul = this.charmPace.size * this.charmPace.lion;
+    },
+    soar: (ms) => {
+      if (ms) {
+        this.player.setBroom(false);
+        this.player.glide(ms / 1000, SKYWING.lift, SKYWING.fall, SKYWING.pace);
+      } else this.player.stopGliding();
+    },
     disguise: (model) => {
       this.view.disguise(model);
       this.view.showMe = model !== null;

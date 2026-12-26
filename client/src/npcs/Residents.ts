@@ -281,6 +281,12 @@ export class Residents {
     disguiseAvatar(p.avatar, model);
   }
 
+  // Who's near there, awake and on their feet?
+  near(at: THREE.Vector3, reach: number, high: number): string[] {
+    const here = (p: Resident) => Math.hypot(p.avatar.position.x - at.x, p.avatar.position.z - at.z) < reach && Math.abs(p.avatar.position.y - at.y) < high;
+    return this.people.filter((p) => p.avatar.visible && here(p) && !p.is.sit && !p.is.lie && !p.is.flying && !p.who.ghost).map((p) => p.id);
+  }
+
   // The first of them this ray passes through (slack: or nearly), and how far off.
   whoAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number, slack: number): { who: Resident; far: number } | null {
     const to = from.clone().addScaledVector(dir, range).toArray();

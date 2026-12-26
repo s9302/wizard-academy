@@ -60,7 +60,7 @@ export class Input {
         this.lastForwardTap = now;
       }
       if (e.code === "KeyG" && !e.repeat && this.locked) this.emotesQueued = true;
-      if (this.choosing && this.locked && /^(Digit|Numpad)[1-9]$/.test(e.code)) {
+      if (this.choosing && this.locked && /^(Digit|Numpad)[0-9]$/.test(e.code)) {
         this.numberQueued = Number(e.code.slice(-1));
         return;
       }

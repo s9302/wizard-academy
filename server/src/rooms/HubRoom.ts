@@ -114,7 +114,9 @@ export class HubRoom extends Room {
     if (msg.t === "charm") {
       const wild = isWild(msg.npc) ? msg.npc : null;
       if (wild && !this.wilds?.reaches(player, wild)) return;
-      if (this.charms.cast(player, msg) && wild) this.wilds?.charmed(wild, msg.c, player);
+      const hit = this.charms.cast(player, msg);
+      if (hit && wild) this.wilds?.charmed(wild, msg.c, player);
+      if (hit && msg.c === "roar") this.wilds?.roared(player);
       return;
     }
     if (msg.t !== "loadout") return;
@@ -159,6 +161,7 @@ export class HubRoom extends Room {
 
   protected override onTick(now: number): void {
     if (this.playerCount === 0) return;
+    this.charms.tick(now);
     this.wilds?.tick(now);
     this.vigil?.tick(this.players.values(), now);
     this.willow?.tick(this.players.values(), this.doors.isOpen(this.level.willow!.door, now), now);

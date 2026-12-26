@@ -4,13 +4,15 @@
 // over. Everything lasting is ended by our own clock.
 
 import * as THREE from "three";
-import { CHARM_INFO, CHARM_SIZE, type CharmId } from "../../../shared/src/charms.ts";
+import { CHARM_INFO, CHARM_SIZE, type CharmId, HUDDLE_REACH, INSTEAD, ROAR } from "../../../shared/src/charms.ts";
 import type { CharmedMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
-import { blessing, flash, freeze, impact, launch, rubble, sparks, ward } from "../graphics/effects.ts";
+import { blessing, blink, flash, flames, freeze, impact, launch, rubble, shockwave, sparks, ward, whirl } from "../graphics/effects.ts";
 import { type Glow, lights } from "../graphics/lightPool.ts";
 import { magic, type MagicMesh, place } from "../graphics/magic.ts";
 import { discard } from "../graphics/screen.ts";
+import type { Joints } from "../motion/rig.ts";
+import { flap, flicker, Flock, FlowerBed, mane, serpent, wings } from "./houseCharms.ts";
 
 // Anyone who can be charmed: you, another player, someone from the castle.
 export type Charmable = {
@@ -23,6 +25,9 @@ export type Charmable = {
   float(ms: number): void;
   shove(away: THREE.Vector3): void; // (players are pushed by the server's "knock")
   disguise(model: THREE.Object3D | null): void;
+  hide?(on: boolean): void; // nobody sees them (only players do these three)
+  quicken?(on: boolean): void; // faster on their feet
+  soar?(ms: number): void; // up, and gliding down
   feel(what: "shock" | "joy" | "hurt", ms: number): void;
 };
 
@@ -31,9 +36,17 @@ type Under = {
   until: Map<CharmId, number>;
   ice: THREE.Mesh | null;
   dome: MagicMesh | null;
+  tent: MagicMesh | null; // (a Huddle)
+  mane: THREE.Group | null;
+  wings: THREE.Group | null;
+  flock: Flock | null;
+  bed: FlowerBed | null;
+  embers: number; // when the next come off the mane
   spark: THREE.Mesh | null;
   glow: Glow | null;
 };
+
+const JOYFUL = new Set<CharmId>(["hearthward", "glimmer", "unravel", "lionheart", "skywing", "paperflock", "huddle", "blossom"]);
 
 const middle = (p: THREE.Vector3): Vec3 => [p.x, p.y, p.z];
 
@@ -76,14 +89,22 @@ function iceBlock(): THREE.Mesh {
   return new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: "#bfe9ff", emissive: "#2a7fae", emissiveIntensity: 0.25, roughness: 0.12, transparent: true, opacity: 0.55, depthWrite: false, flatShading: true }));
 }
 
+// What's round about.
+export type Around = {
+  people(at: THREE.Vector3, reach: number, high: number): Charmable[]; // the castle's own, near there
+  floor(at: THREE.Vector3): number | null; // how high it is, under there (null: far down)
+};
+
 export class Charms {
   private scene: THREE.Object3D;
   private find: (on: number | string) => Charmable | null;
+  private around: Around;
   private under = new Map<number | string, Under>();
 
-  constructor(scene: THREE.Object3D, find: (on: number | string) => Charmable | null) {
+  constructor(scene: THREE.Object3D, find: (on: number | string) => Charmable | null, around: Around) {
     this.scene = scene;
     this.find = find;
+    this.around = around;
   }
 
   has(on: number | string, c: CharmId, now = performance.now()): boolean {
@@ -116,12 +137,22 @@ export class Charms {
       return;
     }
 
+    if (c === "roar") {
+      // (The castle's people only live here, so it's for us to move them.)
+      if (fresh) {
+        for (const p of this.around.people(who.at(), ROAR.reach, ROAR.high)) {
+          p.shove(p.at().clone().sub(who.at()).setY(0).normalize());
+          p.feel("shock", 1600);
+        }
+      }
+      return;
+    }
+
     let u = this.under.get(msg.on);
-    if (!u) this.under.set(msg.on, (u = { who, until: new Map(), ice: null, dome: null, spark: null, glow: null }));
+    if (!u) this.under.set(msg.on, (u = { who, until: new Map(), ice: null, dome: null, tent: null, mane: null, wings: null, flock: null, bed: null, embers: 0, spark: null, glow: null }));
     u.who = who;
+    for (const group of INSTEAD) if (group.includes(c)) for (const other of group) u.until.delete(other);
     if (CHARM_SIZE[c]) {
-      u.until.delete("dwindle");
-      u.until.delete("loom");
       who.resize(CHARM_SIZE[c], msg.ms);
     } else if (c === "holdfast") {
       who.hold(msg.ms);
@@ -129,6 +160,22 @@ export class Charms {
     } else if (c === "updraft") {
       if (fresh) who.float(msg.ms);
     } else if (c === "toadstool") who.disguise(toadstool());
+    else if (c === "serpentine") who.disguise(serpent());
+    else if (c === "shadeskin") who.hide?.(true);
+    else if (c === "lionheart") {
+      who.quicken?.(true);
+      u.mane ??= mane();
+    } else if (c === "skywing") {
+      if (fresh) who.soar?.(msg.ms);
+      u.wings ??= wings();
+    } else if (c === "paperflock") {
+      if (!u.flock) this.scene.add((u.flock = new Flock()).group);
+    } else if (c === "blossom") {
+      if (!u.bed) this.scene.add((u.bed = new FlowerBed()).group);
+    } else if (c === "huddle") {
+      if (!u.tent) this.scene.add((u.tent = magic("dome", { color: "#ffd24a", size: HUDDLE_REACH, strength: 0.18 })));
+      u.tent.material.uniforms.age.value = 0;
+    }
     else if (c === "hearthward") {
       if (!u.dome) this.scene.add((u.dome = magic("dome", { color: "#ffc65a", size: 1.35, strength: 0.35 })));
       u.dome.material.uniforms.age.value = 0;
@@ -169,6 +216,29 @@ export class Charms {
     } else if (c === "toadstool") {
       rubble(at);
       sound.fx("blink", { at, rate: 0.7 });
+    } else if (c === "roar") {
+      flash(at, core, 1.4);
+      shockwave(feet, ROAR.reach, core, edge, 0.5);
+      flames(at, core, edge, { count: 40, ring: 0.6, out: 9, up: 0.8, drag: 1.6, size: 0.5, life: 0.7 });
+      sound.fx("roar", { at, rate: 1.15 });
+    } else if (c === "lionheart") {
+      blessing(at, core, edge, { strong: 1.5 });
+      flames(at, core, edge, { count: 24, spread: 0.7, up: 2.4, size: 0.4, life: 0.6 });
+      sound.fx("flare", { at });
+    } else if (c === "shadeskin") {
+      blink(at, core, edge, "#0c2016");
+      sound.fx("stealth", { at });
+    } else if (c === "serpentine") {
+      blink(at, core, edge, "#0c2016");
+      sound.fx("hiss", { at, volume: 0.7 });
+    } else if (c === "skywing") {
+      launch(feet, edge);
+      whirl(at, 1.6, edge, true);
+      sound.fx("charge", { at, volume: 0.6, rate: 1.7 });
+    } else if (c === "huddle") {
+      blessing(at, core, edge, { strong: 1.5 });
+      shockwave(feet, HUDDLE_REACH, core, edge, 0.5, false);
+      sound.fx("ward", { at, rate: 0.8 });
     } else if (c === "glimmer") {
       flash(at, core, 0.6);
       sound.fx("checkpoint", { at, volume: 0.5 });
@@ -176,7 +246,7 @@ export class Charms {
       blessing(at, core, edge);
       sound.fx("blink", { at, rate: c === "dwindle" ? 1.7 : c === "loom" ? 0.6 : 1.2 });
     }
-    who.feel(c === "hearthward" || c === "glimmer" || c === "unravel" ? "joy" : c === "shoo" ? "hurt" : "shock", 1100);
+    who.feel(JOYFUL.has(c) ? "joy" : c === "shoo" ? "hurt" : "shock", 1100);
   }
 
   // One charm is over.
@@ -192,7 +262,29 @@ export class Charms {
       this.drop(u.ice);
       u.ice = null;
     } else if (c === "updraft") u.who.float(0);
-    else if (c === "toadstool") u.who.disguise(null);
+    else if (c === "toadstool" || c === "serpentine") u.who.disguise(null);
+    else if (c === "shadeskin") {
+      u.who.hide?.(false);
+      const [core, edge] = CHARM_INFO[c].color;
+      if (u.who.body()) blink(middle(u.who.at()), core, edge, "#0c2016");
+    } else if (c === "lionheart") {
+      u.who.quicken?.(false);
+      this.drop(u.mane);
+      u.mane = null;
+    } else if (c === "skywing") {
+      u.who.soar?.(0);
+      this.drop(u.wings);
+      u.wings = null;
+    } else if (c === "paperflock") {
+      this.drop(u.flock?.group ?? null);
+      u.flock = null;
+    } else if (c === "blossom") {
+      this.drop(u.bed?.group ?? null);
+      u.bed = null;
+    } else if (c === "huddle") {
+      this.drop(u.tent);
+      u.tent = null;
+    }
     else if (c === "hearthward") {
       this.drop(u.dome);
       u.dome = null;
@@ -205,7 +297,7 @@ export class Charms {
 
   private drop(o: THREE.Object3D | null): void {
     if (!o) return;
-    this.scene.remove(o);
+    o.removeFromParent();
     discard(o);
   }
 
@@ -233,15 +325,36 @@ export class Charms {
         u.ice.scale.setScalar(size);
         u.ice.rotation.y = body.rotation.y;
       }
-      if (u.dome) {
-        const left = (u.until.get("hearthward") ?? 0) - now;
-        const { age, fade, size: reach } = u.dome.material.uniforms;
-        age.value += dt;
-        fade.value = Math.min(1, left / 900);
-        u.dome.position.copy(at);
-        u.dome.scale.setScalar(1.35 * size);
-        reach.value.setScalar(1.35 * size);
-        place(u.dome);
+      if (u.dome) this.shield(u.dome, at, 1.35 * size, (u.until.get("hearthward") ?? 0) - now, dt);
+      if (u.tent) this.shield(u.tent, at, HUDDLE_REACH, (u.until.get("huddle") ?? 0) - now, dt);
+      // (On their own head and back, so they move with them. New clothes come
+      // with new joints: then they move over.)
+      const joints = body.userData.joints as Joints | undefined;
+      if (u.mane && joints) {
+        if (u.mane.parent !== joints.head) joints.head.add(u.mane);
+        flicker(u.mane, now, this.part(u, "lionheart", now, 400));
+        if (now > u.embers && body.visible) {
+          u.embers = now + 90;
+          const feet: Vec3 = [at.x, at.y - 0.75 * size, at.z];
+          flames(feet, "#ffe08a", "#ff5a1a", { count: 2, spread: 0.35, up: 0.7, size: 0.22, life: 0.5 });
+          sparks([at.x, at.y + 0.6 * size, at.z], "#fff0b0", "#ff8a2a", { count: 1, spread: 0.4, speed: 0.4, up: 0.8, gravity: -0.5, life: 0.8 });
+        }
+      }
+      if (u.wings && joints) {
+        if (u.wings.parent !== joints.chest) {
+          u.wings.position.set(0, 0.4, 0.17);
+          joints.chest.add(u.wings);
+        }
+        const since = CHARM_INFO.skywing.ms - ((u.until.get("skywing") ?? 0) - now);
+        flap(u.wings, now, this.part(u, "skywing", now, 300), Math.max(0, 1 - since / 1300));
+      }
+      if (u.flock) {
+        u.flock.group.position.copy(at);
+        u.flock.fly(now, size, this.part(u, "paperflock", now, 700));
+      }
+      if (u.bed) {
+        u.bed.walk(at, size, now, this.around.floor);
+        u.bed.grow(now, Math.min(1, ((u.until.get("blossom") ?? 0) - now) / 900));
       }
       if (u.spark) {
         // It circles slowly over one shoulder.
@@ -249,6 +362,22 @@ export class Charms {
         u.spark.position.set(at.x + Math.cos(turn) * 0.55 * size, at.y + (1.15 + 0.06 * Math.sin(now * 0.003)) * size, at.z + Math.sin(turn) * 0.55 * size);
       }
     }
+  }
+
+  // How much of it there is: it grows at first, and goes at the end, in so many ms.
+  private part(u: Under, c: CharmId, now: number, ms: number): number {
+    const left = (u.until.get(c) ?? 0) - now;
+    return THREE.MathUtils.clamp(Math.min(left, CHARM_INFO[c].ms - left) / ms, 0.01, 1);
+  }
+
+  private shield(dome: MagicMesh, at: THREE.Vector3, radius: number, left: number, dt: number): void {
+    const { age, fade, size } = dome.material.uniforms;
+    age.value += dt;
+    fade.value = Math.min(1, left / 900);
+    dome.position.copy(at);
+    dome.scale.setScalar(radius);
+    size.value.setScalar(radius);
+    place(dome);
   }
 
   dispose(): void {
