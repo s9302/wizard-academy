@@ -467,6 +467,17 @@ export class Game {
     );
   }
 
+  // The map picked for the next round, so it's here when the round starts. (Not
+  // right away: someone may be clicking through the list.)
+  private aheadTimer: number | undefined;
+  private fetchAhead(next: Level | undefined): void {
+    window.clearTimeout(this.aheadTimer);
+    if (!next || levelHere(next)) return;
+    this.aheadTimer = window.setTimeout(() => {
+      if (!this.disposed) fetchLevel(next).catch(() => {}); // (goTo tries again)
+    }, 1500);
+  }
+
   // Switch to another map. Some come in a file of their own: until that's here
   // you stand still, out of the world, wherever the server has put you.
   private awaited: Level | null = null;
@@ -880,6 +891,7 @@ export class Game {
       }
       case "chaseMaps":
         this.chase?.maps(msg.maps, msg.current, msg.next);
+        this.fetchAhead(LEVELS[msg.next]);
         break;
       case "chaseSettings":
         this.chase?.setGrapple(msg.grapple);

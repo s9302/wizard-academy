@@ -20,10 +20,14 @@ import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { ChaseBot } from "../bots/ChaseBot.ts";
 import type { BotPeer } from "../Connection.ts";
 import { CHASE_MAPS } from "../../../shared/src/levels/chaseMaps.ts";
+import { COD_ARENAS } from "../../../shared/src/levels/codMaps.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import type { Player } from "./Room.ts";
 import { flightRoom } from "../../../shared/src/flight.ts";
 import { navGridFor, RoundRoom, SCALE } from "./RoundRoom.ts";
+
+// What you can pick: the maps made for this, and the Call of Duty ones.
+const MAPS = [...CHASE_MAPS, ...COD_ARENAS.map((a) => a.id)];
 
 const ROUND_MS = 180_000 * SCALE; // 3 minutes
 const START_GRACE_MS = 3_000 * SCALE; // chasers can't tag right away: runners scatter
@@ -38,6 +42,7 @@ const GRAPPLE_COOLDOWN_MS = 8_000; // the Knight's grapple (E), when it's on
 // (nobody takes damage here).
 const CHASE_POWERUPS: PowerupKind[] = ["haste", "quadjump", "cloak"];
 const POWERUP_SPOTS = 6;
+const POWERUP_SPOTS_BIG = 14; // on the Call of Duty maps, several times the size
 const POWERUP_RESPAWN_MS = 25_000 * SCALE;
 let nextPickupId = 1;
 const spotsByLevel = new Map<string, Vec3[]>();
@@ -47,8 +52,9 @@ function powerupSpots(level: Level): Vec3[] {
   if (cached) return cached;
   const grid = navGridFor(level);
   const spots: Vec3[] = [];
-  for (let minGap = 12; spots.length < POWERUP_SPOTS && minGap >= 4; minGap -= 2) {
-    for (let i = 0; i < 300 && spots.length < POWERUP_SPOTS; i++) {
+  const wanted = level.pack ? POWERUP_SPOTS_BIG : POWERUP_SPOTS;
+  for (let minGap = 12; spots.length < wanted && minGap >= 4; minGap -= 2) {
+    for (let i = 0; i < 300 && spots.length < wanted; i++) {
       const [x, z] = grid.randomSpot();
       const y = grid.floorAt(x, z);
       if (!Number.isFinite(y) || spots.some((s) => Math.hypot(s[0] - x, s[2] - z) < minGap)) continue;
@@ -82,11 +88,11 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
   // ---- Maps and respawning ----
 
   private mapsMsg() {
-    return { t: "chaseMaps" as const, maps: CHASE_MAPS, current: this.level.id, next: this.nextMap };
+    return { t: "chaseMaps" as const, maps: MAPS, current: this.level.id, next: this.nextMap };
   }
 
   private pickMap(player: Player, map: string): void {
-    if (player.conn.isBot || !CHASE_MAPS.includes(map) || !LEVELS[map] || map === this.nextMap) return;
+    if (player.conn.isBot || !MAPS.includes(map) || !LEVELS[map] || map === this.nextMap) return;
     this.nextMap = map;
     const when = this.state === "playing" || this.state === "countdown" ? "Next round" : "The next round";
     this.broadcast({ t: "announce", text: `${player.conn.name} picked ${LEVELS[map].name}. ${when} is played there.` });
@@ -103,6 +109,16 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
     if (level.noBots) this.sendBotsHome();
     this.broadcast({ t: "arena", levelId: level.id });
     this.broadcast(this.mapsMsg());
+  }
+
+  // The Call of Duty maps are up to 280 m long: everyone starts in the same part
+  // of one (another each round), or you'd spend the round looking for somebody.
+  protected override startPoints(): Vec3[] {
+    const points = super.startPoints();
+    if (!this.level.pack) return points;
+    const c = points[Math.floor(Math.random() * points.length)];
+    const away = (p: Vec3) => Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]);
+    return points.sort((a, b) => away(a) - away(b)).slice(0, Math.max(4, this.players.size));
   }
 
   private settingsMsg() {

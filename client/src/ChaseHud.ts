@@ -128,9 +128,15 @@ export class ChaseHud {
     title.className = "picker-title";
     title.textContent = next === current ? "Map" : `Map (next round: ${LEVELS[next]?.name ?? next})`;
     this.mapBox.appendChild(title);
-    for (const id of list) {
+    // The Call of Duty maps (the ones in a file of their own) under a title of their own.
+    const cod = document.createElement("div");
+    cod.className = "picker-title";
+    cod.textContent = "Call of Duty maps";
+    for (const id of [...list].sort((a, b) => Number(!!LEVELS[a]?.pack) - Number(!!LEVELS[b]?.pack))) {
+      if (LEVELS[id]?.pack && !cod.parentElement) this.mapBox.appendChild(cod);
       const b = document.createElement("button");
       b.type = "button";
+      b.dataset.map = id;
       b.className = id === next ? "on" : "";
       b.textContent = `${LEVELS[id]?.name ?? id}${id === current ? " (now)" : ""}`;
       b.onclick = () => this.onMap(id);
