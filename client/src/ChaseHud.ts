@@ -24,6 +24,7 @@ const clockText = (ms: number) => {
 export class ChaseHud {
   private clock: ServerClock;
   private mode: RoomMode;
+  private nameEl: HTMLElement; // the game and the map
   private timerEl: HTMLElement;
   private roleEl: HTMLElement;
   private bannerEl: HTMLElement;
@@ -85,7 +86,8 @@ export class ChaseHud {
     // Bot controls live in the pause panel (press Esc), where the mouse is free.
     this.bots = new BotControls(onBots);
     const panel = el("div", "run", hud); // same look as the parkour panel
-    el("div", "run-name", panel).textContent = roomName;
+    this.nameEl = el("div", "run-name", panel);
+    this.nameEl.textContent = roomName;
     this.timerEl = el("div", "run-timer", panel);
     this.roleEl = el("div", "run-progress", panel);
     this.bannerEl = el("div", "banner", hud);
@@ -123,14 +125,22 @@ export class ChaseHud {
 
   // The map picker: one button per map; the next round's is highlighted.
   maps(list: string[], current: string, next: string): void {
+    const here = LEVELS[current]?.name.replace(/ \(.*\)$/, "");
+    if (here) this.nameEl.textContent = `${this.mode === "tag" ? "Tag" : "Infection"}: ${here}`;
     this.mapBox.replaceChildren();
     const title = document.createElement("div");
     title.className = "picker-title";
     title.textContent = next === current ? "Map" : `Map (next round: ${LEVELS[next]?.name ?? next})`;
     this.mapBox.appendChild(title);
-    for (const id of list) {
+    // The Call of Duty maps (the ones in a file of their own) under a title of their own.
+    const cod = document.createElement("div");
+    cod.className = "picker-title";
+    cod.textContent = "Call of Duty maps";
+    for (const id of [...list].sort((a, b) => Number(!!LEVELS[a]?.pack) - Number(!!LEVELS[b]?.pack))) {
+      if (LEVELS[id]?.pack && !cod.parentElement) this.mapBox.appendChild(cod);
       const b = document.createElement("button");
       b.type = "button";
+      b.dataset.map = id;
       b.className = id === next ? "on" : "";
       b.textContent = `${LEVELS[id]?.name ?? id}${id === current ? " (now)" : ""}`;
       b.onclick = () => this.onMap(id);

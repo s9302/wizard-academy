@@ -95,6 +95,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   }
   // Before everyone is moved to a spawn point (e.g. switch the arena).
   protected beforeCountdown(_now: number): void {}
+  // Where a round may start people (a list of its own: it gets shuffled).
+  protected startPoints(): Vec3[] {
+    return [...(this.level.spawnPoints ?? [this.level.spawn])];
+  }
   protected onCountdown(_now: number): void {}
   protected onRoundEnded(_now: number): void {}
   protected onRoundTick(_now: number): void {}
@@ -208,7 +212,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcastReady();
     this.beforeCountdown(now);
     // Everyone to a different spawn point (as far as there are enough).
-    const points = [...(this.level.spawnPoints ?? [this.level.spawn])].sort(() => Math.random() - 0.5);
+    const points = this.startPoints().sort(() => Math.random() - 0.5);
     let i = 0;
     for (const player of this.players.values()) {
       this.teleport(player, points[i % points.length]);

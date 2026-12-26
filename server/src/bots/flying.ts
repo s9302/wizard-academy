@@ -67,12 +67,15 @@ export class Flight {
       return Math.abs(b.pos[0] - p[0]) < r && Math.abs(b.pos[1] - p[1]) < r && Math.abs(b.pos[2] - p[2]) < r;
     });
     // Right up against something: a hair away from it first, or no way is clear.
+    // (Further if it must: between slanting things a hair isn't always enough.)
     if (clearFor(p, p, near) < 1) {
-      for (const w of WAYS) {
-        const off: Vec3 = [p[0] + w[0] * 0.05, p[1] + w[1] * 0.05, p[2] + w[2] * 0.05];
-        if (clearFor(off, off, near) < 1) continue;
-        p = off;
-        break;
+      free: for (const by of [0.05, 0.15, 0.3, 0.6]) {
+        for (const w of WAYS) {
+          const off: Vec3 = [p[0] + w[0] * by, p[1] + w[1] * by, p[2] + w[2] * by];
+          if (clearFor(off, off, near) < 1) continue;
+          p = off;
+          break free;
+        }
       }
     }
     const to = sub(goal, p);
