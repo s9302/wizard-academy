@@ -36,7 +36,7 @@ export const NPCS: Record<string, Npc> = {
     },
     says: {
       eat: "Do sit down. And use a fork.",
-      sleep: "Hm? I was resting my eyes. Why are you not in bed?",
+      sleep: "This is my bedroom. I am going to close my eyes, and when I open them you will be in yours.",
       patrol: "I trust you have a very good reason for being in this corridor.",
     },
     lines: [
@@ -53,6 +53,7 @@ export const NPCS: Record<string, Npc> = {
       eat: "Before we begin, a few words. Those were them.",
       work: "Come in, come in. I find I think best when I ought to be asleep. Lemon drop?",
       rest: "I come out here for the view. And because nobody brings me parchment to sign.",
+      sleep: "Mm... socks... thick, woolen... how kind...",
     },
     lines: [
       "The Chronicle, on the plaza, remembers everything you've done here. I just make sure nobody spills tea on it.",
@@ -115,6 +116,7 @@ export const NPCS: Record<string, Npc> = {
     says: {
       patrol: "CONSTANT VIGILANCE! Saw you coming from behind. I see everyone coming from behind.",
       eat: "I only drink from my own flask. You should ask yourself why you don't.",
+      sleep: "One eye's asleep. The other one's looking at you.",
     },
     lines: [
       "Looking for a fight? The arena portal's right there.",
@@ -206,6 +208,7 @@ export const NPCS: Record<string, Npc> = {
       teach: "And THIS, everyone, is a plug. No, dear, we don't know what it's plugging.",
       eat: "I brought a toaster in once. It's in the infirmary now. It's making a good recovery.",
       work: "Would you hold this? If it hums, let go.",
+      sleep: "...press one... for...",
     },
     lines: [
       "Muggles manage without any of it, you know. No wands, no owls, no moving stairs. They go up a whole building in a cupboard.",

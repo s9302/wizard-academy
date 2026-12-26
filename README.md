@@ -853,6 +853,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
   where it is.
+- **The Professors' Quarters**, a tall house at the north end of that wing: in
+  from the Steady Stair's first corner, or up the steps on its west side. Three
+  floors of bedrooms, one each for the teachers (and Filch, Madam Pince and
+  Madam Pomfrey), with their name by the door; at night they're in them. Who has
+  which room is in `ROOMS` in `levels/academyQuarters.ts`.
 - **Ravenclaw's tower**, across the High Bridge from the top of the stairs.
   Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer

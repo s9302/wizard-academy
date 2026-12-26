@@ -23,6 +23,7 @@ import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
 import { maze } from "./academyMaze.ts";
 import { MERE, mere } from "./academyMere.ts";
+import { staffQuarters } from "./academyQuarters.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { schoolWing } from "./academySchool.ts";
@@ -259,17 +260,18 @@ const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
+const quarters = staffQuarters(boxes, props);
 const baths = bathWing(boxes, props);
 const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const shore = mere(boxes, props);
 const contest = maze(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below, contest]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, quarters, baths, library, below, contest]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, school, baths, below, contest]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, quarters, baths, below, contest]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels, ...shore.labels);
 lights.push(...outside.lights, ...shore.lights);
 
