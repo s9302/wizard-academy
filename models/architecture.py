@@ -565,9 +565,9 @@ def porch(name="porch", w=6.0, spring=3.95, sharp=0.7, floor=0.9, orders=4):
 
 def nave_gable(name="naveGable", rose_y=20.3, r=3.2):
     """The end wall of the great roof, with the rose window. y = 0 is the
-    ground; it starts on top of the 14 m wall."""
+    ground; it starts on top of the wall (14 m)."""
     p = Piece(name, on=None, smooth=35)
-    y0 = 14.0
+    y0 = NAVE_FOOT - 0.5
     k = NAVE / (NAVE_TOP - NAVE_FOOT)
     over = 0.75  # how far it stands above the slates
     peak = NAVE_TOP + over * 1.7

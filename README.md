@@ -796,6 +796,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   that watch you go by. Where a flight stands follows from the server's clock,
   so everybody sees the same (`shared/src/levels/movingStairs.ts`).
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
+- **The Library**, upstairs behind the Portrait Gallery. Three arches at its far
+  end lead into a hall that's open right up to its roof, with books round the
+  walls and on a gallery above them. A turret in the hall's east side goes up to
+  that gallery and down to the Restricted Section, a vault underneath
+  (`academyLibrary.ts`; its models are `models/library.py`).
 - **The Schoolroom Wing**, along the east side of both, three rooms to a floor.
   Ground floor: Defence Against the Dark Arts, **the teachers' lounge** and
   Transfiguration. First: History of Magic, Music and Ancient Runes. Second:
