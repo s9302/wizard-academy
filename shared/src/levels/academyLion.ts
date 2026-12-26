@@ -1,6 +1,5 @@
-// Gryffindor Tower: a keep on the castle's south-west corner with a great golden
-// lion's head on its front, roaring over the plaza. Its open mouth is the
-// common room's balcony.
+// Gryffindor Tower: a keep on the castle's south-west corner, with the common
+// room's balcony high on its front, over the plaza.
 //
 // You go in through a gate full of fangs at its foot, and come out on a ledge
 // high up inside: under the common room the tower is one deep pit, with a fire
@@ -75,7 +74,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   // ---- Outside ----
   kit.put("lionKeep", L.x, 0, L.z);
   kit.put("lionTop", L.x, 0, L.z);
-  kit.put("lionHead", L.x, F, front);
+  kit.put("lionBalcony", L.x, F, front);
   kit.put("lionGate", L.x, 0, Z(L.foot.z));
   for (const u of [-5, 5]) props.push({ kind: "banner", pos: [X(u), 32, front + 0.3], yaw: 0, size: [1.9, 7], color: RED, name: "lion" });
   for (const w of [-4.4, 4.4]) props.push({ kind: "banner", pos: [X(-L.half) - 0.3, 24, Z(w)], yaw: -Math.PI / 2, size: [1.5, 5], color: RED, name: "lion" });
@@ -123,7 +122,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     boxes.push({ pos: [X(u), y + high / 2, Z(w)], size: side === "n" ? [2 * pane, high, 0.2] : [0.2, high, 2 * pane], color: WALL, clear: true });
   }
   m.slab(T - 0.4, T + 0.5, X(-L.half), X(L.half), Z(-L.half), Z(L.half), WALL);
-  // The roof, the turrets and the lion's face, for whoever flies into them.
+  // The roof and the turrets, for whoever flies into them.
   for (const [r, y0, y1] of [[6.6, T + 0.5, 56], [4.6, 56, 61], [2.8, 61, 66], [1.2, 66, 71]]) box(-r, r, y0, y1, -r, r, WALL, hidden);
   for (const u of [-7.35, 7.35]) {
     for (const w of [-7.35, 7.35]) {
@@ -132,14 +131,10 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     }
   }
   const h = L.half;
-  box(-2.3, 2.3, F + 3.4, F + 5.7, h, h + 3.7, WALL, hidden); // its muzzle
-  box(-3.1, 3.1, F + 3.4, F + 9.6, h, h + 1.9, WALL, hidden);
-  box(-2.4, 2.4, F - 1.6, F, h, h + 3.3, WALL, hidden); // its jaw: the balcony
-  for (const s of [-1, 1]) {
-    box(s * 1.93, s * 3.4, F - 1.6, F + 3.4, h, h + 1.6, WALL, hidden);
-    box(s * 1.8, s * 2.4, F, F + 0.9, h + 1.6, h + 3.3, WALL, hidden);
-  }
-  box(-2.1, 2.1, F, F + 0.55, h + 3, h + 3.4, WALL, hidden); // (its teeth)
+  box(-2.7, 2.7, F - 0.42, F, h, h + 3.4, WALL, hidden); // the balcony, its brackets and its rail
+  box(-2.45, 2.45, F - 1.5, F - 0.42, h, h + 1.8, WALL, hidden);
+  for (const s of [-1, 1]) box(s * 2.25, s * 2.55, F, F + 1, h, h + 3.3, WALL, hidden);
+  box(-2.55, 2.55, F, F + 1, h + 3, h + 3.3, WALL, hidden);
 
   // ---- The pit ----
   // The fire's bed, inside a thick low wall black with soot.
@@ -239,7 +234,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   props.push({ kind: "candle", pos: [X(5.8), F + 0.85, Z(0.2)], scale: 1.1 });
   kit.chair(X(4.75), F, Z(-0.8), Math.PI / 2, RED);
   kit.chair(X(4.75), F, Z(0.4), Math.PI / 2, RED);
-  // Armor either side of the lion's mouth; its founders' banners.
+  // Armor either side of the way to the balcony; its founders' banners.
   for (const s of [-1, 1]) {
     props.push({ kind: "armor", pos: [X(s * 2.75), F, Z(I - 0.55)], yaw: Math.PI, color: RED });
     kit.solid([X(s * 2.75), F + 1, Z(I - 0.55)], [0.8, 2, 0.7]);
@@ -311,7 +306,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     { pos: [X(1), 35.5, Z(1)], color: "#ff9a4a", intensity: 12, distance: 14 },
     { pos: [L.x, F + 2.4, L.z], color: "#ffab5e", intensity: 34, distance: 15 },
     { pos: [L.x, G + 2.6, Z(0.6)], color: "#ffd09a", intensity: 32, distance: 16 },
-    { pos: [L.x, F + 1.9, front + 1.4], color: "#ff7a2a", intensity: 12, distance: 9 }, // its breath
+    { pos: [L.x, F + 1.9, front + 1.4], color: "#ff7a2a", intensity: 12, distance: 9 }, // the fire in the arch
     { pos: [L.x, 1.8, Z(2.4)], color: "#ff7a2a", intensity: 12, distance: 8 },
   );
 

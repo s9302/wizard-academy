@@ -1,5 +1,5 @@
-# Gryffindor Tower: the keep, the great golden lion's head on its front (its open
-# mouth is the balcony), and what stands along the test of courage inside it.
+# Gryffindor Tower: the keep, the balcony on its front, and what stands along the
+# test of courage inside it.
 # Run by build.sh.
 #
 # The sizes come from shared/src/levels/academyLion.ts. Models for the outside
@@ -86,13 +86,11 @@ def tooth(h, r, bend=0.0):
     return tube([(0, 0.12, 0), (0, -h * 0.35, bend * 0.3), (0, -h * 0.75, bend * 0.2), (0, -h, -bend * 0.4)], [r, r * 0.92, r * 0.5, 0.01], 9)
 
 
-def lion_head(name="lionHead", small=False):
-    """The great head over the plaza, 15 m from its brow to the end of its
-    beard. y = 0 is the common room's floor, z = 0 the front wall: the mouth
-    is a doorway 3.8 m wide and 3.4 m high, and its lower jaw the balcony.
-    small: for a mask somewhere, simpler."""
+def lion_head(name="lionHead"):
+    """A roaring lion's face, for the masks: 15 m from its brow to the end of
+    its beard, so scale it down. z = 0 is the wall it's on."""
     p = Piece(name, on=None, smooth=70)
-    c = Clay(0.12 if small else 0.075)
+    c = Clay(0.12)
     c.ball((0, 5.7, 0.1), (3.0, 3.35, 2.1), soft=0.3)
     c.ball((2.35, 3.3, 0.5), (1.15, 2.6, 1.35), soft=0.5)  # cheeks
     c.ball((2.0, 5.5, 1.35), (0.85, 0.7, 0.8), soft=0.45)  # cheekbones
@@ -122,13 +120,13 @@ def lion_head(name="lionHead", small=False):
         x, y, z = np.abs(q[:, 0]), q[:, 1], q[:, 2]
         return -0.25 * step(2.6, 0.6, z) + 0.12 * step(2.4, 3.6, z) - 0.2 * step(0.55, 0.1, np.hypot(x - 1.32, y - 6.5))
 
-    sculpt(p, c, GILT, 1700 if small else 7600, tone)
+    sculpt(p, c, GILT, 1700, tone)
     # The nose.
     n = Clay(0.05)
     n.ball((0, 5.22, 3.92), (0.78, 0.36, 0.36), soft=0.1)
     n.rod([(0, 5.1, 4.05, 0.3), (0, 4.72, 4.02, 0.12)], soft=0.2)
     n.ball((0.42, 5.12, 4.18), (0.2, 0.12, 0.25), soft=0.06, dig=True)
-    sculpt(p, n, "#6e3a26:metal", 160 if small else 520)
+    sculpt(p, n, "#6e3a26:metal", 160)
     # Eyes that burn, slit like a cat's.
     for s in (-1, 1):
         p.add(ball(0.4, 0.34, 0.34, 14, 10), "#ff9a1e:plain+glow", move(s * 1.3, 6.46, 1.98))
@@ -136,7 +134,7 @@ def lion_head(name="lionHead", small=False):
         # Heavy lids.
         p.add(tint(tube([(s * 0.72, 6.5, 2.42), (s * 1.0, 6.72, 2.46), (s * 1.4, 6.86, 2.3), (s * 1.85, 6.78, 1.85)], [0.08, 0.15, 0.17, 0.08], 7), -0.12), GILT)
         p.add(tint(tube([(s * 0.74, 6.42, 2.42), (s * 1.05, 6.16, 2.42), (s * 1.45, 6.1, 2.26), (s * 1.85, 6.3, 1.85)], [0.06, 0.1, 0.11, 0.06], 6), -0.16), GILT)
-    # Fangs. The lower ones are the balcony's railing.
+    # Fangs.
     for s in (-1, 1):
         p.add(tooth(1.35, 0.27, 0.25), IVORY, move(s * 1.32, 3.5, 3.25))
         p.add(tooth(0.62, 0.2, 0.1), IVORY, move(s * 1.72, 3.5, 2.5))
@@ -147,21 +145,15 @@ def lion_head(name="lionHead", small=False):
         for i, x in enumerate((0.25, 0.68)):
             p.add(tooth(0.42 - 0.05 * i, 0.2), IVORY, move(s * x, 3.42, 3.6 - 0.12 * i))
             p.add(tooth(0.62, 0.2), IVORY, move(s * (x + 0.03), 0.12, 3.35 - 0.1 * i) @ rot("Z", 180))
-    # Its tongue is the way in; the roof of its mouth.
+    # Its tongue.
     p.add(box(-1.9, 1.9, -0.34, -0.015, -0.2, 3.1, 0.05), "#6a1f1c:plain")
-    # Whiskers.
-    for s in () if small else (-1, 1):
-        for k in range(3):
-            y = 4.35 - 0.24 * k
-            p.add(tube([(s * 1.5, y, 3.5), (s * 2.5, y + 0.25 - 0.22 * k, 3.75), (s * 3.7, y - 0.05 - 0.4 * k, 3.3)], [0.05, 0.04, 0.008], 5), GILT + "+fine")
-    # The mane, in four layers, the longest at the back against the wall.
+    # The mane, in layers, the longest at the back against the wall.
     inside = lambda x, y: abs(x) < 2.7 and -0.6 < y < 4
     mane(p, MANE, 4.5, (3.3, 4.2, 5.0), [
-        (10 if small else 20, 1.2, 3.5, 0.74 if small else 0.52, (0.15, 0.5, 0.15)),
-        (9 if small else 18, 1.06, 3.2, 0.72 if small else 0.5, (0.45, 0.95, 0.5)),
-        *([] if small else [(16, 0.95, 2.6, 0.44, (0.8, 1.4, 0.95))]),
+        (10, 1.2, 3.5, 0.74, (0.15, 0.5, 0.15)),
+        (9, 1.06, 3.2, 0.72, (0.45, 0.95, 0.5)),
     ], skip=inside)
-    mane(p, "#c0803a:metal", 4.7, (3.0, 3.9, 4.6), [(8 if small else 13, 0.93, 1.8, 0.5 if small else 0.36, (1.0, 1.75, 1.45))], skip=inside)
+    mane(p, "#c0803a:metal", 4.7, (3.0, 3.9, 4.6), [(8, 0.93, 1.8, 0.5, (1.0, 1.75, 1.45))], skip=inside)
     # The beard.
     r = Rand(5)
     for z, y, n, long in ((1.0, -0.7, 7, 3.4), (1.9, -1.2, 6, 2.7), (2.7, -1.4, 5, 1.9)):
@@ -289,12 +281,12 @@ def lion_keep(name="lionKeep"):
     p.add(box(-HALF - 0.12, HALF + 0.12, FOOT - 0.08, FOOT + 0.42, -HALF - 0.12, HALF + 0.12, 0.08), TRIM)
     for y in (24.2, 32.2):
         band(p, y, HALF, HALF, BAND)
-    band(p, FLOOR - 0.7, HALF, HALF, BAND, sides=(90, 180, 270))
-    band(p, TOP - 1.1, HALF, HALF, BAND, sides=(90, 180, 270))
+    band(p, FLOOR - 0.7, HALF, HALF, BAND)
+    band(p, TOP - 1.1, HALF, HALF, BAND)
     # Shallow ribs, and windows between them.
     for a in (0, 90, 180, 270):
         for x in (-2.35, 2.35):
-            for y0, y1 in ((FOOT + 0.4, 24.2), (24.7, 32.2)) + (() if a == 0 else ((32.7, FLOOR - 0.7),)):
+            for y0, y1 in ((FOOT + 0.4, 24.2), (24.7, 32.2), (32.7, FLOOR - 0.7)):
                 p.add(rib(0.34, y0, y1, HALF - 0.15, HALF + 0.22), WALL, rot("Y", a) @ move(x, 0, 0))
     big = tall_window("w", 1.7, 3.6, 2, frame=0.85, transoms=())
     small = lancet(w=0.8, spring=2.2, frame=0.75)
@@ -304,8 +296,10 @@ def lion_keep(name="lionKeep"):
             p.put(small, *[rot("Y", a) @ move(s * 4.4, 18.9, HALF) for s in (-1, 1)])
         p.put(big, rot("Y", a) @ move(0, 25.7, HALF))
         p.put(small, *[rot("Y", a) @ move(s * 4.4, 26.6, HALF) for s in (-1, 1)])
-        if a:
-            p.put(small, *[rot("Y", a) @ move(x, 34.4, HALF) for x in (-4.4, 0, 4.4)])
+        p.put(small, *[rot("Y", a) @ move(x, 34.4, HALF) for x in (-4.4, 0, 4.4)])
+    # The front of the common room, either side of the balcony and over it.
+    p.put(tall_window("w", 1.7, 2.2, 2, frame=0.85, transoms=()), move(0, 44.9, HALF))
+    p.put(small, *[move(s * 4.4, y, HALF) for s in (-1, 1) for y in (FLOOR + 0.8, GALLERY + 0.7)])
     p.put(window("w", 1.7, 2.6, 2), move(0, 8.9, BASE_Z), rot("Y", -90) @ move(0, 9.0, BASE_X), rot("Y", -90) @ move(0, 3.8, BASE_X))
     p.put(small, *[move(s * 3.2, 9.4, BASE_Z) for s in (-1, 1)])
     # What's inside: the pit and the rooms over it.
@@ -329,6 +323,31 @@ def lion_top(name="lionTop"):
         for sz in (-1, 1):
             p.put(t, move(sx * (HALF - 0.15), 26.0, sz * (HALF - 0.15)) @ rot("Y", math.degrees(math.atan2(sx, sz))))
     p.put(recolor(arch.spire("s", 2 * HALF - 1.6, 2 * HALF - 1.6, 21.0, flag=RED), roof=RED, iron=GOLD), move(0, TOP + 0.75, 0))
+    return p
+
+
+def lion_balcony(name="lionBalcony", w=3.8, h=3.4):
+    """The balcony on the front of the common room: an arch in the wall, and a
+    stone floor on brackets with a carved rail round it. y = 0 the common
+    room's floor, z = 0 the wall."""
+    p = Piece(name, on=None, smooth=40)
+    p.block.append(box(-HALF, HALF, -8, -0.42, -1, 0))
+    # The arch. (The hole in the wall is square: stone in its upper corners.)
+    sharp = 0.62
+    spring = h - arch_top(w, 0, sharp)
+    p.add(mould(pointed(w, spring, 12, sharp), scaled(JAMB, 1.5)), TRIM)
+    p.add(mould(pointed(w + 0.86, spring, 12, sharp, close=False), [(0, 0), (0, 0.26), (0.1, 0.36), (0.22, 0.28), (0.24, 0)]), TRIM)
+    left = [(-w / 2 - 0.02, spring)] + pointed(w, spring, 12, sharp, close=False)[:13] + [(0, h + 0.03), (-w / 2 - 0.02, h + 0.03)]
+    for flip in (1, -1):
+        p.add(transform(prism(left, -0.92, 0.0), scale(flip, 1, 1)), WALL)
+    # The floor, and what carries it.
+    p.add(box(-2.7, 2.7, -0.42, -0.02, 0, 3.4, 0.05), TRIM)
+    p.add(corbelled(0.5, 2.1, 3.0), TRIM, *[move(x, -0.4, -0.05) for x in (-2.2, -0.75, 0.75, 2.2)])
+    # The rail.
+    p.put(arch.balustrade(w=1.46), *[move(x, 0, 3.15) for x in (-1.46, 0, 1.46)])
+    p.put(arch.balustrade(w=1.44), *[move(s * 2.4, 0, 0.8 + 1.44 * i) @ rot("Y", 90) for s in (-1, 1) for i in range(2)])
+    p.add(cube(0.36, 1.25, 0.36, 0.03), TRIM, *[move(s * 2.4, 0, 3.15) for s in (-1, 1)])
+    p.add(ball(0.18, seg=10, rings=6), GOLD, *[move(s * 2.4, 1.39, 3.15) for s in (-1, 1)])
     return p
 
 
@@ -357,7 +376,7 @@ def lion_gate(name="lionGate", w=3.2, h=3.9):
         p.add(tube([tuple(line[i] - inward * 0.1), tuple(line[i] + inward * long * 0.5), tuple(line[i] + inward * long)], [0.12, 0.09, 0.008], 7), IVORY, move(0, 0, 0.05))
     for s in (-1, 1):
         p.add(tooth(0.95, 0.19, 0.1), IVORY, move(s * 1.33, 0, 0.1) @ rot("Z", 180))
-    p.put(lion_head("m", small=True), move(0, h + 0.45, -0.05) @ scale(0.2))
+    p.put(lion_head("m"), move(0, h + 0.45, -0.05) @ scale(0.2))
     # Steps, worn in the middle.
     p.add(box(-2.6, 2.6, 0, 0.12, 0, 1.5, 0.04), TRIM)
     return p
@@ -369,7 +388,7 @@ def lion_gate(name="lionGate", w=3.2, h=3.9):
 def lion_mask(name="lionMask"):
     """The lion that watches you from the wall of the pit, 6 m high."""
     p = Piece(name, on=None, smooth=70)
-    p.put(lion_head("m", small=True), scale(0.42))
+    p.put(lion_head("m"), scale(0.42))
     p.add(box(-0.85, 0.85, -0.1, 1.5, -0.06, 0.02), "#2a0c08:plain")
     return p
 
@@ -466,7 +485,7 @@ def build():
     return [
         (lion_keep(), 1.1, 28),
         (lion_top(), 1.1, 28),
-        (lion_head(), 1.0, 32),
+        (lion_balcony(), 0.8, 32),
         (lion_gate(), 0.6, 28),
         (lion_statue(), 0.35, 28),
         (lion_mask(), 0.6, 24),

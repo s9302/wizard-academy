@@ -140,17 +140,17 @@ check("now you're brave", test.brave);
 
 // ---- The common room ----
 const room = player.position.toArray();
-for (const [name, spot] of Object.entries({ mouth: [0, 7.6], stairs: [-6, 5.8], sofa: [1.9, -3.9], roll: [4.9, -3.7], table: [4.2, 1.1] } as Record<string, [number, number]>)) {
+for (const [name, spot] of Object.entries({ balcony: [0, 7.6], stairs: [-6, 5.8], sofa: [1.9, -3.9], roll: [4.9, -3.7], table: [4.2, 1.1] } as Record<string, [number, number]>)) {
   start([room[0], FLOOR, room[2]]);
   // (Round the hearth, not through it.)
   const [u, w] = spot;
   const round: [number, number][] = w < 0 ? [[2.75, 2.2], [2.75, -1], ...(name === "roll" ? [[4.4, -2.5] as [number, number]] : [])] : name === "stairs" ? [[-1.4, 4.4], [-4.6, 5.8]] : [];
   if (name === "table") round.push([2.2, 4.1], [4.3, 3.6]);
   check(`from the hearth to the ${name}`, [...round, spot].every(([a, b]) => walk(X(a), Z(b))) && Math.abs(feet() - FLOOR) < 0.1 && !test.riding, where());
-  if (name === "mouth") {
+  if (name === "balcony") {
     check("out on the balcony", walk(X(0), Z(9.6)) && Math.abs(feet() - FLOOR) < 0.1, where());
     walk(X(0), Z(14), 1.5);
-    check("its teeth keep you from walking off", feet() > FLOOR - 0.1, where());
+    check("its rail keeps you from walking off", feet() > FLOOR - 0.1, where());
   }
   if (name === "stairs") {
     check("up to the gallery", walk(X(-6), Z(-1.3)) && walk(X(-4.6), Z(-1.7)) && Math.abs(feet() - LION.gallery) < 0.1, where());

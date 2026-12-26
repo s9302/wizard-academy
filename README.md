@@ -851,15 +851,14 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
   and another riddle after the next.
-- **Gryffindor's tower**, on the south-west corner: a keep with a lion's head the
-  size of a house roaring over the plaza, its open mouth the common room's
-  balcony. Walk in through the fangs at its foot and you're on a ledge over a
+- **Gryffindor's tower**, on the south-west corner: a keep with the
+  common room's balcony high over the plaza. Walk in through the fangs at its foot and you're on a ledge over a
   pit of fire, at the start of the **test of courage**: seven steps that only
   show themselves when you're nearly on them, three walls of flame that bow to
   whoever keeps walking (and blow back whoever stops), and a plank. Fall in and
   the fire throws you back to the start. *Leap* from the plank, and it carries
-  you up through the common room's hearth, while the head outside breathes fire
-  and the whole academy hears it. From then on (your browser remembers) the
+  you up through the common room's hearth, while fire bursts out over the
+  balcony and the whole academy hears a lion roar. From then on (your browser remembers) the
   fires in the balcony and in the little door by the gate let you through.
 - **The Potions Classroom is in the dungeons**, straight across from the foot of
   the long stair. Professor Snape's old room upstairs is the Study Hall now.

@@ -1,6 +1,6 @@
 // What Gryffindor's test of courage looks like: the fire at the bottom of the
-// pit, the walls of flame, the steps that rise out of nothing, and the great
-// lion's head breathing fire over the plaza when someone has made the leap.
+// pit, the walls of flame, the steps that rise out of nothing, and the fire
+// that bursts out over the balcony when someone has made the leap.
 
 import * as THREE from "three";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
@@ -30,7 +30,7 @@ export class CourageLooks {
   private stones: THREE.Object3D[] = [];
   private surge = 0; // how much of the column there is
   private barred: number;
-  private roaring = Infinity; // seconds since the lion began to roar
+  private roaring = Infinity; // seconds since the lion began to roar (you only hear it)
   private spark = 0;
   private seed = 5;
 
@@ -121,7 +121,7 @@ export class CourageLooks {
     return s;
   }
 
-  // Someone made the leap: the head over the plaza roars.
+  // Someone made the leap: a roar, and fire over the plaza.
   roar(): void {
     this.roaring = 0;
   }
@@ -168,18 +168,18 @@ export class CourageLooks {
     particles.emit({ at: [at[0], at[1] + 0.05, at[2]], count: 10, kind: "spark", color: "#ffe2a0", color2: "#ff9a2e", ring: 0.55, out: 0.8, up: 0.7, gravity: 2, size: 0.09, life: 0.7 });
   }
 
-  // Fire out of the great lion's mouth, over the balcony.
+  // Fire out of the common room, over the balcony.
   private breathe(dt: number): void {
     if (this.roaring > ROAR) return;
     const was = this.roaring;
     this.roaring += dt;
-    const mouth = this.c.def.barred[0].pos;
-    const at: Vec3 = [mouth[0], mouth[1] + 1.9, mouth[2] + 3.6];
+    const arch = this.c.def.barred[0].pos;
+    const at: Vec3 = [arch[0], arch[1] + 2, arch[2] + 2.2];
     if (was === 0) lights.flash(new THREE.Vector3(...at), "#ff8a2a", 90, 40, ROAR * 1000);
     const k = Math.sin((Math.min(1, this.roaring / ROAR)) * Math.PI);
     const count = Math.floor(this.roaring * 40) - Math.floor(was * 40);
     if (count <= 0) return;
-    const dir = new THREE.Vector3(0, -0.5, 1).multiplyScalar(10 + 15 * k);
+    const dir = new THREE.Vector3(0, -0.2, 1).multiplyScalar(10 + 15 * k);
     particles.emit({ at, count, kind: "fire", color: "#ffd25a", color2: "#ff5a12", solid: 0.8, burns: 0.8, spread: 0.7, speed: 1.6, dir, drag: 0.9, gravity: -1.5, size: 1.7, grow: 3.4, spin: 0.8, life: 1.5 });
     particles.emit({ at, count, kind: "spark", color: "#ffe9a8", color2: "#ff8a2e", spread: 0.9, speed: 3.5, dir, drag: 0.7, gravity: 3, size: 0.16, life: 1.9 });
   }
