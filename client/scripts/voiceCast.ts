@@ -138,6 +138,7 @@ export const SAY: [RegExp, string][] = [
   // (Hagrid.)
   [/\bCan' /g, "Caan "],
   [/\bDon' /g, "Doan "],
+  [/\bwon' /g, "woan "],
   [/\b([Jj])us'/g, "$1uss"],
   [/\bo' /g, "of "],
 ];
@@ -151,6 +152,8 @@ export const WORDS: Record<string, string> = {
   rosalind: "ɹˈɒzəlɪnd", octavia: "ɒktˈAviə", wilfred: "wˈɪlfɹɪd", evander: "ɪvˈandə", odette: "Qdˈɛt", corwin: "kˈɔːwɪn", rufus: "ɹˈuːfəs",
   hagger: "hˈaɡə", hermy: "hˈɜːmi", grawp: "ɡɹˈɔːp",
   shh: "ʃʃː", mmf: "ˈʌmf", thish: "ðˈɪʃ", aaaah: "ˈɑːː", "d'you": "ʤuː", "there'd": "ðˈɛːd", wetter: "wˈɛtə", heavier: "hˈɛviə",
+  buckbeak: "bˈʌkbiːk", firenze: "fɪɹˈɛnzA", sinistra: "sˈɪnɪstɹə", thestral: "θˈɛstɹəl", lanternmoss: "lˈantənmɒs", bramblepup: "bɹˈambəlpʌp", popbulb: "pˈɒpbʌlb",
+  "good'un": "ɡˈʊdən", "yeh'd": "jˈAd", glowin: "ɡlˈQɪn", lickin: "lˈɪkɪn", tha: "ðˈa", woan: "wˈQn",
   alrigh: "ɔːlɹˈI", nothin: "nˈʌθɪn", eatin: "ˈiːtɪn", feedin: "fˈiːdɪn", shouldn: "ʃˈʊdn", "tha's": "ðˈas", "on'y": "ˈQni", caan: "kˈɑːn", doan: "dˈQn", juss: "ʤˈʌs",
 };
 // Whole lines that aren't words.

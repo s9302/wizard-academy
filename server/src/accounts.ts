@@ -11,6 +11,7 @@ import type { IncomingMessage } from "node:http";
 import argon2 from "argon2";
 import { levelInfo, type LevelInfo } from "../../shared/src/progression.ts";
 import { allUnlocks, type Loadout, sanitizeLoadout, unlockedSet } from "../../shared/src/unlocks.ts";
+import { findQuest, gotAll, type QuestId, type QuestLog } from "../../shared/src/quests.ts";
 import { config } from "./config.ts";
 import { pool, transaction } from "./db.ts";
 
@@ -126,9 +127,9 @@ async function loadAccount(id: number, username: string): Promise<Account> {
   return { id, username, unlocked, loadout: sanitizeLoadout(state.loadout, unlocked), isAdmin: state.isAdmin };
 }
 
-type Progress = { xp: number; bestTimes: Record<string, number>; loadout: unknown; isAdmin: boolean };
+type Progress = { xp: number; bestTimes: Record<string, number>; loadout: unknown; isAdmin: boolean; quests: QuestLog };
 
-const unlocksOf = (p: Progress) => (p.isAdmin ? allUnlocks() : unlockedSet(p.xp, p.bestTimes));
+const unlocksOf = (p: Progress) => (p.isAdmin ? allUnlocks() : unlockedSet(p.xp, p.bestTimes, p.quests));
 
 async function progressOf(accountId: number): Promise<Progress> {
   const acc = await pool.query<{ xp: number; loadout: unknown; is_admin: boolean }>(
@@ -144,6 +145,7 @@ async function progressOf(accountId: number): Promise<Progress> {
     bestTimes: Object.fromEntries(times.rows.map((r) => [r.course_id, r.time_ms])),
     loadout: acc.rows[0]?.loadout ?? {},
     isAdmin: acc.rows[0]?.is_admin ?? false,
+    quests: await questLog(accountId),
   };
 }
 
@@ -166,14 +168,15 @@ export type Profile = {
   bestTimes: Record<string, number>; // course id -> ms
   loadout: Loadout;
   isAdmin: boolean;
+  quests: QuestLog;
 };
 
 export async function getProfile(accountId: number): Promise<Profile | null> {
   const acc = await pool.query<{ username: string }>("SELECT username FROM accounts WHERE id = $1", [accountId]);
   if (!acc.rows[0]) return null;
   const state = await progressOf(accountId);
-  const { xp, bestTimes, loadout, isAdmin } = state;
-  return { username: acc.rows[0].username, xp, level: levelInfo(xp), bestTimes, loadout: sanitizeLoadout(loadout, unlocksOf(state)), isAdmin };
+  const { xp, bestTimes, loadout, isAdmin, quests } = state;
+  return { username: acc.rows[0].username, xp, level: levelInfo(xp), bestTimes, loadout: sanitizeLoadout(loadout, unlocksOf(state)), isAdmin, quests };
 }
 
 // Adds XP and logs why. Returns the new total.
@@ -186,6 +189,43 @@ export async function awardXp(accountId: number, amount: number, reason: string)
     await client.query("INSERT INTO xp_events (account_id, amount, reason) VALUES ($1, $2, $3)", [accountId, amount, reason]);
     return rows[0].xp;
   });
+}
+
+// ---- Errands (shared/src/quests.ts) ----
+
+export async function questLog(accountId: number): Promise<QuestLog> {
+  const { rows } = await pool.query<{ quest_id: string; got: number; done: boolean }>(
+    "SELECT quest_id, got, done_at IS NOT NULL AS done FROM quests WHERE account_id = $1",
+    [accountId],
+  );
+  const log: QuestLog = {};
+  for (const r of rows) {
+    const quest = findQuest(r.quest_id); // (one that isn't in the game anymore: forget it)
+    if (quest) log[quest.id] = { got: r.got, done: r.done };
+  }
+  return log;
+}
+
+// Each of these says whether it changed anything.
+export async function acceptQuest(accountId: number, id: QuestId): Promise<boolean> {
+  const { rowCount } = await pool.query("INSERT INTO quests (account_id, quest_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", [accountId, id]);
+  return rowCount === 1;
+}
+
+export async function takeQuestItem(accountId: number, id: QuestId, i: number): Promise<boolean> {
+  const { rowCount } = await pool.query(
+    "UPDATE quests SET got = got | $3::int WHERE account_id = $1 AND quest_id = $2 AND done_at IS NULL AND got & $3::int = 0",
+    [accountId, id, 1 << i],
+  );
+  return rowCount === 1;
+}
+
+export async function finishQuest(accountId: number, id: QuestId): Promise<boolean> {
+  const quest = findQuest(id)!;
+  const { got = 0 } = (await questLog(accountId))[id] ?? {};
+  if (!gotAll(quest, got)) return false;
+  const { rowCount } = await pool.query("UPDATE quests SET done_at = now() WHERE account_id = $1 AND quest_id = $2 AND done_at IS NULL", [accountId, id]);
+  return rowCount === 1;
 }
 
 export type FinishRecord = {

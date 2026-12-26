@@ -13,6 +13,7 @@ import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Rob
 import { CHARM_SIZE, isCharm } from "../../shared/src/charms.ts";
 import { isEmote } from "../../shared/src/emotes.ts";
 import { isSorting } from "../../shared/src/sorting.ts";
+import { findQuest } from "../../shared/src/quests.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
 import { sanitizeAppearance } from "../../shared/src/appearance.ts";
 
@@ -81,6 +82,13 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       return isEmote(msg.e) ? { t: "emote", e: msg.e } : null;
     case "sort":
       return isSorting(msg.answers) ? { t: "sort", answers: msg.answers.map(({ q, a }) => ({ q, a })) } : null;
+    case "questDo": {
+      const quest = findQuest(msg.id);
+      if (!quest) return null;
+      if (msg.do === "accept" || msg.do === "finish") return { t: "questDo", do: msg.do, id: quest.id };
+      if (msg.do !== "take" || !Number.isSafeInteger(msg.i) || !quest.spots[msg.i as number]) return null;
+      return { t: "questDo", do: "take", id: quest.id, i: msg.i as number };
+    }
     case "charm": {
       if (!isCharm(msg.c)) return null;
       if (msg.npc !== undefined) return typeof msg.npc === "string" && (Object.hasOwn(NPCS, msg.npc) || isWild(msg.npc)) ? { t: "charm", c: msg.c, npc: msg.npc } : null;

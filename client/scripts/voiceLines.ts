@@ -4,6 +4,8 @@
 import { HOUSE_IDS } from "../../shared/src/houses.ts";
 import { WILDS } from "../../shared/src/levels/forestLife.ts";
 import { NPCS, onMyWay, STUDENT_LINES } from "../../shared/src/npcs.ts";
+import { QUESTS, WHERE } from "../../shared/src/quests.ts";
+import { MORE, TOPICS } from "../../shared/src/talk.ts";
 import { greeting, LOST_THREAD, MUTTERS, PONDERING, QUESTIONS, shouted, VERDICT, WHISPER } from "../../shared/src/sorting.ts";
 import { DOOR_SAYS, EAGLE, GARGOYLE, HAT, voiceFile, YOU } from "../../shared/src/voices.ts";
 import { PASSWORD, RIDDLES } from "../../server/src/riddles.ts";
@@ -31,6 +33,17 @@ export function voiceLines(): Spoken[] {
   }
   STUDENT_LINES.forEach((line) => add("crowd", line));
   for (const w of WILDS) for (const line of w.lines ?? []) add(w.id, line);
+
+  // What you can ask them, and what they answer.
+  add(YOU, MORE);
+  for (const topics of Object.values(TOPICS)) for (const { ask } of topics) add(YOU, ask);
+  for (const [id, topics] of Object.entries(TOPICS)) for (const { answer } of topics) for (const line of answer) add(id, line);
+  add(YOU, WHERE);
+  for (const q of QUESTS) {
+    for (const line of [q.ask, q.yes, q.give]) add(YOU, line); // (after BYE and "no" the talk is over)
+    for (const line of [...q.offer, q.start, q.waiting]) add(q.from, line);
+    for (const line of q.thanks) add(q.to, line);
+  }
 
   for (const line of [greeting(undefined), ...HOUSE_IDS.map(greeting), ...MUTTERS, PONDERING, LOST_THREAD, ...Object.values(VERDICT), ...HOUSE_IDS.map(shouted)]) add(HAT, line);
   for (const q of [...QUESTIONS, WHISPER]) {

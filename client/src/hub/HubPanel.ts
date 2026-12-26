@@ -35,9 +35,11 @@ import { DOOR_SAYS, EAGLE, GARGOYLE } from "../../../shared/src/voices.ts";
 import { SortingTalk, type SortingCalls } from "./SortingTalk.ts";
 import { WardrobePreview } from "./WardrobePreview.ts";
 import { formatTime } from "../ParkourHud.ts";
+import { NPCS } from "../../../shared/src/npcs.ts";
 import { levelInfo } from "../../../shared/src/progression.ts";
 import type { Station } from "../../../shared/src/levels/types.ts";
 import { MAX_ANSWER_LENGTH, type RiddleMsg } from "../../../shared/src/protocol.ts";
+import { type QuestLog, QUESTS } from "../../../shared/src/quests.ts";
 import type { SecretsFound } from "./secrets.ts";
 import { CHAPTERS, chaptersDone, TABLETS } from "../../../shared/src/story.ts";
 import {
@@ -58,7 +60,7 @@ import {
   lookOf,
 } from "../../../shared/src/unlocks.ts";
 
-export type PanelProfile = { xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean };
+export type PanelProfile = { xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean; quests: QuestLog };
 
 const SPELL_TEXT: Record<PrimarySpell, string> = {
   bolt: "20 damage, fast. The reliable one.",
@@ -363,6 +365,25 @@ export class HubPanel {
       const rewards = unlocksForChapter(c.id).map((u) => u.name).join(", ");
       el("p", section, `${done.includes(c.id) ? "Unlocked" : "Unlocks"}: ${rewards}`, "panel-hint");
     }
+    this.errands();
+  }
+
+  // (At the end of the Chronicle.) What the castle's people have asked of you.
+  private errands(): void {
+    const b = this.body;
+    const { quests } = this.profile;
+    el("h2", b, "Errands");
+    el("p", b, `Done: ${QUESTS.filter((q) => quests[q.id]?.done).length} of ${QUESTS.length}. Look for a golden ! over somebody's head, and talk to them.`, "panel-hint");
+    for (const q of QUESTS) {
+      const mine = quests[q.id];
+      const card = el("div", b, "", mine ? "choice" : "choice locked");
+      const text = el("div", card, "", "choice-text");
+      el("div", text, q.name, "choice-name");
+      const prize = UNLOCKS.find((u) => "quest" in u.requires && u.requires.quest === q.id)!.name;
+      el("div", text, mine?.done ? `You got: ${prize}` : mine ? q.hint : `Somebody could use a hand: ${NPCS[q.from].name}. For it: ${prize}, ${q.xp} XP`, "choice-detail");
+      if (mine) el("div", card, mine.done ? "Done" : "On your way", mine.done ? "choice-on" : "choice-lock");
+    }
+    el("p", b, "Run them all, and the castle has one more robe for you.", "panel-hint");
   }
 
   // A house's roll, in its common room: join it (or switch to it).

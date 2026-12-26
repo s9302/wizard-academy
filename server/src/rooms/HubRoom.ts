@@ -5,7 +5,7 @@
 // from the Spellbook and Wardrobe (only here, where they stand), the castle's
 // secret doors (DoorKeeper.ts, Vigil.ts), the willow that hits (Willow.ts),
 // Gryffindor's test of courage (Courage.ts), charms (Charms.ts), the forest's
-// animals (Wilds.ts), and deciding for the Sorting Hat.
+// animals (Wilds.ts), errands (Quests.ts), and deciding for the Sorting Hat.
 
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
@@ -23,6 +23,7 @@ import type { EmoteId } from "../../../shared/src/emotes.ts";
 import { isWild } from "../../../shared/src/levels/forestLife.ts";
 import { type Player, Room } from "./Room.ts";
 import { VigilKeeper } from "./Vigil.ts";
+import { QuestKeeper } from "./Quests.ts";
 import { WildKeeper } from "./Wilds.ts";
 import { WillowTemper } from "./Willow.ts";
 
@@ -53,6 +54,7 @@ export class HubRoom extends Room {
   private courage: CourageKeeper | null;
   private charms = new CharmKeeper(this.players, (msg) => this.broadcast(msg));
   private wilds: WildKeeper | null;
+  private quests = new QuestKeeper((player, xp, reason) => this.giveXp(player, xp, reason));
 
   constructor(info: RoomInfo, level: Level, counts: () => Record<string, number>) {
     super(info, level);
@@ -80,6 +82,7 @@ export class HubRoom extends Room {
     this.doors.joined(player);
     this.vigil?.joined(player);
     this.charms.joined(player);
+    this.quests.joined(player);
   }
 
   protected override onPlayerLeft(player: Player): void {
@@ -107,6 +110,7 @@ export class HubRoom extends Room {
   protected override onMessage(player: Player, msg: ClientMsg): void {
     if (msg.t === "useDoor") return this.doors.use(player, msg.id, msg.answer);
     if (msg.t === "sort") return this.sort(player, msg.answers);
+    if (msg.t === "questDo") return this.quests.hear(player, msg);
     if (msg.t === "charm") {
       const wild = isWild(msg.npc) ? msg.npc : null;
       if (wild && !this.wilds?.reaches(player, wild)) return;
