@@ -219,5 +219,5 @@ export const CLASS_LOOK: Record<ClassId, Pick<Look, "outfit" | "hat" | "robe">> 
 export const DEFAULT_LOOK: Look = { hat: "classic", robe: "auto", ...DEFAULT_APPEARANCE };
 
 export function lookOf(l: Loadout): Look {
-  return { hat: l.hat, robe: l.robe, skin: l.skin, hair: l.hair, hairColor: l.hairColor, face: l.face, features: l.features, acc: l.acc, outfit: l.outfit, ...(l.house ? { house: l.house } : {}) };
+  return { hat: l.hat, robe: l.robe, skin: l.skin, hair: l.hair, hairColor: l.hairColor, face: l.face, features: l.features, acc: l.acc, outfit: l.outfit, shape: l.shape, ...(l.house ? { house: l.house } : {}) };
 }

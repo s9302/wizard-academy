@@ -32,22 +32,28 @@ type Line = { points: Vec3[]; along: number[]; long: number };
 type Trip = { from: Spot; to: Spot; stop: Stop; start: number; lines: Line[]; times: number[]; rise: number; settle: number; takes: number };
 export type Routine = { trips: Trip[]; ghost: boolean; speed: number; odd: number };
 
-// Which ways a trip is made of: one, or two with a house's door between them.
+// Which ways a trip is made of: one, or more with a house's door between them.
 export function legs(spots: Record<string, Spot>, from: string, to: string): [string, string][] {
   const [a, b] = [spots[from].home, spots[to].home];
   if (a === b) return [[from, to]];
   const out: [string, string][] = [];
-  if (a) out.push([from, `${a}<`]);
+  if (a) out.push([from, `${a}<`], ...through(a, "<", ">"));
   out.push([a ? `${a}>` : from, b ? `${b}>` : to]);
-  if (b) out.push([`${b}<`, to]);
+  if (b) out.push(...through(b, ">", "<"), [`${b}<`, to]);
   return out;
 }
+// Straight through a shut door, if it's only a few steps.
+function through(house: HouseId, from: string, to: string): [string, string][] {
+  const { out, in: inside } = HOUSE_DOORS[house];
+  const far = Math.hypot(out[0] - inside[0], out[1] - inside[1], out[2] - inside[2]);
+  return far > 0.1 && far < 8 ? [[house + from, house + to]] : [];
+}
+export const isDoor = (a: string, b: string): boolean => /[<>]$/.test(a) && a.slice(0, -1) === b.slice(0, -1);
 // The ends of a way: a spot, or a house's door from outside (>) or inside (<).
 export function endOf(spots: Record<string, Spot>, id: string): Vec3 {
-  if (id.endsWith(">")) return HOUSE_DOORS[id.slice(0, -1) as HouseId].out;
-  if (id.endsWith("<")) return HOUSE_DOORS[id.slice(0, -1) as HouseId].in;
-  return spots[id].at;
+  return /[<>]$/.test(id) ? doorstep(id) : spots[id].at;
 }
+const doorstep = (id: string): Vec3 => HOUSE_DOORS[id.slice(0, -1) as HouseId][id.endsWith(">") ? "out" : "in"];
 export const wayKey = (a: string, b: string): string => (a < b ? `${a}|${b}` : `${b}|${a}`);
 
 function line(points: Vec3[]): Line {
@@ -57,6 +63,7 @@ function line(points: Vec3[]): Line {
 }
 
 function findWay(ways: Ways, a: string, b: string): Vec3[] {
+  if (isDoor(a, b)) return [doorstep(a), doorstep(b)];
   const flat = ways[wayKey(a, b)];
   if (!flat) throw new Error(`no way from ${a} to ${b}: run client/scripts/npc-ways.ts`);
   const points: Vec3[] = [];
@@ -117,7 +124,7 @@ function progress(t: number, takes: number, long: number): number {
 // Round and round over the broom pitch.
 function overThePitch(s: number, odd: number): Vec3 {
   const w = s * 0.36 + odd;
-  return [-5 + 19 * Math.sin(w), 6.2 + 2.2 * Math.sin(w * 1.7 + odd * 2), -95.6 + 7 * Math.sin(2 * w + odd * 0.7)];
+  return [-5 + 19 * Math.sin(w), 6.2 + 2.2 * Math.sin(w * 1.7 + odd * 2), -98 + 6 * Math.sin(2 * w + odd * 0.7)];
 }
 
 // now: ms on the server's clock.

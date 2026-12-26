@@ -651,7 +651,116 @@ def afro():
     return p
 
 
-STYLES = [short, long, ponytail, bun, spiky, curly, braids, mohawk, buzz, slick, undercut, topknot, bob, wavy, halfup, pigtails, sidebraid, locs, afro]
+def tousled():
+    """Thick, uneven and never combed: it falls every way at once."""
+    p = style("tousled", 2100)
+    shell(p, lambda az, k: 0.024 + 0.006 * noise.noise(Vector((az * 0.04, k * 3, 1))), 0.005, 17, 45, seed=5.5)
+    r = Rand(61)
+    for i in range(34):
+        a = i * 137.5 % 360
+        el = lerp(78, 26, (i % 17) / 16)
+        turn = r(-55, 55)
+        if el - 26 < line(a + turn) + 2:
+            el = line(a + turn) + 30
+        combed(p, (a, el), (a + turn, el - r(18, 30)), r(0.034, 0.046), (0.014, r(0.030, 0.042), r(0.018, 0.034)), thick=0.015, bow=r(-14, 14))
+    for i in range(8):  # over the forehead, some long, some short
+        a = lerp(-46, 46, i / 7)
+        combed(p, (a * 0.5 + r(-10, 10), 60), (a + r(-9, 9), 15 + r(-6, 7) - abs(a) * 0.12), 0.040, (0.014, 0.032, 0.014), thick=0.014, bow=r(-9, 9))
+    for i in range(12):
+        a = lerp(80, 280, i / 11)
+        combed(p, (a, 20), (a + r(-10, 10), line(a) - 6 + r(-5, 3)), 0.036, (0.010, 0.022, 0.016), bow=r(-6, 6))
+    return p
+
+
+def curtains():
+    """Parted in the middle, falling to the cheekbones on both sides."""
+    p = style("curtains", 2000)
+    shell(p, lambda az, k: lerp(0.019, 0.015, k), 0.0035, 22, part=(0, 0.06), seed=6.5)
+    r = Rand(63)
+    for side in (1, -1):
+        for i in range(7):
+            k = i / 6
+            combed(p, (side * (3 + 4 * k), 60 - 5 * k), (side * lerp(48, 82, k), lerp(-6, 4, k) + r(-2, 2)), 0.040, (0.010, 0.030 - 0.006 * k, 0.018), thick=0.013, bow=side * lerp(-14, 2, k))
+    for i in range(14):
+        a = lerp(88, 272, i / 13)
+        combed(p, (a, 26 + r(-5, 5)), (a + r(-4, 4), line(a) - 9 + r(-3, 3)), 0.036, (0.010, 0.018, 0.012))
+    return p
+
+
+def pixie():
+    """Cropped close, a long fringe swept across."""
+    p = style("pixie", 1700)
+    shell(p, lambda az, k: lerp(0.016, 0.008, k), 0.0030, 26, -35, part=(38, 0.04), seed=7.5)
+    r = Rand(65)
+    for i in range(12):
+        k = i / 11
+        a0 = lerp(34, -20, k)
+        combed(p, (a0, lerp(60, 54, k)), (a0 - lerp(30, 42, k), lerp(19, 1, k) + r(-2, 2)), 0.036, (0.010, 0.027, 0.010), bow=-7)
+    for side in (1, -1):
+        for i in range(3):  # points before the ears
+            combed(p, (side * (62 + i * 7), 34 - i * 6), (side * (66 + i * 3), -16 + i * 8), 0.022, (0.006, 0.011, 0.003))
+    for i in range(20):
+        a = lerp(70, 290, (i % 10) / 9) + r(-6, 6)
+        el = 44 if i < 10 else 8
+        combed(p, (a, el), (a - 8, max(line(a) - 4, el - 34) + r(-3, 3)), 0.032, (0.006, 0.013, 0.007))
+    return p
+
+
+def crownbraid():
+    """A thick braid laid round the head."""
+    p = style("crownbraid", 2600)
+    shell(p, lambda az, k: 0.013 * (1 - 0.25 * k), 0.0028, 22, part=(0, 0.25), seed=8.5, low=lambda az: line(az) + 1)
+    n = 26
+    at = lambda i: (360 * i / n, 47 - 21 * math.cos(math.radians(180 - 360 * i / n)) * 0.9 - 6)
+    for i in range(n):
+        s = 1 if i % 2 else -1
+        a, b = at(i), at(i + 1.7)
+        combed(p, (a[0], a[1] + 7.5 * s), (b[0], b[1] - 6.0 * s), 0.036, (0.014, 0.034, 0.016), thick=0.021, tip=0.55, root=0.8)
+    r = Rand(67)
+    for i in range(5):  # small flowers in it
+        az, el = at(n * (0.62 + 0.07 * i))
+        q, d = skull(az, el)
+        c = q + d * 0.036
+        turn = Vector((0, 1, 0)).rotation_difference(d).to_matrix().to_4x4()
+        for k in range(5):
+            t = TAU * k / 5
+            p.add(weigh(transform(ball(0.0075, 0.0035, 0.0055, 6, 4), Matrix.Translation(c) @ turn @ Matrix.Translation(Vector((math.sin(t) * 0.0085, 0, math.cos(t) * 0.0085)))), "tail", 0), "trim:cloth")
+        p.add(weigh(transform(ball(0.0045, 0.0045, 0.0045, 6, 4), Matrix.Translation(c + d * 0.003)), "tail", 0), "#f3ead2:plain")
+    wisps(p, 9, 1.6)
+    return p
+
+
+def ringlets():
+    """Long corkscrew curls all round."""
+    p = style("ringlets", 3600)
+    shell(p, lambda az, k: 0.019 + 0.003 * math.sin(k * 9), 0.0045, 18, part=(18, 0.06), seed=9.5, low=lambda az: line(az) - 3 * smooth((abs((az + 180) % 360 - 180) - 60) / 30))
+    r = Rand(69)
+    slide = lambda q: smooth((-0.02 - q.y) / 0.20)
+    # (Something behind them, so the neck doesn't show between.)
+    profile = curve([(0.0, 0.084, 0.098, 0.090, 96), (0.2, 0.112, 0.124, 0.010, 108), (0.6, 0.118, 0.128, -0.090, 96), (1.0, 0.112, 0.130, -0.175, 78)])
+    fall(p, profile, 5.0, points=9, long_=0.020, sway=0.004)
+    for i in range(21):
+        a = lerp(64, 296, i / 20)
+        s, c = math.sin(math.radians(a)), -math.cos(math.radians(a))
+        long_ = r(0.25, 0.32) - 0.06 * smooth((0.1 - c) / 0.5)
+        turns, big = 3.6, r(0.015, 0.019)
+        hand_, pts = (1 if i % 2 else -1), []
+        for k in range(27):
+            t = k / 26
+            out = 0.118 + 0.026 * smooth(t * 3) - 0.004 * t
+            b = TAU * turns * t * hand_ + i
+            y = 0.030 - long_ * t
+            z = c * (out + 0.006) + 0.030 * smooth(t * 2) * smooth((c + 0.2) / 0.6) + 0.006
+            pts.append((s * out + math.cos(b) * big * smooth(t * 5), y, z + math.sin(b) * big * smooth(t * 5)))
+        p.add(weigh(tube(pts, [0.0165 * min(1, 0.6 + k / 8) * (1 - 0.7 * smooth((k - 20) / 6)) for k in range(27)], 5), "tail", slide), HAIR)
+    for side in (1, -1):
+        for i in range(5):
+            combed(p, (18 + side * (3 + i * 6), 62 - i * 4), (side * (46 + i * 11), 10 - i * 5), 0.038, (0.012, 0.028, 0.016), thick=0.014, bow=side * 8)
+    p.extra["tail"] = LONG_TAIL
+    return p
+
+
+STYLES = [short, long, ponytail, bun, spiky, curly, braids, mohawk, buzz, slick, undercut, topknot, bob, wavy, halfup, pigtails, sidebraid, locs, afro, tousled, curtains, pixie, crownbraid, ringlets]
 
 
 # ---- Beards ----

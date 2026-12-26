@@ -4,7 +4,7 @@
 // the spot where you reappear after coming back must be clear ground,
 // outside every portal.
 //
-//   node client/scripts/walk-hub.ts
+//   node client/scripts/walk-hub.ts [part/parts]     (2/3: only every third walk, from the second)
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
@@ -17,6 +17,8 @@ import { PlayerController } from "../src/PlayerController.ts";
 import type { Input } from "../src/Input.ts";
 
 await RAPIER.init();
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const mine = (_: unknown, i: number): boolean => i % parts === part - 1;
 
 // A world as a player sees it: with every barrier (new player), or with
 // the barriers they've opened left out.
@@ -83,7 +85,7 @@ const toSanctum: [number, number][] = [...toHall, [0, -47], [0, -54], [0, -63]];
 const inAcademy = (p: Portal) => p.pos[2] < -30;
 const inSanctum = (p: Portal) => p.pos[2] < -50.5 || p.room === "trial9";
 
-for (const portal of portals) {
+for (const portal of portals.filter(mine)) {
   // From the spawn to the south edge of the plaza, around it (the pedestal
   // is in the middle) to the portal's path, and in.
   // (The Chamber's: from where the pipe drops you.)
@@ -148,6 +150,8 @@ const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17, -30.
 const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17, -30.2], [-20, -30.2], [-13, -33], [-13, -48.4]];
 const wing: [number, number][] = [...toHall, [0, -39], [24, -39], [42, -39], [55.6, -39]];
 const up = (sides: number): [number, number][] => [[55.6, -64], ...Array.from({ length: sides + 1 }, (_, i): [number, number] => [57.6 + (i % 4 < 2 ? -2.2 : 2.2), -69.4 + (i % 4 === 1 || i % 4 === 2 ? -2.2 : 2.2)]), [55.6, -64]];
+// Down (or up) the library's turret, from its door and back to it.
+const down = (sides: number): [number, number][] => [...Array.from({ length: sides + 1 }, (_, i): [number, number] => { const c = (4 - (i % 4)) % 4; return [-4.4 + (c < 2 ? -2.2 : 2.2), -84 + (c === 1 || c === 2 ? -2.2 : 2.2)]; })];
 const stations = new Map(academy.stations!.map((st) => [st.id, st]));
 const routes: Record<string, [number, number][]> = {
   spellbook: [[0, 12]],
@@ -168,7 +172,7 @@ const routes: Record<string, [number, number][]> = {
   boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
   mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.8, -62.4], [66, -62.4]],
   crystal: [...wing, ...up(12), [55.6, -46], [60.4, -42], [60.4, -37.3]],
-  library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17, -64.5], [-10, -64.5], [-10, -69.4]],
+  library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17.6, -64.5], [-18.4, -77.6], [-11.5, -77.6], [-10, -81.8], ...down(4), [-12.2, -81.8], [-12.2, -78.2]],
 };
 const AREAS: Record<string, string> = { garden: "area:garden", observatory: "area:observatory", sanctum: "area:sanctum" };
 
@@ -183,24 +187,24 @@ function reaches(id: string): number {
 // Chapters IV-V not done yet: the barriers stop you walking into Trials V
 // and VI (everything else open).
 player = new PlayerController(makeWorld((g) => g !== "area:trial5" && g !== "area:trial6"), academy.killY);
-for (const room of ["trial5", "trial6"]) {
+for (const room of ["trial5", "trial6"].filter(mine)) {
   const portal = academy.portals!.find((p) => p.room === room)!;
   player.teleport(...academy.spawn);
   const entered = walk([...toSanctum, xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]);
   check(entered === null, `locked: the barrier keeps you out of ${room} (entered: ${entered})`);
 }
 
-// A new player: plaza stations yes, story areas no. (The house rolls are up
-// in the towers, reached by pad or broom: fly-houses.ts checks those.)
+// A new player: plaza stations yes, story areas no. (The house rolls are
+// in the common rooms: walk-castle.ts, walk-lion.ts and fly-houses.ts go there.)
 player = new PlayerController(makeWorld(false), academy.killY);
-for (const id of [...stations.keys()].filter((id) => !id.startsWith("house:"))) {
+for (const id of [...stations.keys()].filter((id) => !id.startsWith("house:")).filter(mine)) {
   const miss = reaches(id);
   if (AREAS[id]) check(miss > 2.5, `locked: ${id} can't be reached (stopped ${miss.toFixed(1)} m away)`);
   else check(miss < 2.2, `${id} station can be reached (${miss.toFixed(2)} m)`);
 }
 // Everything opened.
 player = new PlayerController(makeWorld(true), academy.killY);
-for (const id of Object.keys(AREAS)) {
+for (const id of Object.keys(AREAS).filter(mine)) {
   const miss = reaches(id);
   check(miss < 2.2, `unlocked: ${id} tablet can be reached (${miss.toFixed(2)} m)`);
 }

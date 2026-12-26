@@ -15,11 +15,16 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { type Hair, HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
+import { bendFace } from "./graphics/faceShape.ts";
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
 import { hasModel, model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
 import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
+import type { EmoteId } from "../../shared/src/emotes.ts";
+import { EMOTE_MOVES } from "./motion/emotes.ts";
 import { Eyes } from "./motion/eyes.ts";
+import { Face, type Feeling } from "./motion/face.ts";
+import { speak } from "./motion/speech.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
 import { FOREARM, HEAD_Y, HIPS_Y, type Joints, makeJoints, SHOULDER_X, SHOULDER_Y, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
@@ -80,8 +85,8 @@ const HAT_COLORS: Record<Hat, string> = {
 };
 
 // Outfits with something round the neck: long hair goes inside it.
-const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true, winter: true, traveler: true, duelist: true, ranger: true, gravecaller: true };
-const LONG: Partial<Record<Hair, true>> = { long: true, wavy: true, halfup: true, locs: true };
+const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true, winter: true, traveler: true, duelist: true, ranger: true, gravecaller: true, mantle: true, frock: true };
+const LONG: Partial<Record<Hair, true>> = { long: true, wavy: true, halfup: true, locs: true, ringlets: true };
 // Robes and gowns: the trousers under them are of the same cloth.
 const ROBED: Partial<Record<Outfit, true>> = { robe: true, archmage: true, monk: true, druid: true, gown: true, wrap: true, gravecaller: true, stargazer: true };
 const TUCKED = -0.17; // from there down (from the middle of the head)
@@ -108,8 +113,9 @@ const overArmor = (v: THREE.Vector3): void => {
 function partsOf(look: Look): FigurePart[] {
   const outfit = `outfit_${look.outfit}`;
   const features = look.features ?? [];
+  const bend = bendFace(look.shape);
   const parts: FigurePart[] = [
-    { model: `head_${look.face}`, at: HEAD },
+    { model: "head", at: HEAD, press: bend },
     { model: "eyes", on: "head", at: HEAD },
     { model: "lidR", on: "lidR", at: HEAD },
     { model: "lidL", on: "lidL", at: HEAD },
@@ -124,7 +130,7 @@ function partsOf(look: Look): FigurePart[] {
     const tucked = !hood && LONG[look.hair] && COLLARS[look.outfit];
     parts.push({ model: `hair_${look.hair}`, on: hood ? "head" : undefined, at: HEAD, press: hat?.extra.press ? pressed(hat.extra.press as number[]) : undefined, cut: tucked ? (v) => v.y < TUCKED : undefined });
   }
-  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD });
+  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD, press: bend });
   if (look.acc && look.acc !== "none") parts.push({ model: `acc_${look.acc}`, on: "head", at: HEAD });
   // A house crest, sewn on the chest.
   const spot = model(outfit).extra.crest as number[];
@@ -176,6 +182,7 @@ type AvatarParts = {
   fell: Fell | null; // and where
   figure: Figure; // the body, in one piece
   eyes: Eyes;
+  face: Face;
   look: Look;
   status: AvatarStatus;
   baseColor: THREE.Color; // the robe's
@@ -272,7 +279,9 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   rig.body.add(figure.mesh);
   parts.figure = figure;
   parts.look = look;
-  parts.eyes = new Eyes(more.lidR, more.lidL, figure.gaze, model(`head_${look.face}`).extra.lids as [number, number], eye.shut);
+  parts.face = new Face(look.face);
+  figure.face = parts.face.weights;
+  parts.eyes = new Eyes(more.lidR, more.lidL, figure.gaze, parts.face.lids, eye.shut);
   parts.baseColor = robeColor(id, look);
   figure.paint("skin", SKIN_COLORS[look.skin]);
   figure.paint("hair", HAIR_COLOR_VALUES[look.hairColor]);
@@ -412,7 +421,32 @@ export function avatarSteps(group: THREE.Group): number {
 
 // Attack with what's in hand (or cast a spell with none).
 export function swingAvatar(group: THREE.Group): void {
-  (group.userData.parts as AvatarParts).motion.attack((group.userData.weapon as WeaponId | null | undefined) ?? null, performance.now());
+  const { motion, face } = group.userData.parts as AvatarParts;
+  const weapon = (group.userData.weapon as WeaponId | null | undefined) ?? null;
+  motion.attack(weapon, performance.now());
+  face.feel(!weapon || CASTS[weapon] ? "casting" : "effort", performance.now(), 260);
+}
+const CASTS: Partial<Record<WeaponId, true>> = { staff: true, thorns: true, holy: true };
+
+// Wave, bow, dance... until it's done, or they walk off.
+export function emoteAvatar(group: THREE.Group, what: EmoteId, now = performance.now()): void {
+  if (isDead(group)) return;
+  const { motion, face } = group.userData.parts as AvatarParts;
+  const e = EMOTE_MOVES[what];
+  motion.perform(e, now);
+  face.say(e.say ? speak(e.say) : null, now);
+}
+export const isEmoting = (group: THREE.Group, now = performance.now()): boolean => (group.userData.parts as AvatarParts).motion.emoting(now) !== null;
+
+// They say this (null: they stop): the mouth goes along with the words.
+export function sayAvatar(group: THREE.Group, text: string | null, now: number): void {
+  (group.userData.parts as AvatarParts).face.say(text ? speak(text) : null, now);
+}
+export const isSpeaking = (group: THREE.Group, now: number): boolean => (group.userData.parts as AvatarParts).face.speaking(now);
+
+// Something shows on their face for a while.
+export function feelAvatar(group: THREE.Group, what: Feeling, ms: number, strength = 1, now = performance.now()): void {
+  (group.userData.parts as AvatarParts).face.feel(what, now, ms, strength);
 }
 
 // A broom under someone (made the first time they get on one).
@@ -434,17 +468,24 @@ export function setAvatarBroom(group: THREE.Group, on: boolean): void {
 export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}): void {
   const parts = group.userData.parts as AvatarParts | undefined;
   if (!parts) return;
-  const weapon = (group.userData.weapon as WeaponId | null | undefined) ?? null;
+  // (What's in hand is put away to wave or dance.)
+  const emote = parts.motion.emoting(now);
+  const weapon = emote ? null : ((group.userData.weapon as WeaponId | null | undefined) ?? null);
   const broom = group.userData.broom as THREE.Group | undefined;
   if (group.userData.diedAt !== undefined) {
     if (broom) broom.visible = false;
     if (parts.fell) settle(group, parts.fell, now, moves.floor);
     fallDown(parts.rig, now - group.userData.diedAt, !!group.userData.fallsForward, parts.fellFrom);
     parts.motion.limp(parts.rig, parts.extras, now);
+    parts.face.update(now, "out");
     parts.eyes.update(now, 0, true);
     return;
   }
   parts.motion.update(group, parts.rig, parts.extras, now, broom?.visible ? { ...moves, broom: true } : moves, weapon);
+  if (emote) parts.face.feel(emote.feel, now, 250, emote.much);
+  // (A long way down.)
+  if (moves.air && !moves.broom && (moves.vy ?? 0) < -12) parts.face.feel("shock", now, 250);
+  parts.face.update(now, moves.asleep ? "asleep" : null);
   parts.eyes.update(now, moves.glance ?? 0, !!moves.asleep);
   // (Both hands on the staff for a thrust, too.)
   const swing = parts.motion.attacking(now);
@@ -553,6 +594,7 @@ export function flashAvatar(group: THREE.Group): void {
   window.clearTimeout(group.userData.flashTimer);
   group.userData.flashTimer = window.setTimeout(() => setEmissive(parts, "#000000"), 140);
   parts.motion.flinch();
+  parts.face.feel("hurt", performance.now(), 380);
 }
 
 export function disposeAvatar(group: THREE.Group): void {

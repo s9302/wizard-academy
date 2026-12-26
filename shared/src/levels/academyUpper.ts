@@ -1,7 +1,7 @@
 // The academy's upper floor (Spencer's 2026-10-06 request): a grand staircase
 // up from either side of the great doors, and over the Hall of Trials an open
 // atrium with a gallery round it: the Common Room on the west side, the
-// Potions Classroom on the east, and a bridge over the Sanctum's doors. Over
+// Study Hall on the east, and a bridge over the Sanctum's doors. Over
 // the Sanctum, the Portrait Gallery (armor and paintings) leads to the
 // Library, the Hall of Champions (the leaderboards) and the Headmaster's
 // Office. None of it is gated: it's somewhere to explore and hang out.
@@ -169,33 +169,32 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a", near: 24 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
 
-  // ---- The Potions Classroom (east wing) ----
-  const PC = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
-  // A blackboard on the outer wall, and the teacher's desk in front of it.
-  painting(inner - 0.05, F + 2.7, PC.z, -Math.PI / 2, 6.6, 2.8, "blackboard");
-  kit.table(inner - 3, F, PC.z, 1.2, 3, 0.9);
-  props.push({ kind: "cauldron", pos: [inner - 3, F + 0.9, PC.z + 0.9], scale: 0.6, color: "#c45aff" });
-  props.push({ kind: "candle", pos: [inner - 3, F + 0.9, PC.z - 1], scale: 1 });
-  kit.in("openBook", inner - 3, F + 0.9, PC.z - 0.2, Math.PI / 2, { color: "#3b8c5a" });
-  // Six benches, each with a bubbling cauldron.
-  const brews = ["#7dff5a", "#ff5a8b", "#5ad1ff", "#ffd25a", "#ff8a3a", "#b48cff"];
+  // ---- The Study Hall (east wing) ----
+  // (Potions was taught here, until it moved down to the dungeons.)
+  const SH = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
+  painting(inner - 0.05, F + 3.3, SH.z, -Math.PI / 2, 3.2, 2.1, "castle|The Academy, before the Towers");
+  // The desk of whoever has to keep it quiet.
+  kit.table(inner - 3, F, SH.z, 1.2, 3, 0.9);
+  kit.chair(inner - 1.9, F, SH.z, -Math.PI / 2, "#7a1f3a", true);
+  props.push({ kind: "candle", pos: [inner - 3, F + 0.9, SH.z - 1], scale: 1 });
+  kit.in("openBook", inner - 3, F + 0.9, SH.z + 0.2, Math.PI / 2, { color: "#3b8c5a" });
+  // Six tables to work at, somebody's homework on every one.
+  const covers = ["#2f6fa8", "#a8483b", "#5b3a2a", "#3b8c5a", "#7a3b9e", "#c8823c"];
   let n = 0;
-  for (const x of [PC.x - 3.2, PC.x + 0.6]) {
-    for (const z of [PC.z - 5, PC.z, PC.z + 5]) {
+  for (const x of [SH.x - 3.2, SH.x + 0.6]) {
+    kit.rug(x - 0.4, F, SH.z, 3.4, 13.4, "#1f3a5a");
+    for (const z of [SH.z - 5, SH.z, SH.z + 5]) {
       kit.table(x, F, z, 1.6, 2.2, 0.8);
-      props.push({ kind: "cauldron", pos: [x, F + 0.8, z], scale: 0.55, color: brews[n++ % brews.length] });
-      kit.in("openBook", x - 0.35, F + 0.8, z - 0.72, Math.PI / 2 + 0.2, { color: "#5b3a2a" });
-      kit.chair(x - 1.2, F, z, Math.PI / 2, "#2a5b5b"); // facing the blackboard
+      props.push({ kind: "candle", pos: [x + 0.3, F + 0.8, z], scale: 1.1 });
+      for (const s of [-1, 1]) kit.in("openBook", x - 0.3, F + 0.8, z + s * 0.6, Math.PI / 2 + s * 0.2, { color: covers[n++ % covers.length] });
+      for (const s of [-1, 1]) kit.chair(x - 1.2, F, z + s * 0.6, Math.PI / 2, "#1f4f8f");
     }
   }
-  // Ingredient shelves on the inner wall, either side of the gallery door.
-  for (const cx of [14.6, 25.4]) {
-    for (const dx of [-1.32, 1.32]) kit.in("potionShelf", cx + dx, F, zMidN + 0.24, 0);
-    kit.solid([cx, F + 1.8, zMidN + 0.24], [5.3, 3.6, 0.48]);
-  }
+  // Books on the inner wall, either side of the gallery door.
+  for (const cx of [14.6, 25.4]) kit.books(cx, zMidN + 0.3, 5.2, 0, F, 4.4);
   kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
-  labels.push({ pos: [PC.x, F + 4.2, PC.z], title: "Potions Classroom", color: "#7dff5a", near: 24 });
-  lights.push({ pos: [PC.x, F + 4, PC.z], color: "#c8ffb0", intensity: 26, distance: 18 });
+  labels.push({ pos: [SH.x, F + 4.2, SH.z], title: "The Study Hall", color: "#8fb8ff", near: 24 });
+  lights.push({ pos: [SH.x, F + 4, SH.z], color: "#ffd7a0", intensity: 30, distance: 18 });
 
   // ---- The upper floor over the Sanctum ----
   floor(-inner, inner, zBack, zMidS);
@@ -261,10 +260,11 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // ---- The Library (west) ----
   const LIB = { x0: -inner, x1: -8.2, z0: zBack, z1: ROOMS };
   kit.planks(LIB.x0, LIB.x1, LIB.z0, LIB.z1, F, "#6b4a30");
-  kit.wall(LIB.x1, LIB.z0 + 3.4, LIB.x1, LIB.z1, F, CEIL, "#4f6152"); // (the side without bookcases)
-  // Tall bookcases round the walls (the back wall, the outer wall, and the
-  // gallery wall either side of the door).
-  for (const cx of [-26, -20.5]) kit.books(cx, LIB.z0 + 0.3, 5.2, 0, F, 5.2, 0.6, { inside: true });
+  // (Its back is open: three arches lead on into the library's great hall,
+  // academyLibrary.ts.)
+  kit.wall(LIB.x1, LIB.z0, LIB.x1, LIB.z1, F, CEIL, "#4f6152"); // (the side without bookcases)
+  // Tall bookcases round the walls (the outer wall, and the gallery wall either
+  // side of the door).
   for (const cz of [-61.2, -66.4]) kit.books(LIB.x0 + 0.3, cz, 5, Math.PI / 2, F, 5.2, 0.6, { inside: true });
   // (And two on the outer wall with a gap between them. What fills the gap looks
   // just like them: academyCellars.ts.)
@@ -276,6 +276,12 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   for (const x of [-24, -20.5]) {
     for (const s of [-1, 1]) kit.books(x + s * 0.22, -64.5, 5, (s * Math.PI) / 2, F, 3.6, 0.44, { inside: true });
   }
+  // ...and one either side of the way to the arches, with a carpet between them.
+  for (const x of [-24.2, -12.6]) {
+    for (const s of [-1, 1]) kit.books(x + s * 0.22, -72.4, 4, (s * Math.PI) / 2, F, 3.6, 0.44, { inside: true });
+  }
+  box(-19.4, -17.4, F + 0.008, F + 0.03, -76, LIB.z1 - 1, "#1f4f8f");
+  for (const x of [-19.28, -17.52]) box(x - 0.04, x + 0.04, F + 0.03, F + 0.036, -76, LIB.z1 - 1, GOLD);
   // The reading tables, with candles and open books.
   for (const z of [-61.5, -67.5]) {
     for (const s of [-1, 1]) kit.table(-13.2 + s * 1.05, F, z, 2.1, 1.5);
@@ -284,24 +290,10 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     kit.in("openBook", -13.4, F + 0.85, z + 0.35, Math.PI + 0.3, { color: "#2f6fa8" });
     kit.in("openBook", -11.9, F + 0.85, z - 0.4, -0.2, { color: "#a8483b" });
   }
-  // The Restricted Section: an iron grille across the back corner, and
-  // behind it shelves where some of the books shine.
-  const RS = { x: -15.4, z: LIB.z0 + 3.4 };
-  kit.row("grille", 2, RS.x - 2, RS.z, -8.4, RS.z, F, [1, 1], { inside: true });
-  kit.solid([(RS.x - 10.4) / 2, F + 2, RS.z], [Math.abs(RS.x - 2 + 8.4), 4, 0.12]);
-  kit.row("grille", 2, RS.x - 2, LIB.z0 + 0.1, RS.x - 2, RS.z, F, [1, 1], { inside: true });
-  kit.solid([RS.x - 2, F + 2, (LIB.z0 + RS.z) / 2], [0.12, 4, RS.z - LIB.z0]);
-  kit.row("bookcase3", 2, RS.x - 1.8, LIB.z0 + 0.3, -8.4, LIB.z0 + 0.3, F, [1.18, 1.03], { inside: true });
-  kit.solid([(RS.x - 10.2) / 2, F + 2.6, LIB.z0 + 0.3], [8.8, 5.2, 0.6]);
-  lights.push({ pos: [-12, F + 2.4, LIB.z0 + 1.4], color: "#9a5aff", intensity: 9, distance: 9 });
-  kit.in("lectern", -11, F, RS.z + 1.5, Math.PI, { color: "#5a1f7a" }); // outside it, a book chained to it
-  kit.solid([-11, F + 0.6, RS.z + 1.5], [0.8, 1.2, 0.8]);
-  labels.push({ pos: [-12, F + 5, RS.z], title: "Restricted Section", subtitle: "Absolutely no students", color: "#c58fff", near: 14 });
   props.push({ kind: "globe", pos: [-10.2, F, -58.8] });
   props.push({ kind: "chandelier", pos: [-17.4, CEIL, -64.5], size: [1.6, 1.9], light: false, inside: true });
   for (let z = -58; z > zBack; z -= 4.2) beam(LIB.x0, LIB.x1, z - 0.14, z + 0.14, CEIL);
-  stations.push({ id: "library", kind: "tablet", pos: [-11, F, RS.z + 2.6], label: "A chained book", tablet: "library" });
-  lights.push({ pos: [-18.6, F + 4.6, -64.5], color: "#ffd7a0", intensity: 30, distance: 18 });
+  lights.push({ pos: [-18.6, F + 4.6, -64.5], color: "#ffd7a0", intensity: 30, distance: 18 }, { pos: [-18.4, F + 4.6, -72], color: "#ffd7a0", intensity: 26, distance: 15 });
 
   // ---- The Hall of Champions (middle) ----
   const HC = { z0: zBack, z1: ROOMS };

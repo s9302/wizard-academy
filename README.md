@@ -119,6 +119,7 @@ back can trip the limit too: restart the test server between batches.
 | **Left click** (hold it to keep attacking) | attack; a click up to 0.2 s early still counts |
 | **V** | first person or over your shoulder; remembered |
 | **X** | the camera looks over your other shoulder |
+| **G**, then **1** to **9** | wave, bow, cheer, laugh, dance and so on; moving ends it |
 | **Mouse wheel** | camera distance (in the arena it switches hands) |
 | **Esc** | releases the mouse and opens the pause panel |
 
@@ -823,6 +824,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   skin, a door of iron serpents leads to the Basilisk. (Fawkes, by his perch,
   takes you back up.)
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
+- **The Library**, upstairs behind the Portrait Gallery. Three arches at its far
+  end lead into a hall that's open right up to its roof, with books round the
+  walls and on a gallery above them. A turret in the hall's east side goes up to
+  that gallery and down to the Restricted Section, a vault underneath
+  (`academyLibrary.ts`; its models are `models/library.py`).
 - **The Schoolroom Wing**, along the east side of both, three rooms to a floor.
   Ground floor: Defence Against the Dark Arts, **the teachers' lounge** and
   Transfiguration. First: History of Magic, Music and Ancient Runes. Second:
@@ -832,9 +838,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
   where it is.
-- **Ravenclaw's tower**, across the High Bridge from the top of the stairs (or
-  by the pad in the courtyard, which takes you as far as the bridge). Its door
-  has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
+- **Ravenclaw's tower**, across the High Bridge from the top of the stairs.
+  Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
   and another riddle after the next.
 - **Gryffindor's tower**, on the south-west corner: a keep with a lion's head the
@@ -847,15 +852,19 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   you up through the common room's hearth, while the head outside breathes fire
   and the whole academy hears it. From then on (your browser remembers) the
   fires in the balcony and in the little door by the gate let you through.
+- **The Potions Classroom is in the dungeons**, straight across from the foot of
+  the long stair. Professor Snape's old room upstairs is the Study Hall now.
 - **Slytherins live in the dungeons**: down the long stair at the end of the
-  larder corridor (or by the pad on the front lawn), past the cells, to a blank
+  larder corridor, past the cells, to a blank
   wall with a stone serpent over it. It wants no password, only patience: it
   comes down to look you in the eye, and if you **stand still** for 13 seconds
   while it does its best to make you flinch (half that if you're one of its
   own), the wall opens. Behind it: a common room and a dormitory under the
   lake, with fish at the windows, and now and then something longer.
-- **Hufflepuff's tower** is open to all, and so is **the Owlery**, in the tower
-  Slytherins used to have.
+- **Hufflepuff's tower** is open to all: up the steps to its front door, on the
+  back lawn behind the East Range, and up the stair round the hall
+  (`levels/academyBadger.ts`). So is **the Owlery**, in the tower Slytherins
+  used to have; a pad takes you up.
 - **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
@@ -906,7 +915,8 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-50 people live in the castle, all by names you may know, and each has a day of
+74 people live in the castle. Twelve students, three to a house table, never
+leave the Great Hall, and three in each common room never leave that; the other 50 go by names you may know, and each has a day of
 their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
 with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
 evening by the fire in their common room, and bed. The teachers have their
@@ -915,6 +925,10 @@ rounds, and two Weasleys do theirs. A day takes 24 minutes (see [Day and
 night](#day-and-night)), so an hour of it is a minute. Walk up and press **E**:
 what they say depends on what they're doing.
 
+- **What they wear**: each house has a uniform of its own cut (blazer, mantle,
+  slipover, frock coat; `WEAR` in `shared/src/npcs.ts`), and everyone a face
+  shape (`client/src/graphics/faceShape.ts`). You can pick all of it in the
+  Wardrobe too.
 - **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
   this seat in Potions, to learn". Names, looks and lines are in
   `shared/src/npcs.ts` (`at`: what they say in a certain place).
@@ -923,8 +937,9 @@ what they say depends on what they're doing.
   doesn't know they exist. `npcs/Residents.ts` draws them: they stop when you
   talk to them or stand in their way, and walk faster afterwards to catch up.
 - **The ways they walk** are found beforehand, by A* on a grid of everywhere
-  there's room to stand, and kept in `npcs/castleWays.ts`. They take the pads
-  into their houses, and leave the secret doors and the moving stairs to you.
+  there's room to stand, and kept in `npcs/castleWays.ts`. They go
+  straight through their own house's door, and leave the secret doors and the
+  moving stairs to you.
 
 After changing a timetable, or anything solid in the castle:
 
@@ -1059,7 +1074,7 @@ console to see effects frame by frame. (`boss golem rock`, `pickups` and
 ### People
 
 Everyone you meet, and your own body in third person, is put together from
-models (`models/people.py`): a head with one of eight expressions, hair, a hat,
+models (`models/people.py`): a head with a face that moves, hair, a hat,
 an outfit, and hands that are open or closed around something.
 
 - `Avatar.ts` picks the parts for a look. Hair is pressed flat under a hat, and
@@ -1071,6 +1086,19 @@ an outfit, and hands that are open or closed around something.
   away a version with a quarter of the triangles takes over.
 - Faces are painted by the graphics card: lips, freckles, stubble, scars, and
   irises that look around. The lids blink (`motion/eyes.ts`).
+- **Faces move.** There's one head, and ten small movements of it: jaw, corners
+  of the mouth, lips, cheeks, brows (`models/lib/head.py`). `motion/face.ts`
+  mixes them, each side of the face by itself, and the graphics card bends the
+  head and beard to match (`graphics/faceMoves.ts`). So people look hurt when hit,
+  strain when they attack, grin when they win and droop when they lose.
+- **Mouths follow the words.** `motion/speech.ts` turns a line into sounds, and
+  each sound into a shape of the mouth. There's no voice, only the lips.
+- **Emotes** (`motion/emotes.ts`) are moves on the same joints as walking. Most
+  are in `motion/takes.json`, made from recorded animations by
+  `client/scripts/takes.ts`; the rest are written by hand. The server passes them
+  on, at most two a second, and not from someone who's hidden or out of the round
+  (`server/scripts/emotes-check.ts`). The nearest castle person waves, bows,
+  cheers or laughs back.
 - A robe or skirt hangs from 84 points that the legs push around
   (`motion/skirt.ts`); capes, sashes and hair swing from joints of their own.
 - Whoever is "It", or cursed, has flames licking off them (`graphics/aura.ts`).
@@ -1079,7 +1107,15 @@ an outfit, and hands that are open or closed around something.
 
 With the dev server running, open `/dev/people.html` and call, say,
 `people({ who: [{ look: { outfit: "robe", hat: "classic" }, weapon: "sword", speed: 4 }] })`
-to see someone in any outfit, pose or light.
+to see someone in any outfit, pose or light. `feel: ["hurt", 200]`,
+`say: ["Good evening", 400]` and `emote: ["bow", 900]` go beside `look` (how far
+into it, in ms).
+
+Turning letters into sounds is `lipsync-en.mjs` from
+[TalkingHead](https://github.com/met4citizen/TalkingHead) by Mika Suominen (MIT).
+The recorded emotes are from Quaternius' Universal Animation Library
+[1](https://quaternius.com/packs/universalanimationlibrary.html) and
+[2](https://quaternius.com/packs/universalanimationlibrary2.html) (CC0).
 
 ### Monsters and bosses
 

@@ -72,6 +72,9 @@ import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
 import { createAvatar } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
+import { EMOTE_GAP_MS } from "../../shared/src/emotes.ts";
+import type { Feeling } from "./motion/face.ts";
+import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
 import { lookOf } from "../../shared/src/unlocks.ts";
 import { sound } from "./audio/Sound.ts";
@@ -661,6 +664,9 @@ export class Game {
           maneuver: msg.maneuver && { kind: msg.maneuver.kind, start: msg.time - msg.maneuver.ms },
         });
         break;
+      case "emoted":
+        this.remotes.emote(msg.id, msg.e);
+        break;
       case "leave":
         this.remotes.remove(msg.id);
         break;
@@ -698,6 +704,7 @@ export class Game {
         this.showExitPortal();
         this.parkour?.finish(msg.time, msg.best, msg.newBest);
         sound.fx(msg.newBest ? "victory" : "finish");
+        this.view.feel("joy", 3500);
         this.profile.bestTimes[this.room.id] = msg.best;
         this.onProfile(this.profile);
         const chapter = chapterForTrial(this.room.id);
@@ -757,6 +764,8 @@ export class Game {
         // The "chasers" and "announce" messages that follow carry the news.
         const at = msg.victim === this.myId ? null : this.remotes.positionOf(msg.victim);
         sound.play(["punch0", "punch1", "punch2"], { at, volume: 0.9 });
+        this.feel(msg.by, "joy", 1600);
+        this.feel(msg.victim, "shock", 1200);
         break;
       }
       case "xp":
@@ -815,6 +824,28 @@ export class Game {
         console.warn("server:", msg.message);
         break;
     }
+  }
+
+  // G: the list of things to do with your whole body; a number does one.
+  private readonly emotes = new EmoteList();
+  private emotedAt = 0;
+  private updateEmotes(now: number): void {
+    const { input, player } = this;
+    if (input.consumeEmotes()) this.emotes.toggle(now);
+    const e = this.emotes.picked(input.consumeEmote());
+    input.choosing = this.emotes.update(now, input.locked);
+    if (!e || now - this.emotedAt < EMOTE_GAP_MS + 50 || this.view.fallen) return;
+    if (player.airborne || player.broom || player.ladder || player.flying || player.crouched) return;
+    this.emotedAt = now;
+    this.view.emote(e);
+    this.net.send({ t: "emote", e });
+    this.npcs?.emoted(e, player.position);
+  }
+
+  // Something shows on someone's face for a while (yours too, if you can see it).
+  private feel(id: number, what: Feeling, ms: number): void {
+    if (id === this.myId) this.view.feel(what, ms);
+    else this.remotes.feel(id, what, ms);
   }
 
   // Tag / infection: who would a click tag right now? (null if nobody, or if
@@ -911,7 +942,7 @@ export class Game {
       this.player.perks.dash ? "Q dash" : "",
       this.profile.isAdmin ? "F fly" : "",
     ].filter(Boolean);
-    const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "Esc pause"].join(" \u00b7 ");
+    const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "G emotes", "Esc pause"].join(" \u00b7 ");
     document.getElementById("help")!.textContent = help;
     // (The pause panel has room for the rest.)
     const more = this.royale ? "Hold click to keep attacking \u00b7 V third person: X other shoulder" : "V third person: X other shoulder, mouse wheel closer or farther";
@@ -1008,6 +1039,7 @@ export class Game {
       const rode = this.player.broom;
       if (rode) this.player.setBroom(false);
       this.player.knock(x * 9.5, 6.4, z * 9.5, 0.5);
+      this.view.feel("hurt", 900);
       sound.play("punchHeavy0", { volume: 0.9, rate: 0.8 });
       this.addFeed(rode ? "The willow swats you off your broom." : THUMPED[Math.floor(Math.random() * THUMPED.length)]);
     };
@@ -1075,6 +1107,7 @@ export class Game {
     window.removeEventListener("resize", this.onResize);
     window.clearTimeout(this.levelUpTimer);
 
+    this.emotes.dispose();
     this.royale?.dispose();
     this.chase?.dispose();
     this.dq?.dispose();
@@ -1394,6 +1427,7 @@ export class Game {
     const hand = this.input.consumeHand();
     if (hand && this.royale) this.royale.switchHand(hand);
     this.updateStations();
+    this.updateEmotes(now);
     if (this.perkEl) this.perkEl.classList.toggle("cooling", this.player.dashCooldown > 0);
     if (this.portals) {
       const p = this.player.position;

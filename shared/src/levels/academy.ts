@@ -18,6 +18,7 @@ import { wards } from "./academyWards.ts";
 import { FLAGSTONE, grounds, tree } from "./academyGrounds.ts";
 import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
+import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
@@ -64,7 +65,7 @@ const MID = MAIN.mid; // the wall between the hall and the Sanctum
 const HALL_Z = (FRONT + MID) / 2; // the middle of the Hall of Trials
 const SANC_Z = (MID + BACK) / 2; // the middle of the Sanctum
 const INNER = AW - 0.6; // inside face of the side walls
-boxes.push({ pos: [0, 7, BACK + 0.3], size: [AW * 2, 14, 0.6], color: WALL });
+mason.wallX(BACK, BACK + 0.6, -AW, AW, 0, 14, WALL, [LIBRARY_ARCHES]); // (upstairs it opens into the library's hall)
 // Its side walls lead on into the rest of the castle: to the Hourglass Hall
 // on the west side, to the Grand Staircase on the east, and upstairs from both
 // ends of the Portrait Gallery. (And one more, behind a bookcase.)
@@ -283,7 +284,7 @@ const labels: Label[] = [
   { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
   { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
   { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a", near: 32 },
-  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Potions · Champions · Office", color: "#ffd25a", near: 32 },
+  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Study Hall · Champions · Office", color: "#ffd25a", near: 32 },
   { pos: [-13, 3, BACK + 2.6], title: "Trial V", color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true, near: 32 },
   { pos: [13, 3, BACK + 2.6], title: "Trial VI", color: "#c65bd6", unlock: "area:trial6", onlyLocked: true, near: 32 },
   { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true, near: 32 },
@@ -319,9 +320,10 @@ const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
 const baths = bathWing(boxes, props);
+const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
@@ -486,7 +488,7 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing, ...baths.teleporters],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],

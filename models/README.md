@@ -18,6 +18,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `chamber.py` | `chamber.pack` | Bathrooms, the pipes, the Chamber of Secrets |
 | `snakerins.py` | `snakerins.pack` | The dungeons, Slytherin's common room, the stone serpent, the owls |
 | `school.py` | `school.pack` | The Schoolroom Wing: desks, a dragon's bones, the organ, rune stones, the teachers' lounge |
+| `library.py` | `library.pack` | The library's hall: its roof and gables, a ladder on wheels, reading lamps, piles of books |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh
@@ -59,7 +60,7 @@ toward -z. `lib/body.py` has their measurements, which match the skeleton in
 chain of joints (shoulder, elbow, hand), and each corner's place along it
 decides which joints move it. `lib/clothes.py` and `lib/wardrobe.py` sew the outfits, `lib/hair.py`
 and `lib/hats.py` fit theirs to the head, and `lib/head.py` turns one face into
-eight expressions.
+ten movements that the game mixes (and beards get the same ones).
 
 Monsters are made of clay (`lib/clay.py`). A shape there isn't a list of corners
 but a rule: how far is this point from the surface? Two such rules can be
@@ -80,7 +81,7 @@ Hands and heads are the two shapes that don't come from a script.
 (`GEO-head_stylized`), both from Blender Studio's
 [Human Base Meshes](https://www.blender.org/download/demo-files/), which are in
 the public domain (CC0). `lib/hand.py` bends the fingers around a grip, and
-`lib/head.py` makes the head older and gives it its expressions.
+`lib/head.py` makes the head older and works out how its face moves.
 
 ## Looking at models
 

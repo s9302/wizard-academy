@@ -13,7 +13,8 @@
 //
 // Angles are an avatar's own rotation: it looks toward (-sin yaw, -cos yaw).
 
-import { L1, L2, L3, SCHOOL } from "../../../shared/src/levels/academyPlan.ts";
+import { DEEP, L1, L2, L3, SCHOOL } from "../../../shared/src/levels/academyPlan.ts";
+import { BENCHES, DESK_Z, ELBOW, POTIONS_MID, STOOL } from "../../../shared/src/levels/academyPotions.ts";
 import { SEER_TABLES, TELESCOPES } from "../../../shared/src/levels/academySchoolRooms.ts";
 import type { HouseId } from "../../../shared/src/houses.ts";
 import type { Level, Prop } from "../../../shared/src/levels/types.ts";
@@ -32,13 +33,15 @@ export type Stop = { hour: number; spot: string; doing: Doing };
 
 const HALF = Math.PI / 2;
 
-// Into a house and out again. Nobody waits for a riddle, a serpent or a leap
-// into the fire twice a day: they know a quicker way, and it's the pads.
+// Into a house and out again: where they stand before its door, and behind it.
+// Nobody waits for a riddle or a serpent twice a day: a door lets its own
+// people straight through. (The lion takes its friends up from the niche in
+// its foot. Hufflepuff's door is simply open.)
 export const HOUSE_DOORS: Record<HouseId, { out: Vec3; in: Vec3 }> = {
   liondor: { out: [-35, 0, -20.6], in: [-31.1, 40, -26.6] },
-  simpletonpuff: { out: [23.5, 0, -20.6], in: [35, 15, -75.4] },
-  ravenhand: { out: [29.7, 0, -20.6], in: [41.4, 44, -98] },
-  snakerins: { out: [-23.5, 0, -20.6], in: [-78.6, -15, -85.6] },
+  simpletonpuff: { out: [35, 1.92, -76.6], in: [35, 1.92, -76.6] },
+  ravenhand: { out: [46.6, 44, -98], in: [41.4, 44, -98] },
+  snakerins: { out: [-73.7, -15, -85], in: [-78.6, -15, -85] },
 };
 
 export function castleSpots(level: Level): Record<string, Spot> {
@@ -78,7 +81,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
 
   // ---- The Great Hall ----
   for (const [house, z] of [["liondor", -59.5], ["ravenhand", -54.8], ["simpletonpuff", -48.2], ["snakerins", -43.5]] as const) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 8; i++) {
       stand(`hall.${house}.n${i}`, -53.6 - i * 1.25, 0, z - 1.02, Math.PI, { sit: 0.47 });
       stand(`hall.${house}.s${i}`, -53.2 - i * 1.25, 0, z + 1.02, 0, { sit: 0.47 });
     }
@@ -101,12 +104,12 @@ export function castleSpots(level: Level): Record<string, Spot> {
   seat("lounge.b", -25.4, 7.6, -38.35);
   seat("lounge.chess.0", -14.2, 7.6, -46.15);
   seat("lounge.chess.1", -14.2, 7.6, -43.85);
-  [[15.8, -45.75], [15.8, -40.75], [15.8, -35.75], [19.6, -45.75], [19.6, -40.75], [19.6, -35.75]].forEach(([x, z], i) => seat(`potions.${i}`, x, 7.6, z));
-  stand("potions.desk", 24.6, 7.6, -42.2, HALF);
-  stand("potions.brew", 24.6, 7.6, -39.7, -HALF);
   stand("library.desk", -16.5, 7.6, -58.8, 0.4);
-  stand("library.stacks", -22.2, 7.6, -63, HALF);
+  stand("library.stacks", -12.6, 7.6, -77.4, HALF);
+  stand("library.gallery", -17.4, 12.4, -85.4, 0);
   [[-14.5, -62.65], [-13.2, -62.65], [-11.9, -62.65], [-14.5, -60.35], [-13.2, -60.35], [-11.9, -60.35], [-14.5, -68.65], [-13.2, -68.65], [-14.5, -66.35], [-13.2, -66.35]].forEach(([x, z], i) => seat(`library.${i}`, x, 7.6, z));
+  // (Two long tables in the great hall: a south and a north side each.)
+  [-22.7, -14.1].flatMap((x) => [-79.05, -81.35].flatMap((z) => [-1.3, 0, 1.3].map((d) => [x + d, z]))).forEach(([x, z], i) => seat(`library.hall.${i}`, x, 7.6, z));
   stand("champions", 2.6, 7.6, -62, 0.6);
   seat("office.chair", 19, 7.6, -71.6);
   stand("office.window", 24, 7.6, -65.5, -2.2);
@@ -151,6 +154,10 @@ export function castleSpots(level: Level): Record<string, Spot> {
   stand("infirmary", 48.9, 0, -57.8, -HALF);
   stand("infirmary.beds", 38.8, 0, -61.4, 0);
   seat("infirmary.chair", 52.4, 0, -57.2);
+  // ---- Potions, in the dungeons: two to a bench, front row first ----
+  BENCHES.flatMap(([x, z]) => [-ELBOW, ELBOW].map((d) => [x + d, z + STOOL])).forEach(([x, z], i) => seat(`potions.${i}`, x, DEEP, z));
+  stand("potions.desk", POTIONS_MID - 0.4, DEEP, DESK_Z - 1.1, Math.PI);
+  stand("potions.brew", POTIONS_MID + 0.95, DEEP, DESK_Z - 1, Math.PI);
   const C = -6.6;
   stand("larder.pear", -43.7, C, -51.9, HALF);
   stand("larder.guard", -43.3, C, -49.9, 0.3);
@@ -195,9 +202,9 @@ export function castleSpots(level: Level): Record<string, Spot> {
   stand("wood", -49.6, 0, -67.6, 0.8);
   bench("lookout.n", 66, 0, -19.4);
   bench("lookout.s", 66, 0, -14.6);
-  stand("pitch.whistle", -5, 0, -86.4, 0);
-  bench("pitch.bench", -20, 0, -81.4);
-  for (let i = 0; i < 6; i++) stand(`pitch.${i}`, -12 + i * 2.8, 0, -90 - (i % 2) * 1.4, 0, { fly: true });
+  stand("pitch.whistle", 4, 0, -88.4, 0);
+  bench("pitch.bench", 4, 0, -85);
+  for (let i = 0; i < 6; i++) stand(`pitch.${i}`, -12 + i * 2.8, 0, -92 - (i % 2) * 1.4, 0, { fly: true });
 
   // ---- Gryffindor ----
   {
@@ -210,6 +217,9 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.desk.1`, -30.25, y, -30.6, h);
     stand(`${h}.corner.0`, -37.2, y, -26.6, -1.2, { home: h });
     stand(`${h}.corner.1`, -36, y, -26.9, 1.3, { home: h });
+    // By the books, telling each other stories.
+    stand(`${h}.books.0`, -38.6, y, -36.1, -1.2, { home: h });
+    stand(`${h}.books.1`, -37.5, y, -35.9, 1.4, { home: h });
     beds(h, 45, [[-39.5, -36.45], [-36.6, -36.45], [-33.7, -36.45], [-29.55, -32.6], [-29.55, -29.7], [-29.55, -26.8]]);
   }
   // ---- Hufflepuff ----
@@ -220,6 +230,8 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.b`, 36.4, y, -68.6, h);
     seat(`${h}.desk.0`, 31.7, y, -72.9, h);
     seat(`${h}.desk.1`, 33.1, y, -72.9, h);
+    seat(`${h}.desk.2`, 31.7, y, -75.1, h);
+    seat(`${h}.desk.3`, 33.1, y, -75.1, h);
     beds(h, 20, [[31.15, -76.6], [31.15, -74.4], [31.15, -72.2], [31.15, -70], [33.9, -67.65], [36.1, -67.65]]);
   }
   // ---- Ravenclaw ----
@@ -231,6 +243,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.c`, 38.85, y, -91.5, h);
     seat(`${h}.chess.0`, 34.2, y, -91.38, h);
     seat(`${h}.chess.1`, 36.5, y, -91.58, h);
+    seat(`${h}.desk`, 29.86, y, -95.46, h);
     beds(h, 48.6, [[43.14, -98], [41.05, -103.05], [36, -105.14], [30.95, -103.05], [28.86, -98], [30.95, -92.95]]);
   }
   // ---- Slytherin ----
@@ -242,6 +255,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.b`, -84.05, y, -81.3, h);
     seat(`${h}.chess.0`, -88.15, y, -88.5, h);
     seat(`${h}.chess.1`, -85.45, y, -87.7, h);
+    seat(`${h}.lake`, -93.5, y, -81.9, h);
     beds(h, -15, [[-94.3, -68.55], [-91, -68.55], [-87.7, -68.55], [-84.4, -68.55], [-94.3, -76.45], [-91, -76.45], [-87.7, -76.45]]);
   }
   for (const s of Object.values(spots)) for (let i = 0; i < 3; i++) s.at[i] = Math.round(s.at[i] * 1000) / 1000;
@@ -254,7 +268,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
   stand("ghost.lion", -31.3, 0, -22.7, 1.2);
   stand("ghost.court", -20, 0, -19, -1.4);
   stand("ghost.bridge", 48.2, 22.8, -90.6, 0);
-  stand("ghost.library", -18, 7.6, -70, -2.6);
+  stand("ghost.library", -18.4, 12.4, -78, -2.6);
   stand("ghost.nowhere", 40, 15.2, -53, -HALF);
   stand("ghost.cell", -56.4, -15, -80.9, Math.PI);
   stand("ghost.vigil", -70.5, -15, -85, HALF);
@@ -281,7 +295,7 @@ export const TIMETABLES: Record<string, Stop[]> = {
   mcgonagall: day("6.3 high.1 eat; 8 transfiguration.front teach; 11.9 staff.table.0 eat; 13.4 staff.letters work; 14.8 plaza.spellbook rest; 18.2 high.1 eat; 20 trials patrol; 21.6 portraits.west patrol; 23 liondor.a sleep"),
   dumbledore: day("5.8 high.0 eat; 8.8 plaza.chronicle rest; 12 high.0 eat; 13.7 lookout.s.0 rest; 16.2 plaza.chronicle rest; 18.1 high.0 eat; 20.2 office.chair work; 1 office.window work; 4 office.chair work"),
   snape: day("6.2 high.-1 eat; 8.1 potions.desk teach; 11.7 high.-1 eat; 13.5 potions.desk teach; 16.4 potions.brew work; 18.1 high.-1 eat; 20.1 potions.brew work; 22.2 trials patrol; 23.7 larder.end patrol; 1.4 snakerins.b sleep"),
-  flitwick: day("5.7 high.2 eat; 7.9 charms.front teach; 11.4 high.2 eat; 13.3 charms.front teach; 15.6 choir.front teach; 17.6 high.2 eat; 20 charms.front work; 21.9 ravenhand.c sleep"),
+  flitwick: day("4.4 high.2 eat; 7.9 charms.front teach; 11.4 high.2 eat; 13.3 charms.front teach; 15.6 choir.front teach; 17.6 high.2 eat; 20 charms.front work; 21.9 ravenhand.c sleep"),
   sprout: day("6.2 high.-2 eat; 8.6 greenhouse.end teach; 12.2 high.-2 eat; 13.8 greenhouse.end teach; 18.1 high.-2 eat; 20.3 simpletonpuff.a sleep"),
   moody: day("6.7 high.-4 eat; 8.8 duel.teacher teach; 12.2 plaza.arena patrol; 18.3 high.-4 eat; 20 plaza.arena patrol; 23 court.south patrol; 0.8 court.east patrol; 2.4 court.west patrol; 4 plaza.arena patrol"),
   hooch: day("5.7 high.4 eat; 8.3 pitch.whistle teach; 11.2 high.4 eat; 13.5 pitch.whistle teach; 17.4 high.4 eat; 20.1 staff.sofa.0 rest; 22.8 staff.sofa.0 sleep"),
@@ -295,7 +309,7 @@ export const TIMETABLES: Record<string, Stop[]> = {
   sinistra: day("4 staff.sofa.2 sleep; 14.6 staff.table.1 eat; 17 astronomy.front work; 21.2 astronomy.front teach; 0.4 astronomy.front work"),
   // ---- Those who keep it running ----
   filch: day("7.2 hall.door patrol; 9.2 ante patrol; 11 grandstairs patrol; 12.6 hall.door patrol; 14 portraits.east patrol; 16 trials patrol; 18.2 hall.door patrol; 20.2 ante patrol; 21.8 portraits.east patrol; 23.4 landing patrol; 0.8 trials patrol; 2.2 larder.end patrol; 3.9 ante.bench.0 sleep"),
-  pince: day("6.3 high.-5 eat; 8.3 library.desk work; 11.8 high.-5 eat; 13.6 library.desk work; 15.4 library.stacks work; 16.6 library.desk work; 18.2 high.-5 eat; 20.1 library.desk work; 22.6 library.8 sleep"),
+  pince: day("6.3 high.-5 eat; 8.3 library.desk work; 11.8 high.-5 eat; 13.6 library.desk work; 15.4 library.stacks work; 16.2 library.gallery work; 17 library.desk work; 18.2 high.-5 eat; 20.1 library.desk work; 22.6 library.8 sleep"),
   pomfrey: day("6 high.3 eat; 8.3 infirmary work; 10.4 infirmary.beds work; 11.8 high.3 eat; 13.8 infirmary work; 16 infirmary.beds work; 18 high.3 eat; 20.2 infirmary work; 22.8 infirmary.chair sleep"),
   molly: day("4.6 kitchen.prep.1 work; 7 kitchen.middle work; 9.5 kitchen.table.0 work; 11 kitchen.prep.1 work; 12.6 kitchen.middle work; 15.4 kitchen.table.1 work; 17 kitchen.prep.1 work; 18.8 kitchen.middle work; 23.4 kitchen.middle sleep"),
   dobby: day("4.4 kitchen.range.0 work; 5.6 kitchen.prep.0 work; 7 kitchen.table.0 work; 8.6 kitchen.range.0 work; 10.4 kitchen.prep.0 work; 12 kitchen.table.0 work; 14 kitchen.range.1 work; 16 kitchen.prep.0 work; 18 kitchen.table.0 work; 20 kitchen.range.0 work; 22.8 kitchen.warm.0 sleep"),
@@ -310,9 +324,9 @@ export const TIMETABLES: Record<string, Stop[]> = {
   baron: day("6 ghost.cell rest; 12.2 ghost.hall rest; 13.8 ghost.cell rest; 17 ghost.vigil rest; 20.6 ghost.under rest; 1 ghost.cell rest"),
 
   // ---- Gryffindor ----
-  harry: day("6.4 hall.liondor.n0 eat; 8.6 potions.0 learn; 12.2 hall.liondor.n0 eat; 13.5 defence.0 learn; 16.3 pitch.0 fly; 18.2 hall.liondor.n0 eat; 20.2 liondor.sofa.0 rest; 22.1 liondor.bed.0 sleep"),
+  harry: day("6.4 hall.liondor.n0 eat; 8.6 potions.0 learn; 12.2 hall.liondor.n0 eat; 13.5 defence.0 learn; 16.3 pitch.0 fly; 18.1 hall.liondor.n0 eat; 20.2 liondor.sofa.0 rest; 22.1 liondor.bed.0 sleep"),
   ron: day("6.42 hall.liondor.n1 eat; 8.62 potions.1 learn; 12.22 hall.liondor.n1 eat; 13.52 defence.1 learn; 16.3 lounge.chess.0 rest; 18.1 hall.liondor.n1 eat; 20.22 liondor.sofa.1 rest; 22.14 liondor.bed.1 sleep"),
-  hermione: day("6.1 hall.liondor.s0 eat; 7.8 library.0 read; 9.3 potions.3 learn; 12.1 hall.liondor.s0 eat; 13.4 arithmancy.0 learn; 16.2 runes.0 learn; 18.1 hall.liondor.s0 eat; 19.9 library.0 read; 21.4 liondor.sofa.2 read; 22.9 liondor.bed.2 sleep"),
+  hermione: day("6.1 hall.liondor.s0 eat; 7.8 library.0 read; 9.3 potions.2 learn; 12.1 hall.liondor.s0 eat; 13.4 arithmancy.0 learn; 16.2 runes.0 learn; 18.1 hall.liondor.s0 eat; 19.9 library.hall.1 read; 21.4 liondor.sofa.2 read; 22.9 liondor.bed.2 sleep"),
   neville: day("6.6 hall.liondor.s1 eat; 8.5 greenhouse.0 work; 12.1 hall.liondor.s1 eat; 13.56 defence.2 learn; 17.6 hall.liondor.s1 eat; 20.1 liondor.b rest; 21.9 liondor.bed.3 sleep"),
   ginny: day("6.5 hall.liondor.n2 eat; 8.2 history.0 learn; 11.6 hall.liondor.n2 eat; 13.7 pitch.1 fly; 17.9 hall.liondor.n2 eat; 20.06 liondor.c rest; 22 liondor.bed.4 sleep"),
   seamus: day("6.55 hall.liondor.s2 eat; 8.44 charms.1 learn; 12.14 hall.liondor.s2 eat; 13.6 defence.3 learn; 16.34 lounge.chess.1 rest; 18.14 hall.liondor.s2 eat; 20.24 liondor.desk.0 read; 22.2 liondor.bed.5 sleep"),
@@ -320,22 +334,48 @@ export const TIMETABLES: Record<string, Stop[]> = {
   fred: day("6.9 hall.liondor.n3 eat; 8.7 duel.a learn; 12 hall.liondor.n3 eat; 13.74 pitch.2 fly; 16.2 plaza.bench0.0 rest; 18.1 hall.liondor.n3 eat; 20.1 liondor.corner.0 rest; 22.5 larder.pear patrol; 0.6 gallery.bench.0 patrol; 2.4 lounge.sofa.0 patrol; 4 liondor.sofa.0 sleep"),
   george: day("6.92 hall.liondor.s3 eat; 8.73 duel.b learn; 12.03 hall.liondor.s3 eat; 13.78 pitch.3 fly; 16.24 plaza.bench0.1 rest; 18.13 hall.liondor.s3 eat; 20.13 liondor.corner.1 rest; 22.53 larder.guard patrol; 0.63 gallery.bench.1 patrol; 2.43 lounge.sofa.1 patrol; 4.03 liondor.sofa.2 sleep"),
   // ---- Ravenclaw ----
-  luna: day("6.3 hall.ravenhand.n0 eat; 8.3 pumpkins.gate work; 11.8 hall.ravenhand.n0 eat; 13.4 divination.0 learn; 17.5 hall.ravenhand.n0 eat; 20 astronomy.0 learn; 23.8 ravenhand.bed.0 sleep"),
-  cho: day("6.4 hall.ravenhand.n1 eat; 8.35 charms.5 learn; 12.12 hall.ravenhand.n1 eat; 13.6 potions.0 learn; 15.9 pitch.4 fly; 18 hall.ravenhand.n1 eat; 20.04 astronomy.1 learn; 23.84 ravenhand.bed.1 sleep"),
-  padma: day("6.44 hall.ravenhand.n2 eat; 8.4 charms.6 learn; 12 hall.ravenhand.n2 eat; 13.5 divination.1 learn; 17.54 hall.ravenhand.n2 eat; 20.14 ravenhand.sofa.2 read; 22.2 ravenhand.bed.2 sleep"),
-  terry: day("6.5 hall.ravenhand.s0 eat; 8.46 charms.7 learn; 12.08 hall.ravenhand.s0 eat; 13.55 arithmancy.1 learn; 17.6 hall.ravenhand.s0 eat; 20.08 astronomy.2 learn; 23.88 ravenhand.bed.3 sleep"),
-  michael: day("6.3 hall.ravenhand.s1 eat; 8.24 history.1 learn; 11.64 hall.ravenhand.s1 eat; 13.9 lookout.n.0 rest; 17.6 hall.ravenhand.s1 eat; 20.12 astronomy.3 learn; 23.92 ravenhand.bed.4 sleep"),
+  luna: day("5 hall.ravenhand.n0 eat; 8.3 pumpkins.gate work; 11.8 hall.ravenhand.n0 eat; 13.4 divination.0 learn; 17.5 hall.ravenhand.n0 eat; 20 astronomy.0 learn; 23.8 ravenhand.bed.0 sleep"),
+  cho: day("5.04 hall.ravenhand.n1 eat; 8.35 charms.5 learn; 12.12 hall.ravenhand.n1 eat; 13.6 potions.0 learn; 15.6 pitch.4 fly; 18 hall.ravenhand.n1 eat; 20.04 astronomy.1 learn; 23.84 ravenhand.bed.1 sleep"),
+  padma: day("5.02 hall.ravenhand.n2 eat; 8.4 charms.6 learn; 12 hall.ravenhand.n2 eat; 13.5 divination.1 learn; 17.4 hall.ravenhand.n2 eat; 19.6 ravenhand.sofa.2 read; 23.2 ravenhand.bed.2 sleep"),
+  terry: day("5.1 hall.ravenhand.s0 eat; 8.46 charms.7 learn; 12.08 hall.ravenhand.s0 eat; 13.55 arithmancy.1 learn; 17.6 hall.ravenhand.s0 eat; 20.08 astronomy.2 learn; 23.88 ravenhand.bed.3 sleep"),
+  michael: day("4.94 hall.ravenhand.s1 eat; 8.24 history.1 learn; 11.64 hall.ravenhand.s1 eat; 13.9 lookout.n.0 rest; 17.6 hall.ravenhand.s1 eat; 20.12 astronomy.3 learn; 23.92 ravenhand.bed.4 sleep"),
   // ---- Hufflepuff ----
-  cedric: day("6.3 hall.simpletonpuff.n0 eat; 8.2 transfiguration.0 learn; 11.7 hall.simpletonpuff.n0 eat; 13.6 potions.3 learn; 15.9 pitch.5 fly; 18 hall.simpletonpuff.n0 eat; 20 simpletonpuff.sofa.0 rest; 22 simpletonpuff.bed.0 sleep"),
-  hannah: day("6.35 hall.simpletonpuff.s0 eat; 8.24 transfiguration.1 learn; 11.74 hall.simpletonpuff.s0 eat; 13.54 potions.4 learn; 15.5 choir.0 learn; 17.7 hall.simpletonpuff.s0 eat; 20.04 simpletonpuff.sofa.2 rest; 22.1 simpletonpuff.bed.1 sleep"),
-  susan: day("6.4 hall.simpletonpuff.s1 eat; 8.28 transfiguration.2 learn; 11.78 hall.simpletonpuff.s1 eat; 13.68 potions.5 learn; 15.54 choir.1 learn; 17.74 hall.simpletonpuff.s1 eat; 20.08 simpletonpuff.b rest; 22.15 simpletonpuff.bed.2 sleep"),
-  justin: day("6.45 hall.simpletonpuff.n1 eat; 8.32 transfiguration.3 learn; 11.82 hall.simpletonpuff.n1 eat; 13.5 muggles.0 learn; 17.6 hall.simpletonpuff.n1 eat; 20.12 simpletonpuff.desk.0 read; 22.2 simpletonpuff.bed.3 sleep"),
-  ernie: day("6.5 hall.simpletonpuff.s2 eat; 8.36 transfiguration.4 learn; 11.86 hall.simpletonpuff.s2 eat; 13.54 muggles.1 learn; 17.64 hall.simpletonpuff.s2 eat; 20.16 simpletonpuff.desk.1 read; 22.6 simpletonpuff.bed.4 sleep"),
+  cedric: day("5.7 hall.simpletonpuff.n0 eat; 8.2 transfiguration.0 learn; 11.7 hall.simpletonpuff.n0 eat; 13.6 potions.3 learn; 15.6 pitch.5 fly; 17.8 hall.simpletonpuff.n0 eat; 19.7 simpletonpuff.sofa.0 rest; 22.6 simpletonpuff.bed.0 sleep"),
+  hannah: day("5.74 hall.simpletonpuff.s0 eat; 8.24 transfiguration.1 learn; 11.74 hall.simpletonpuff.s0 eat; 13.54 potions.4 learn; 15.5 choir.0 learn; 17.7 hall.simpletonpuff.s0 eat; 19.74 simpletonpuff.sofa.2 rest; 22.7 simpletonpuff.bed.1 sleep"),
+  susan: day("5.78 hall.simpletonpuff.s1 eat; 8.28 transfiguration.2 learn; 11.78 hall.simpletonpuff.s1 eat; 13.68 potions.5 learn; 15.54 choir.1 learn; 17.74 hall.simpletonpuff.s1 eat; 19.78 simpletonpuff.b rest; 22.75 simpletonpuff.bed.2 sleep"),
+  justin: day("5.82 hall.simpletonpuff.n1 eat; 8.32 transfiguration.3 learn; 11.82 hall.simpletonpuff.n1 eat; 13.5 muggles.0 learn; 17.6 hall.simpletonpuff.n1 eat; 19.82 simpletonpuff.desk.0 read; 22.8 simpletonpuff.bed.3 sleep"),
+  ernie: day("5.86 hall.simpletonpuff.s2 eat; 8.36 transfiguration.4 learn; 11.86 hall.simpletonpuff.s2 eat; 13.54 muggles.1 learn; 17.64 hall.simpletonpuff.s2 eat; 19.86 simpletonpuff.desk.1 read; 22.9 simpletonpuff.bed.4 sleep"),
   // ---- Slytherin ----
   draco: day("6.5 hall.snakerins.n0 eat; 8.5 potions.4 learn; 12.2 hall.snakerins.n0 eat; 13.5 charms.8 learn; 16.1 court.a rest; 18.2 hall.snakerins.n0 eat; 20.1 snakerins.sofa.2 rest; 22.3 snakerins.bed.0 sleep"),
-  crabbe: day("6.52 hall.snakerins.n1 eat; 8.52 potions.2 learn; 12.22 hall.snakerins.n1 eat; 13.52 charms.9 learn; 16.12 larder.guard patrol; 17.8 hall.snakerins.n1 eat; 20.12 snakerins.a rest; 22.34 snakerins.bed.1 sleep"),
-  goyle: day("6.54 hall.snakerins.s0 eat; 8.54 potions.5 learn; 12.24 hall.snakerins.s0 eat; 13.54 charms.10 learn; 16.14 larder.pear patrol; 17.82 hall.snakerins.s0 eat; 20.14 snakerins.sofa.0 rest; 22.38 snakerins.bed.2 sleep"),
+  crabbe: day("6.52 hall.snakerins.n1 eat; 8.52 potions.5 learn; 12.22 hall.snakerins.n1 eat; 13.52 charms.9 learn; 16.12 larder.guard patrol; 17.8 hall.snakerins.n1 eat; 20.12 snakerins.a rest; 22.34 snakerins.bed.1 sleep"),
+  goyle: day("6.54 hall.snakerins.s0 eat; 8.54 potions.10 learn; 12.24 hall.snakerins.s0 eat; 13.54 charms.10 learn; 16.14 larder.pear patrol; 17.82 hall.snakerins.s0 eat; 20.14 snakerins.sofa.0 rest; 22.38 snakerins.bed.2 sleep"),
   pansy: day("6.4 hall.snakerins.s1 eat; 8.28 history.2 learn; 11.68 hall.snakerins.s1 eat; 13.8 court.b rest; 18.24 hall.snakerins.s1 eat; 20.16 snakerins.window.1 rest; 22.42 snakerins.bed.3 sleep"),
   blaise: day("6.5 hall.snakerins.n2 eat; 8.32 history.3 learn; 11.72 hall.snakerins.n2 eat; 13.6 charms.11 learn; 16.2 court.c rest; 18.3 hall.snakerins.n2 eat; 20.2 snakerins.window.0 rest; 22.5 snakerins.bed.4 sleep"),
-  millicent: day("6.74 hall.snakerins.s2 eat; 8.7 library.7 read; 12.18 hall.snakerins.s2 eat; 13.58 muggles.2 learn; 17.68 hall.snakerins.s2 eat; 20.24 snakerins.window.2 rest; 22.54 snakerins.bed.5 sleep"),
+  millicent: day("6.74 hall.snakerins.s2 eat; 8.7 library.hall.9 read; 12.18 hall.snakerins.s2 eat; 13.58 muggles.2 learn; 17.68 hall.snakerins.s2 eat; 20.24 snakerins.window.2 rest; 22.54 snakerins.bed.5 sleep"),
+  // ---- Always in the Great Hall: they never leave their seats ----
+  rosalind: day("6.00 hall.liondor.n6 eat; 9.00 hall.liondor.n6 read; 11.60 hall.liondor.n6 eat; 14.00 hall.liondor.n6 rest; 17.40 hall.liondor.n6 eat; 20.40 hall.liondor.n6 read; 0.50 hall.liondor.n6 rest"),
+  barnaby: day("6.07 hall.liondor.s6 eat; 9.07 hall.liondor.s6 read; 11.67 hall.liondor.s6 eat; 14.07 hall.liondor.s6 rest; 17.47 hall.liondor.s6 eat; 20.47 hall.liondor.s6 read; 0.57 hall.liondor.s6 rest"),
+  imogen: day("6.14 hall.liondor.n7 eat; 9.14 hall.liondor.n7 read; 11.74 hall.liondor.n7 eat; 14.14 hall.liondor.n7 rest; 17.54 hall.liondor.n7 eat; 20.54 hall.liondor.n7 read; 0.64 hall.liondor.n7 rest"),
+  octavia: day("6.21 hall.ravenhand.n6 eat; 9.21 hall.ravenhand.n6 read; 11.81 hall.ravenhand.n6 eat; 14.21 hall.ravenhand.n6 rest; 17.61 hall.ravenhand.n6 eat; 20.61 hall.ravenhand.n6 read; 0.71 hall.ravenhand.n6 rest"),
+  lucian: day("6.28 hall.ravenhand.s6 eat; 9.28 hall.ravenhand.s6 read; 11.88 hall.ravenhand.s6 eat; 14.28 hall.ravenhand.s6 rest; 17.68 hall.ravenhand.s6 eat; 20.68 hall.ravenhand.s6 read; 0.78 hall.ravenhand.s6 rest"),
+  tamsin: day("6.35 hall.ravenhand.n7 eat; 9.35 hall.ravenhand.n7 read; 11.95 hall.ravenhand.n7 eat; 14.35 hall.ravenhand.n7 rest; 17.75 hall.ravenhand.n7 eat; 20.75 hall.ravenhand.n7 read; 0.85 hall.ravenhand.n7 rest"),
+  wilfred: day("6.42 hall.simpletonpuff.n6 eat; 9.42 hall.simpletonpuff.n6 rest; 12.02 hall.simpletonpuff.n6 eat; 14.42 hall.simpletonpuff.n6 read; 17.82 hall.simpletonpuff.n6 eat; 20.82 hall.simpletonpuff.n6 rest; 0.92 hall.simpletonpuff.n6 rest"),
+  clementine: day("6.49 hall.simpletonpuff.s6 eat; 9.49 hall.simpletonpuff.s6 rest; 12.09 hall.simpletonpuff.s6 eat; 14.49 hall.simpletonpuff.s6 read; 17.89 hall.simpletonpuff.s6 eat; 20.89 hall.simpletonpuff.s6 rest; 0.99 hall.simpletonpuff.s6 rest"),
+  jasper: day("6.56 hall.simpletonpuff.n7 eat; 9.56 hall.simpletonpuff.n7 rest; 12.16 hall.simpletonpuff.n7 eat; 14.56 hall.simpletonpuff.n7 read; 17.96 hall.simpletonpuff.n7 eat; 20.96 hall.simpletonpuff.n7 rest; 1.06 hall.simpletonpuff.n7 rest"),
+  evander: day("6.63 hall.snakerins.n6 eat; 9.63 hall.snakerins.n6 rest; 12.23 hall.snakerins.n6 eat; 14.63 hall.snakerins.n6 read; 18.03 hall.snakerins.n6 eat; 21.03 hall.snakerins.n6 rest; 1.13 hall.snakerins.n6 rest"),
+  sabine: day("6.70 hall.snakerins.s6 eat; 9.70 hall.snakerins.s6 rest; 12.30 hall.snakerins.s6 eat; 14.70 hall.snakerins.s6 read; 18.10 hall.snakerins.s6 eat; 21.10 hall.snakerins.s6 rest; 1.20 hall.snakerins.s6 rest"),
+  magnus: day("6.77 hall.snakerins.n7 eat; 9.77 hall.snakerins.n7 rest; 12.37 hall.snakerins.n7 eat; 14.77 hall.snakerins.n7 read; 18.17 hall.snakerins.n7 eat; 21.17 hall.snakerins.n7 rest; 1.27 hall.snakerins.n7 rest"),
+  // ---- Always in their common rooms ----
+  phoebe: day("6.00 liondor.desk.1 learn; 11.00 liondor.desk.1 read; 15.00 liondor.desk.1 learn; 19.00 liondor.desk.1 read; 22.40 liondor.desk.1 sleep"),
+  corwin: day("6.09 liondor.books.0 read; 11.09 liondor.books.0 rest; 15.09 liondor.books.0 read; 19.09 liondor.books.0 rest; 22.49 liondor.books.0 rest"),
+  odette: day("6.18 liondor.books.1 rest; 11.18 liondor.books.1 read; 15.18 liondor.books.1 rest; 19.18 liondor.books.1 read; 22.58 liondor.books.1 rest"),
+  isolde: day("6.27 ravenhand.chess.0 rest; 11.27 ravenhand.chess.0 rest; 15.27 ravenhand.chess.0 rest; 19.27 ravenhand.chess.0 rest; 22.67 ravenhand.chess.0 sleep"),
+  caspian: day("6.36 ravenhand.chess.1 rest; 11.36 ravenhand.chess.1 rest; 15.36 ravenhand.chess.1 rest; 19.36 ravenhand.chess.1 rest; 22.76 ravenhand.chess.1 sleep"),
+  linnea: day("6.45 ravenhand.desk learn; 11.45 ravenhand.desk read; 15.45 ravenhand.desk learn; 19.45 ravenhand.desk read; 22.85 ravenhand.desk learn"),
+  rufus: day("6.54 simpletonpuff.desk.2 learn; 11.54 simpletonpuff.desk.2 rest; 15.54 simpletonpuff.desk.2 learn; 19.54 simpletonpuff.desk.2 rest; 22.94 simpletonpuff.desk.2 rest"),
+  maribel: day("6.63 simpletonpuff.desk.3 learn; 11.63 simpletonpuff.desk.3 read; 15.63 simpletonpuff.desk.3 learn; 19.63 simpletonpuff.desk.3 read; 23.03 simpletonpuff.desk.3 rest"),
+  tobias: day("6.72 simpletonpuff.sofa.1 read; 11.72 simpletonpuff.sofa.1 rest; 15.72 simpletonpuff.sofa.1 read; 19.72 simpletonpuff.sofa.1 rest; 23.12 simpletonpuff.sofa.1 sleep"),
+  lysander: day("6.81 snakerins.chess.0 rest; 11.81 snakerins.chess.0 rest; 15.81 snakerins.chess.0 rest; 19.81 snakerins.chess.0 rest; 23.21 snakerins.chess.0 rest"),
+  ottoline: day("6.90 snakerins.chess.1 rest; 11.90 snakerins.chess.1 rest; 15.90 snakerins.chess.1 rest; 19.90 snakerins.chess.1 rest; 23.30 snakerins.chess.1 rest"),
+  silas: day("6.99 snakerins.lake read; 11.99 snakerins.lake rest; 15.99 snakerins.lake read; 19.99 snakerins.lake rest; 23.39 snakerins.lake sleep"),
 };

@@ -25,6 +25,8 @@ import {
   isDead,
   reviveAvatar,
   disposeAvatar,
+  emoteAvatar,
+  feelAvatar,
   flashAvatar,
   setAvatarHealth,
   setAvatarLook,
@@ -33,6 +35,8 @@ import {
   swingAvatar,
 } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
+import type { EmoteId } from "../../shared/src/emotes.ts";
+import type { Feeling } from "./motion/face.ts";
 import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
 import { clamp, wrap } from "./motion/ease.ts";
@@ -196,6 +200,17 @@ export class RemotePlayers {
       setAvatarLook(remote.avatar, id, look);
       remote.info = { ...remote.info, look };
     }
+  }
+
+  emote(id: number, what: EmoteId): void {
+    const remote = this.remotes.get(id);
+    if (remote) emoteAvatar(remote.avatar, what);
+  }
+
+  // Something shows on their face for a while.
+  feel(id: number, what: Feeling, ms: number): void {
+    const remote = this.remotes.get(id);
+    if (remote) feelAvatar(remote.avatar, what, ms);
   }
 
   flash(id: number): void {

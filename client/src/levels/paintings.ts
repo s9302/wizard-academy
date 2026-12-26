@@ -1,6 +1,6 @@
 // Canvas-painted pictures for the academy's walls: portraits, landscapes,
-// a seascape, a dragon, the academy by night, a starfield, the Potions
-// Classroom's blackboard, house crests and common-room notice boards. Each
+// a seascape, a dragon, the academy by night, a starfield, the
+// classrooms' blackboards, house crests and common-room notice boards. Each
 // is drawn once, from a seeded random, so it looks the same for everyone.
 
 import { chalkBoard } from "./blackboards.ts";
@@ -470,41 +470,6 @@ export function painting(subject: string, caption: string, accent: string | unde
       });
       cache.set(key, c);
       return c;
-    }
-    case "blackboard": {
-      g.fillStyle = "#1f3a2c";
-      g.fillRect(0, 0, W, H);
-      g.fillStyle = "rgba(255,255,255,0.05)";
-      for (let i = 0; i < 40; i++) g.fillRect(rand() * W, rand() * H, 30 + rand() * 60, 4 + rand() * 6);
-      g.fillStyle = g.strokeStyle = "rgba(240,240,230,0.85)";
-      g.lineWidth = 2;
-      g.font = "italic 22px Georgia, serif";
-      g.textBaseline = "top";
-      g.fillText("Today: Draught of Swiftness", 20, 16);
-      g.font = "16px Georgia, serif";
-      [
-        "1. Three sprigs of windleaf (chopped, not torn)",
-        "2. Stir clockwise x7, then ONCE anticlockwise",
-        "3. Add the feather LAST. Not first. Looking at you.",
-        "4. Simmer until it hums a low C",
-      ].forEach((line, i) => g.fillText(line, 24, 56 + i * 26));
-      // A cauldron doodle, and an arrow.
-      const cx = W * 0.82;
-      g.beginPath();
-      g.arc(cx, H * 0.62, 40, 0, Math.PI);
-      g.stroke();
-      g.beginPath();
-      g.moveTo(cx - 46, H * 0.62);
-      g.lineTo(cx + 46, H * 0.62);
-      g.stroke();
-      for (let i = 0; i < 3; i++) {
-        g.beginPath();
-        g.arc(cx - 15 + i * 15, H * 0.5 - i * 10, 6, 0, Math.PI * 2);
-        g.stroke();
-      }
-      g.font = "bold 18px Georgia, serif";
-      g.fillText("NO EXPLODING.", 24, H - 44);
-      break;
     }
     default:
       sky("#555", "#222");

@@ -1,7 +1,8 @@
-// The dungeons, and Slytherin's common room at the end of them.
+// The dungeons: the Potions Classroom, and Slytherin's common room at the end.
 //
 // From the larder corridor a long stair goes down into the rock, to a passage
-// with old cells. It ends at a blank wall with a stone serpent over it (see
+// with old cells. Straight across it is the Potions Classroom
+// (academyPotions.ts). It ends at a blank wall with a stone serpent over it (see
 // vigil.ts). Behind the wall: a vaulted room under the lake, with windows that
 // look out into the water (client/src/levels/Lake.ts), a dormitory with
 // portholes. (What's behind its east wall is no part of it any more: that's
@@ -11,14 +12,14 @@
 // but for the stair. What's in the rooms: academySnakeRooms.ts.
 
 import type { Vec3 } from "../protocol.ts";
-import { CELLAR } from "./academyPlan.ts";
+import { CELLAR, DEEP, POTIONS, POTIONS_DOOR } from "./academyPlan.ts";
+import { potionsClassroom } from "./academyPotions.ts";
 import { snakeRooms } from "./academySnakeRooms.ts";
-import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
-import type { Box, Door, Label, Lake, PointLightDef, Prop, Station, Teleporter } from "./types.ts";
+import type { Box, Door, Label, Lake, PointLightDef, Prop, Station } from "./types.ts";
 import type { Vigil } from "./vigil.ts";
 
-export const DEEP = -15; // the dungeons' floor
+export { DEEP };
 const L = 0.4; // how thick the walls are
 const F = DEEP;
 
@@ -38,7 +39,7 @@ export const DORM: Rect = [-96.4, -79, -77.6, -67.4];
 
 export const DOOR_Z = -85; // the wall that opens
 export const DORM_DOOR: [number, number] = [-81.6, -79.6]; // x
-export const TOPS = { passage: F + 4, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4 };
+export const TOPS = { passage: F + 4, potions: F + 6.1, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4 };
 // The common room's windows: how wide, their sills and tops, and where.
 export const WINDOW = { wide: 3.8, sill: F + 0.9, top: F + 5.3 };
 export const WEST_WINDOWS = [-94.7, -88.2, -81.7]; // z
@@ -50,7 +51,6 @@ export const PORT = { half: 0.85, y: F + 2.1 };
 export const LAKE: Lake = { x0: -105.2, x1: -77.2, z0: -112.4, z1: -66, y0: F - 2.2, y1: -8.45, room: [COMMON[0] - 0.5, COMMON[1], COMMON[2] - 0.5, DORM[3]], floor: [COMMON, F + 0.03] };
 
 export const VIGIL_RING = -73.7; // x: where to stand and wait
-export const PAD: Vec3 = [-23.5, 0.05, -23]; // on the front lawn
 
 export const VIGIL: Vigil = {
   door: "serpent",
@@ -63,9 +63,8 @@ export const VIGIL: Vigil = {
   }),
 };
 
-export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; teleporters: Teleporter[]; doors: Door[] } {
+export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; labels: Label[]; lights: PointLightDef[]; doors: Door[] } {
   const m = new Mason(boxes);
-  const kit = new Furnisher(boxes, props);
   const clear = { clear: true };
 
   // A room: floor, ceiling, and walls with openings in them (from, to, how
@@ -106,6 +105,7 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
     room(PASSAGE, TOPS.passage, {
       s: [[DEEP_STAIR[0], DEEP_STAIR[1], 3.9], ...CELLS.map(([a, b]): Hole => [a, b, 3])],
       w: [[DOOR_Z - 1.7, DOOR_Z + 1.7, 3.4]],
+      n: [[POTIONS_DOOR[0], POTIONS_DOOR[1], 3.2]],
     });
     void x0, x1;
     for (const [a, b] of CELLS) {
@@ -116,6 +116,9 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
       m.box(a - L, b + L, F, TOPS.cell, CELL_BACK, CELL_BACK + L, WALL);
     }
   }
+
+  // ---- The Potions Classroom ----
+  room(POTIONS, TOPS.potions, { s: [[POTIONS_DOOR[0], POTIONS_DOOR[1], 3.2]] });
 
   // ---- The hall before the wall ----
   room(VIGIL_HALL, TOPS.vigil, { e: [[DOOR_Z - 1.7, DOOR_Z + 1.7, 3.4]], w: [[DOOR_Z - 1.2, DOOR_Z + 1.2, 3.2]] });
@@ -158,17 +161,9 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
     },
   ];
 
-  // ---- Down and up without the stairs ----
-  // A pad on the front lawn, as far as the passage; one inside, back up.
-  const color = "#1f7a3f";
-  const teleporters: Teleporter[] = [
-    { pos: PAD, to: [-61, F + 1, DOOR_Z - 0.2], yaw: Math.PI / 2, color },
-    { pos: [COMMON[1] - 1.5, F + 0.05, -90.2], to: [PAD[0], 1, PAD[2] + 3], yaw: Math.PI, color },
-  ];
-  props.push({ kind: "model", name: "gateArch", pos: [PAD[0], 0, PAD[2]], yaw: 0, color });
-  for (const s of [-1, 1]) kit.solid([PAD[0] + s * 1.82, 2.2, PAD[2]], [0.84, 4.4, 0.8]);
-
   const rooms = snakeRooms(boxes, props);
-  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Slytherin Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
-  return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, teleporters, doors };
+  const potions = potionsClassroom(boxes, props);
+  rooms.labels.push(...potions.labels);
+  rooms.lights.push(...potions.lights);
+  return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, doors };
 }

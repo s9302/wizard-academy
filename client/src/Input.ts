@@ -26,6 +26,9 @@ export class Input {
   private maneuverQueued = false;
   private interactQueued = false;
   private flyQueued = false;
+  private emotesQueued = false;
+  private emoteQueued: number | null = null;
+  choosing = false; // the list of emotes is up: numbers pick one
   private handQueued: "main" | "backup" | "toggle" | null = null;
   private lastWheel = 0;
   private element: HTMLElement;
@@ -52,6 +55,11 @@ export class Input {
         const now = performance.now();
         this.sprintTap = now - this.lastForwardTap < DOUBLE_TAP_MS;
         this.lastForwardTap = now;
+      }
+      if (e.code === "KeyG" && !e.repeat && this.locked) this.emotesQueued = true;
+      if (this.choosing && this.locked && /^(Digit|Numpad)[1-9]$/.test(e.code)) {
+        this.emoteQueued = Number(e.code.slice(-1));
+        return;
       }
       if (e.code === "Digit1" && this.locked) this.handQueued = "main";
       if (e.code === "Digit2" && this.locked) this.handQueued = "backup";
@@ -184,6 +192,20 @@ export class Input {
   consumeHand(): "main" | "backup" | "toggle" | null {
     const queued = this.handQueued;
     this.handQueued = null;
+    return queued;
+  }
+
+  // Returns true once per G press (the list of emotes).
+  consumeEmotes(): boolean {
+    const queued = this.emotesQueued;
+    this.emotesQueued = false;
+    return queued;
+  }
+
+  // The number picked from it (1..9), or null.
+  consumeEmote(): number | null {
+    const queued = this.emoteQueued;
+    this.emoteQueued = null;
     return queued;
   }
 

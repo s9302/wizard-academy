@@ -8,8 +8,9 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
-import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, RANGE, RAVEN, SCHOOL, PIPES, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
-import { COMMON, DEEP, DOOR_Z, PAD, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
+import { HALL_FLOOR } from "../../shared/src/levels/academyBadger.ts";
+import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, PIPES, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { COMMON, DEEP, DOOR_Z, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
 import { atDoor, onPad } from "../../shared/src/levels/types.ts";
 import { ROOM } from "../../shared/src/levels/vigil.ts";
@@ -133,6 +134,17 @@ const shut = (name: string, from: [number, number, number], to: [number, number]
   check(got !== null, `${name} is shut until you open it`);
 };
 const lz = LIBRARY_DOOR.z;
+{
+  // The library's hall, its gallery and its vault.
+  const [tx, tz, m, G] = [LIBRARY_STAIR.x, LIBRARY_STAIR.z, 2.2, LIBRARY.gallery];
+  const corner = (i: number): Spot => [[tx - m, tz + m], [tx - m, tz - m], [tx + m, tz - m], [tx + m, tz + m]][((i % 4) + 4) % 4] as Spot;
+  const door: Spot = [-10, tz + m];
+  go("from the library into its hall", [-18.4, L1, -60], [[-18, -72], [-18.4, -77.6, L1], [-10, -77.6], door]);
+  go("up the turret to the gallery, and round it", [-10, L1, tz + m], [...[0, 1, 2, 3, 4].map(corner), [...door, G], [-9.9, -86.1, G], [-18.4, -85.4, G], [-27, -85.8, G], [-27.2, -77, G]]);
+  go("down from the gallery", [-10, G, tz + m], [...[4, 3, 2, 1, 0].map(corner), [...door, L1]]);
+  go("down the turret to the Restricted Section, and round it", [-10, L1, tz + m], [...[4, 3, 2, 1, 0].map(corner), [...door, 0.04], [-12.2, tz + m], [-12.2, -78.2], [-15.8, -78.2, 0.04], [-15.9, -86.2, 0.04], [-21, -86.2], [-21, -78.2], [-26, -78, 0.04]]);
+  go("back up from the Restricted Section", [-10, 0.04, tz + m], [...[0, 1, 2, 3, 4].map(corner), [...door, L1]]);
+}
 shut("the library's bookcase", [-26, L1, lz], [-31, lz]);
 go("behind the bookcase, down to the cellars", [-26, L1, lz], [[-28, lz], "library", [-31, lz, L1], [-33.3, lz, L1]]);
 {
@@ -191,6 +203,8 @@ if ("up the willow".includes(only)) {
 {
   const D = DEEP;
   go("down the long stair to the dungeons", [-43.9, F, -64], [[-43.5, -67, F], [-43.5, -84, D], [-45, -85.2, D], [-60, -85.2, D], [-68, DOOR_Z, D], [VIGIL_RING, DOOR_Z, D]]);
+  go("across into the Potions Classroom, up to the blackboard", [-43.5, D, -84], [[-43.5, -90, D], [-40.7, -91.4, D], [-40.7, -95.6, D], [-41, -100.6, D], [-37.9, -102.3, D]]);
+  go("round the benches", [-43.5, D, -90], [[-32, -90.6, D], [-30.4, -95.8, D], [-30.4, -100.3, D], [-32.3, -100.4, D], [-40, -100.4, D]]);
   go("into the cell that isn't locked", [-60, D, -85.2], [[-56.8, -84.6, D], [-56.8, -81.8, D], [-55.2, -80.8, D]]);
   shut("the first cell", [-61.2, D, -84.6], [-61.2, -81]);
   shut("the last cell", [-50, D, -84.6], [-50, -81]);
@@ -198,13 +212,11 @@ if ("up the willow".includes(only)) {
   go("past the serpent into the common room", [VIGIL_RING, D, DOOR_Z], ["serpent", [-78.6, DOOR_Z, D], [-81.6, -85.8, D]]);
   go("out of the common room", [-81, D, DOOR_Z], [[-78.4, DOOR_Z, D], "serpent", [VIGIL_RING, DOOR_Z, D], [-68, DOOR_Z, D]]);
   go("to Slytherin's house roll", [-79.5, D, DOOR_Z], [[-80.6, -88, D]]);
-  go("to the pad up to the lawn", [-79.5, D, DOOR_Z], [[COMMON[1] - 1.5, -90.2, D]]);
   go("round the common room", [-79.5, D, DOOR_Z], [[-81.9, -86.4, D], [-88, -85.6, D], [-91.6, -86.4, D], [-91.6, -93, D], [-86.8, -94.6, D], [-82, -93.4, D], [-81.9, -91, D]]);
   go("to the fire", [-79.5, D, DOOR_Z], [[-82.2, -83.4, D], [-85, -82.2, D]]);
   go("to the dormitory and along the beds", [-79.5, D, -83.6], [[-80.6, -80, D], [-80.6, -76.2, D], [-80.8, -72.6, D], [-95, -72.5, D]]);
   shut("the little stone snakes", [-78.5, D, -94.7], [-75, -94.7]);
   go("to the little stone snakes", [-79.5, D, DOOR_Z], [[-80, -90, D], [-79.6, -93, D], [-78.5, -94.7, D]]);
-  go("off the lawn onto the pad", [-23.5, 0, -15], [[PAD[0], PAD[2], 0.05]]);
 }
 
 // ---- The Grand Staircase ----
@@ -358,6 +370,18 @@ if (!only || "pushed".includes(only)) {
   go("onto the roof from the East Range", [48, L3, SCHOOL.ways.range], [[56, SCHOOL.ways.range, L3]]);
 }
 
+// ---- Hufflepuff's tower, in at the front door ----
+{
+  const F = HALL_FLOOR;
+  const [x, z, top] = [30, -77.5, 15];
+  const [y1, y2] = [F + 4.7, F + 8.76];
+  const up: Spot[] = [[x + 0.9, z + 10, F], [x + 0.9, z + 0.9, y1], [x + 9.1, z + 0.9, y2], [x + 9.1, z + 9.6, top]];
+  go("from the East Range's back door to Hufflepuff's", [BRIDGE.x, 0, RANGE.z0 - 2], [[44.4, -72], [43.6, -80], [40, -84.4], [35, -84.4, 0], [35, z + 1, F]]);
+  go("up Hufflepuff's stair to the common room", [35, F, z + 1], [[35, z + 9.6, F], ...up, [x + 7.5, z + 9.9, top], [x + 7.5, z + 6.4, top]]);
+  go("up again, to the dormitory", [x + 7, top, z + 1], [[x + 8.4, z + 0.45, top], [x + 9.1, z + 0.45], [x + 9.1, z + 9.8, 20]]);
+  go("back down and out", [x + 7, top, z + 10], [...[...up].reverse(), [35, z + 9.4, F], [35, z + 1, F], [35, -84.4, 0]]);
+}
+
 // ---- Up to Ravenclaw Tower ----
 go("over the roof and the bridge", [BRIDGE.x, L3, S.z - ring], [[BRIDGE.x, -60, L3], [BRIDGE.x, RAVEN.z + 3, L3]]);
 {
@@ -372,7 +396,6 @@ go("over the roof and the bridge", [BRIDGE.x, L3, S.z - ring], [[BRIDGE.x, -60, 
   // Round the common room, up the stair along its wall, and round the beds.
   const round = (degrees: number, r: number, y?: number): Spot => [RAVEN.x + Math.sin((degrees * Math.PI) / 180) * r, RAVEN.z + Math.cos((degrees * Math.PI) / 180) * r, y];
   go("to the house roll", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [round(30, 3.5, RAVEN.floor), round(-30, 3.5), [RAVEN.x - 4, RAVEN.z, RAVEN.floor]]);
-  go("to the pad down to the lawn", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [[RAVEN.x + 4.5, RAVEN.z - 3.4, RAVEN.floor]]);
   const up: Spot[] = [round(82, 7.2, RAVEN.floor)];
   for (let a = 74; a > 14; a -= 6) up.push(round(a, 7.25));
   go("up to the beds", [RAVEN.x + 6, RAVEN.floor, RAVEN.z], [...up, round(5, 7, RAVEN.gallery)]);

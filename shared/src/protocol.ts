@@ -1,6 +1,7 @@
 // Every WebSocket message is a small JSON object with a "t" (type) field.
 // Client and server import these types so both sides agree on the shape.
 
+import type { EmoteId } from "./emotes.ts";
 import type { HouseId } from "./houses.ts";
 import type { ClassId, Hand, WeaponId } from "./classes.ts";
 import type { PickupKind, PowerupKind, SpellId } from "./combat.ts";
@@ -98,7 +99,9 @@ export type DqJinxMsg = { t: "dqJinx"; o: Vec3; d: Vec3 };
 // riddle, that's the answer to it.
 export type UseDoorMsg = { t: "useDoor"; id: string; answer?: string };
 export const MAX_ANSWER_LENGTH = 60;
-export type ClientMsg = UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
+// Wave, bow, dance (emotes.ts). The server passes it on to everyone else.
+export type EmoteMsg = { t: "emote"; e: EmoteId };
+export type ClientMsg = EmoteMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
 
 // ---- Server -> Client ----
 
@@ -278,7 +281,10 @@ export type LoadoutSavedMsg = { t: "loadoutSaved"; primary: PrimarySpell; hat: H
 // total = your XP after this award. The client works out the level from it.
 export type XpMsg = { t: "xp"; amount: number; reason: string; total: number };
 
+export type EmotedMsg = { t: "emoted"; id: number; e: EmoteId };
+
 export type ServerMsg =
+  | EmotedMsg
   | WelcomeMsg
   | JoinMsg
   | LeaveMsg

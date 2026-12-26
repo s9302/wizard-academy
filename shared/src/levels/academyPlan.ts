@@ -4,18 +4,23 @@
 //
 // North is -z, up is +y, everything in meters. The storeys are STOREY apart.
 //
-//                          Ravenclaw Tower <- bridge
-//        Great     Owlery      Library ...    |bridge|
+//                              Library      Ravenclaw Tower
+//        Great     Owlery       hall          |bridge|
 //        Hall   <  antechamber  main building  East Range      | Schoolroom
 //                  Gryffindor     (Hall of      Grand Staircase | Wing
 //                               Trials)
 //    west ward  |          plaza court         |   east ward
 
 export const STOREY = 7.6;
-export const L1 = STOREY; // the old upper floor: Common Room, Library, Potions
+export const L1 = STOREY; // the old upper floor: Common Room, Library, Study Hall
 export const L2 = STOREY * 2;
 export const L3 = STOREY * 3; // the roof walk and the bridge to Ravenclaw Tower
 export const CELLAR = -6.6; // the floor of everything under the castle
+export const DEEP = -15; // ...but for the dungeons, whose floor is here
+// The Potions Classroom in the dungeons: x from, x to, z from, z to. Its door is
+// at the foot of the long stair (x).
+export const POTIONS: [number, number, number, number] = [-46.3, -29.5, -103.5, -88.2];
+export const POTIONS_DOOR: [number, number] = [-44.7, -42.3];
 
 // All the ground there is: past its edges are the cliffs.
 export const GROUNDS = { x0: -104, x1: 70, z0: -112, z1: 38 };
@@ -25,6 +30,12 @@ export const COURT_GATE = -16; // z of the archways in its side walls
 
 // The main building (academy.ts): the oldest part, in the middle.
 export const MAIN = { half: 30, front: -28, mid: -50, back: -76 };
+
+// The library's great hall, on its back (academyLibrary.ts). Outside
+// measurements; gallery: the floor of the one round its walls, top: where the
+// roof starts. Its stairs are in a square turret on its east side.
+export const LIBRARY = { x0: -29.5, x1: -7.3, z0: -88, wall: 0.7, gallery: 12.4, top: 17, ridge: 28.6 };
+export const LIBRARY_STAIR = { x: -4.4, z: -84, half: 3.4, wall: 0.5, wide: 1.4, top: 19 };
 
 // The room between the Hall of Trials and the Great Hall, filling the gap
 // between two house towers.

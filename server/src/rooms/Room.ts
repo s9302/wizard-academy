@@ -5,6 +5,7 @@
 import type { ClientMsg, Maneuver, MovedMsg, MoveMsg, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { MAX_PLAYERS_PER_ROOM, NET_INTERVAL_MS } from "../../../shared/src/constants.ts";
 import { inPit, type Level, onPad, PAD_RADIUS, type Pit, TELEPORT_RADIUS } from "../../../shared/src/levels/types.ts";
+import { EMOTE_GAP_MS, type EmoteId } from "../../../shared/src/emotes.ts";
 import { GRAVITY } from "../../../shared/src/constants.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { awardXp } from "../accounts.ts";
@@ -28,6 +29,7 @@ export type Player = {
   ladder?: boolean; // climbing: only for how others see them
   maneuver?: Maneuver; // visual only
   look?: number; // how far up or down they're looking, radians
+  emotedAt?: number; // when they last waved, danced...
   at: number; // when they were at p (server clock)
   timer: MoveTimer;
   tp: number; // how many times the server has teleported this player
@@ -168,9 +170,23 @@ export abstract class Room {
         this.teleport(player, this.respawnPoint(player));
         this.onFellOut(player);
       }
+    } else if (msg.t === "emote") {
+      const now = Date.now();
+      if (now - (player.emotedAt ?? 0) < EMOTE_GAP_MS || !this.canEmote(player)) return;
+      this.emote(player, msg.e, now);
     } else {
       this.onMessage(player, msg);
     }
+  }
+
+  // Can everyone else see them wave? (Not when they've vanished, or are out.)
+  protected canEmote(_player: Player): boolean {
+    return true;
+  }
+
+  protected emote(player: Player, e: EmoteId, now = Date.now()): void {
+    player.emotedAt = now;
+    this.broadcast({ t: "emoted", id: player.conn.id, e }, player.conn.id);
   }
 
   // Give XP to a player's account (bots have none) and tell them. Saving is

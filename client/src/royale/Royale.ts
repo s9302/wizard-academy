@@ -79,7 +79,7 @@ export type RoyaleHooks = {
   onSpin: (ms: number) => void; // caught in a tornado: the view whirls
   onMultiJump: (seconds: number, jumps: number) => void; // Cloud Boots (a powerup)
   // Your own body, for third person: what others see happen to you.
-  self: Pick<View, "swing" | "flash" | "glow" | "chill" | "disguise" | "vanish" | "die" | "revive">;
+  self: Pick<View, "swing" | "flash" | "feel" | "glow" | "chill" | "disguise" | "vanish" | "die" | "revive">;
   selfClone: () => THREE.Group; // an avatar of you (your Mirror Images)
   unlocked: () => Set<string>;
 };
@@ -222,6 +222,8 @@ export class Royale {
         }
         if (msg.state === "ended" && this.state === "playing") {
           sound.fx(this.alive.has(me) ? "victory" : "defeat");
+          this.remotes.forEachId((id) => this.remotes.feel(id, this.alive.has(id) ? "joy" : "sad", 5000));
+          this.hooks.self.feel(this.alive.has(me) ? "joy" : "sad", 5000);
         }
         sound.music(msg.state === "playing" || msg.state === "countdown" ? "arenaBattle" : "arenaLobby");
         this.state = msg.state;
