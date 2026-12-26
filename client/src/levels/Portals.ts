@@ -9,6 +9,8 @@ import * as THREE from "three";
 import { lights } from "../graphics/lightPool.ts";
 import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { particles } from "../graphics/Particles.ts";
+import { StaticBatch } from "../graphics/staticBatch.ts";
+import { levelMaterial, Pattern } from "../graphics/surface.ts";
 import { worldLight } from "../graphics/worldLight.ts";
 import { ultra } from "../quality.ts";
 import { PORTAL_HEIGHT, PORTAL_STEP, PORTAL_WIDTH, inPortal, portalPoint, type Portal } from "../../../shared/src/levels/types.ts";
@@ -16,6 +18,9 @@ import type { Vec3 } from "../../../shared/src/protocol.ts";
 import { findRoom, HUB_ROOM } from "../../../shared/src/rooms.ts";
 import { formatTime } from "../ParkourHud.ts";
 import { Sign } from "./Sign.ts";
+
+const LINTEL = [3.9, 1.16]; // width and height of the writing over a portal, meters
+const LOW = [2.7, 0.8]; // ...and over one without an arch
 
 type PortalView = { portal: Portal; sign: Sign };
 
@@ -64,10 +69,12 @@ export class Portals {
   // bounce you straight back out.
   private armed = false;
 
-  // later: these portals appear while you play, so their light can't be part
-  // of the level's (worldLight.ts); they borrow real lights instead.
-  constructor(scene: THREE.Object3D, portals: Portal[], bestTimes: Record<string, number>, later = false) {
+  // still: what the level's stone goes in. Without it, these portals appear
+  // while you play: too late for their light to be part of the level's
+  // (worldLight.ts), so they borrow real lights, and bring their own stone.
+  constructor(scene: THREE.Object3D, portals: Portal[], bestTimes: Record<string, number>, still?: StaticBatch) {
     this.bestTimes = bestTimes;
+    const stone = still ?? new StaticBatch("academy");
     const at: number[] = [];
     const color: number[] = [];
     for (const portal of portals) {
@@ -76,17 +83,20 @@ export class Portals {
       at.push(x, y, z, portal.yaw);
       color.push(c.r, c.g, c.b);
       const lamp = new THREE.Vector3(...portalPoint(portal, 0, PORTAL_STEP + 2, 1.2));
-      if (later) lights.add({ pos: lamp, color: c, intensity: 9, distance: 9 });
+      if (!still) lights.add({ pos: lamp, color: c, intensity: 9, distance: 9 });
       else worldLight.add({ pos: lamp, color: c, intensity: 9, distance: 10 });
-      // The sign, redrawn when the counts change.
-      const sign = new Sign({ title: "", color: portal.color }, portal.signY ? 4.4 : 5.4);
-      // (Over the arch; under a low ceiling, in front of its top.)
-      sign.sprite.position.set(...portalPoint(portal, 0, portal.signY ?? PORTAL_STEP + PORTAL_HEIGHT + 3.6, portal.signY ? 1.3 : 0.6));
-      scene.add(sign.sprite);
+      // The lintel with its name, over the arch's keystone, on two short legs;
+      // the numbers on it change.
+      const [w, h] = portal.signY ? LOW : LINTEL;
+      const spot = { pos: portalPoint(portal, 0, portal.signY ?? PORTAL_STEP + PORTAL_HEIGHT + 0.86 + h / 2, portal.signY ? -0.4 : -0.02), yaw: portal.yaw + Math.PI };
+      const sign = new Sign(stone, spot, { title: "", color: portal.color }, w, h, 0.46);
+      if (!portal.signY) for (const side of [-1.62, 1.62]) stone.add(new THREE.BoxGeometry(0.42, 0.9, 0.36), new THREE.Matrix4().makeRotationY(spot.yaw).setPosition(...portalPoint(portal, side, PORTAL_STEP + PORTAL_HEIGHT + 0.42, 0.2)), { color: "#b3aa9c", pattern: Pattern.Rock });
+      scene.add(sign.mesh);
       const view = { portal, sign };
       this.views.push(view);
       this.drawSign(view);
     }
+    if (!still) stone.build(scene, levelMaterial());
     const g = new THREE.InstancedBufferGeometry();
     const card = new THREE.PlaneGeometry(PORTAL_WIDTH, PORTAL_HEIGHT + 0.4);
     g.index = card.index;
@@ -134,7 +144,7 @@ export class Portals {
     const lines = [count === 1 ? "1 wizard playing" : `${count} wizards playing`];
     if (room?.mode === "parkour") {
       const best = this.bestTimes[room.id];
-      lines.push(best ? `Your best: ${formatTime(best)}` : "Not cleared yet");
+      lines[0] = `${count} playing · ${best ? `Your best ${formatTime(best)}` : "Not cleared yet"}`;
     }
     view.sign.draw({ title, subtitle, lines, color: view.portal.color });
   }

@@ -56,8 +56,8 @@ export function owlery(kit: Furnisher, props: Prop[], labels: Label[], r: Room):
     kit.solid([sx, F + 0.4, sz], [1.2, 0.8, 1.2]);
   }
   for (const [u, w, k] of [[2.4, 4.4, 1.1], [5.4, 7.6, 1.4], [3.2, 9.2, 1], [6.4, 3.4, 0.8]]) put("straw", u, F, w, u * 3, k);
-  const [lx, lz] = r.at(r.U / 2, 4);
-  labels.push({ pos: [lx, F + 2.7, lz], title: OWLERY.name, subtitle: "Post goes at dawn. It bites.", color: "#c9b27a", near: 9, width: 2.4 });
+  const [lx, lz] = r.at(r.U / 2, 1.5);
+  labels.push({ pos: [lx, F + 4.7, lz], title: OWLERY.name, subtitle: "Post goes at dawn. It bites.", color: "#c9b27a", near: 9, width: 2.4 });
   for (const [u, w] of [[0.09, 1.1], [r.U - 0.09, 8.6]]) {
     const [x, z] = r.at(u, w);
     props.push({ kind: "sconce", pos: [x, F + 2.3, z], yaw: u < 1 ? r.toOuter : r.toInner, light: false });

@@ -83,7 +83,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
   };
   // Bookcases along the wall at the back of the room.
   const shelves = (r: Laid, x: number, len: number, h = 3.6) => kit.books(x, r.z(LONG - 0.3), len, r.back, r.f, h, 0.55, { inside: true });
-  const sign = (r: Laid, z: number, title: string, subtitle: string, color: string, width?: number) => labels.push({ pos: [X0 + 1.4, r.f + 4.5, z], title, subtitle, color, near: 11, width });
+  const sign = (r: Laid, z: number, title: string, subtitle: string, color: string, width?: number) => labels.push({ pos: [SCHOOL.hall - 1, r.f + 4.45, z], yaw: W, title, subtitle, color, near: 11, width }); // (in the corridor)
   const armor = (x: number, y: number, z: number, yaw: number, color: string) => {
     props.push({ kind: "armor", pos: [x, y, z], yaw, color });
     kit.solid([x, y + 1, z], [0.7, 2, 0.7]);
@@ -198,7 +198,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     kit.solid([66.9, f + 0.7, z1 - 2.5], [0.4, 1.4, 0.4]);
     picture(X1 - 0.09 - 0.86, f + 4.4, fire, W, 2, 1.6, "castle|Home");
     [z0 + 1.9, z0 + 3.7].forEach((z) => props.push({ kind: "portrait", pos: [X0 + 0.1, f + 2.9, z], yaw: E, size: [1.1, 1.43], inside: true }));
-    labels.push({ pos: [X0 + 1.6, f + 4.5, fire], title: "The Teachers' Lounge", subtitle: "Knock. No, louder.", color: "#ffb86a", near: 11 });
+    labels.push({ pos: [SCHOOL.hall - 1, f + 4.45, fire], yaw: W, title: "The Teachers' Lounge", subtitle: "Knock. No, louder.", color: "#ffb86a", near: 11 });
     labels.push({ pos: [59.9, f + 3.1, z0 + 0.7], title: "Do not open", color: "#c9a6ff", near: 4, width: 1.6 });
   }
 
@@ -333,7 +333,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     kit.books(66, r.z(LONG - 0.3), 4, r.back, f, 3.6, 0.55, { inside: true });
     picture(62.6, f + 3.1, r.z(LONG - 0.09), r.back, 2.2, 1.6, "landscape|A Muggle painting. (It doesn't move.)");
     labels.push({ pos: [X0 + 0.9, f + 3.1, r.z(2.2)], title: "\"Fellytone\"", subtitle: "Shout into it", color: "#ff8a7a", near: 4, width: 1.7 });
-    labels.push({ pos: [60.4, f + 1.7, r.z(LONG - 0.9)], title: "Broom, with wheels", subtitle: "Purpose unknown", color: "#9adfc8", near: 4, width: 1.9 });
+    labels.push({ pos: [60, f + 2.5, r.z(LONG - 0.9)], title: "Broom, with wheels", subtitle: "Purpose unknown", color: "#9adfc8", near: 4, width: 1.5 });
     sign(r, SCHOOL.doors[1], "Muggle Studies", "Please don't plug anything in", "#ff9a7a");
   }
 
@@ -449,7 +449,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     tablet("prophecy", 63.2, g, -33.4, "A register of prophecies");
     lights.push({ pos: [62.9, g + 3.6, -36.4], color: "#a9b8ff", intensity: 20, distance: 12 });
     lights.push({ pos: [65, g + 3.2, -29.8], color: "#ffb98a", intensity: 14, distance: 10 });
-    labels.push({ pos: [V.stair.x + 1.2, g + 3.6, -28], title: "The Prophecy Room", subtitle: "Look, don't touch. You know who you are.", color: "#a9b8ff", near: 9 });
+    labels.push({ pos: [V.stair.x + 1.2, g + 3.6, -28], yaw: E, title: "The Prophecy Room", subtitle: "Look, don't touch. You know who you are.", color: "#a9b8ff", near: 9 });
 
     // ---- On top: the Observatory, where Headmaster Vale read the stars ----
     const o = V.top;
@@ -465,7 +465,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     tablet("observatory", 61.4, o, -36.4, "Star chart");
     for (const [x, z] of [[V.x + 5.9, V.z - 5.9], [V.x + 5.9, V.z + 5.9], [V.x - 5.7, V.z - 5.9]]) props.push({ kind: "lamp", pos: [x, o, z] });
     lights.push({ pos: [V.x + 1, o + 3, V.z], color: "#ffe2a0", intensity: 16, distance: 13 });
-    labels.push({ pos: [V.stair.x + 1.4, V.over + 3.4, V.stair.z0 - 0.4], title: "The Observatory", color: "#ffe066", unlock: "area:observatory", near: 14 });
+    labels.push({ pos: [V.stair.x + 1.4, V.over + 3.4, V.stair.z0 - 0.4], yaw: E, title: "The Observatory", color: "#ffe066", unlock: "area:observatory", near: 14 });
   }
 
   // ---- Astronomy, on the roof ----
@@ -489,7 +489,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     for (const [px, pz] of [[55.2, -49.6], [67.6, -45], [55, -41.4], [64.4, -64.8]]) kit.potted(px, y, pz, 0.9);
     kit.put("lectern", 59, y, -57.4, Math.atan2(x - 59, z + 57.4) + Math.PI, { color: "#26306b", scale: 0.9 });
     kit.solid([59, y + 0.6, -57.4], [0.8, 1.2, 0.7]);
-    labels.push({ pos: [x, y + 4.3, z], title: "The Astronomers' Roof", subtitle: "Lessons after dark, weather permitting", color: "#9ab8ff", near: 20 });
+    labels.push({ pos: [x - 1.4, y, z + 3.1], yaw: S, stands: true, width: 1.5, title: "The Astronomers' Roof", subtitle: "Lessons after dark, weather permitting", color: "#9ab8ff", near: 20 });
   }
   return { stations, labels, lights };
 }

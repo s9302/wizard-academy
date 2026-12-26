@@ -27,6 +27,7 @@ import { buildLevel } from "../src/levels/buildLevel.ts";
 import { addOutskirts } from "../src/levels/outskirts.ts";
 import { levelParts, type LevelParts } from "../src/levels/parts.ts";
 import { Portals } from "../src/levels/Portals.ts";
+import { loadLettering } from "../src/levels/Sign.ts";
 import { addProps } from "../src/levels/Props.ts";
 import { Npcs } from "../src/npcs/Npcs.ts";
 import { fancy, quality, type Quality, setQuality, ultra } from "../src/quality.ts";
@@ -124,7 +125,7 @@ function build(o: View): void {
     courage = new Courage({ createCollider: () => ({ setEnabled: nothing }) } as never, level.courage, { caught: nothing, landed: nothing, blown: nothing, grounded: nothing }, false);
     looks = new CourageLooks(root, level.id, courage);
   }
-  portals = level.portals ? new Portals(root, level.portals, {}) : null;
+  portals = level.portals ? new Portals(root, level.portals, {}, parts.still) : null;
   const moving = new MovingParts(root, level.id);
   for (const d of level.doors ?? []) moving.door(d);
   if (level.mere) mere = new Mere(root, level, country, sky.daylight, moving.boat);
@@ -147,6 +148,7 @@ async function view(o: View): Promise<string> {
     setQuality(o.quality ?? "high");
     initTextures();
     await loadModels();
+    await loadLettering();
     build(o);
     while (!worldLight.ready) {
       worldLight.update(1);

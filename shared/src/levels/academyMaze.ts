@@ -141,8 +141,8 @@ export function maze(boxes: Box[], props: Prop[]): { stations: Station[]; labels
   return {
     stations: [{ id: "garden", kind: "tablet", pos: [nx + ux * 1.2, 0, nz + uz * 1.2], label: "A note", tablet: "garden" }],
     labels: [
-      { pos: [dx, 5.6, z0 - 0.6], title: "The Triwizard Maze", subtitle: "People change in there", color: "#8fe3ff", unlock: "area:garden", near: 60 },
-      { pos: [cx, 3.5, cz], title: "The Triwizard Cup", subtitle: "Do not touch. Unless you want to leave.", color: "#8fe3ff", near: 7 },
+      { pos: [dx - 3.6, 0, z0 - 1.7], yaw: Math.PI, stands: true, width: 2, title: "The Triwizard Maze", subtitle: "People change in there", color: "#8fe3ff", unlock: "area:garden", near: 60 },
+      { pos: [cx - ux * 2.3 - uz * 1.5, 0, cz - uz * 2.3 - ux * 1.5], yaw: Math.atan2(ux, uz), stands: true, width: 1.4, title: "The Triwizard Cup", subtitle: "Do not touch. Unless you want to leave.", color: "#8fe3ff", near: 7 },
     ],
     lights,
     // The Portkey: out to the lawn, looking back at the way in.

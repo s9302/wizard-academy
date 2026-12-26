@@ -216,20 +216,22 @@ const stations: Station[] = [
   { id: "sanctum", kind: "tablet", pos: [DESK[0], 0, DESK[1] - 1.1], label: "The Headmaster's letter", tablet: "sanctum" },
 ];
 
+// Each has a stone beside it with its name on, facing the plaza.
+const beside = (p: { x: number; z: number; yaw: number }, d: number, dx = 0, dz = 0) => ({ pos: [p.x + Math.cos(p.yaw) * d + dx, 0, p.z - Math.sin(p.yaw) * d + dz] as Vec3, yaw: p.yaw + Math.PI, stands: true });
 const labels: Label[] = [
-  { pos: [spellbook.x, 3, spellbook.z], title: "Spellbook", subtitle: "Choose your spell", color: "#b48cff" },
-  { pos: [wardrobe.x, 3.6, wardrobe.z], title: "Wardrobe", subtitle: "Hats and robes", color: "#5ac8ff" },
-  { pos: [chronicle.x, 3.4, chronicle.z], title: "The Chronicle", subtitle: "The story so far", color: "#e8c547" },
-  { pos: [map.x, 3, map.z], title: "The Prowler's Map", subtitle: "What this castle is hiding", color: "#d9a05a" },
-  { pos: [0, 9.4, FRONT + 2.6], title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
-  { pos: [0, 5.9, MID + 3.2], title: "The Sanctum", color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
+  { ...beside(spellbook, 1.8, 0.25, -0.25), title: "Spellbook", subtitle: "Choose your spell", color: "#b48cff" },
+  { ...beside(wardrobe, -2.1), title: "Wardrobe", subtitle: "Hats and robes", color: "#5ac8ff" },
+  { ...beside(chronicle, -2.8, -0.2, 0.65), title: "The Chronicle", subtitle: "The story so far", color: "#e8c547" },
+  { ...beside(map, 1.8), title: "The Prowler's Map", subtitle: "What this castle is hiding", color: "#d9a05a" },
+  { pos: [-4.8, 0, -19.4], yaw: 0, stands: true, width: 2.4, title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
+  { pos: [0, 6.4, MID + 1.2], title: "The Sanctum", width: 2, color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
   { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a", near: 32 },
   { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Study Hall · Champions · Office", color: "#ffd25a", near: 32 },
-  { pos: [-13, 3, BACK + 2.6], title: "Trial V", color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true, near: 32 },
-  { pos: [13, 3, BACK + 2.6], title: "Trial VI", color: "#c65bd6", unlock: "area:trial6", onlyLocked: true, near: 32 },
-  { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true, near: 32 },
-  { pos: [-INNER + 1.4, 3, SANC_Z], title: "Trial VIII", color: "#bff4ff", unlock: "area:trial8", onlyLocked: true, near: 32 },
-  { pos: [18, 3, MID - 2.4], title: "Trial IX", color: "#9a7bff", unlock: "area:trial9", onlyLocked: true, near: 32 },
+  { pos: [-13, 3, BACK + 2.6], title: "Trial V", width: 2.4, color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true, near: 32 },
+  { pos: [13, 3, BACK + 2.6], title: "Trial VI", width: 2.4, color: "#c65bd6", unlock: "area:trial6", onlyLocked: true, near: 32 },
+  { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", width: 2.4, color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true, near: 32 },
+  { pos: [-INNER + 1.4, 3, SANC_Z], title: "Trial VIII", width: 2.4, color: "#bff4ff", unlock: "area:trial8", onlyLocked: true, near: 32 },
+  { pos: [18, 3, MID - 2.4], title: "Trial IX", width: 2.4, color: "#9a7bff", unlock: "area:trial9", onlyLocked: true, near: 32 },
 ];
 
 // (Every light costs every lit pixel, so the ground floor makes do with one
@@ -335,9 +337,6 @@ const sanctumPortals: Portal[] = [
   { room: "trial8", pos: [-INNER + 1.2, 0, SANC_Z], yaw: -Math.PI / 2, color: "#bff4ff" },
   { room: "trial9", pos: [18, 0, MID - 1.2], yaw: 0, color: "#9a7bff" },
 ];
-
-// Their signs float lower than outdoors, under the upper floor.
-for (const p of [...hallPortals, ...sanctumPortals]) p.signY = PORTAL_STEP + PORTAL_HEIGHT + 1.1;
 
 export const portals: Portal[] = [...ringPortals, ...hallPortals, ...sanctumPortals];
 

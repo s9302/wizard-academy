@@ -112,7 +112,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     }
     lamp(-71.2, top, DOOR_Z, 1.7, 9);
     light(-73.4, F + 3.4, DOOR_Z, "#b8ffd8", 11, 8); // (so you see who's looking at you)
-    labels.push({ pos: [x0 + 0.9, F + 0.95, DOOR_Z], title: "Patience", subtitle: "is a sharper fang", color: GREEN, near: 7, width: 1.5 });
+    labels.push({ pos: [x0 + 1.5, F, DOOR_Z + 1.95], yaw: E, stands: true, title: "Patience", subtitle: "is a sharper fang", color: GREEN, near: 7, width: 1 });
   }
 
   // ---- The common room ----
@@ -180,7 +180,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     kit.in("vivarium", -86.8, F, z0 + 0.75, S);
     kit.solid([-86.8, F + 0.85, z0 + 0.75], [1.9, 1.7, 0.85]);
     light(-86.8, F + 2, z0 + 1.6, "#ffd08a", 9, 7);
-    labels.push({ pos: [-86.8, F + 2.15, z0 + 0.9], title: "Mr. Nibbles", subtitle: "Do not tap the glass", color: PALE, near: 3.2, width: 1.1 });
+    labels.push({ pos: [-85.3, F, z0 + 0.7], stands: true, title: "Mr. Nibbles", subtitle: "Do not tap the glass", color: PALE, near: 3.2, width: 0.8 });
 
     // The east wall: the way in, books, the founder, and a
     // row of stone snakes.
@@ -213,7 +213,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
       candle(x, F + 1.62, z, 0.9);
       kit.solid([x, F + 0.8, z], [0.5, 1.6, 0.5]);
     }
-    labels.push({ pos: [-86.8, F + 4.6, -88.1 + 3.3], title: "Slytherin", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
+    labels.push({ pos: [x1 - 1, F + 4.2, -94], title: "Slytherin", subtitle: HOUSES.snakerins.motto, color: GREEN, near: 13, width: 2.6 });
   }
 
   // ---- The passage to the dormitories ----

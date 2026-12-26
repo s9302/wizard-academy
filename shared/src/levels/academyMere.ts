@@ -82,7 +82,7 @@ export function mere(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: L
   for (const [i, [x, z]] of [[59.4, -15.4], [60.4, -14.5], [61.5, -13.6], [62.6, -12.9], [63.8, -12.2], [65, -11.5], [66.1, -10.9], [67.2, -10.4], [68.4, -10.1]].entries()) {
     boxes.push({ pos: [x, 0.02, z], size: [0.85 + (i % 3) * 0.08, 0.1, 0.7 + (i % 2) * 0.1], color: FLAGS, rot: [0, i * 1.7, 0] });
   }
-  labels.push({ pos: [GROUNDS.x1 - 0.6, 3.7, (g0 + g1) / 2], title: "The Boathouse", subtitle: "Down the cliff. Towels are not provided.", color: "#7fc7d9", near: 20 });
+  labels.push({ pos: [GROUNDS.x1 - 2.2, 0, g1 + 1], yaw: W, stands: true, title: "The Boathouse", subtitle: "Down the cliff. Towels are not provided.", color: "#7fc7d9", near: 20 });
 
   // ---- The stair down the cliff ----
   const [NZ, SZ] = [TURNS.north, TURNS.south];
@@ -293,7 +293,7 @@ export function mere(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: L
     kit.put("fern", x - 0.4, top - 0.1, z + 3.4, 2, { scale: 1.2 });
     props.push({ kind: "lamp", pos: [x - 2.2, top, z - 2.6], light: true });
     far([x - 2.2, top + 1.2, z - 2.6], [0.22, 2.4, 0.22]);
-    labels.push({ pos: [x, top + 3.4, z - 0.6], title: "The Far Isle", subtitle: "Nobody comes here. That's the point of it.", color: "#8fd9a0", near: 16 });
+    labels.push({ pos: [x - 2.8, top - 0.35, z + 1.35], yaw: W, stands: true, width: 1.5, title: "The Far Isle", subtitle: "Nobody comes here. That's the point of it.", color: "#8fd9a0", near: 16 });
   }
 
   // ---- What's at the bottom ----

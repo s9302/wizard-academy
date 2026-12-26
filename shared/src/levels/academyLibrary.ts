@@ -237,7 +237,7 @@ export function libraryHall(boxes: Box[], props: Prop[]): { stations: Station[];
     { pos: [X1 - 1.8, 3.6, landing], color: "#ffb36a", intensity: 12, distance: 9 },
   );
   labels.push(
-    { pos: [X1 - 1.6, L1 + 3.5, landing], title: "The Library Turret", subtitle: "Up: the Gallery · Down: the Restricted Section", color: "#8fb8ff", near: 10, width: 3 },
+    { pos: [X1 - 1.6, L1 + 3.7, landing], title: "The Library Turret", subtitle: "Up: the Gallery · Down: the Restricted Section", color: "#8fb8ff", near: 10, width: 1.8 },
     { pos: [fence, 4.5, landing], title: "Restricted Section", subtitle: "Absolutely no students", color: "#c58fff", near: 12, width: 3.4 },
   );
   const stations: Station[] = [{ id: "library", kind: "tablet", pos: [MID, 0.04, Z1 - 2.1], label: "A chained book", tablet: "library" }];
