@@ -149,7 +149,7 @@ export class PlayerController {
   private swimVel = new THREE.Vector3();
   private stroked = 0; // m, since the last stroke
   private gasping = false; // out of breath: on the way up
-  private climbOut: { top: number; x: number; z: number; left: number } | null = null;
+  private climbOut: { top: number; x: number; z: number; left: number; onto: number } | null = null;
   // Ladders and jump pads in this level (Phase 16).
   ladders: Ladder[] = [];
   jumpPads: JumpPad[] = [];
@@ -544,7 +544,7 @@ export class PlayerController {
   private grabLedge(input: Input): boolean {
     const water = this.current.y + this.depth;
     const [x, z] = [-Math.sin(input.yaw), -Math.cos(input.yaw)];
-    for (const far of [0.55, 0.8, 1.1]) {
+    for (const far of [0.55, 0.8, 1.1, 1.4]) {
       const from = { x: this.current.x + x * far, y: water + LEDGE + 0.05, z: this.current.z + z * far };
       const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), LEDGE + 0.2, false, undefined, undefined, this.collider);
       if (!hit || hit.timeOfImpact === 0 || hit.normal.y < 0.7) continue;
@@ -553,7 +553,7 @@ export class PlayerController {
       const at = { x: from.x + x * 0.15, y: top + PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.06, z: from.z + z * 0.15 };
       if (this.world.intersectionWithShape(at, { x: 0, y: 0, z: 0, w: 1 }, this.standingShape, undefined, undefined, this.collider)) continue;
       this.leaveWater();
-      this.climbOut = { top, x, z, left: 1.3 };
+      this.climbOut = { top, x, z, left: 1.3, onto: far / 3 + 0.05 };
       this.events.stroke = true;
       return true;
     }
@@ -570,7 +570,7 @@ export class PlayerController {
     const lift = over ? 0 : Math.min(CLIMB_OUT, (c.top + 0.06 - feet) / dt);
     this.controller.computeColliderMovement(this.collider, { x: this.vel.x * dt, y: lift * dt, z: this.vel.z * dt });
     this.put(this.controller.computedMovement(), dt);
-    if (over) c.left = Math.min(c.left, 0.22);
+    if (over) c.left = Math.min(c.left, c.onto);
     if (c.left <= 0) {
       this.climbOut = null;
       this.timeSinceGrounded = 0;
