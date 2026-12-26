@@ -8,7 +8,8 @@
 // - The crosshair points along the camera's line, whatever is between the
 //   camera and you (see Game.aim).
 // - Through your own eyes, a little of what your body does reaches the camera:
-//   a slight bob with your steps, knees giving on a landing, a hair of lean.
+//   a slight bob with your steps, knees giving on a landing, a hair of lean,
+//   and a barrel roll on your broom turns the whole view over.
 //   "Camera motion" in the pause panel turns all of that off.
 
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -91,6 +92,7 @@ export class View {
   private bulk = 0; // how much bigger than a person you are, as a dragon
   private bulkGoal = 0;
   private roll = 0; // Inversion, eased
+  private barrel = 0; // a barrel roll on your broom, seen through your own eyes
   private kick = 0; // the view widens with speed (degrees)
   // First person: the rhythm of your steps, and a spring for landings.
   private phase = 0;
@@ -255,12 +257,11 @@ export class View {
     this.rhythm(dt, s, speed);
     const maneuver = this.diedAt === null ? player.maneuver(now) : undefined;
     const dash = maneuver?.kind === "dash" ? dashLean(maneuver.ms) : 0;
-    let bank = 0;
+    // All the way round, in step with your body (avatarMotion.ts). Cut short
+    // (off your broom, say), the view turns back upright the short way.
     if (maneuver && maneuver.kind !== "dash") {
-      const progress = maneuver.ms / MANEUVER_MS[maneuver.kind];
-      const sign = maneuver.kind === "rollLeft" ? 1 : -1;
-      bank = sign * 0.11 * Math.sin(progress * Math.PI * 2) * Math.sin(progress * Math.PI);
-    }
+      this.barrel = wrap((maneuver.kind === "rollLeft" ? 1 : -1) * 2 * Math.PI * smooth(maneuver.ms / MANEUVER_MS[maneuver.kind]));
+    } else this.barrel -= this.barrel * easing(12, dt);
     if (dash > 0) this.stepped = false;
     this.hands.y -= 0.095 * dash * calm;
     this.hands.z += 0.08 * dash * calm;
@@ -277,7 +278,7 @@ export class View {
     camera.position.x += Math.cos(input.yaw) * waver * own;
     camera.position.y += (bob + this.dip) * own;
     camera.position.z -= Math.sin(input.yaw) * waver * own;
-    camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + bank * (1 - out)));
+    camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + this.barrel * (1 - out)));
     // Just knocked out: for a moment the view sinks toward the ground and
     // rolls, like falling over; then it's back for spectating.
     if (since < DEATH_VIEW_MS) {
