@@ -635,11 +635,23 @@ body.spectating #royale-bottom { opacity: 0.4; }
 #arena-vote button { display: grid; gap: 2px; background: rgba(255, 255, 255, 0.06); color: var(--ink); text-align: left; font-weight: 400; }
 #arena-vote button span { font-size: 12px; opacity: 0.8; }
 #arena-vote button.on { border-color: #7dffb0; box-shadow: 0 0 0 1px #7dffb0 inset; }
-#vote-card {
+/* Between rounds: the results and the vote side by side, under the timer. */
+#between {
   position: absolute;
   top: 110px;
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+}
+#between #results { position: static; transform: none; max-width: none; }
+/* No vote (bosses, Horde, capture the flag): the results in the middle. */
+#between:has(#vote-card[hidden]) { top: 50%; transform: translate(-50%, -50%); }
+#vote-card {
+  flex: none;
   padding: 8px 14px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.45);
@@ -650,6 +662,12 @@ body.spectating #royale-bottom { opacity: 0.4; }
 #vote-card[hidden] { display: none; }
 .vote-title { font-weight: 700; color: var(--accent); }
 #vote-card .mine { color: #7dffb0; }
+/* No room for two columns: one under the other. */
+@media (max-width: 700px) {
+  #between { flex-direction: column; align-items: center; }
+  #between #results { padding: 8px 16px; font-size: 14px; line-height: 1.4; }
+  #vote-card { font-size: 13px; line-height: 1.35; }
+}
 
 /* ---- Phase 12: abilities ---- */
 .spell-slot.ability { border-color: #7dffb0; }
