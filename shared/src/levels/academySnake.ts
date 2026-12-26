@@ -215,6 +215,6 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
   const potions = potionsClassroom(boxes, props);
   rooms.labels.push(...potions.labels);
   rooms.lights.push(...potions.lights);
-  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Snakerins Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
+  rooms.labels.push({ pos: [PAD[0], 7.2, PAD[2]], title: "To the Slytherin Dungeons", subtitle: "The pad takes you to the passage. The wall is up to you.", color });
   return { stations: rooms.stations, labels: rooms.labels, lights: rooms.lights, teleporters, doors };
 }
