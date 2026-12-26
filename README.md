@@ -804,9 +804,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
   where it is.
-- **Ravenclaw's tower**, across the High Bridge from the top of the stairs (or
-  by the pad in the courtyard, which takes you as far as the bridge). Its door
-  has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
+- **Ravenclaw's tower**, across the High Bridge from the top of the stairs.
+  Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
   and another riddle after the next.
 - **Gryffindor's tower**, on the south-west corner: a keep with a lion's head the
@@ -820,14 +819,16 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   and the whole academy hears it. From then on (your browser remembers) the
   fires in the balcony and in the little door by the gate let you through.
 - **Slytherins live in the dungeons**: down the long stair at the end of the
-  larder corridor (or by the pad on the front lawn), past the cells, to a blank
+  larder corridor, past the cells, to a blank
   wall with a stone serpent over it. It wants no password, only patience: it
   comes down to look you in the eye, and if you **stand still** for 13 seconds
   while it does its best to make you flinch (half that if you're one of its
   own), the wall opens. Behind it: a common room and a dormitory under the
   lake, with fish at the windows, and now and then something longer.
-- **Hufflepuff's tower** is open to all, and so is **the Owlery**, in the tower
-  Slytherins used to have.
+- **Hufflepuff's tower** is open to all: up the steps to its front door, on the
+  back lawn behind the East Range, and up the stair round the hall
+  (`levels/academyBadger.ts`). So is **the Owlery**, in the tower Slytherins
+  used to have; a pad takes you up.
 - **Eight secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
@@ -894,8 +895,9 @@ what they say depends on what they're doing.
   doesn't know they exist. `npcs/Residents.ts` draws them: they stop when you
   talk to them or stand in their way, and walk faster afterwards to catch up.
 - **The ways they walk** are found beforehand, by A* on a grid of everywhere
-  there's room to stand, and kept in `npcs/castleWays.ts`. They take the pads
-  into their houses, and leave the secret doors and the moving stairs to you.
+  there's room to stand, and kept in `npcs/castleWays.ts`. They go
+  straight through their own house's door, and leave the secret doors and the
+  moving stairs to you.
 
 After changing a timetable, or anything solid in the castle:
 
