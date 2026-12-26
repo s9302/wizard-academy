@@ -12,7 +12,7 @@
 import { HOUSES } from "../../shared/src/houses.ts";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
-import type { WeaponId } from "../../shared/src/classes.ts";
+import type { Held } from "./motion/clips.ts";
 import { type Broom, EYE_COLOR_VALUES, type Feature, type Hair, HAIR_COLOR_VALUES, MAKEUP_VALUES, type Makeup, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
 import { bodyShape } from "./graphics/bodyShape.ts";
@@ -20,7 +20,7 @@ import { bendEyes, bendFace, growBeard, trimBeard, trimmed } from "./graphics/fa
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
 import { hasModel, model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
-import { bowDraw, type Dangle, type Extras, type Ground, Motion, type Moves } from "./motion/avatarMotion.ts";
+import { bowDraw, type Dangle, type Extras, GRIPS_AT, type Ground, Motion, type Moves, SEAT, type Stick } from "./motion/avatarMotion.ts";
 import type { EmoteId } from "../../shared/src/emotes.ts";
 import { EMOTE_MOVES } from "./motion/emotes.ts";
 import { Eyes } from "./motion/eyes.ts";
@@ -30,7 +30,7 @@ import type { Heard } from "./audio/voice.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
 import { FOREARM, HEAD_Y, HIPS_Y, type Joints, makeJoints, SHOULDER_X, SHOULDER_Y, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
-import { chiRing, disposeWeapon, heldMesh, heldParts, makeWeapon, PLAIN, setBowDraw } from "./royale/WeaponModels.ts";
+import { chiRing, disposeWeapon, heldMesh, heldParts, makeWeapon, PLAIN, setBowDraw, WAND_TIP } from "./royale/WeaponModels.ts";
 
 const TOP = PLAYER_HALF_HEIGHT + PLAYER_RADIUS; // top of the capsule (0.9)
 const FEET = -TOP;
@@ -239,6 +239,7 @@ export function createAvatar(id: number, name: string, look: Look, admin = false
     status: "runner",
   } as unknown as AvatarParts; // (setAvatarLook makes the rest)
   group.userData.parts = parts;
+  group.userData.id = id;
   setAvatarLook(group, id, look);
   return group;
 }
@@ -251,7 +252,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   if (!hasModel(`outfit_${look.outfit}`)) look.outfit = DEFAULT_LOOK.outfit;
   if (look.hair !== "bald" && !hasModel(`hair_${look.hair}`)) look.hair = DEFAULT_LOOK.hair;
   const parts = group.userData.parts as AvatarParts;
-  const oldWeapon = group.userData.weapon as WeaponId | null | undefined;
+  const oldWeapon = group.userData.weapon as Held | null | undefined;
   // Throw away the old body (the hands go with it).
   const { gripL, gripR, shield } = parts.extras;
   const hidden = !parts.rig.body.visible;
@@ -330,7 +331,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   figure.marks.set(has("blush"), has("freckles"), has("mole"), has("scar"));
   figure.marks2.set(has("lightning"), has("lines"), has("liner"), has("warpaint"));
   figure.stubble.value = has("beard") ? 0 : has("stubble");
-  closeHands(parts, (oldWeapon ?? null) as WeaponId | null);
+  closeHands(parts, (oldWeapon ?? null) as Held | null);
   setAvatarStatus(group, parts.status);
   if (oldWeapon) setAvatarWeapon(group, oldWeapon);
   // Sitting on another broom than they'd choose now.
@@ -353,15 +354,15 @@ function wear(on: THREE.Vector4, color: Makeup | undefined): void {
 // ---- Battle royale: the weapon in hand ----
 
 // Which hands are closed (right, left) for each weapon.
-const CLOSED: Partial<Record<WeaponId, [boolean, boolean]>> = { sword: [true, false], mace: [true, false], sickle: [true, false], staff: [true, false], thorns: [true, false], holy: [true, false], shield: [false, true], bow: [true, true], daggers: [true, true], fists: [true, true] };
+const CLOSED: Partial<Record<Held, [boolean, boolean]>> = { wand: [true, false], sword: [true, false], mace: [true, false], sickle: [true, false], staff: [true, false], thorns: [true, false], holy: [true, false], shield: [false, true], bow: [true, true], daggers: [true, true], fists: [true, true] };
 
-function closeHands(parts: AvatarParts, weapon: WeaponId | null, both = false): void {
+function closeHands(parts: AvatarParts, weapon: Held | null, both = false): void {
   const [right, left] = both ? [true, true] : ((weapon && CLOSED[weapon]) ?? [false, false]);
   const slots: Record<Slot, boolean> = { gripR: right, openR: !right, gripL: left, openL: !left };
   for (const slot of SLOTS) parts.figure.show(slot, slots[slot]);
 }
 
-export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): void {
+export function setAvatarWeapon(group: THREE.Group, weapon: Held | null): void {
   const parts = group.userData.parts as AvatarParts;
   const { extras } = parts;
   if (group.userData.weapon === weapon) return;
@@ -375,8 +376,8 @@ export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): vo
   }
   if (!weapon) return;
   if (weapon === "fists") return; // (their own two hands)
-  const thing = weapon === "guard" ? new THREE.Group().add(chiRing(false)) : makeWeapon(weapon);
-  thing.scale.setScalar(0.8);
+  const thing = weapon === "guard" ? new THREE.Group().add(chiRing(false)) : makeWeapon(weapon, undefined, undefined, group.userData.id as number);
+  thing.scale.setScalar(weapon === "wand" ? 1 : 0.8);
   if (weapon === "daggers") {
     // One for each hand (the models are side by side).
     const left = new THREE.Group();
@@ -394,6 +395,13 @@ export function setAvatarWeapon(group: THREE.Group, weapon: WeaponId | null): vo
   }
   const opacity = group.userData.opacity as number | undefined;
   if (opacity !== undefined && opacity < 1) fadeAvatar(group, opacity);
+}
+
+// Where the tip of their wand is, in the world (null: it's not in their hand).
+export function wandTip(group: THREE.Object3D): THREE.Vector3 | null {
+  const parts = group.userData.parts as AvatarParts | undefined;
+  if (!parts || group.userData.weapon !== "wand" || !group.visible || !parts.extras.gripR.visible) return null;
+  return parts.extras.gripR.localToWorld(new THREE.Vector3(0, WAND_TIP, 0));
 }
 
 // Show a different body (Dragon Form, Rock Disguise): hides the player's own
@@ -470,11 +478,11 @@ export function avatarSteps(group: THREE.Group): number {
 // Attack with what's in hand (or cast a spell with none).
 export function swingAvatar(group: THREE.Group): void {
   const { motion, face } = group.userData.parts as AvatarParts;
-  const weapon = (group.userData.weapon as WeaponId | null | undefined) ?? null;
+  const weapon = (group.userData.weapon as Held | null | undefined) ?? null;
   motion.attack(weapon, performance.now());
   face.feel(!weapon || CASTS[weapon] ? "casting" : "effort", performance.now(), 260);
 }
-const CASTS: Partial<Record<WeaponId, true>> = { staff: true, thorns: true, holy: true };
+const CASTS: Partial<Record<Held, true>> = { wand: true, staff: true, thorns: true, holy: true };
 
 // Wave, bow, dance... until it's done, or they walk off.
 export function emoteAvatar(group: THREE.Group, what: EmoteId, now = performance.now()): void {
@@ -500,16 +508,34 @@ export function feelAvatar(group: THREE.Group, what: Feeling, ms: number, streng
 
 const broomOf = (look: Look): Broom => (look.broom && hasModel(`broom_${look.broom}`) ? look.broom : "school");
 
+export const broomModel = (look: Look): string => {
+  const style = broomOf(look);
+  return style === "school" ? "broom" : `broom_${style}`;
+};
+
+// Where a broom's stick runs: its middle, this far along it.
+function middleOf(shape: THREE.BufferGeometry, z: number): THREE.Vector3 {
+  const p = shape.getAttribute("position");
+  const box = new THREE.Box3();
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) if (Math.abs(p.getZ(i) - z) < 0.04) box.expandByPoint(v.fromBufferAttribute(p, i));
+  return box.isEmpty() ? v.set(0, 0, z) : box.getCenter(v).setZ(z);
+}
+export function stickOf(shape: THREE.BufferGeometry): Stick {
+  return GRIPS_AT.map((z) => [middleOf(shape, z), middleOf(shape, z - 0.07).sub(middleOf(shape, z + 0.07)).normalize()]);
+}
+
 // A broom under someone (made the first time they get on one).
 export function setAvatarBroom(group: THREE.Group, on: boolean): void {
   let broom = group.userData.broom as THREE.Group | undefined;
   if (!on && !broom) return;
   if (!broom) {
     const style = broomOf((group.userData.parts as AvatarParts).look);
-    broom = new THREE.Group().add(heldMesh(heldParts(PLAIN, false), { model: style === "school" ? "broom" : `broom_${style}` }));
+    const mesh = heldMesh(heldParts(PLAIN, false), { model: broomModel((group.userData.parts as AvatarParts).look) });
+    broom = new THREE.Group().add(mesh);
+    broom.userData.stick = stickOf(mesh.geometry);
     broom.userData.style = style;
     broom.children[0].castShadow = true;
-    broom.position.y = -0.22; // under the seat (the avatar's origin is its middle)
     group.add(broom);
     group.userData.broom = broom;
   }
@@ -522,6 +548,8 @@ export function holdAvatar(group: THREE.Group, ms: number, now = performance.now
 }
 export const isHeld = (group: THREE.Group, now = performance.now()): boolean => now < ((group.userData.heldUntil as number | undefined) ?? 0);
 
+const under = new THREE.Matrix4();
+
 // Called every frame, once the group is where it should be. moves: how fast it's
 // going and what it's doing (see Moves).
 export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}): void {
@@ -530,7 +558,7 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
   if (isHeld(group, now) && !isDead(group)) return;
   // (What's in hand is put away to wave or dance.)
   const emote = parts.motion.emoting(now);
-  const weapon = emote ? null : ((group.userData.weapon as WeaponId | null | undefined) ?? null);
+  const weapon = emote ? null : ((group.userData.weapon as Held | null | undefined) ?? null);
   const broom = group.userData.broom as THREE.Group | undefined;
   if (group.userData.diedAt !== undefined) {
     if (broom) broom.visible = false;
@@ -541,6 +569,7 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
     parts.eyes.update(now, 0, true);
     return;
   }
+  parts.extras.stick = broom?.userData.stick as Stick | undefined;
   parts.motion.update(group, parts.rig, parts.extras, now, broom?.visible ? { ...moves, broom: true } : moves, weapon);
   if (emote) parts.face.feel(emote.feel, now, 250, emote.much);
   // (A long way down.)
@@ -553,8 +582,8 @@ export function animateAvatar(group: THREE.Group, now: number, moves: Moves = {}
   const { body } = parts.rig;
   if (broom?.visible) {
     // Under the seat, tilting with the rider.
-    broom.quaternion.copy(body.quaternion);
-    broom.position.set(0, -0.2, -0.06).applyQuaternion(body.quaternion).add(body.position);
+    body.updateMatrix();
+    under.multiplyMatrices(body.matrix, SEAT).decompose(broom.position, broom.quaternion, broom.scale);
   }
   if (weapon === "bow") {
     const bow = parts.extras.gripR.children[0];
