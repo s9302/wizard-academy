@@ -5,7 +5,7 @@
 // setBowDraw() pulls its string back.
 
 import * as THREE from "three";
-import type { WeaponId } from "../../../shared/src/classes.ts";
+import type { Held } from "../motion/clips.ts";
 import { type HeldPart, heldMaterial, heldShape, magicOrb } from "../graphics/held.ts";
 import { quality } from "../quality.ts";
 
@@ -29,12 +29,20 @@ export function heldMesh(made: Made, ...parts: HeldPart[]): THREE.Mesh {
   return m;
 }
 
-export function makeWeapon(weapon: WeaponId, spellColor = "#b48cff", dress = PLAIN): THREE.Group {
+// Which of the wands is somebody's: always the same one.
+export const wandOf = (id: number): string => `wand${Math.abs(Math.floor(id)) % 4}`;
+export const WAND_TIP = 0.29; // how far its tip is from the middle of the hand (m)
+
+// id: whose it is (wands differ).
+export function makeWeapon(weapon: Held, spellColor = "#b48cff", dress = PLAIN, id = 0): THREE.Group {
   const g = new THREE.Group();
   const made = heldParts(dress, false);
   switch (weapon) {
     case "bow":
       return makeBow(made);
+    case "wand":
+      g.add(heldMesh(made, { model: wandOf(id) }));
+      return g;
     case "daggers":
     case "fists":
       // One for each hand, side by side (a pair of separate things).

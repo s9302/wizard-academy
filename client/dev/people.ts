@@ -4,7 +4,7 @@
 
 import * as THREE from "three";
 import { randomAppearance } from "../../shared/src/appearance.ts";
-import type { WeaponId } from "../../shared/src/classes.ts";
+import type { Held } from "../src/motion/clips.ts";
 import { DEFAULT_LOOK, type Look } from "../../shared/src/unlocks.ts";
 import { animateAvatar, type AvatarStatus, chillAvatar, createAvatar, dieAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, sayAvatar, setAvatarBroom, setAvatarStatus, setAvatarWeapon, swingAvatar } from "../src/Avatar.ts";
 import { magicTime } from "../src/graphics/magic.ts";
@@ -21,7 +21,7 @@ type One = {
   id?: number;
   look?: Partial<Look>;
   random?: number; // a random look, from this seed
-  weapon?: WeaponId;
+  weapon?: Held;
   speed?: number; // m/s, forward
   ms?: number; // this long into an attack
   turn?: number; // which way they face: 0 toward you (radians)

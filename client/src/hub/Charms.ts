@@ -17,6 +17,7 @@ export type Charmable = {
   name: string;
   body(): THREE.Object3D | null; // as drawn (null: not here anymore)
   at(): THREE.Vector3; // the middle of them
+  tip?(): THREE.Vector3 | null; // of their wand, if they have it out
   resize(size: number, ms: number): void; // 1, 0: their own size
   hold(ms: number): void; // stand still like a statue (0: let go)
   float(ms: number): void;
@@ -97,7 +98,7 @@ export class Charms {
     const at = middle(who.at());
     const fresh = msg.by !== 0;
     const from = fresh && msg.by !== msg.on ? this.find(msg.by) : null;
-    if (from) this.streak(from.at(), who.at(), CHARM_INFO[c].color);
+    if (from) this.streak(from.tip?.() ?? from.at(), who.at(), CHARM_INFO[c].color);
     if (msg.failed) {
       if (msg.failed === "ward") {
         ward(at);
