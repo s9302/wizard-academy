@@ -54,7 +54,7 @@ const CAROL = "La, laaa, loo, la. Ohhh, laa, la-la, looo.";
 const PLACES: [string, string][] = [
   ["hall.", "the Great Hall"],
   ["high.", "the Great Hall"],
-  ["potions.", "Potions"],
+  ["potions.", "Potions, down in the dungeons"],
   ["charms.", "Charms"],
   ["defence.", "Defence Against the Dark Arts"],
   ["transfiguration.", "Transfiguration"],

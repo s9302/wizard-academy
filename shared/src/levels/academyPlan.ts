@@ -12,10 +12,15 @@
 //    west ward  |          plaza court         |   east ward
 
 export const STOREY = 7.6;
-export const L1 = STOREY; // the old upper floor: Common Room, Library, Potions
+export const L1 = STOREY; // the old upper floor: Common Room, Library, Study Hall
 export const L2 = STOREY * 2;
 export const L3 = STOREY * 3; // the roof walk and the bridge to Ravenclaw Tower
 export const CELLAR = -6.6; // the floor of everything under the castle
+export const DEEP = -15; // ...but for the dungeons, whose floor is here
+// The Potions Classroom in the dungeons: x from, x to, z from, z to. Its door is
+// at the foot of the long stair (x).
+export const POTIONS: [number, number, number, number] = [-46.3, -29.5, -103.5, -88.2];
+export const POTIONS_DOOR: [number, number] = [-44.7, -42.3];
 
 // All the ground there is: past its edges are the cliffs.
 export const GROUNDS = { x0: -104, x1: 70, z0: -112, z1: 38 };

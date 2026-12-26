@@ -39,6 +39,19 @@ const BOARDS: Record<string, Board> = {
       line(g, 22, 34, 80, 8);
     },
   },
+  potions: {
+    title: "Today: Draught of Swiftness",
+    lines: ["1. Three sprigs of windleaf. Chop, don't tear.", "2. Stir x7, then ONCE the other way.", "3. The feather goes in LAST. Not first.", "4. Simmer until it hums a low C."],
+    last: "NO EXPLODING.",
+    draw: (g) => {
+      // A cauldron on its feet, and what comes out of it.
+      ring(g, 50, 54, 32, 0, Math.PI);
+      line(g, 12, 54, 88, 54);
+      line(g, 28, 78, 22, 92);
+      line(g, 72, 78, 78, 92);
+      for (const [x, y, r] of [[36, 42, 5], [52, 32, 7], [66, 40, 4], [46, 14, 4], [62, 12, 6]]) ring(g, x, y, r);
+    },
+  },
   defence: {
     title: "Today: the Boggart",
     lines: ["It turns into whatever you fear most.", "What finishes it is LAUGHTER.", "1. Picture the thing. 2. Make it silly.", "3. Wand up: \"Riddikulus!\""],

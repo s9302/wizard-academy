@@ -203,6 +203,8 @@ if ("up the willow".includes(only)) {
 {
   const D = DEEP;
   go("down the long stair to the dungeons", [-43.9, F, -64], [[-43.5, -67, F], [-43.5, -84, D], [-45, -85.2, D], [-60, -85.2, D], [-68, DOOR_Z, D], [VIGIL_RING, DOOR_Z, D]]);
+  go("across into the Potions Classroom, up to the blackboard", [-43.5, D, -84], [[-43.5, -90, D], [-40.7, -91.4, D], [-40.7, -95.6, D], [-41, -100.6, D], [-37.9, -102.3, D]]);
+  go("round the benches", [-43.5, D, -90], [[-32, -90.6, D], [-30.4, -95.8, D], [-30.4, -100.3, D], [-32.3, -100.4, D], [-40, -100.4, D]]);
   go("into the cell that isn't locked", [-60, D, -85.2], [[-56.8, -84.6, D], [-56.8, -81.8, D], [-55.2, -80.8, D]]);
   shut("the first cell", [-61.2, D, -84.6], [-61.2, -81]);
   shut("the last cell", [-50, D, -84.6], [-50, -81]);

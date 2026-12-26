@@ -1,7 +1,7 @@
 // The academy's upper floor (Spencer's 2026-10-06 request): a grand staircase
 // up from either side of the great doors, and over the Hall of Trials an open
 // atrium with a gallery round it: the Common Room on the west side, the
-// Potions Classroom on the east, and a bridge over the Sanctum's doors. Over
+// Study Hall on the east, and a bridge over the Sanctum's doors. Over
 // the Sanctum, the Portrait Gallery (armor and paintings) leads to the
 // Library, the Hall of Champions (the leaderboards) and the Headmaster's
 // Office. None of it is gated: it's somewhere to explore and hang out.
@@ -169,33 +169,32 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   labels.push({ pos: [CR.x, F + 4.2, CR.z], title: "The Common Room", color: "#ff9a6a", near: 24 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
 
-  // ---- The Potions Classroom (east wing) ----
-  const PC = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
-  // A blackboard on the outer wall, and the teacher's desk in front of it.
-  painting(inner - 0.05, F + 2.7, PC.z, -Math.PI / 2, 6.6, 2.8, "blackboard");
-  kit.table(inner - 3, F, PC.z, 1.2, 3, 0.9);
-  props.push({ kind: "cauldron", pos: [inner - 3, F + 0.9, PC.z + 0.9], scale: 0.6, color: "#c45aff" });
-  props.push({ kind: "candle", pos: [inner - 3, F + 0.9, PC.z - 1], scale: 1 });
-  kit.in("openBook", inner - 3, F + 0.9, PC.z - 0.2, Math.PI / 2, { color: "#3b8c5a" });
-  // Six benches, each with a bubbling cauldron.
-  const brews = ["#7dff5a", "#ff5a8b", "#5ad1ff", "#ffd25a", "#ff8a3a", "#b48cff"];
+  // ---- The Study Hall (east wing) ----
+  // (Potions was taught here, until it moved down to the dungeons.)
+  const SH = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
+  painting(inner - 0.05, F + 3.3, SH.z, -Math.PI / 2, 3.2, 2.1, "castle|The Academy, before the Towers");
+  // The desk of whoever has to keep it quiet.
+  kit.table(inner - 3, F, SH.z, 1.2, 3, 0.9);
+  kit.chair(inner - 1.9, F, SH.z, -Math.PI / 2, "#7a1f3a", true);
+  props.push({ kind: "candle", pos: [inner - 3, F + 0.9, SH.z - 1], scale: 1 });
+  kit.in("openBook", inner - 3, F + 0.9, SH.z + 0.2, Math.PI / 2, { color: "#3b8c5a" });
+  // Six tables to work at, somebody's homework on every one.
+  const covers = ["#2f6fa8", "#a8483b", "#5b3a2a", "#3b8c5a", "#7a3b9e", "#c8823c"];
   let n = 0;
-  for (const x of [PC.x - 3.2, PC.x + 0.6]) {
-    for (const z of [PC.z - 5, PC.z, PC.z + 5]) {
+  for (const x of [SH.x - 3.2, SH.x + 0.6]) {
+    kit.rug(x - 0.4, F, SH.z, 3.4, 13.4, "#1f3a5a");
+    for (const z of [SH.z - 5, SH.z, SH.z + 5]) {
       kit.table(x, F, z, 1.6, 2.2, 0.8);
-      props.push({ kind: "cauldron", pos: [x, F + 0.8, z], scale: 0.55, color: brews[n++ % brews.length] });
-      kit.in("openBook", x - 0.35, F + 0.8, z - 0.72, Math.PI / 2 + 0.2, { color: "#5b3a2a" });
-      kit.chair(x - 1.2, F, z, Math.PI / 2, "#2a5b5b"); // facing the blackboard
+      props.push({ kind: "candle", pos: [x + 0.3, F + 0.8, z], scale: 1.1 });
+      for (const s of [-1, 1]) kit.in("openBook", x - 0.3, F + 0.8, z + s * 0.6, Math.PI / 2 + s * 0.2, { color: covers[n++ % covers.length] });
+      for (const s of [-1, 1]) kit.chair(x - 1.2, F, z + s * 0.6, Math.PI / 2, "#1f4f8f");
     }
   }
-  // Ingredient shelves on the inner wall, either side of the gallery door.
-  for (const cx of [14.6, 25.4]) {
-    for (const dx of [-1.32, 1.32]) kit.in("potionShelf", cx + dx, F, zMidN + 0.24, 0);
-    kit.solid([cx, F + 1.8, zMidN + 0.24], [5.3, 3.6, 0.48]);
-  }
+  // Books on the inner wall, either side of the gallery door.
+  for (const cx of [14.6, 25.4]) kit.books(cx, zMidN + 0.3, 5.2, 0, F, 4.4);
   kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
-  labels.push({ pos: [PC.x, F + 4.2, PC.z], title: "Potions Classroom", color: "#7dff5a", near: 24 });
-  lights.push({ pos: [PC.x, F + 4, PC.z], color: "#c8ffb0", intensity: 26, distance: 18 });
+  labels.push({ pos: [SH.x, F + 4.2, SH.z], title: "The Study Hall", color: "#8fb8ff", near: 24 });
+  lights.push({ pos: [SH.x, F + 4, SH.z], color: "#ffd7a0", intensity: 30, distance: 18 });
 
   // ---- The upper floor over the Sanctum ----
   floor(-inner, inner, zBack, zMidS);
