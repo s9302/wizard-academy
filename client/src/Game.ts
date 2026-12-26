@@ -56,6 +56,8 @@ import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
 import { Lake } from "./levels/Lake.ts";
 import { Serpent } from "./levels/Serpent.ts";
+import { HOUSES } from "../../shared/src/houses.ts";
+import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
 import { SecretsFound } from "./hub/secrets.ts";
 import { Trial } from "./trials/Trial.ts";
@@ -161,6 +163,7 @@ export class Game {
   // The academy's: flights of stairs that swing round, doors with a secret,
   // a tree that hits.
   private stairs: MovingStairs | null = null;
+  private hat: SortingHat | null = null;
   private willow: Willow | null = null;
   private courage: Courage | null = null; // Gryffindor's test
   private courageLooks: CourageLooks | null = null;
@@ -351,6 +354,13 @@ export class Game {
         () => this.myId,
         () => this.name,
         () => this.secrets,
+        {
+          says: (text) => {
+            this.hat?.say(text, performance.now());
+            sound.fx("mumble", { at: this.hat?.at ?? null, volume: 0.6 });
+          },
+          send: (answers) => this.net.send({ t: "sort", answers }),
+        },
       );
       this.stationHint = document.createElement("div");
       this.stationHint.id = "station-hint";
@@ -414,6 +424,8 @@ export class Game {
     this.doors = level.doors ? new Doors(this.world, level.doors, moving.door) : null;
     if (this.doors) this.doors.onMove = (d) => (d.sound === "stone" ? sound.fx("rumble", { at: d.pos, volume: 0.7 }) : sound.play("wood0", { at: d.pos, volume: 0.7, rate: 0.55 }));
     this.serpent = level.vigil ? this.wakeSerpent(new Serpent(level.vigil, moving.serpent)) : null;
+    this.hat = level.sorting ? new SortingHat(level.sorting, moving.hat()) : null;
+    if (this.hat) this.levelRoot.add(this.hat.root);
     this.lake = level.lake ? new Lake(level.lake, this.sky.daylight) : null;
     if (this.lake) this.levelRoot.add(this.lake.root, this.lake.light);
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
@@ -432,7 +444,7 @@ export class Game {
         if (far) hideMeshes(far, on);
       });
     }
-    for (const it of [this.serpent, this.lake]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
+    for (const it of [this.serpent, this.lake, this.hat]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
     const whips = this.willow?.mesh;
     if (whips) this.occlusion.watch(this.willow!.box, (on) => hideMeshes(whips, on));
     parts.glow.build(this.levelRoot);
@@ -805,6 +817,18 @@ export class Game {
         this.serpent?.hear(msg, this.clock.now());
         if (msg.by === this.myId) this.addFeed(msg.until ? "The stone serpent has noticed you. Don't move." : FLINCHED[Math.floor(Math.random() * FLINCHED.length)]);
         break;
+      case "sorted": {
+        const h = HOUSES[msg.house];
+        const mine = msg.id === this.myId;
+        const who = mine ? "you" : this.remotes.nameOf(msg.id);
+        this.hat?.shout(performance.now());
+        sound.fx("shout", { at: this.hat?.at ?? null, volume: 1 });
+        sound.fx("levelUp", { at: mine ? null : (this.hat?.at ?? null), volume: 0.6 });
+        if (this.hat) particles.emit({ at: [this.hat.at[0], this.hat.at[1] + 0.6, this.hat.at[2]], kind: "leaf", color: h.color, color2: h.trim, count: 70, spread: 0.3, speed: 2.4, up: 3.6, gravity: 2.4, drag: 1.1, wander: 1.2, swirl: 1.5, spin: 4, size: 0.09, life: 3, solid: 1, lit: 0.6 });
+        this.addFeed(`The Sorting Hat shouts: ${h.name.toUpperCase()}!${who ? ` (${who})` : ""}`);
+        if (mine) this.hubPanel?.sorted(msg.house);
+        break;
+      }
       case "leap":
         // (You hear it from inside, all round you.)
         this.courageLooks?.roar();
@@ -1593,6 +1617,7 @@ export class Game {
     this.features?.update(now / 1000, dt);
     this.doors?.update(dt, this.clock.now(), this.player.position.toArray());
     this.serpent?.update(this.clock.now(), dt, this.doors?.isOpen(this.serpent.def.door) ?? false);
+    this.hat?.update(now, dt, this.player.position.toArray());
     this.lake?.update(this.clock.now());
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false);
     this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());

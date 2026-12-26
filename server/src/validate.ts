@@ -10,6 +10,7 @@ import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
 import { isCharm } from "../../shared/src/charms.ts";
 import { isEmote } from "../../shared/src/emotes.ts";
+import { isSorting } from "../../shared/src/sorting.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
 import { sanitizeAppearance } from "../../shared/src/appearance.ts";
 
@@ -74,6 +75,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "emote":
       return isEmote(msg.e) ? { t: "emote", e: msg.e } : null;
+    case "sort":
+      return isSorting(msg.answers) ? { t: "sort", answers: msg.answers.map(({ q, a }) => ({ q, a })) } : null;
     case "charm": {
       if (!isCharm(msg.c)) return null;
       if (msg.npc !== undefined) return typeof msg.npc === "string" && Object.hasOwn(NPCS, msg.npc) ? { t: "charm", c: msg.c, npc: msg.npc } : null;

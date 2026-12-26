@@ -160,6 +160,7 @@ const routes: Record<string, [number, number][]> = {
   map: [[0, 12], [9, 9], [11, -2]],
   // Through the Hourglass Hall, and up the Great Hall between the tables.
   notices: [...toHall, [0, -39], [-26, -43.5], [-34, -43.5], [-37, -51.5], [-60, -51.5], [-80, -51.5]],
+  sorting: [...toHall, [0, -39], [-26, -43.5], [-34, -43.5], [-37, -51.5], [-60, -51.5], [-80, -51.5]],
   garden: [[-6, 18], [-20, 27.5], [-27, 27.5]],
   observatory: [[6, 18], [20, 27.5], [28, 27.5], [32, 22], [32, 29.5]],
   sanctum: [...toHall, [0, -47], [0, -56], [-6.5, -56]],

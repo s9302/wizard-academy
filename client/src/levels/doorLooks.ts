@@ -1,6 +1,7 @@
 // What the moving parts of the castle look like: its secret doors (Doors.ts),
 // the Grand Staircase's flights (MovingStairs.ts), the stone serpent over one
-// of the doors (Serpent.ts) and the willow's branches (Willow.ts). They're made
+// of the doors (Serpent.ts), the willow's branches (Willow.ts) and the Sorting
+// Hat (SortingHat.ts). They're made
 // of the same stone and wood as the rest of the level, as separate meshes that
 // can move.
 
@@ -15,6 +16,7 @@ import { painting } from "./paintings.ts";
 import { PALETTE } from "./palette.ts";
 import { frameShape } from "./Props.ts";
 import { neck, type SerpentParts } from "./Serpent.ts";
+import type { HatParts } from "./SortingHat.ts";
 import { branches } from "./Willow.ts";
 
 export class MovingParts {
@@ -70,6 +72,15 @@ export class MovingParts {
     this.model(head, "serpentHead", new THREE.Matrix4());
     this.model(jaw, "serpentJaw", new THREE.Matrix4());
     return { neck: neck(...this.bending("serpentNeck")), head, jaw };
+  };
+
+  // The Sorting Hat: all above its mouth, and its brim.
+  hat = (): HatParts | null => {
+    if (!hasModel("sortingHatTop")) return null;
+    const [top, brim] = [new THREE.Group(), new THREE.Group()];
+    this.model(top, "sortingHatTop", new THREE.Matrix4());
+    this.model(brim, "sortingHatBrim", new THREE.Matrix4());
+    return { top, brim };
   };
 
   // The Thumping Willow's branches.
