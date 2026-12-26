@@ -24,6 +24,7 @@ for (const [i, l] of (level.ladders ?? []).entries()) {
   const input = { yaw: l.yaw, pitch: 0, forward: 1, strafe: 0, running: false, jump: false, consumeJump() { const j = this.jump; this.jump = false; return j; }, consumeRestart: () => false, consumeManeuver: () => false };
   const player = new PlayerController(world, level.killY);
   player.ladders = level.ladders ?? [];
+  player.mere = level.mere;
   const ox = Math.sin(l.yaw), oz = Math.cos(l.yaw);
   // Drop in from above the start spot: lands on the low roof.
   const sx = l.pos[0] + ox * START, sz = l.pos[2] + oz * START;

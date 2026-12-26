@@ -3,7 +3,8 @@
 //  - each pickup sits on a floor the bots can reach;
 //  - a walker using the game's real movement (Rapier, the PlayerController)
 //    can follow the bots' route from the first spawn to every pickup: up the
-//    ramps, onto the towers and roofs. If it can, players and bots can.
+//    ramps, onto the towers and roofs (and across water). If it can, players
+//    and bots can.
 //
 //   node client/scripts/walk-arenas.ts [arenaId]
 
@@ -71,7 +72,10 @@ for (const level of ARENAS) {
 
   // Pickups: bots can get there, and so can the real movement. (Parkour maps
   // have no bots, and getting there is the parkour: only spawns are checked.)
+  // Those in the water are swim-arenas.ts's.
+  const drowned = (pk: Vec3) => level.mere !== undefined && pk[1] - 0.9 < level.mere.y - 1;
   for (const pk of level.noBots ? [] : level.pickupSpots!) {
+    if (drowned(pk)) continue;
     const floor = grid.floorAt(pk[0], pk[2]);
     if (Math.abs(pk[1] - 0.9 - floor) > 0.05) bad(`pickup ${pk} floats (floor there is ${floor})`);
     // (Ramps only: the walker can't climb ladders, ride pads or teleport.)
@@ -91,6 +95,7 @@ for (const level of ARENAS) {
 // ledges when stuck). True if it ends up at the pickup.
 function walkPath(w: RAPIER.World, level: Level, from: Vec3, path: [number, number][], goal: Vec3): boolean {
   const player = new PlayerController(w, level.killY);
+  player.mere = level.mere;
   player.teleport(...from);
   let jump = false;
   const input = {

@@ -74,12 +74,14 @@ export class Dresser {
   private lo = [Infinity, Infinity];
   private hi = [-Infinity, -Infinity];
   floor: Box | null = null;
+  private wet: number; // the arena's water comes up to here: nobody's lamps are lit below it
   private snakes: boolean; // the Chamber of Secrets: its banners are all one house's
   private woods: boolean; // a village in the trees: its tall posts are trunks
 
   constructor(level: Level, all: Box[], parts: LevelParts) {
     this.still = parts.still;
     this.props = parts.props;
+    this.wet = level.mere?.built ? level.mere.y : -Infinity;
     this.snakes = level.bossFight?.boss === "basilisk";
     this.woods = level.id === "treetops" || level.id === "canopy";
     const here = all.filter((b) => !b.gate && !b.part && !b.invisible);
@@ -687,6 +689,7 @@ export class Dresser {
           const t = p + ((i + 0.5) / n) * (q - p);
           const at: P3 = [side.a[0] + side.dir[0] * t, y0, side.a[1] + side.dir[1] * t];
           const [wx, wy, wz] = this.at(b, ...at);
+          if (wy < this.wet) continue;
           if (rand() < 0.86 && this.clearOf(wx, wy + tall / 2, wz)) this.model(b, "window2", at, Math.atan2(side.out[0], side.out[1]), [k, k, Math.min(1, k * 1.4)]);
         }
       }

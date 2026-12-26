@@ -3,6 +3,7 @@
 
 import {
   ABILITIES,
+  DRY_ABILITIES,
   type AbilityId,
   abilityLevel,
   AEGIS,
@@ -57,7 +58,7 @@ import {
   WALL_SIZE,
 } from "./abilities.ts";
 import { WEAPONS, type WeaponId } from "./classes.ts";
-import { SPELLS } from "./combat.ts";
+import { SPELLS, waterReach } from "./combat.ts";
 
 export type Info = { title: string; lines: [string, string][]; text: string };
 
@@ -122,7 +123,7 @@ export function abilityInfo(id: AbilityId): Info {
   const level = abilityLevel(id);
   return {
     title: ABILITIES[id].name,
-    lines: [["Cooldown", s(ABILITIES[id].cooldownMs)], ...ROWS[id], ...(level > 1 ? ([["Unlocks", `Level ${level}`]] as [string, string][]) : [])],
+    lines: [["Cooldown", s(ABILITIES[id].cooldownMs)], ...ROWS[id], ...(DRY_ABILITIES.has(id) ? ([["Under water", "Doesn't work"]] as [string, string][]) : []), ...(level > 1 ? ([["Unlocks", `Level ${level}`]] as [string, string][]) : [])],
     text: ABILITIES[id].description,
   };
 }
@@ -134,7 +135,7 @@ export function weaponInfo(id: WeaponId, spellName?: string): Info {
     const p = SPELLS[w.projectile ?? "arrow"];
     return {
       title: w.name,
-      lines: [["Damage", `${p.damage}`], ["Every", s(p.cooldownMs)], ["Range", `${p.range} m`], ...(p.gravity ? ([["Note", "Drops over distance"]] as [string, string][]) : [])],
+      lines: [["Damage", `${p.damage}`], ["Every", s(p.cooldownMs)], ["Range", `${p.range} m`], ...(p.gravity ? ([["Note", "Drops over distance"]] as [string, string][]) : []), ["Under water", w.dry ? "No use; swap to your other hand" : waterReach(w.projectile ?? "arrow") === null ? "Works" : `Reaches ${waterReach(w.projectile ?? "arrow")} m`]],
       text: "Ranged.",
     };
   }

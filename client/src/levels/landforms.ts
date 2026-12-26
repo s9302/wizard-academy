@@ -5,6 +5,7 @@
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import { bumps, ramp, rolling } from "../../../shared/src/levels/noise.ts";
+import { floorBelow } from "../../../shared/src/levels/geometry.ts";
 import type { Box, Level, Mere, Wood } from "../../../shared/src/levels/types.ts";
 
 export { bumps, ramp, rolling };
@@ -45,7 +46,8 @@ export const WHERE: Record<string, Land> = {
   pit: DESERT, arena: DESERT, quarry: CANYON, canyon: CANYON,
   ziggurat: FOREST, treetops: FOREST, canopy: FOREST, temple: FOREST, graveyard: FOREST, trial9: FOREST,
   forge: ASH, magma: ASH, trial7: ASH, spire: ASH,
-  harbor: SEA,
+  harbor: SEA, lagoon: SEA,
+  drowned: FOREST,
   citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
   trial8: SNOW,
   trial1: VALLEY, trial2: VALLEY, trial3: VALLEY, trial4: VALLEY, trial5: VALLEY, trial6: VALLEY,
@@ -123,7 +125,9 @@ export function lieOf(level: Level): Lie {
   const land = WHERE[level.id] ?? (level.id.startsWith("trial") ? VALLEY : MEADOW);
   const r = extent(level.boxes, land.lies === "below");
   const shift = [...level.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7); // every map has its own
-  const base = r.floor;
+  // (An arena full of water: its floor is the bottom of that, and the land around
+  // is level with its shores.)
+  const base = level.mere?.built ? 0 : r.floor;
   const { wood } = level;
   return {
     land, r, base, shift,
@@ -189,11 +193,45 @@ export function bedOf(level: Level, around?: (x: number, z: number) => number): 
   const old = beds.get(level.id);
   if (old && !around) return old;
   const m = level.mere!;
+  if (m.built) {
+    const bed = blockBed(level);
+    beds.set(level.id, bed);
+    return bed;
+  }
   const lie = lieOf(level);
   const [, x1, z0, z1] = m.area;
   const bed = gridOf(m.area, (x, z) => shaped(m, x, z, lie.height(x, z)), DEEPEST, around, (x, z) => Math.min(x1 - x, z - z0, z1 - z));
   beds.set(level.id, bed);
   return bed;
+}
+
+// The same for an arena, where it's all blocks (nobody stands on this grid: it's
+// for drawing the water, and for what lives in it). Over land: how high that is.
+function blockBed(level: Level): Bed {
+  const m = level.mere!;
+  const [x0, x1, z0, z1] = m.area;
+  const step = 0.75;
+  const [nx, nz] = [Math.round((x1 - x0) / step) + 1, Math.round((z1 - z0) / step) + 1];
+  const h = new Float32Array(nx * nz);
+  for (let k = 0; k < nz; k++) {
+    for (let i = 0; i < nx; i++) {
+      // (A hair off the grid, which the blocks' edges are on.)
+      const [x, z] = [x0 + i * step + 0.01, z0 + k * step + 0.01];
+      let y = -Infinity;
+      const near: Box[] = [];
+      for (const b of level.boxes) {
+        const reach = b.rot ? Math.hypot(...b.size) / 2 : 0;
+        if (Math.abs(x - b.pos[0]) > Math.max(reach, b.size[0] / 2) || Math.abs(z - b.pos[2]) > Math.max(reach, b.size[2] / 2)) continue;
+        near.push(b);
+        // Something the surface runs into: a shore, a pillar, a ramp coming up.
+        const top = floorBelow(x, z, Infinity, [b]);
+        const tall = b.rot ? 0.5 : b.size[1];
+        if (top !== null && top > m.y && top - tall < m.y) y = Math.max(y, top);
+      }
+      h[k * nx + i] = y > -Infinity ? y : (floorBelow(x, z, m.y, near) ?? m.y - 9);
+    }
+  }
+  return { x0, z0, step, nx, nz, h };
 }
 
 function shaped(m: Mere, x: number, z: number, y: number): number {
@@ -233,7 +271,7 @@ export function bedIndex(b: Bed): Uint32Array {
 
 // Something to stand on: the lake's bed, and the forest's floor with its trees.
 export function addBed(world: RAPIER.World, level: Level): void {
-  if (level.mere) addLand(world, bedOf(level));
+  if (level.mere && !level.mere.built) addLand(world, bedOf(level));
   const { wood } = level;
   if (!wood) return;
   addLand(world, floorOf(level));

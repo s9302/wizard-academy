@@ -8,6 +8,7 @@ import {
   ABILITIES,
   type AbilityId,
   ASCEND,
+  DRY_ABILITIES,
   CHARGE_SPEED,
   CHARGE_TIME,
   CLASS_ABILITIES,
@@ -24,7 +25,7 @@ import {
 } from "../../../shared/src/abilities.ts";
 import { type ClassId, type Hand, moveSpeed, SWAP_MS, WEAPONS, type WeaponId, weaponOf } from "../../../shared/src/classes.ts";
 import { castDirections, MAX_SHIELD, POWERUPS, type PowerupKind, type SpellId, type SpellSlot, SPELLS } from "../../../shared/src/combat.ts";
-import type { Box, Level } from "../../../shared/src/levels/types.ts";
+import { type Box, type Level, submerged } from "../../../shared/src/levels/types.ts";
 import type { ClientMsg, RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import type { Look } from "../../../shared/src/unlocks.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
@@ -126,6 +127,7 @@ export class Royale {
     this.remotes = remotes;
     this.storm = new Storm(scene);
     this.spells = new Spells(scene, clock, level.boxes);
+    this.spells.mere = level.mere;
     this.pickups = new Pickups(scene);
     this.viewmodel = new Viewmodel(camera);
     this.monsters = new MonsterViews(scene, (owner) => {
@@ -439,6 +441,11 @@ export class Royale {
     const id = this.chosen[slot];
     if (this.cls !== "knight" && this.cls !== "monk" && this.fields.inNullZone(origin)) {
       this.hud.callout("No magic here!");
+      return;
+    }
+    if (DRY_ABILITIES.has(id) && this.underWater(origin)) {
+      sound.play("error", { volume: 0.5 });
+      this.hud.callout(`${ABILITIES[id].name} doesn't work under water`);
       return;
     }
     this.abilityReadyAt[slot] = now + ABILITIES[id].cooldownMs;
@@ -787,6 +794,11 @@ export class Royale {
   private stealthed = false;
   private nagUntil = 0; // told you "No magic here!"; once is enough for a moment
 
+  // eye: yours. (Afloat, your head is out, and everything works.)
+  private underWater(eye: THREE.Vector3): boolean {
+    return submerged(this.level.mere, [eye.x, eye.y, eye.z]);
+  }
+
   // Left click: use what's in hand. Right click: a Fireball.
   attack(button: "primary" | "fireball", origin: THREE.Vector3, dir: THREE.Vector3): void {
     const now = performance.now();
@@ -795,6 +807,16 @@ export class Royale {
       this.hud.callout("No magic here!");
       this.nagUntil = now + 600;
       return;
+    }
+    if (this.underWater(origin)) {
+      const fire = button === "fireball" ? this.fireballs > 0 : now < this.dragonUntil;
+      const dry = button === "primary" && !fire && WEAPONS[this.weapon].dry;
+      if (fire || dry) {
+        const other = WEAPONS[weaponOf(this.cls, this.hand === "main" ? "backup" : "main")].name.toLowerCase();
+        this.hud.callout(fire ? "Fire goes out under water" : `A bow is no use under water. Draw your ${other} (${this.hand === "main" ? 2 : 1})`);
+        this.nagUntil = now + 900;
+        return;
+      }
     }
     const o: Vec3 = [round3(origin.x), round3(origin.y), round3(origin.z)];
     const d: Vec3 = [dir.x, dir.y, dir.z];
@@ -892,6 +914,7 @@ export class Royale {
   setLevel(level: Level): void {
     this.level = level;
     this.spells.setBoxes(level.boxes);
+    this.spells.mere = level.mere;
   }
 
   // The level plus conjured walls (spells stop at those too).

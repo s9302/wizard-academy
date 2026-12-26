@@ -308,9 +308,9 @@ export class Monsters {
     const grid = this.host.grid();
     if (!grid.walkableCount) return;
     const people = this.host.everyone();
-    let spot: Vec2 = grid.randomSpot();
+    let spot: Vec2 = grid.randomSpot(true);
     for (let i = 0; i < 25; i++) {
-      const s = grid.randomSpot();
+      const s = grid.randomSpot(true);
       if (people.every((p) => Math.hypot(p[0] - s[0], p[2] - s[1]) > SPAWN_CLEARANCE)) {
         spot = s;
         break;

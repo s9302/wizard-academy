@@ -104,6 +104,7 @@ export type WeaponDef = {
   block?: number;
   blockArcDeg?: number;
   moveSpeed?: number;
+  dry?: boolean; // no use with your head under water
 };
 
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
@@ -116,7 +117,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     blockArcDeg: 140,
     moveSpeed: 0.75,
   },
-  bow: { name: "Longbow", kind: "projectile", projectile: "arrow" },
+  bow: { name: "Longbow", kind: "projectile", projectile: "arrow", dry: true },
   daggers: { name: "Daggers", kind: "melee", melee: { kind: "melee", damage: 14, reach: 2.2, arcDeg: 70, cooldownMs: 350, backstab: 2 } },
   spell: { name: "Spell", kind: "spell" },
   staff: { name: "Staff", kind: "melee", melee: { kind: "melee", damage: 18, reach: 2.6, arcDeg: 90, cooldownMs: 600 } },

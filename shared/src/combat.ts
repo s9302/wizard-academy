@@ -3,6 +3,7 @@
 // client uses them to draw spells and show cooldowns.
 
 import type { Vec3, ZoneState } from "./protocol.ts";
+import { type Mere, submerged } from "./levels/types.ts";
 
 export const MAX_HEALTH = 100;
 export const MAX_SHIELD = 50;
@@ -103,6 +104,34 @@ export function projectileAt(spell: SpellId, o: Vec3, d: Vec3, t: number): Vec3 
   const def = SPELLS[spell];
   const drop = 0.5 * (def.gravity ?? 0) * t * t;
   return [o[0] + d[0] * def.speed * t, o[1] + d[1] * def.speed * t - drop, o[2] + d[2] * def.speed * t];
+}
+
+// ---- Under water ----
+//
+// Blades, staffs and fists work anywhere, and so does magic that isn't fire.
+// Fire goes out the moment it touches water. An arrow, a knife or a thorn is
+// stopped by it within a few meters, so diving is a way out from under a bow.
+
+const WATER_REACH: Partial<Record<SpellId, number>> = { fireball: 0, flame: 0, ember: 0, arrow: 4.5, knife: 6, thorn: 12 };
+export const isFire = (spell: SpellId): boolean => WATER_REACH[spell] === 0;
+
+// How far it gets through water (m), or null: water doesn't bother it.
+export const waterReach = (spell: SpellId): number | null => WATER_REACH[spell] ?? null;
+
+// How many seconds after launch water stops it, or null: it doesn't. Shared, so
+// the client's flight ends where the server's does.
+export function drownsAt(spell: SpellId, o: Vec3, d: Vec3, mere: Mere | undefined): number | null {
+  const reach = WATER_REACH[spell];
+  if (!mere || reach === undefined) return null;
+  const { speed, range } = SPELLS[spell];
+  const dt = 0.01;
+  let wet = 0;
+  for (let t = 0; t < range / speed; t += dt) {
+    if (!submerged(mere, projectileAt(spell, o, d, t))) continue;
+    if (wet >= reach) return t;
+    wet += speed * dt;
+  }
+  return null;
 }
 
 // The direction of each projectile a cast makes (Spark Volley fans out

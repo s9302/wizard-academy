@@ -67,7 +67,7 @@ const KNOWN: Record<string, Family> = {
   "#4f7d45": "hedge", "#3f8a4a": "hedge",
   "#a8744f": "wood", "#7a5236": "wood", "#6b4a30": "wood", "#5a3e28": "wood", "#4e3322": "wood",
   "#b9a27a": "sand", "#c98f5f": "sand", "#d9c79a": "sand", "#c9a46a": "sand", "#dfe8f0": "sand", // (the last is snow)
-  "#a4573c": "rock", "#7f4330": "rock", "#6b5a4c": "rock",
+  "#a4573c": "rock", "#7f4330": "rock", "#6b5a4c": "rock", "#c2685f": "rock", "#8a5f8f": "rock", // (the last two are coral)
   "#8d8aa6": "stone", "#6c6889": "stone", "#57536f": "stone", "#a5a2bb": "stone", "#857f99": "stone", "#9c9384": "stone",
   "#9c8f7a": "stone", "#8f8a7a": "stone", "#9a7b6a": "stone",
   "#3b2a6b": "roof", "#8a6f8f": "roof",

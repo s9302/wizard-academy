@@ -472,7 +472,7 @@ export class Game {
     }
     for (const it of [this.serpent, this.lake, this.hat]) if (it) this.occlusion.watch(it.box, (on) => hideMeshes(it.root, on));
     const { mere } = this;
-    if (mere) this.occlusion.watch(mere.box, (on) => hideMeshes(mere.root, on));
+    if (mere?.def.boats.length) this.occlusion.watch(mere.box, (on) => hideMeshes(mere.root, on));
     const whips = this.willow?.mesh;
     if (whips) this.occlusion.watch(this.willow!.box, (on) => hideMeshes(whips, on));
     parts.glow.build(this.levelRoot);

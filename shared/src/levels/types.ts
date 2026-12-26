@@ -195,7 +195,15 @@ export type Mere = {
   dug: [number, number, number, number, number][];
   house: [number, number, number, number];
   boats: { pos: Vec3; yaw: number }[]; // (they bob: Mere.ts draws them)
+  // An arena's water: its bed and its shores are the level's own blocks, all of
+  // the area is inside the walls, and there's no land to work out.
+  built?: boolean;
 };
+
+// Is this spot under water? (Give it someone's eyes, and it's whether they are.)
+export function submerged(m: Mere | undefined, p: Vec3): boolean {
+  return (depthAt(m, p) ?? -1) > 0;
+}
 
 // How far under water a spot is (less than 0: above it), or null: no water there.
 export function depthAt(m: Mere | undefined, p: Vec3): number | null {
@@ -209,6 +217,7 @@ export function depthFor(depth: number, size: number): number {
 }
 export const AFLOAT = 0.45; // m, with your head out
 export const WADING = 0.36; // less than this, and your feet are on the ground
+export const SWIM_FLOOR = AFLOAT + 0.9; // m under the surface: where a swimmer's feet are, head out
 
 // One of the castle's secrets, for the Prowler's Map: you've found it once you've
 // been in one of its zones. hint: what the map says until then.

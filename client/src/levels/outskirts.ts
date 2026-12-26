@@ -36,6 +36,7 @@ export type Country = Record<string, THREE.IUniform>;
 export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Country {
   const { land, r, base, shift, waterLine, height: heights } = lieOf(level);
   const q = quality();
+  const mere = level.mere?.built ? undefined : level.mere; // (an arena's is inside its walls)
 
   // The sky's light on it all, as the lit materials work it out (it changes
   // where time passes, so the sky's own colors are handed on, not copies).
@@ -62,7 +63,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     uFar: sky.haze,
     uDeep: { value: new THREE.Color(land.water ?? "#000") },
     uNoise: { value: noiseTexture() },
-    uHole: { value: new THREE.Vector4(...(level.mere?.area ?? [0, 0, 0, 0])) },
+    uHole: { value: new THREE.Vector4(...(mere?.area ?? [0, 0, 0, 0])) },
     uWood: { value: new THREE.Vector4(...(level.wood?.area ?? [0, 0, 0, 0])) },
     time: waterTime,
     uUnder: underWater,
@@ -89,7 +90,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
       const h = heights(x, z);
       const at = j * around + i;
       // (Where you can get to the lake, water is a sheet of its own: see below.)
-      pos.set([x, level.mere ? h : Math.max(h, waterLine), z], at * 3);
+      pos.set([x, mere ? h : Math.max(h, waterLine), z], at * 3);
       deep[at] = h - waterLine;
     }
   });
@@ -266,7 +267,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
   const { WATER: _, ...dry } = defines;
   const ground = new THREE.Mesh(
     g,
-    material(level.mere || level.wood ? { ...(level.mere ? dry : defines), HOLE: "" } : defines),
+    material(mere || level.wood ? { ...(mere ? dry : defines), HOLE: "" } : defines),
   );
   ground.name = "outskirts";
   if (sky.moves) ground.onBeforeRender = relight;
@@ -329,7 +330,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     parent.add(seam);
   };
 
-  if (level.mere) {
+  if (mere) {
     // The rest of the lake lies level, and the land rises out of it.
     const flat = new THREE.BufferGeometry();
     flat.setAttribute("position", new THREE.BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? waterLine : v)), 3));
@@ -357,7 +358,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     mesh.renderOrder = 78;
     parent.add(mesh);
 
-    const [x0, x1, z0, z1] = level.mere.area;
+    const [x0, x1, z0, z1] = mere.area;
     curtain([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
   }
   if (level.wood) {
@@ -379,7 +380,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     const d = edge + 5 + rand() ** 1.6 * 175;
     const [x, z] = [r.x + cos * d, r.z + sin * d];
     if (rand() > 0.12 * land.wood + wooded(x, z)) continue;
-    if ([level.mere, level.wood].some((it) => it && x > it.area[0] - 1 && x < it.area[1] + 1 && z > it.area[2] - 1 && z < it.area[3] + 1)) continue;
+    if ([mere, level.wood].some((it) => it && x > it.area[0] - 1 && x < it.area[1] + 1 && z > it.area[2] - 1 && z < it.area[3] + 1)) continue;
     const y = heights(x, z);
     if (y < waterLine + 0.8 || y - floorY > 52) continue;
     if (Math.abs(heights(x + 1.5, z) - y) > 1.6 || Math.abs(heights(x, z + 1.5) - y) > 1.6) continue; // too steep

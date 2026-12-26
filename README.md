@@ -413,10 +413,11 @@ GAME_PIN=... node server/scripts/bots-check.ts http://localhost:3000     # inclu
 
 ## Arenas (battle royale)
 
-Sixteen arenas of three sizes, all with high ground: ramps lead up
+Nineteen arenas of three sizes, all with high ground: ramps lead up
 everything you're meant to stand on. The table has the first nine; the
 Ember Forge and Sky Temple are in `arenas2.ts`, and five more built around
-teleporters, jump pads and ladders are in `arenas3.ts`:
+teleporters, jump pads and ladders are in `arenas3.ts`; the three full of
+water are in `arenas4.ts` (below):
 
 - **The Spire** (medium): four levels, ground, corner terraces (4 m), side
   ledges (8 m) and the summit (12 m), climbed by ramps, or skipped with
@@ -429,6 +430,31 @@ teleporters, jump pads and ladders are in `arenas3.ts`:
   middle, crane towers with ladders.
 - **The Cloud Citadel** (large): islands over the void on narrow bridges,
   a keep, towers with ladders and pads, teleporters across.
+
+**Water arenas** (`shared/src/levels/arenas4.ts`), where you swim and fight
+under water, with the best pickups down there:
+
+- **The Sunken Baths** (small, 6 m deep): a marble walk round a pool, an
+  island on four legs with a chamber under it, bridges, jump pads to a roof.
+- **The Drowned Temple** (medium, 9 m deep): a temple up to its roof in water.
+  A pool in the roof leads down into the hall, which has a gate in every wall.
+- **The Coral Lagoon** (large, 12 m deep): five islands, a tunnel under the
+  middle one with a sinkhole down into it, a sunken galleon whose mast you can
+  climb, a coral reef, piers.
+
+What works with your head under water (afloat on the surface, everything does):
+
+| Works | Doesn't |
+|---|---|
+| Swords, daggers, staffs, maces, fists | Bows |
+| Magic Bolt, Frost and Spark, holy light, thorns (12 m) | Fire: Fireball, Dragon Form's flames; it goes out on the surface too |
+| Most abilities | Those of air and fire: Tornado, Hellpit, Meteor, Smoke Bomb, Glide, Swarm, Dragon Form, Cyclone, Whirlwind |
+
+An arrow shot into the water from above gets 4.5 m, a thrown knife 6 m
+(`drownsAt` in `shared/src/combat.ts`, `DRY_ABILITIES` in `abilities.ts`; the
+client and server share them). Bots swim, dive for pickups and after people,
+come up for air, and take the weapon that works. If the first three arenas on
+offer in a vote have no water, the fourth one does.
 
 **Parkour maps, no bots** (`shared/src/levels/parkour.ts`, `noBots: true`):
 **The Sky Spires** (arena, medium: corner islands, stepping stones and
@@ -470,6 +496,9 @@ floor per spot, so bots walk under them and don't use them.
 ```sh
 node client/scripts/walk-arenas.ts   # every arena: spawns open, pickups reachable by bots, and
                                      # the real movement can follow the bots' route to each
+node client/scripts/swim-arenas.ts   # the water arenas: every pickup down there on one breath, every ladder out
+ROYALE_ARENA=baths ROUND_READY=off ROUND_TIME_SCALE=0.25 ... node server/src/index.ts
+GAME_PIN=... node server/scripts/water-check.ts http://localhost:3000   # what works under water
 # A bots-only round in one arena (ROYALE_ARENA pins the arena, testing only):
 ROYALE_ARENA=fortress ROUND_TIME_SCALE=0.25 ... node server/src/index.ts
 GAME_PIN=... node server/scripts/arena-bots-check.ts http://localhost:3000 fortress

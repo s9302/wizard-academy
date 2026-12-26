@@ -7,9 +7,13 @@
 // can drop down any reasonable height. Tall walls and pillars are simply too
 // high to step onto, so paths go around them. Ramps have floors that rise a
 // little per cell, so bots walk up them like anyone else.
+//
+// Water too deep to stand in counts as floor, as low as a swimmer's feet hang.
+// So bots swim across it, and get out where the ground comes up to meet them (a
+// ramp) or by a ladder. How far down they can dive there is `bedAt`.
 
 import { segmentHitsBox } from "../../../shared/src/levels/geometry.ts";
-import type { Box, Ladder, Level } from "../../../shared/src/levels/types.ts";
+import { type Box, type Ladder, type Level, SWIM_FLOOR } from "../../../shared/src/levels/types.ts";
 
 const CELL = 0.5; // meters
 const CLIMB = 1.0; // the most a bot will hop up between cells (jump height ~1.2)
@@ -71,6 +75,9 @@ export class NavGrid {
   private cols: number;
   private rows: number;
   private floor: Float32Array; // NaN = nothing to stand on
+  private bed: Float32Array | null = null; // where it's water: how high the bottom is (else NaN)
+  readonly surface: number; // how high a swimmer's feet are, or -Infinity: no water
+  private dryCells: number[] = [];
   private walkable: Uint8Array; // reachable on foot from the level's spawn
   private walkableCells: number[] = [];
   // Temporary obstacles (a wizard's wall or pillar): cells they cover are
@@ -118,6 +125,25 @@ export class NavGrid {
       }
     }
 
+    // Water.
+    const { mere } = level;
+    this.surface = mere ? mere.y - SWIM_FLOOR : -Infinity;
+    if (mere) {
+      this.bed = new Float32Array(this.floor.length).fill(NaN);
+      for (let i = 0; i < this.floor.length; i++) {
+        const [x, z] = this.center(i);
+        if (x < mere.area[0] || x > mere.area[1] || z < mere.area[2] || z > mere.area[3] || !(this.floor[i] < this.surface)) continue;
+        // (A deck or an arch you can swim under: they stay over it.)
+        this.bed[i] = this.floor[i];
+        for (const b of level.boxes) {
+          if (!b.overhead) continue;
+          const top = topAt(b, x, z);
+          if (top !== null && top < this.surface && top > this.bed[i]) this.bed[i] = top;
+        }
+        this.floor[i] = this.surface;
+      }
+    }
+
     // Lava and void pits: nothing to stand on, with a margin.
     for (const pit of level.pits ?? []) {
       const hx = pit.size[0] / 2 + 0.6;
@@ -162,6 +188,7 @@ export class NavGrid {
       }
     }
     for (let i = 0; i < this.walkable.length; i++) if (this.walkable[i]) this.walkableCells.push(i);
+    this.dryCells = this.bed ? this.walkableCells.filter((i) => Number.isNaN(this.bed![i])) : this.walkableCells;
   }
 
   // A standable cell near (x, z) at about height y (within a few cells; not
@@ -340,8 +367,33 @@ export class NavGrid {
     return i >= 0 && this.open(i);
   }
 
-  randomSpot(): Vec2 {
-    return this.center(this.walkableCells[Math.floor(Math.random() * this.walkableCells.length)]);
+  // dry: not in the water.
+  randomSpot(dry = false): Vec2 {
+    const cells = dry && this.dryCells.length ? this.dryCells : this.walkableCells;
+    return this.center(cells[Math.floor(Math.random() * cells.length)]);
+  }
+
+  // Do you swim here?
+  isWater(x: number, z: number): boolean {
+    return !Number.isNaN(this.bedAt(x, z));
+  }
+
+  // How high the bottom of the water is here (NaN: no water). near: the highest
+  // it gets within that many meters.
+  bedAt(x: number, z: number, near = 0): number {
+    const i = this.bed ? this.cellAt(x, z) : -1;
+    if (i < 0) return NaN;
+    let high = this.bed![i];
+    if (Number.isNaN(high) || !near) return high;
+    const n = Math.ceil(near / CELL);
+    for (let r = -n; r <= n; r++) {
+      for (let c = -n; c <= n; c++) {
+        const j = this.cellAt(x + c * CELL, z + r * CELL);
+        // (Next to land: the wall is as good as straight, so nothing's in the way.)
+        if (j >= 0 && this.bed![j] > high) high = this.bed![j];
+      }
+    }
+    return high;
   }
 
   // The nearest walkable cell to (x, z), searching outward a few meters.

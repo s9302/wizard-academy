@@ -39,6 +39,7 @@ export type Legs = {
 const SUBSTEP = 1 / 60; // seconds
 const STEP_UP = 0.4; // m: higher than this takes a hop
 const HOP_MAX = 1.05; // m: the walking map never asks for more
+const SWIM = 0.6; // how fast you swim, compared to running
 const HOP_AHEAD = 0.2; // seconds before a ledge that the hop starts
 
 export const angleBetween = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from));
@@ -66,8 +67,9 @@ export function stride(grid: NavGrid, p: Vec3, path: Vec2[], b: Body, legs: Legs
   return [round(at[0]), round(at[1]), round(at[2])];
 }
 
-function substep(grid: NavGrid, p: Vec3, path: Vec2[], b: Body, legs: Legs, dt: number): Vec3 {
+function substep(grid: NavGrid, p: Vec3, path: Vec2[], b: Body, given: Legs, dt: number): Vec3 {
   let [x, y, z] = p;
+  const legs = !given.fly && grid.isWater(x, z) ? { ...given, speed: given.speed * SWIM, accel: given.accel * 0.5 } : given;
   const going = Math.hypot(b.vx, b.vz);
 
   // At a corner, past it, or near enough to cut it: on to the next.

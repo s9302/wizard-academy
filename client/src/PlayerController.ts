@@ -80,6 +80,7 @@ const BREATH = 30; // seconds under water...
 const BREATHE = 3; // ...and to get it all back
 const CLIMB_OUT = 3.4; // pulling yourself up onto something...
 const LEDGE = 1.6; // ...at most this far above the water (m)
+const WET_BURST = 0.6; // how much of a charge's speed is left
 const CURRENT = 6; // this close to the end of the lake, it carries you back (m)
 
 export type Perks = { doubleJump: boolean; dash: boolean };
@@ -225,6 +226,7 @@ export class PlayerController {
     this.previous.copy(this.current);
     this.velocityY = 0;
     this.velocity.set(0, 0, 0);
+    this.swimVel.set(0, 0, 0);
     this.carried.x = this.carried.z = 0;
     this.keepUp = true;
     this.pose = null;
@@ -534,6 +536,8 @@ export class PlayerController {
   private afloat(input: Input): boolean {
     const { depth } = this;
     if (depth < (this.swimming ? WADING : AFLOAT - 0.03)) return false;
+    // A dragon flies out of it, and a leap (Glide) from the surface is a leap.
+    if (this.soarLeft > 0 || (this.glideLeft > 0 && this.velocityY > 0)) return false;
     if (input.forward <= 0) return true;
     const here: [number, number, number] = [this.current.x, this.current.y, this.current.z];
     return !this.ladders.some((l) => onLadder(here, l));
@@ -589,15 +593,23 @@ export class PlayerController {
 
     // The end of the lake.
     const v = this.swimVel;
-    const { area } = this.mere!;
-    const push = (room: number): number => 9 * Math.max(0, 1 - room / CURRENT);
-    want.x -= push(area[1] - this.current.x);
-    want.z += push(this.current.z - area[2]) - push(area[3] - this.current.z);
+    const { area, built } = this.mere!;
+    if (!built) {
+      const push = (room: number): number => 9 * Math.max(0, 1 - room / CURRENT);
+      want.x -= push(area[1] - this.current.x);
+      want.z += push(this.current.z - area[2]) - push(area[3] - this.current.z);
+    }
 
     // (Thrown by something: you get what's left of that.)
     v.y += this.velocityY * 0.5;
     this.velocityY = 0;
     v.lerp(want, 1 - Math.exp(-dt * 3.4));
+    // A Knight's charge, or something throwing you: slower than through the air.
+    if (this.dashLeft > 0) {
+      this.dashLeft -= dt;
+      v.x = this.dashDir.x * this.burstSpeed * WET_BURST;
+      v.z = this.dashDir.z * this.burstSpeed * WET_BURST;
+    }
     const desired = { x: v.x * dt, y: v.y * dt, z: v.z * dt };
     // Not out of the water by swimming up.
     if (desired.y > 0) desired.y = Math.min(desired.y, Math.max(0, (depth - AFLOAT * 0.9) * this.size));
@@ -619,10 +631,12 @@ export class PlayerController {
   // Something to pull yourself up on, right in front of you.
   private grabLedge(input: Input): boolean {
     const water = this.current.y + this.under;
+    // In an arena, onto the side of a beach too, a little under water.
+    const low = this.mere!.built ? this.under + FEET - 0.3 : 0.15;
     const [x, z] = [-Math.sin(input.yaw), -Math.cos(input.yaw)];
     for (const far of [0.55, 0.8, 1.1, 1.4]) {
       const from = { x: this.current.x + x * far, y: water + LEDGE + 0.05, z: this.current.z + z * far };
-      const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), LEDGE + 0.2, false, undefined, undefined, this.collider);
+      const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), LEDGE + 0.05 + low, false, undefined, undefined, this.collider);
       if (!hit || hit.timeOfImpact === 0 || hit.normal.y < 0.7) continue;
       const top = from.y - hit.timeOfImpact;
       // (Room to stand on it.)
@@ -824,7 +838,7 @@ export class PlayerController {
       this.vel = { x: dx * speed, z: dz * speed };
     } else this.steer(dx * speed, dz * speed, speed, dt);
     // (Nor can you walk on past the end of the lake's shores: that's scenery.)
-    if (this.mere && this.current.x > 85) {
+    if (this.mere && !this.mere.built && this.current.x > 85) {
       const { area } = this.mere;
       if (this.current.x > area[1] - 2) this.vel.x = Math.min(this.vel.x, 0);
       if (this.current.z < area[2] + 2) this.vel.z = Math.max(this.vel.z, 0);

@@ -23,24 +23,36 @@ export class ArenaKit {
   readonly pits: Pit[] = [];
   readonly pads: JumpPad[] = [];
   readonly props: Prop[] = [];
+  readonly bed: number; // how high the floor is: 0, or the bottom of the water
+  private water: number | null = null;
 
   // A walled square arena, 2*half wide, with a floor of `ground` color.
-  constructor(half: number, ground: string, wall: string, wallHeight = 6) {
+  // bed: how high that floor is, for a map full of water (see `flood`): blocks
+  // still stand on it, and heights are still from 0, the level of the land.
+  constructor(half: number, ground: string, wall: string, wallHeight = 6, bed = 0) {
     this.half = half;
-    this.boxes.push({ pos: [0, -0.5, 0], size: [half * 2 + 4, 1, half * 2 + 4], color: ground });
+    this.bed = bed;
+    this.boxes.push({ pos: [0, bed - 0.5, 0], size: [half * 2 + 4, 1, half * 2 + 4], color: ground });
     for (const [x, z, w, d] of [
       [0, -half, half * 2, 1],
       [0, half, half * 2, 1],
       [-half, 0, 1, half * 2],
       [half, 0, 1, half * 2],
     ]) {
-      this.boxes.push({ pos: [x, wallHeight / 2, z], size: [w, wallHeight, d], color: wall });
+      this.boxes.push({ pos: [x, (bed + wallHeight) / 2, z], size: [w, wallHeight - bed, d], color: wall });
     }
+  }
+
+  // Water everywhere up to height y. You swim in it wherever it's deeper than
+  // you are tall. Bots swim too: they get out by ramps and ladders.
+  flood(y: number): this {
+    this.water = y;
+    return this;
   }
 
   // Solid from the ground up to `top`.
   block(x: number, z: number, w: number, d: number, top: number, color: string): this {
-    this.boxes.push({ pos: [x, top / 2, z], size: [w, top, d], color });
+    this.boxes.push({ pos: [x, (this.bed + top) / 2, z], size: [w, top - this.bed, d], color });
     return this;
   }
 
@@ -173,6 +185,7 @@ export class ArenaKit {
       jumpPads: this.pads.length ? this.pads : undefined,
       props: this.props.length ? this.props : undefined,
       arena: { size, stormRadius, stormScale: stormRadius / 46 },
+      ...(this.water === null ? {} : { mere: { area: [-this.half, this.half, -this.half, this.half], y: this.water, isles: [], dug: [], house: [9999, -9999, 9999, -9999], boats: [], built: true } }),
     };
   }
 }

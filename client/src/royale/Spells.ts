@@ -9,15 +9,16 @@
 // server thinks it is.
 
 import * as THREE from "three";
-import { projectileAt, type SpellId, SPELLS } from "../../../shared/src/combat.ts";
+import { drownsAt, isFire, projectileAt, type SpellId, SPELLS } from "../../../shared/src/combat.ts";
 import { segmentHitsLevel } from "../../../shared/src/levels/geometry.ts";
-import type { Box } from "../../../shared/src/levels/types.ts";
+import { type Box, type Mere, submerged } from "../../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { type Comet, Comets, type StuffName } from "../graphics/Comets.ts";
 import { blink, flash, impact, SPARKS, sparks } from "../graphics/effects.ts";
 import { type Glow, lights } from "../graphics/lightPool.ts";
 import { particles } from "../graphics/Particles.ts";
+import { bubbles, plop } from "../levels/waterFx.ts";
 import { type DartKind, Darts } from "./darts.ts";
 
 // How each one looks on its way.
@@ -56,13 +57,14 @@ type Flying = {
   odd: number;
   glow: Glow | null;
   shows: boolean;
+  wet: boolean; // under water
 };
 
 // How long a projectile flies before it hits a wall, walking its path (which
-// curves, for arrows) in short straight pieces.
-function flightTime(spell: SpellId, o: Vec3, d: Vec3, boxes: Box[]): number {
+// curves, for arrows) in short straight pieces. Water stops some of them.
+function flightTime(spell: SpellId, o: Vec3, d: Vec3, boxes: Box[], mere?: Mere): number {
   const def = SPELLS[spell];
-  const end = def.range / def.speed;
+  const end = Math.min(def.range / def.speed, drownsAt(spell, o, d, mere) ?? Infinity);
   const dt = def.gravity ? 0.05 : end;
   for (let t = 0; t < end; t += dt) {
     const a = projectileAt(spell, o, d, t);
@@ -134,6 +136,7 @@ export function shed(stuff: StuffName, at: Vec3, size: number, core: string, edg
 export class Spells {
   private clock: ServerClock;
   private boxes: Box[];
+  mere: Mere | undefined; // the arena's water
   private byId = new Map<number, Flying>();
   private mine = new Map<string, Flying>(); // my casts by "seq:k", until the server confirms
   private comets: Comets;
@@ -166,7 +169,7 @@ export class Spells {
       stuff: look.stuff,
       seed: Math.random(),
     };
-    const flying: Flying = { spell, o, d, start, maxT: flightTime(spell, o, d, this.boxes), comet, hand, shed: 1, odd: 0, glow: null, shows: true };
+    const flying: Flying = { spell, o, d, start, maxT: flightTime(spell, o, d, this.boxes, this.mere), comet, hand, shed: 1, odd: 0, glow: null, shows: true, wet: submerged(this.mere, o) };
     if (look.light) flying.glow = lights.add({ pos: comet.at, color: edge, intensity: look.light, distance: 5 + look.light * 0.25, flicker: look.stuff === "fire" ? 1.4 : 0.4 });
     // A flash at the wand's tip.
     if (look.stuff !== "streak") {
@@ -203,6 +206,12 @@ export class Spells {
     this.byId.delete(id);
     const spell = flying?.spell ?? "bolt";
     const normal = surfaceAt(p, this.boxes);
+    if (this.mere && submerged(this.mere, [p[0], p[1] - 0.4, p[2]]) && !normal) {
+      // Fire goes out on the water (a fireball still bursts); the rest is spent.
+      if (isFire(spell)) plop(p[0], this.mere.y, p[2], spell === "fireball" ? 1 : 0.5, true);
+      else bubbles(p, 6);
+      if (spell !== "fireball" && flying && drownsAt(spell, flying.o, flying.d, this.mere) !== null) return;
+    }
     impact(spell, p, normal);
     const dart = LOOKS[spell].dart;
     if (dart && dart !== "shard" && normal && flying) this.darts.stick(dart, new THREE.Vector3(...p), flying.comet.going);
@@ -227,6 +236,11 @@ export class Spells {
     comet.at.set(...projectileAt(flying.spell, flying.o, flying.d, flown)).addScaledVector(flying.hand, Math.exp((-flown * def.speed) / 3.5));
     comet.going.y = flying.d[1] * def.speed - (def.gravity ?? 0) * flown;
     comet.age = t;
+    const wet = submerged(this.mere, [comet.at.x, comet.at.y, comet.at.z]);
+    if (wet !== flying.wet) {
+      flying.wet = wet;
+      if (flying.shows && !isFire(flying.spell)) plop(comet.at.x, this.mere!.y, comet.at.z, 0.35);
+    }
     if (flying.glow && !flying.shows) {
       lights.remove(flying.glow);
       flying.glow = null;

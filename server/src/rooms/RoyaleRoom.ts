@@ -22,6 +22,7 @@ import {
   CHAIN,
   DECOY_ID_BASE,
   DECOYS,
+  DRY_ABILITIES,
   type FieldInfo,
   type FieldKind,
   GIANT,
@@ -80,6 +81,8 @@ import { CLASSES, type ClassId, type Hand, inFront, SWAP_MS, WEAPONS, type Weapo
 import {
   CAST_ORIGIN_SLACK,
   castDirections,
+  drownsAt,
+  isFire,
   projectileAt,
   MAX_FIREBALL_CHARGES,
   MAX_HEALTH,
@@ -119,7 +122,7 @@ import { XP } from "../xp.ts";
 import type { Player } from "./Room.ts";
 import { ARENAS, arenasOfSize } from "../../../shared/src/levels/arenas.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
-import { type Box, inPit, type Level, type Pit } from "../../../shared/src/levels/types.ts";
+import { AFLOAT, type Box, depthAt, inPit, type Level, type Pit, submerged } from "../../../shared/src/levels/types.ts";
 import { navGridFor, navGridIfBuilt, RoundRoom, SCALE } from "./RoundRoom.ts";
 
 const STORM_TICK_MS = 500; // storm damage is dealt twice a second (half the dps each time)
@@ -191,7 +194,7 @@ let nextDecoyId = DECOY_ID_BASE;
 
 // Flown by time since launch, so arrows can arc (see projectileAt).
 // caster: a player, or a monster (a Fire Imp's bolt; `power` scales its damage).
-type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number; rewindBodies?: number };
+type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number; rewindBodies?: number; drowns?: number | null }; // drowns: seconds until water stops it
 type Pickup = PickupInfo & { spot: number };
 
 let nextSpellId = 1;
@@ -302,6 +305,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         const d: Vec3 = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
         const l = Math.hypot(...d) || 1;
         const p: Projectile = { id: nextSpellId++, caster: monsterId, spell: def.ranged.spell, o: from, d: [d[0] / l, d[1] / l, d[2] / l], t: 0, p: from, power, owner: this.monsters.ownerOf(monsterId) };
+        p.drowns = drownsAt(p.spell, p.o, p.d, this.level.mere);
         this.projectiles.set(p.id, p);
         this.broadcast({ t: "spell", id: p.id, caster: monsterId, seq: 0, k: 0, spell: p.spell, o: from, d: p.d, time: Date.now() });
       },
@@ -569,7 +573,9 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     };
     // One of each size, and a fourth from any size (not one already offered).
     const options = [pick("small"), pick("medium"), pick("large")];
-    const rest = ARENAS.filter((a) => !options.includes(a.id));
+    // If none of those has water to swim in, the fourth does.
+    const others = ARENAS.filter((a) => !options.includes(a.id));
+    const rest = options.some((id) => LEVELS[id].mere) ? others : others.filter((a) => a.mere);
     if (rest.length) options.push(rest[Math.floor(Math.random() * rest.length)].id);
     this.voteOptions = options;
     this.votes.clear();
@@ -914,13 +920,14 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.breakRock(player);
     // Dragon Form: every attack is a blast of fire.
     if (now < f.dragonUntil) {
-      if (now < f.nextCast.primary || this.inNullZone(player.p, now)) return;
+      if (now < f.nextCast.primary || this.inNullZone(player.p, now) || this.underWater(player.p)) return;
       f.nextCast.primary = now + DRAGON.fireMs * COOLDOWN_SLACK;
       this.launch(player, "flame", o, d, seq, now);
       return;
     }
     const weapon = weaponOf(f.cls, f.hand);
     const def = WEAPONS[weapon];
+    if (def.dry && this.underWater(player.p)) return; // (a bow)
     if (def.kind === "spell") {
       const primary = player.conn.account?.loadout.primary ?? this.bots.get(player.conn.id)?.primary ?? "bolt";
       this.cast(player, { spell: primary, o, d, seq });
@@ -1041,6 +1048,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const f = this.fighters.get(player.conn.id);
     if (!this.canAct(player, f)) return;
     if (this.inNullZone(player.p, now)) return; // no magic in a Null Zone
+    if (isFire(msg.spell) && this.underWater(player.p)) return; // (no charge lost)
     this.breakStealth(player);
     this.breakRock(player);
     const def = SPELLS[msg.spell];
@@ -1074,7 +1082,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const rewind = this.onScreen(player);
     const rewindBodies = this.onScreen(player, true);
     castDirections(spell, aim).forEach((d, k) => {
-      const p: Projectile = { id: nextSpellId++, caster, spell, o, d, t: 0, p: o, rewind, rewindBodies };
+      const p: Projectile = { id: nextSpellId++, caster, spell, o, d, t: 0, p: o, rewind, rewindBodies, drowns: drownsAt(spell, o, d, this.level.mere) };
       this.projectiles.set(p.id, p);
       this.broadcast({ t: "spell", id: p.id, caster, seq, k, spell, o, d, time: now });
     });
@@ -1083,7 +1091,8 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   private stepProjectiles(dt: number): void {
     for (const spell of [...this.projectiles.values()]) {
       const def = SPELLS[spell.spell];
-      const t = Math.min(spell.t + dt, def.range / def.speed);
+      const end = Math.min(def.range / def.speed, spell.drowns ?? Infinity);
+      const t = Math.min(spell.t + dt, end);
       const to = projectileAt(spell.spell, spell.o, spell.d, t);
       // A Null Zone stops every ranged attack: spells, arrows, holy light.
       if (this.inNullZone(to, Date.now())) {
@@ -1134,7 +1143,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       if (hitT === null) {
         spell.p = to;
         spell.t = t;
-        if (t >= def.range / def.speed - 1e-6 || to[1] < this.level.killY) this.endSpell(spell, to, null); // fizzled out
+        if (t >= end - 1e-6 || to[1] < this.level.killY) this.endSpell(spell, to, null); // fizzled out
         continue;
       }
       const at = lerp3(spell.p, to, hitT);
@@ -1353,6 +1362,19 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     return (this.boxCache ??= [...this.level.boxes, ...[...this.conjured.values()].map((c) => c.box)]);
   }
 
+  // Is their head under water?
+  private underWater(p: Vec3): boolean {
+    return submerged(this.level.mere, eye(p));
+  }
+
+  // The height of the ground someone (or something) at p stands on. In the
+  // water, over the bottom: of their own feet.
+  private feet(p: Vec3): number {
+    const own = p[1] - 0.95;
+    const floor = floorBelow(p[0], p[2], p[1], this.allBoxes()) ?? own;
+    return (depthAt(this.level.mere, p) ?? -1) > 0 ? Math.max(floor, own) : floor;
+  }
+
   // Everyone's abilities are magic but a Knight's and a Monk's.
   private isMagic(player: Player): boolean {
     const cls = this.fighters.get(player.conn.id)?.cls;
@@ -1410,6 +1432,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       player.conn.send({ t: "abilityFailed", slot, reason: "Magic doesn't work in a Null Zone." });
       return;
     }
+    if (DRY_ABILITIES.has(id) && this.underWater(player.p)) {
+      player.conn.send({ t: "abilityFailed", slot, reason: `${ABILITIES[id].name} doesn't work under water.` });
+      return;
+    }
     const failed = this.useAbility(player, f, id, d, now, at);
     if (failed) {
       player.conn.send({ t: "abilityFailed", slot, reason: failed });
@@ -1439,7 +1465,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         if (!spot) return "Nothing to raise a pillar on there.";
         if (this.shielded([spot[0], spot[1] + 1, spot[2]], now)) return "Magic can't build inside a Null Zone.";
         // Aimed at your own feet: it goes right under you and lifts you up.
-        const underMe = Math.hypot(spot[0] - player.p[0], spot[2] - player.p[2]) < 1.4;
+        const underMe = Math.hypot(spot[0] - player.p[0], spot[2] - player.p[2]) < 1.4 && player.p[1] - spot[1] < 3;
         if (underMe) {
           const floor = floorBelow(player.p[0], player.p[2], player.p[1], this.allBoxes());
           if (floor === null) return "Nothing to raise a pillar on there.";
@@ -1468,7 +1494,9 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
           const at: Vec3 = [from[0] + d[0] * dist, from[1] + d[1] * dist, from[2] + d[2] * dist];
           const floor = floorBelow(at[0], at[2], at[1], this.allBoxes());
           if (floor === null) continue;
-          const spot: Vec3 = [at[0], floor + 1.0, at[2]];
+          // (Over water, or in it: as deep as you aimed, but no lower than the bottom.)
+          const { mere } = this.level;
+          const spot: Vec3 = [at[0], Math.max(floor + 1.0, mere ? Math.min(at[1], mere.y - AFLOAT) : -Infinity), at[2]];
           if ((this.level.pits ?? []).some((pit) => inPit(spot, pit))) continue; // never into lava or the void
           if (!this.allBoxes().some((b) => boxTouchesPlayer(b, spot))) to = spot;
         }
@@ -1515,7 +1543,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const ms = ABILITIES[id].durationMs ?? 0;
     switch (id) {
       case "tornado": {
-        const floor = floorBelow(player.p[0], player.p[2], player.p[1], this.allBoxes()) ?? player.p[1] - 0.95;
+        const floor = this.feet(player.p);
         const start: Vec3 = [player.p[0] + flat[0] * 2, floor, player.p[2] + flat[1] * 2];
         this.addField({ kind: "tornado", owner: pid, p: start, r: TORNADO.radius, d: [flat[0], 0, flat[1]] }, Math.min(ms, (TORNADO.range / TORNADO.speed) * 1000), now);
         return null;
@@ -1539,7 +1567,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         return null;
       }
       case "nullzone": {
-        const floor = floorBelow(player.p[0], player.p[2], player.p[1], this.allBoxes()) ?? player.p[1] - 0.95;
+        const floor = this.feet(player.p);
         this.addField({ kind: "nullzone", owner: pid, p: [player.p[0], floor, player.p[2]], r: NULLZONE_RADIUS }, ms, now);
         return null;
       }
@@ -1620,7 +1648,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         return null;
       }
       case "sanctuary": {
-        const floor = floorBelow(player.p[0], player.p[2], player.p[1], this.allBoxes()) ?? player.p[1] - 0.95;
+        const floor = this.feet(player.p);
         this.addField({ kind: "sanctuary", owner: pid, p: [player.p[0], floor, player.p[2]], r: SANCTUARY.radius }, ms, now);
         return null;
       }
@@ -1745,7 +1773,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       }
       case "nullaura": {
         // A Null Zone that moves with you (stepFields keeps it at your feet).
-        const floor = floorBelow(player.p[0], player.p[2], player.p[1], this.allBoxes()) ?? player.p[1] - 0.95;
+        const floor = this.feet(player.p);
         this.addField({ kind: "nullzone", owner: pid, p: [player.p[0], floor, player.p[2]], r: NULLZONE_RADIUS, follow: pid }, ms, now);
         return null;
       }
@@ -1811,7 +1839,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         for (const m of this.monsters.bodies()) if (this.monsters.ownerOf(m.id) === undefined && dist3(m.p, player.p) <= WRATH.range && !this.shielded(m.p, now)) spots.push(m.p);
         spots.sort((a, b) => dist3(a, player.p) - dist3(b, player.p));
         spots.slice(0, WRATH.targets).forEach((p, i) => {
-          const floor = floorBelow(p[0], p[2], p[1], this.allBoxes()) ?? p[1] - 0.95;
+          const floor = this.feet(p);
           this.addField({ kind: "smite", owner: pid, p: [p[0], floor, p[2]], r: SMITE.radius }, SMITE.delayMs + i * 120, now);
         });
         for (const p of this.players.values()) if ((p === player || this.allies(player, p)) && !this.shielded(p.p, now)) this.heal(p, WRATH.heal);
@@ -1930,7 +1958,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       const up = k % 2 ? 0.08 : -0.06;
       const len = Math.hypot(1, up);
       const d: Vec3 = [Math.sin(a) / len, up / len, Math.cos(a) / len];
-      const p: Projectile = { id: nextSpellId++, caster: player.conn.id, spell, o, d, t: 0, p: o };
+      const p: Projectile = { id: nextSpellId++, caster: player.conn.id, spell, o, d, t: 0, p: o, drowns: drownsAt(spell, o, d, this.level.mere) };
       this.projectiles.set(p.id, p);
       this.broadcast({ t: "spell", id: p.id, caster: player.conn.id, seq: 0, k, spell, o, d, time: now });
     }
@@ -1945,14 +1973,15 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   private stepBehind(player: Player, p: Vec3, ry: number, effect = true): boolean {
     const before = player.p;
     const boxes = this.allBoxes();
-    const theirFloor = floorBelow(p[0], p[2], p[1], boxes) ?? p[1] - 0.95;
+    const theirFloor = this.feet(p);
     const turns = [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, (-3 * Math.PI) / 4, Math.PI];
     for (const turn of turns) {
       for (const dist of [1.3, 1.0]) {
         const a = ry + turn;
         const x = p[0] + Math.sin(a) * dist;
         const z = p[2] + Math.cos(a) * dist;
-        const floor = floorBelow(x, z, theirFloor + 0.5, boxes);
+        const under = floorBelow(x, z, theirFloor + 0.5, boxes);
+        const floor = under !== null && (depthAt(this.level.mere, [x, theirFloor + 0.95, z]) ?? -1) > 0 ? Math.max(under, theirFloor) : under;
         if (floor === null || Math.abs(floor - theirFloor) > 0.5) continue;
         const at: Vec3 = [x, floor + 1.0, z];
         if ((this.level.pits ?? []).some((pit) => inPit(at, pit))) continue;
@@ -2312,8 +2341,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     // Else the ground under your crosshair (the client says where that is;
     // the reach is checked from where we have you). Bots don't send one.
     if (!under) return groundToo ? (at && groundTarget(from, at, range, boxes)) || this.aimedFloor(player, d, range) : null;
-    const floor = floorBelow(under[0], under[2], under[1], boxes);
-    return [under[0], floor ?? under[1] - 0.95, under[2]];
+    return [under[0], this.feet(under), under[2]];
   }
 
   // The ground under a point `range` meters ahead along your aim (flat), or

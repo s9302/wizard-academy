@@ -13,13 +13,16 @@
 //    human-like error so a moving target can dodge.
 //  - Hurt or out of fireballs, and a useful pickup nearby: go get it.
 //  - Otherwise: hunt the nearest wizard.
+//
+// In the water it swims, and dives after someone (or for a pickup). It uses what
+// works there: a Rogue draws daggers. From land it can't see far down.
 
 import { type SpellId, SPELLS } from "../../../shared/src/combat.ts";
 import { BOT_CLASSES, type ClassId, type Hand, moveSpeed, WEAPONS, weaponOf } from "../../../shared/src/classes.ts";
 import type { PrimarySpell } from "../../../shared/src/unlocks.ts";
 import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED } from "../../../shared/src/constants.ts";
 import { lineOfSight } from "../../../shared/src/levels/geometry.ts";
-import type { Box } from "../../../shared/src/levels/types.ts";
+import { type Box, SWIM_FLOOR } from "../../../shared/src/levels/types.ts";
 import type { PickupInfo, Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
 import type { Player } from "../rooms/Room.ts";
@@ -36,6 +39,8 @@ const LEAD = 0.6; // how much of a target's running a bot aims ahead for
 const REACTION_MS: [number, number] = [250, 650]; // extra wait after each cooldown
 const SPOT_MS: [number, number] = [600, 1100]; // "who's that?": before the first shot at someone new
 const FIREBALL_RANGE = 20;
+const MURKY = 10; // m: someone deep under water is only seen from this near, or from in there
+const DIVE_WITHIN = 14; // m
 const SLOW_FACTOR = SPELLS.frost.slowFactor!;
 const BOT_SPELLS: PrimarySpell[] = ["frost", "spark", "bolt"];
 
@@ -111,6 +116,7 @@ export class RoyaleBot extends BotWalker {
     const { me, now } = view;
     this.sync(me);
     this.track(view.enemies, now);
+    this.diveTo = null;
 
     if (!view.fighting) {
       this.target = null;
@@ -147,16 +153,27 @@ export class RoyaleBot extends BotWalker {
       }
     }
 
+    if (target && this.below(target.p) > 0.3 && flatDist(me.p, target.p) < DIVE_WITHIN) this.diveTo = target.p[1];
+    else {
+      const treasure = target ? null : this.wantedPickup(view);
+      if (treasure && this.below(treasure.p) > 0.3 && flatDist(me.p, treasure.p) < 6) this.diveTo = treasure.p[1];
+    }
     speed *= moveSpeed(this.cls, view.hand) * (view.slowed ? SLOW_FACTOR : 1);
     const p = this.step(me.p, speed, view.dt, target?.p); // (facing them while strafing)
     this.lookAt(target?.p ?? null, view.dt);
     const action: RoyaleAction = { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     if (target) {
+      this.soaked = this.below(p) > 0 || this.below(target.p) > 2;
       const wanted = this.wantedHand(view, flatDist(p, target.p));
       if (wanted !== view.hand) action.hand = wanted;
       else this.fight(view, target, p, action);
     }
     return action;
+  }
+
+  // How far under the surface someone's eyes are (less than 0: above it).
+  private below(p: Vec3): number {
+    return this.grid.surface + SWIM_FLOOR - p[1] - EYE_HEIGHT;
   }
 
   // Abilities, when hurt: Wizards wall themselves off from someone at
@@ -189,10 +206,13 @@ export class RoyaleBot extends BotWalker {
     return true;
   }
 
+  // It, or whoever it's after, is too deep for bow and fire.
+  private soaked = false;
+
   // Which hand suits the moment.
   private wantedHand(view: RoyaleView, dist: number): Hand {
     if (this.cls === "knight") return dist > 7 && view.hp < view.maxHp * 0.6 ? "backup" : "main"; // shield up while closing in, when hurt
-    if (this.cls === "rogue") return dist < 3.5 ? "backup" : "main"; // daggers
+    if (this.cls === "rogue") return dist < 3.5 || this.soaked ? "backup" : "main"; // daggers
     return dist < 3 ? "backup" : "main"; // the Wizard's staff
   }
 
@@ -201,7 +221,7 @@ export class RoyaleBot extends BotWalker {
     if (this.useAbility(view, target, from, action)) return;
     if (view.now < this.nextCastAt) return;
     const dist = flatDist(from, target.p);
-    if (view.fireballs > 0 && dist <= FIREBALL_RANGE && dist > 5) {
+    if (view.fireballs > 0 && !this.soaked && this.below(target.p) < 0 && dist <= FIREBALL_RANGE && dist > 5) {
       action.cast = this.aim(view, target, from, "fireball");
       return;
     }
@@ -242,7 +262,7 @@ export class RoyaleBot extends BotWalker {
     if (now < this.sightCheckAt) return current;
     this.sightCheckAt = now + SIGHT_CHECK_MS * (0.8 + Math.random() * 0.4);
     const visible = view.enemies
-      .filter((e) => flatDist(me.p, e.p) <= SIGHT_RANGE && lineOfSight(eye(me.p), eye(e.p), this.boxes()))
+      .filter((e) => flatDist(me.p, e.p) <= (this.below(e.p) > 1.5 && this.below(me.p) < 0 ? MURKY : SIGHT_RANGE) && lineOfSight(eye(me.p), eye(e.p), this.boxes()))
       .sort((a, b) => flatDist(me.p, a.p) - flatDist(me.p, b.p));
     const next = visible[0]?.conn.id ?? null;
     if (next !== null && next !== this.target) {
@@ -284,7 +304,7 @@ export class RoyaleBot extends BotWalker {
     // How close to fight: Knights get in sword reach; Rogues stay far;
     // Spark Volley only reaches 20 m.
     const [far, near] =
-      this.cls === "knight" || this.cls === "cleric" || this.cls === "monk" ? [1.8, 0] : this.cls === "rogue" ? [28, 14] : this.primary === "spark" ? [13, 6] : [22, 9];
+      (this.cls === "rogue" && this.soaked) || this.cls === "knight" || this.cls === "cleric" || this.cls === "monk" ? [1.8, 0] : this.cls === "rogue" ? [28, 14] : this.primary === "spark" ? [13, 6] : [22, 9];
     const forward = d > far ? Math.min(4, d) : d < near ? -3 : 0;
     const side = (this.cls === "knight" || this.cls === "cleric") && d < 4 ? 1.2 : 4; // melee classes circle tight
     const goal: Vec2 = [me.p[0] + fx * forward - fz * side * this.strafeSide, me.p[2] + fz * forward + fx * side * this.strafeSide];
@@ -314,12 +334,19 @@ export class RoyaleBot extends BotWalker {
     return { spell, d };
   }
 
+  // Not in a room under the island, say: the map has one floor per spot, and
+  // the bottom of the water where there's any.
+  private canReach([x, y, z]: Vec3): boolean {
+    const bed = this.grid.bedAt(x, z);
+    return Math.abs(y - 0.9 - (Number.isNaN(bed) ? this.grid.floorAt(x, z) : bed)) < 0.6;
+  }
+
   // A pickup worth a detour: healing when hurt, a tome when out of fireballs.
   private wantedPickup(view: RoyaleView): PickupInfo | null {
     const useful = view.pickups.filter(
       (p) => (p.kind === "potion" && view.hp < view.maxHp * 0.7) || (p.kind === "tome" && view.fireballs === 0) || p.kind === "ward",
     );
-    const near = useful.filter((p) => flatDist(view.me.p, p.p) < 25);
+    const near = useful.filter((p) => flatDist(view.me.p, p.p) < 25 && this.canReach(p.p));
     return near.sort((a, b) => flatDist(view.me.p, a.p) - flatDist(view.me.p, b.p))[0] ?? null;
   }
 }

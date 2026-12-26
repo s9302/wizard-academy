@@ -23,6 +23,16 @@ export function splash(x: number, y: number, z: number, speed: number): void {
   if (k > 0.25) bubbles([x, y - 1.1, z], 10 + 20 * k);
 }
 
+// Something small and quick through the surface at (x, z); k: how big, 0..1.
+// hot: it was on fire (steam).
+export function plop(x: number, y: number, z: number, k: number, hot = false): void {
+  const at: Vec3 = [x, y + 0.04, z];
+  sound.fx(hot ? "fizzle" : "splash", { at, volume: 0.25 + 0.4 * k, rate: hot ? 0.8 : 1.7 });
+  particles.emit({ at, kind: "chip", count: 5 + 14 * k, color: FOAM, color2: SPRAY, solid: 0.9, lit: 1, ring: 0.1, out: 0.5 + k, speed: 0.5, up: 1.6 + 3 * k, gravity: 12, size: 0.04, grow: 0.6, spin: 6, life: 0.6 });
+  rings(at, 0.25, 4, 0.9, 0.5);
+  if (hot) particles.emit({ at, kind: "smoke", count: 6 + 12 * k, color: "#ffffff", color2: "#cfdbe0", solid: 0.5, lit: 1, alpha: 0.5, ring: 0.2, out: 0.7, up: 1.2, gravity: -0.8, drag: 1, size: 0.45, grow: 2.6, life: 1.3 });
+}
+
 // One stroke, at p: rings on the surface, or a few bubbles under it.
 export function stroke(p: Vec3, depth: number): void {
   const at: Vec3 = [p[0], p[1] + depth + 0.03, p[2]];

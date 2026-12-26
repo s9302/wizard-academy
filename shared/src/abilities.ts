@@ -266,6 +266,9 @@ export function inField(f: FieldInfo, p: Vec3, now: number): boolean {
 // hit on one reads like a monster hit to clients) but apart from monsters'.
 export const DECOY_ID_BASE = 2_000_000;
 
+// Fire and wind: these don't work while your head is under water.
+export const DRY_ABILITIES: ReadonlySet<AbilityId> = new Set<AbilityId>(["tornado", "hellpit", "meteor", "smoke", "glide", "swarm", "dragonform", "cyclone", "whirlwind"]);
+
 // Abilities that land where your crosshair is (on the ground under it): how
 // far they reach and how big a circle to show while you aim.
 export const GROUND_AIMED: Partial<Record<AbilityId, { range: number; radius: number }>> = {

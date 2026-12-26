@@ -29,6 +29,7 @@ export class Mere {
   readonly box: THREE.Box3; // ...and where that is (for the occlusion test)
   readonly def: Def;
   under = false; // the camera is
+  private air: { near: number; far: number; color: THREE.Color } | null = null; // the fog up there, while you're down here
 
   private bed: Bed;
   private daylight: { value: number };
@@ -56,6 +57,7 @@ export class Mere {
     }
     this.fish = this.school();
     parent.add(this.fish);
+    if (this.def.built) parent.add(this.weed());
     this.box = new THREE.Box3().setFromPoints(this.def.boats.map((b) => new THREE.Vector3(...b.pos))).expandByScalar(2.6);
     this.update(null, null);
   }
@@ -70,6 +72,18 @@ export class Mere {
     for (let i = 0; i < b.h.length; i++) {
       pos.set([b.x0 + (i % b.nx) * b.step, y, b.z0 + Math.floor(i / b.nx) * b.step], i * 3);
       deep[i] = y - b.h[i];
+    }
+    // Blocks go straight down: the sheet carries on into them, so there's no gap.
+    if (this.def.built) {
+      const own = deep.slice();
+      for (let i = 0; i < own.length; i++) {
+        const [c, r] = [i % b.nx, Math.floor(i / b.nx)];
+        for (const [dc, dr] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+          const [cc, rr] = [c + dc, r + dr];
+          // (Not up a beach: the foam needs to know where that comes out.)
+          if (cc >= 0 && rr >= 0 && cc < b.nx && rr < b.nz && own[i] < 0 && own[rr * b.nx + cc] > 1.2) deep[i] = Math.max(deep[i], own[rr * b.nx + cc]);
+        }
+      }
     }
     const all = bedIndex(b);
     const index: number[] = [];
@@ -164,8 +178,9 @@ export class Mere {
     const rand = chance(7, 3, 1);
     const each = quality() === "low" ? 8 : 16;
     const [x0, x1, z0, z1] = this.def.area;
+    const [off, less] = this.def.built ? [6, 12] : [20, 45]; // m, to keep off the edges
     for (let tries = 0; tries < 400 && this.shoals.length < 7; tries++) {
-      const [x, z] = [x0 + 20 + rand() * (x1 - x0 - 45), z0 + 14 + rand() * (z1 - z0 - 28)];
+      const [x, z] = [x0 + off + rand() * (x1 - x0 - less), z0 + (this.def.built ? 6 : 14) + rand() * (z1 - z0 - (this.def.built ? 12 : 28))];
       const [r, floor] = [3 + rand() * 4, bedAt(this.bed, x, z) ?? 0];
       // (Clear of the bottom all the way round, and of the boathouse.)
       let low = floor;
@@ -186,6 +201,73 @@ export class Mere {
     return mesh;
   }
 
+  // Water weed, in clumps all over an arena's bottom, leaning with the current.
+  private weed(): THREE.Mesh {
+    const rand = chance(11, 5, 2);
+    const [x0, x1, z0, z1] = this.def.area;
+    const most = Math.round((((x1 - x0) * (z1 - z0)) / 2304) * (quality() === "low" ? 110 : 300));
+    const [at, how]: [number[], number[]] = [[], []];
+    for (let tries = 0; tries < most && at.length < most * 4; tries++) {
+      const [cx, cz] = [x0 + 1.5 + rand() * (x1 - x0 - 3), z0 + 1.5 + rand() * (z1 - z0 - 3)];
+      const tall = 0.7 + rand() ** 2 * 3.2;
+      const n = 4 + Math.floor(rand() * 6);
+      for (let i = 0; i < n; i++) {
+        const [x, z] = [cx + (rand() - 0.5) * 1.5, cz + (rand() - 0.5) * 1.5];
+        const y = bedAt(this.bed, x, z);
+        // (On the flat, with a good deal of water over it.)
+        if (y === null || this.def.y - y < 2.5) continue;
+        if ([[0.8, 0], [-0.8, 0], [0, 0.8], [0, -0.8]].some(([dx, dz]) => Math.abs((bedAt(this.bed, x + dx, z + dz) ?? 99) - y) > 0.05)) continue;
+        at.push(x, y - 0.03, z, rand() * 6.28);
+        how.push(0.1 + rand() * 0.12, Math.min(this.def.y - y - 0.7, tall * (0.6 + 0.6 * rand())), rand() * 6.28, rand());
+      }
+    }
+    const blade = new THREE.PlaneGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
+    const g = new THREE.InstancedBufferGeometry();
+    g.index = blade.index;
+    g.setAttribute("position", blade.getAttribute("position"));
+    g.setAttribute("aAt", new THREE.InstancedBufferAttribute(new Float32Array(at), 4));
+    g.setAttribute("aHow", new THREE.InstancedBufferAttribute(new Float32Array(how), 4));
+    g.instanceCount = at.length / 4;
+    const mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({
+      side: THREE.DoubleSide,
+      fog: true,
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: waterTime, uDay: this.daylight },
+      vertexShader: /* glsl */ `
+        attribute vec4 aAt; // its foot, which way it's turned
+        attribute vec4 aHow; // how wide, how tall, out of step, its shade
+        uniform float time;
+        varying vec3 vCol;
+        #include <fog_pars_vertex>
+        void main() {
+          float up = position.y;
+          float wave = sin(time * 0.8 + aHow.z + up * 2.6) * 0.34 + sin(time * 0.47 + aHow.z * 1.7 + up * 4.4) * 0.16;
+          float w = aHow.x * (0.5 + 1.1 * up) * (1.0 - pow(up, 5.0));
+          vec2 side = vec2(cos(aAt.w), sin(aAt.w));
+          vec3 p = aAt.xyz;
+          p.y += up * aHow.y;
+          p.xz += side * position.x * w + vec2(-side.y, side.x) * wave * up * aHow.y * 0.24 + vec2(0.4, 0.2) * up * up * sin(time * 0.21 + aAt.x * 0.1) * 0.6;
+          vCol = mix(vec3(0.05, 0.2, 0.09), vec3(0.24, 0.36, 0.08), aHow.w) * (0.4 + 0.9 * up);
+          vec4 mvPosition = viewMatrix * vec4(p, 1.0);
+          gl_Position = projectionMatrix * mvPosition;
+          #include <fog_vertex>
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform float uDay;
+        varying vec3 vCol;
+        #include <fog_pars_fragment>
+        void main() {
+          gl_FragColor = vec4(vCol * uDay, 1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+          #include <fog_fragment>
+        }`,
+    }));
+    mesh.name = "weed";
+    mesh.frustumCulled = false;
+    mesh.matrixAutoUpdate = false;
+    return mesh;
+  }
+
   // Every frame. eye: where the camera is; fog: the scene's (null: not drawing yet).
   update(eye: THREE.Vector3 | null, fog: THREE.Fog | null): void {
     const t = waterTime.value;
@@ -198,6 +280,14 @@ export class Mere {
     this.under = eye.y < y && eye.x > area[0] && eye.x < area[1] && eye.z > area[2] && eye.z < area[3] && eye.y > (bedAt(this.bed, eye.x, eye.z) ?? 0) - 1;
     underWater.value.x = this.under ? 1 : 0;
     this.backdrop.visible = this.under;
+    if (fog && this.under) this.air ??= { near: fog.near, far: fog.far, color: fog.color.clone() };
+    if (fog && !this.under && this.air) {
+      // Back up. (Where time stands still, nobody else would clear the air.)
+      fog.near = this.air.near;
+      fog.far = this.air.far;
+      fog.color.copy(this.air.color);
+      this.air = null;
+    }
     if (this.under && fog) {
       // Darker the deeper you are, and at night.
       const day = (this.daylight.value - 0.3) / 0.7;

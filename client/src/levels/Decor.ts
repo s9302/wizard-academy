@@ -31,9 +31,10 @@ export function onGrass(level: Level, x: number, y: number, z: number): boolean 
 
 // The top of a flat, unrotated box, if it's big enough to decorate.
 type Top = { box: Box; x0: number; x1: number; z0: number; z1: number; y: number; lawn: boolean };
-function topOf(box: Box): Top | null {
+function topOf(box: Box, water: number): Top | null {
   if (box.rot || box.gate || box.invisible) return null;
   const [w, h, d] = box.size;
+  if (box.pos[1] + h / 2 < water) return null; // (Mere.ts plants the bottom of the water)
   if (w * d < 6 || Math.min(w, d) < 1.2) return null;
   const kind = family(box.color);
   if (kind !== "grass" && kind !== "sand" && (kind !== "rock" || w * d < 24)) return null;
@@ -99,7 +100,7 @@ function pebbleShape(): THREE.BufferGeometry {
 export type Decor = { update(time: number, camera: THREE.Camera, feet: THREE.Vector3): void };
 
 export function addDecor(parent: THREE.Object3D, level: Level): Decor {
-  const tops = level.boxes.map(topOf).filter((t) => t !== null);
+  const tops = level.boxes.map((b) => topOf(b, level.mere?.built ? level.mere.y : -Infinity)).filter((t) => t !== null);
   const grid = new BoxGrid(level.boxes.filter((b) => !b.gate));
   const range = ultra() ? 28 : 19; // how far off grass is drawn
   const SQUARE = tops.some((t) => t.lawn) ? 9 : 18; // meters (where little grows, a few big ones do)

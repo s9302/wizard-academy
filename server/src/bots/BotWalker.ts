@@ -20,6 +20,8 @@ const LOOK_TURN = 11; // ...or someone
 const CLIMB = 4.2; // m/s on a ladder
 const STEP_OFF = 3; // m/s, from the ladder to the ledge
 const ON_LADDER = 0.42; // m from the wall
+const DIVE = 2.8; // m/s, down or up through the water
+const CLEAR = 0.15; // m over the bottom
 
 export const flatDist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const approach = (from: number, to: number, most: number) => from + Math.max(-most, Math.min(most, to - from));
@@ -39,6 +41,10 @@ export class BotWalker {
   protected lastPos: Vec3 = [0, 0, 0]; // where we are (the server's copy)
   private crossing: Crossing | null = null;
   private lastTp = -1;
+  // In the water: how far below the surface it is (0: its head's out), and how
+  // high it wants to be (null: at the surface). The walking knows nothing of it.
+  private deep = 0;
+  protected diveTo: number | null = null;
   // How far up or down it's looking (radians), for others to see.
   look = 0;
 
@@ -80,9 +86,11 @@ export class BotWalker {
     if (me.tp !== this.lastTp) {
       this.lastTp = me.tp;
       this.forget();
+      this.deep = 0;
       this.body = newBody(me.ry);
     } else if (moved) {
       this.crossing = null;
+      this.deep = this.grid.isWater(me.p[0], me.p[2]) ? Math.max(0, this.grid.surface + EYE - me.p[1]) : 0;
       this.body = newBody(this.body.ry);
     }
   }
@@ -100,7 +108,8 @@ export class BotWalker {
 
   // Walk along the path for one tick. facing: someone to keep facing
   // meanwhile (omit: the way it's going).
-  protected step(from: Vec3, speed: number, dt: number, facing?: Vec3): Vec3 {
+  protected step(at: Vec3, speed: number, dt: number, facing?: Vec3): Vec3 {
+    const from: Vec3 = this.deep ? [at[0], at[1] + this.deep, at[2]] : at;
     const link = this.path.findIndex((w) => (w as Waypoint).link);
     if (this.crossing) this.lastPos = this.cross(from, dt);
     else if (link === 0) {
@@ -118,7 +127,22 @@ export class BotWalker {
     }
     if (facing) turnTo(this.body, yawOf(facing[0] - this.lastPos[0], facing[2] - this.lastPos[2]), LOOK_TURN, dt);
     else if (!this.climbing && Math.hypot(this.body.vx, this.body.vz) > 0.5) turnTo(this.body, yawOf(this.body.vx, this.body.vz), TURN, dt);
+    this.sink(dt);
     return this.lastPos;
+  }
+
+  // Down toward `diveTo`, or back up. It stays clear of the bottom, and starts up
+  // before it gets to something that sticks up out of it.
+  private sink(dt: number): void {
+    const [x, y, z] = this.lastPos;
+    const room = this.crossing ? NaN : this.grid.surface - this.grid.bedAt(x, z) - CLEAR;
+    if (Number.isNaN(room)) this.deep = 0;
+    else {
+      const ahead = this.grid.surface - this.grid.bedAt(x, z, 1.5) - CLEAR;
+      const want = this.diveTo === null ? 0 : Math.max(0, Math.min(ahead, this.grid.surface + EYE - this.diveTo));
+      this.deep = Math.max(0, Math.min(room, approach(this.deep, want, (this.deep > ahead ? 3 : 1) * DIVE * dt)));
+    }
+    if (this.deep) this.lastPos = [x, Math.round((y - this.deep) * 1000) / 1000, z];
   }
 
   // At the start of a link: set off.
