@@ -876,8 +876,8 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-62 people live in the castle. Twelve students, three to a house table, never
-leave the Great Hall; the other 50 go by names you may know, and each has a day of
+74 people live in the castle. Twelve students, three to a house table, never
+leave the Great Hall, and three in each common room never leave that; the other 50 go by names you may know, and each has a day of
 their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
 with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
 evening by the fire in their common room, and bed. The teachers have their

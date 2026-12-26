@@ -955,6 +955,160 @@ export const NPCS: Record<string, Npc> = {
     ],
   },
 
+  // ---- Always in their common rooms ----
+  phoebe: {
+    name: "Phoebe Larkspur",
+    look: S("crimson", { hair: "braids", hairColor: "black", skin: "mahogany", face: "calm", acc: "round", shape: "button" }),
+    says: {
+      learn: "Three feet of parchment on trolls. I'm on inch four.",
+      read: "Shh. Someone's about to be eaten. In the book.",
+      sleep: "Zzz... inch five...",
+    },
+    lines: [
+      "This is my table. It's got my ink on it, so that's official.",
+      "The fire's best after ten, when the loud ones go up.",
+      "If you can leap into a lion, you can finish an essay. That's what I tell myself.",
+    ],
+  },
+  corwin: {
+    name: "Corwin Hale",
+    look: S("crimson", { hair: "undercut", hairColor: "sandy", skin: "tan", face: "grin", features: ["stubble"], shape: "strong" }),
+    says: {
+      read: "Somebody's written the ending on page one. Monsters.",
+    },
+    lines: [
+      "I came for one book. The shelf had other ideas.",
+      "Mind the lion. He's stone, but he's proud.",
+      "Odette's telling me a ghost story. It's about homework.",
+    ],
+  },
+  odette: {
+    name: "Odette Finch",
+    look: S("crimson", { hair: "pixie", hairColor: "auburn", skin: "rosy", face: "smirk", features: ["freckles"], shape: "heart" }),
+    says: {
+      read: "Chapter nine: the goblin did it. Oh, sorry, were you reading this?",
+    },
+    lines: [
+      "You jumped the whole way in? I went on my backside. Still counts.",
+      "Corwin's scared of the top shelf. Ask him why.",
+      "Stay a while. The fire tells better stories than I do.",
+    ],
+  },
+  isolde: {
+    name: "Isolde Penrose",
+    look: S("frost", { hair: "halfup", hairColor: "platinum", skin: "fair", face: "calm", shape: "narrow" }),
+    says: {
+      rest: "Hush. He's about to make a mistake. He just doesn't know it yet.",
+      sleep: "Zzz... check...",
+    },
+    lines: [
+      "This game started last winter. We're both winning.",
+      "The bishop sulks if you leave him in the corner.",
+      "Good answer at the door, was it? The old ones are the best.",
+    ],
+  },
+  caspian: {
+    name: "Caspian Rook",
+    look: S("frost", { hair: "afro", hairColor: "black", skin: "espresso", face: "smirk", acc: "spectacles", shape: "square" }),
+    says: {
+      rest: "I'm not losing. I'm gathering information.",
+      sleep: "Zzz... knight takes... pillow...",
+    },
+    lines: [
+      "Yes, my name is Rook. Yes, everyone's made that joke.",
+      "Isolde thinks four moves ahead. I think about supper.",
+      "Watch the planets in the middle. One of them wobbles when it rains.",
+    ],
+  },
+  linnea: {
+    name: "Linnea Frost",
+    look: S("frost", { hair: "sidebraid", hairColor: "white", skin: "porcelain", face: "sleepy", features: ["mole"], shape: "long" }),
+    says: {
+      learn: "If the moon's there, then Tuesday is... no. Start again.",
+      read: "It's all footnotes. I love it.",
+    },
+    lines: [
+      "I'm mapping the ceiling. Someone has to.",
+      "You can see the whole lake from this window. I only look between chapters.",
+      "I sleep on Thursdays.",
+    ],
+  },
+  rufus: {
+    name: "Rufus Applegarth",
+    look: S("gold", { hair: "bob", hairColor: "chestnut", skin: "peach", face: "grin", features: ["blush"], shape: "round" }),
+    says: {
+      learn: "We're sharing the answers. It isn't cheating if it's kind.",
+    },
+    lines: [
+      "Biscuit? They're from the kitchens. We know a fellow.",
+      "Put your feet up. Everybody else has.",
+      "The plant's called Gerald. Say hello, or he droops.",
+    ],
+  },
+  maribel: {
+    name: "Maribel Oakes",
+    look: S("gold", { hair: "pigtails", hairColor: "black", skin: "caramel", face: "smile", shape: "classic" }),
+    says: {
+      learn: "Rufus has the first half. I have the second. Nobody has the middle.",
+      read: "It says 'stir until it stops complaining'. Lovely.",
+    },
+    lines: [
+      "I'm pressing flowers in my potions book. It improves both.",
+      "If you lose something, look under the sofa. We all live there, really.",
+      "It's always warm in here. I think the room likes us.",
+    ],
+  },
+  tobias: {
+    name: "Tobias Dell",
+    look: S("gold", { hair: "buzz", hairColor: "brown", skin: "brown", face: "sleepy", features: ["stubble"], shape: "strong" }),
+    says: {
+      read: "Same page since lunch. It's a comfortable page.",
+      sleep: "Zzz... five more minutes...",
+    },
+    lines: [
+      "This is the good cushion. I'm not moving. Sorry.",
+      "I was going to go outside. Then I sat down.",
+      "Listen to that fire. That's the best lesson in the castle.",
+    ],
+  },
+  lysander: {
+    name: "Lysander Crane",
+    look: S("emerald", { hair: "slick", hairColor: "auburn", skin: "ivory", face: "calm", acc: "monocle", shape: "long" }),
+    says: {
+      rest: "Your shadow is on my rook. Kindly remove it.",
+    },
+    lines: [
+      "The pieces hadn't moved for a week. We're giving it another.",
+      "You stood still long enough to get in. Most people fidget.",
+      "Never play the snake. It doesn't blink, and it doesn't resign.",
+    ],
+  },
+  ottoline: {
+    name: "Ottoline Graves",
+    look: S("emerald", { hair: "crownbraid", hairColor: "black", skin: "olive", face: "smirk", acc: "earrings", shape: "heart" }),
+    says: {
+      rest: "I've won. I'm just waiting for him to notice.",
+    },
+    lines: [
+      "Something large went past the window just now. It waved.",
+      "Green suits everyone, down here. It's the only light there is.",
+      "If Mr. Nibbles is out of his tank, don't run. He enjoys that.",
+    ],
+  },
+  silas: {
+    name: "Silas Wyndham",
+    look: S("emerald", { hair: "locs", hairColor: "silver", skin: "dark", face: "sleepy", shape: "narrow" }),
+    says: {
+      read: "Tides, mostly. You'd be surprised what's in a tide.",
+      sleep: "Zzz... so many fish...",
+    },
+    lines: [
+      "I count the fish. They've started counting me.",
+      "It's quietest by this window. That's why I'm here. Hint.",
+      "People pay for a sea view. We've got the inside of one.",
+    ],
+  },
+
   // ---- The trials ----
   pip: {
     name: "Pip",

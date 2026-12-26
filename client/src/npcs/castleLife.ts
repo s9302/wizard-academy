@@ -210,6 +210,9 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.desk.1`, -30.25, y, -30.6, h);
     stand(`${h}.corner.0`, -37.2, y, -26.6, -1.2, { home: h });
     stand(`${h}.corner.1`, -36, y, -26.9, 1.3, { home: h });
+    // By the books, telling each other stories.
+    stand(`${h}.books.0`, -38.6, y, -36.1, -1.2, { home: h });
+    stand(`${h}.books.1`, -37.5, y, -35.9, 1.4, { home: h });
     beds(h, 45, [[-39.5, -36.45], [-36.6, -36.45], [-33.7, -36.45], [-29.55, -32.6], [-29.55, -29.7], [-29.55, -26.8]]);
   }
   // ---- Hufflepuff ----
@@ -220,6 +223,8 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.b`, 36.4, y, -68.6, h);
     seat(`${h}.desk.0`, 31.7, y, -72.9, h);
     seat(`${h}.desk.1`, 33.1, y, -72.9, h);
+    seat(`${h}.desk.2`, 31.7, y, -75.1, h);
+    seat(`${h}.desk.3`, 33.1, y, -75.1, h);
     beds(h, 20, [[31.15, -76.6], [31.15, -74.4], [31.15, -72.2], [31.15, -70], [33.9, -67.65], [36.1, -67.65]]);
   }
   // ---- Ravenclaw ----
@@ -231,6 +236,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.c`, 38.85, y, -91.5, h);
     seat(`${h}.chess.0`, 34.2, y, -91.38, h);
     seat(`${h}.chess.1`, 36.5, y, -91.58, h);
+    seat(`${h}.desk`, 29.86, y, -95.46, h);
     beds(h, 48.6, [[43.14, -98], [41.05, -103.05], [36, -105.14], [30.95, -103.05], [28.86, -98], [30.95, -92.95]]);
   }
   // ---- Slytherin ----
@@ -242,6 +248,7 @@ export function castleSpots(level: Level): Record<string, Spot> {
     seat(`${h}.b`, -84.05, y, -81.3, h);
     seat(`${h}.chess.0`, -88.15, y, -88.5, h);
     seat(`${h}.chess.1`, -85.45, y, -87.7, h);
+    seat(`${h}.lake`, -93.5, y, -81.9, h);
     beds(h, -15, [[-94.3, -68.55], [-91, -68.55], [-87.7, -68.55], [-84.4, -68.55], [-94.3, -76.45], [-91, -76.45], [-87.7, -76.45]]);
   }
   for (const s of Object.values(spots)) for (let i = 0; i < 3; i++) s.at[i] = Math.round(s.at[i] * 1000) / 1000;
@@ -348,4 +355,17 @@ export const TIMETABLES: Record<string, Stop[]> = {
   evander: day("6.63 hall.snakerins.n6 eat; 9.63 hall.snakerins.n6 rest; 12.23 hall.snakerins.n6 eat; 14.63 hall.snakerins.n6 read; 18.03 hall.snakerins.n6 eat; 21.03 hall.snakerins.n6 rest; 1.13 hall.snakerins.n6 rest"),
   sabine: day("6.70 hall.snakerins.s6 eat; 9.70 hall.snakerins.s6 rest; 12.30 hall.snakerins.s6 eat; 14.70 hall.snakerins.s6 read; 18.10 hall.snakerins.s6 eat; 21.10 hall.snakerins.s6 rest; 1.20 hall.snakerins.s6 rest"),
   magnus: day("6.77 hall.snakerins.n7 eat; 9.77 hall.snakerins.n7 rest; 12.37 hall.snakerins.n7 eat; 14.77 hall.snakerins.n7 read; 18.17 hall.snakerins.n7 eat; 21.17 hall.snakerins.n7 rest; 1.27 hall.snakerins.n7 rest"),
+  // ---- Always in their common rooms ----
+  phoebe: day("6.00 liondor.desk.1 learn; 11.00 liondor.desk.1 read; 15.00 liondor.desk.1 learn; 19.00 liondor.desk.1 read; 22.40 liondor.desk.1 sleep"),
+  corwin: day("6.09 liondor.books.0 read; 11.09 liondor.books.0 rest; 15.09 liondor.books.0 read; 19.09 liondor.books.0 rest; 22.49 liondor.books.0 rest"),
+  odette: day("6.18 liondor.books.1 rest; 11.18 liondor.books.1 read; 15.18 liondor.books.1 rest; 19.18 liondor.books.1 read; 22.58 liondor.books.1 rest"),
+  isolde: day("6.27 ravenhand.chess.0 rest; 11.27 ravenhand.chess.0 rest; 15.27 ravenhand.chess.0 rest; 19.27 ravenhand.chess.0 rest; 22.67 ravenhand.chess.0 sleep"),
+  caspian: day("6.36 ravenhand.chess.1 rest; 11.36 ravenhand.chess.1 rest; 15.36 ravenhand.chess.1 rest; 19.36 ravenhand.chess.1 rest; 22.76 ravenhand.chess.1 sleep"),
+  linnea: day("6.45 ravenhand.desk learn; 11.45 ravenhand.desk read; 15.45 ravenhand.desk learn; 19.45 ravenhand.desk read; 22.85 ravenhand.desk learn"),
+  rufus: day("6.54 simpletonpuff.desk.2 learn; 11.54 simpletonpuff.desk.2 rest; 15.54 simpletonpuff.desk.2 learn; 19.54 simpletonpuff.desk.2 rest; 22.94 simpletonpuff.desk.2 rest"),
+  maribel: day("6.63 simpletonpuff.desk.3 learn; 11.63 simpletonpuff.desk.3 read; 15.63 simpletonpuff.desk.3 learn; 19.63 simpletonpuff.desk.3 read; 23.03 simpletonpuff.desk.3 rest"),
+  tobias: day("6.72 simpletonpuff.sofa.1 read; 11.72 simpletonpuff.sofa.1 rest; 15.72 simpletonpuff.sofa.1 read; 19.72 simpletonpuff.sofa.1 rest; 23.12 simpletonpuff.sofa.1 sleep"),
+  lysander: day("6.81 snakerins.chess.0 rest; 11.81 snakerins.chess.0 rest; 15.81 snakerins.chess.0 rest; 19.81 snakerins.chess.0 rest; 23.21 snakerins.chess.0 rest"),
+  ottoline: day("6.90 snakerins.chess.1 rest; 11.90 snakerins.chess.1 rest; 15.90 snakerins.chess.1 rest; 19.90 snakerins.chess.1 rest; 23.30 snakerins.chess.1 rest"),
+  silas: day("6.99 snakerins.lake read; 11.99 snakerins.lake rest; 15.99 snakerins.lake read; 19.99 snakerins.lake rest; 23.39 snakerins.lake sleep"),
 };
