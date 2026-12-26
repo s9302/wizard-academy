@@ -89,7 +89,7 @@ for (const [phase, share] of [[1, 1], [2, 0.6], [3, 0.3]] as const) {
   check(phase === 3 ? "meteors" : "no meteors yet", (r.seen.get("strike meteor") ?? 0) > 0 === (phase === 3));
 }
 const [open, hidden] = [run(240, 0.9, false), run(240, 0.9, true)];
-const lances = (r: ReturnType<typeof run>) => (r.hits.get("the Magister's ember lance") ?? 0) / (r.seen.get("shot lance") ?? 1);
+const lances = (r: ReturnType<typeof run>) => (r.hits.get("the Magister's green lance") ?? 0) / (r.seen.get("shot lance") ?? 1);
 check("standing still, the lance hits; behind a pillar it doesn't", lances(open) > 0.8 && lances(hidden) < 0.2, `${lances(open).toFixed(2)} and ${lances(hidden).toFixed(2)}`);
 // With your back to any wall you're still in the fight (he'd heal and wait otherwise); in the doorway you're not.
 {

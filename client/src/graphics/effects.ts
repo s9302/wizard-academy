@@ -98,15 +98,16 @@ export function shockwave(feet: Vec3, radius: number, color: string, color2: str
 // Fire, smoke, sparks and stones. r: how far the blast reaches, meters.
 export function explosion(at: Vec3, r: number, normal: Vec3 | null, colors: [core: string, edge: string] = SPARKS.fireball): void {
   const [core, edge] = colors;
+  const usual = colors === SPARKS.fireball;
   if (normal && normal[1] > 0.5) ground = at[1] - 0.02;
   mark(at, normal, "scorch", "#0d0a08", r * 1.15, 9);
   mark(at, normal, "crack", edge, r * 0.85, 1.7);
   flash(at, core, r * 1.5, 30 + r * 14, 480);
   emit({ at, kind: "shock", count: 1, even: true, color: edge, size: r * 0.35, grow: 5.6, life: 0.28, alpha: 0.5 });
-  smoke(at, "#3b3430", "#191513", { count: 6 + r * 4, hot: 1.3, speed: r * 1.15, up: 1.4, drag: 2.7, gravity: -0.6, size: r * 0.46, grow: 2.1, alpha: 0.9, life: 1.8, delay: 0.09 });
+  smoke(at, "#3b3430", "#191513", { count: 6 + r * 4, hot: usual ? 1.3 : 0, speed: r * 1.15, up: 1.4, drag: 2.7, gravity: -0.6, size: r * 0.46, grow: 2.1, alpha: 0.9, life: 1.8, delay: 0.09 });
   fireball(at, core, edge, { count: 9 + r * 5, speed: r * 2.5, up: 1, size: r * 0.46, life: 0.62 });
-  sparks(at, "#fff0b8", edge, { count: 14 + r * 8, speed: r * 3.6, up: 1.5, life: 0.85, size: 0.055, drag: 1.1 });
-  emit({ at, count: 8 + r * 4, color: "#ffb45a", color2: "#ff5a14", speed: r * 0.8, up: 1.4, drag: 1.6, gravity: -0.7, wander: 0.5, spread: r * 0.5, size: 0.055, life: 2, grow: 0.4 });
+  sparks(at, usual ? "#fff0b8" : core, edge, { count: 14 + r * 8, speed: r * 3.6, up: 1.5, life: 0.85, size: 0.055, drag: 1.1 });
+  emit({ at, count: 8 + r * 4, color: usual ? "#ffb45a" : core, color2: edge, speed: r * 0.8, up: 1.4, drag: 1.6, gravity: -0.7, wander: 0.5, spread: r * 0.5, size: 0.055, life: 2, grow: 0.4 });
   debris(at, "#6d6258", "#3a3430", { count: 4 + r * 3, speed: r * 1.6, up: 3.2 });
   ground = undefined;
 }
@@ -114,9 +115,9 @@ export function explosion(at: Vec3, r: number, normal: Vec3 | null, colors: [cor
 // ---- Spells landing ----
 
 // at: where; normal: which way the wall or floor it hit faces (null: it hit
-// someone, or nothing).
-export function impact(spell: SpellId, at: Vec3, normal: Vec3 | null): void {
-  const [core, edge] = SPARKS[spell];
+// someone, or nothing). colors: for fire of another color.
+export function impact(spell: SpellId, at: Vec3, normal: Vec3 | null, colors?: [core: string, edge: string]): void {
+  const [core, edge] = colors ?? SPARKS[spell];
   const away = normal ? along(normal, 1) : undefined;
   const kick = (k: number) => away?.clone().multiplyScalar(k);
   // (Spells are mostly seen from across an arena.)
@@ -131,8 +132,8 @@ export function impact(spell: SpellId, at: Vec3, normal: Vec3 | null): void {
       const r = spell === "flame" ? 0.9 : 0.55;
       flash(at, core, r * 1.7, 22);
       fireball(at, core, edge, { count: 9, speed: r * 2.6, dir: kick(1), size: r * 0.6, life: 0.48 });
-      smoke(at, "#3b3430", "#1b1715", { count: 5, hot: 0.9, speed: r, dir: kick(0.5), size: r * 0.6, life: 1.1 });
-      sparks(at, "#fff0b8", edge, { count: 14, dir: kick(2) });
+      smoke(at, "#3b3430", "#1b1715", { count: 5, hot: colors ? 0 : 0.9, speed: r, dir: kick(0.5), size: r * 0.6, life: 1.1 });
+      sparks(at, colors ? core : "#fff0b8", edge, { count: 14, dir: kick(2) });
       mark(at, normal, "scorch", "#0f0c0a", r * 1.3, 6);
       break;
     }

@@ -20,6 +20,7 @@ import { discard } from "../graphics/screen.ts";
 import { clamp, smooth } from "../motion/ease.ts";
 import { Darts } from "../royale/darts.ts";
 import { shed } from "../royale/Spells.ts";
+import { COLD } from "./Mask.ts";
 
 type Shot = {
   shot: BossShot;
@@ -43,7 +44,7 @@ const UP: Vec3 = [0, 1, 0];
 const ORB: Record<BossKind, SpellId> = { golem: "bolt", wraith: "bolt", tyrant: "spark", wyrm: "frost", lich: "hex", basilisk: "thorn", magister: "ember" };
 const STUFF: Partial<Record<SpellId, StuffName>> = { bolt: "arcane", spark: "lightning", frost: "frost", hex: "hex", thorn: "arcane", ember: "fire", flame: "fire" };
 
-const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff", basilisk: "#9fe07a", magister: "#ff9a4a" };
+const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff", basilisk: "#9fe07a", magister: "#4dff86" };
 const WAVE_TALL = 0.95; // (you clear it with your feet at 0.6 m: only wisps go higher)
 
 const STRIKE_COLOR: Record<StrikeKind, string> = { lightning: "#ff4a3d", leap: "#ff8a2a", meteor: "#ff7a2a", ice: "#7fdcff", venom: "#8fe03a" };
@@ -59,6 +60,7 @@ const ICE_MS = 850; // how long they stand
 export class BossAttacks {
   private readonly scene: THREE.Scene;
   private readonly kind: BossKind;
+  private readonly cold: typeof COLD | undefined; // the Magister's: all he does is this green
   private readonly comets: Comets;
   private readonly darts: Darts;
   private readonly shots = new Map<number, Shot>();
@@ -72,6 +74,7 @@ export class BossAttacks {
   constructor(scene: THREE.Scene, kind: BossKind) {
     this.scene = scene;
     this.kind = kind;
+    this.cold = kind === "magister" ? COLD : undefined;
     this.comets = new Comets(scene);
     this.darts = new Darts(scene);
     this.darts.warmUp();
@@ -95,7 +98,7 @@ export class BossAttacks {
       this.scene.add(s.rock);
       smoke(o, ...STONES, { count: 5, speed: 0.8, size: 0.4, life: 0.6, alpha: 0.5 });
     } else {
-      const [core, edge] = SPARKS[spell];
+      const [core, edge] = this.cold ?? SPARKS[spell];
       s.comet = {
         at: new THREE.Vector3(...o),
         going,
@@ -128,7 +131,7 @@ export class BossAttacks {
       smoke(p, "#a8a3ad", "#827d8a", { count: 9, speed: 1.6, size: 0.6, grow: 2.2, life: 0.9 });
       sound.play("mining1", { at: p, volume: 0.7 });
     } else {
-      impact(s.spell, p, null);
+      impact(s.spell, p, null, this.cold);
       sound.play("glass", { at: p, volume: 0.7 });
     }
   }
@@ -161,7 +164,7 @@ export class BossAttacks {
       s.n++;
       const k = Math.max(0, s.shed - Math.random() * gap) / s.shot.speed;
       const p = bossShotAt(s.shot, k);
-      if (s.comet) shed(s.comet.stuff, p, s.shot.radius, ...SPARKS[s.spell], s.n);
+      if (s.comet) shed(s.comet.stuff, p, s.shot.radius, ...(this.cold ?? SPARKS[s.spell]), s.n, !!this.cold);
       else {
         smoke(p, "#a8a3ad", "#827d8a", { count: 1, spread: 0.5, speed: 0.3, size: 0.45, alpha: 0.35, life: 0.8 });
         if (s.n % 2) debris(p, ...STONES, { count: 1, spread: 0.5, speed: 0.8, up: 0.5, size: 0.06, life: 0.8 });
@@ -246,11 +249,11 @@ export class BossAttacks {
   // at: when it strikes (the server's clock).
   warn(p: Vec3, at: number, r = STRIKE_RADIUS, kind: StrikeKind = "lightning"): void {
     // (The picture's outer ring is at 0.965 of its size: exactly as far as it reaches.)
-    const circle = magic("circle", { color: STRIKE_COLOR[kind], size: r / 0.965, strength: 1.3 });
+    const circle = magic("circle", { color: this.cold ? this.cold[1] : STRIKE_COLOR[kind], size: r / 0.965, strength: 1.3 });
     circle.position.set(p[0], p[1] + 0.05, p[2]);
     this.scene.add(circle);
     place(circle);
-    const meteor = kind === "meteor" ? new Meteor(this.scene, p, [8, 30, -4], 1.1) : null;
+    const meteor = kind === "meteor" ? new Meteor(this.scene, p, [8, 30, -4], 1.1, this.cold) : null;
     this.strikes.push({ circle, bright: circle.material.uniforms.boost.value, at, p, r, kind, born: performance.now(), struck: false, meteor });
   }
 
@@ -278,18 +281,19 @@ export class BossAttacks {
   private strike({ kind, p, r }: Strike): void {
     const at: Vec3 = [p[0], p[1] + 0.3, p[2]];
     if (kind === "meteor") {
-      crash(p, r);
+      crash(p, r, this.cold);
       sound.fx("explosion", { at: p, volume: 0.8 });
     } else if (kind === "lightning") {
+      const [pale, blue] = this.cold ?? ["#e6f7ff", "#7fcfff"];
       const from = (): Vec3 => [p[0] + (Math.random() - 0.5) * 12, p[1] + 36, p[2] + (Math.random() - 0.5) * 12];
-      lightning(from(), at, "#ffffff", "#7fcfff", 0.3, 0.34, 20, 5);
-      lightning(from(), at, "#e6f7ff", "#7fcfff", 0.12, 0.2, 16, 2);
-      flash(at, "#e6f7ff", r * 1.7, 120, 340);
-      shockwave(p, r, "#e9f8ff", "#6ac8ff", 0.3);
-      sparks(at, "#ffffff", "#8fe3ff", { count: 34, speed: 8, up: 4 });
+      lightning(from(), at, "#ffffff", blue, 0.3, 0.34, 20, 5);
+      lightning(from(), at, pale, blue, 0.12, 0.2, 16, 2);
+      flash(at, pale, r * 1.7, 120, 340);
+      shockwave(p, r, pale, blue, 0.3);
+      sparks(at, "#ffffff", blue, { count: 34, speed: 8, up: 4 });
       debris(at, ...STONES, { count: 10, speed: 4, up: 5 });
       mark(at, UP, "scorch", "#0e0d10", r * 1.5, 8);
-      mark(at, UP, "crack", "#9fe0ff", r * 1.7, 1.6);
+      mark(at, UP, "crack", blue, r * 1.7, 1.6);
       sound.fx("thunder", { at: p });
       sound.fx("explosion", { at: p, volume: 0.6 });
     } else if (kind === "ice") {

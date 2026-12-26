@@ -7,11 +7,11 @@
 import { HALL_STUDENTS } from "../../shared/src/hallStudents.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
 import { WILDS } from "../../shared/src/levels/forestLife.ts";
-import { EAGLE, GARGOYLE, HAT, YOU } from "../../shared/src/voices.ts";
+import { EAGLE, GARGOYLE, HAT, MAGISTER, YOU } from "../../shared/src/voices.ts";
 
 // fx: ghost (an empty hall round them), echo, stone (two of them at once),
-// bronze (it rings).
-export type Voice = { mix: [name: string, much: number][]; pace: number; pitch: number; fx?: "ghost" | "echo" | "stone" | "bronze" };
+// bronze (it rings), whisper (all breath, right in your ear).
+export type Voice = { mix: [name: string, much: number][]; pace: number; pitch: number; fx?: "ghost" | "echo" | "stone" | "bronze" | "whisper" };
 
 // Where each stock voice is in voices.bin.
 export const STOCK: Record<string, number> = {
@@ -102,6 +102,7 @@ export const CAST: Record<string, Voice> = {
   [HAT]: v("santa 4 lewis 6", { pace: 0.92, pitch: 0.9 }),
   [EAGLE]: v("isabella 6 alice 4", { pace: 0.84, pitch: 0.96, fx: "bronze" }),
   [GARGOYLE]: v("onyx 6 lewis 4", { pace: 0.84, pitch: 0.76, fx: "stone" }),
+  [MAGISTER]: v("lewis 5 nicole 3 george 2", { pace: 0.8, pitch: 0.93, fx: "whisper" }),
   [YOU]: v("heart 4 liam 3 emma 3", { pace: 1, pitch: 1.04 }),
 };
 

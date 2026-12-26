@@ -197,6 +197,39 @@ function hall(x: Float32Array, much: number): Float32Array {
   const end = dry.length - 0.25 * RATE;
   return dry.map((v, i) => (v + wet[i] * much) * (i > end ? (dry.length - i) / (dry.length - end) : 1));
 }
+// The same words with the voice taken out: the shape of the mouth (linear
+// prediction, frame by frame) put on breath instead of on a hum.
+function breath(x: Float32Array): Float32Array {
+  const [size, hop, order] = [600, 300, 26];
+  const out = new Float32Array(x.length + size);
+  const win = Float32Array.from({ length: size }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / size));
+  const sharp = x.map((v, i) => v - 0.9 * (x[i - 1] ?? 0)); // (the highs count as much as the lows)
+  for (let at = 0; at < x.length; at += hop) {
+    const f = win.map((w, i) => w * (sharp[at + i] ?? 0));
+    const r = Array.from({ length: order + 1 }, (_, k) => f.reduce((sum, v, i) => (i >= k ? sum + v * f[i - k] : sum), 0));
+    if (r[0] < 1e-6) continue;
+    r[0] *= 1.0005;
+    // Levinson-Durbin.
+    let a = [1];
+    let err = r[0];
+    for (let n = 1; n <= order; n++) {
+      const k = -a.reduce((sum, v, i) => sum + v * r[n - i], 0) / err;
+      a = Array.from({ length: n + 1 }, (_, i) => (a[i] ?? 0) + k * (a[n - i] ?? 0));
+      err *= 1 - k * k;
+    }
+    const gain = Math.sqrt(Math.max(0, err) / size) * 1.6;
+    const y = new Float32Array(size);
+    for (let i = 0; i < size; i++) {
+      let v = (Math.random() * 2 - 1) * 1.73 * gain;
+      for (let k = 1; k <= order && k <= i; k++) v -= a[k] * y[i - k];
+      y[i] = v;
+    }
+    for (let i = 0; i < size; i++) out[at + i] += y[i] * win[i];
+  }
+  // (Half the sharpness back, so it isn't all hiss.)
+  let last = 0;
+  return out.map((v) => (last = v + 0.55 * last));
+}
 const FX: Record<NonNullable<Voice["fx"]>, (x: Float32Array) => Float32Array> = {
   ghost: (x) => hall(x, 0.55),
   echo: (x) => delayed(x, [[0.27, 0.42], [0.54, 0.22], [0.81, 0.1]], 0.9),
@@ -204,6 +237,8 @@ const FX: Record<NonNullable<Voice["fx"]>, (x: Float32Array) => Float32Array> = 
     const deep = resample(x, 0.965); // (longer, so it lags: line up the start only)
     return hall(x.map((v, i) => v * 0.75 + (deep[Math.round(i / 0.965)] ?? 0) * 0.45), 0.2);
   },
+  // (A little of the voice is left, far down.)
+  whisper: (x) => hall(join_([level(breath(x), 0.12)]).map((v, i) => v + (x[i] ?? 0) * 0.12), 0.3),
   bronze: (x) => hall(delayed(x, [[0.0031, 0.4], [0.0062, 0.22], [0.0093, 0.12]], 0.05), 0.3),
 };
 // All of them about as loud: by the loudest half of it, and no peaks above 0.89.

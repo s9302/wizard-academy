@@ -7,7 +7,7 @@ import { NPCS, onMyWay, STUDENT_LINES } from "../../shared/src/npcs.ts";
 import { QUESTS, WHERE } from "../../shared/src/quests.ts";
 import { MORE, TOPICS } from "../../shared/src/talk.ts";
 import { greeting, LOST_THREAD, MUTTERS, PONDERING, QUESTIONS, shouted, VERDICT, WHISPER } from "../../shared/src/sorting.ts";
-import { DOOR_SAYS, EAGLE, GARGOYLE, HAT, voiceFile, YOU } from "../../shared/src/voices.ts";
+import { DOOR_SAYS, EAGLE, GARGOYLE, HAT, MAGISTER, voiceFile, WHISPERS, YOU } from "../../shared/src/voices.ts";
 import { PASSWORD, RIDDLES } from "../../server/src/riddles.ts";
 import { TIMETABLES } from "../src/npcs/castleLife.ts";
 import { NOISES } from "./voiceCast.ts";
@@ -53,5 +53,6 @@ export function voiceLines(): Spoken[] {
   for (const r of RIDDLES) for (const line of [r.ask, r.hint]) add(EAGLE, line);
   for (const line of [DOOR_SAYS.ask, DOOR_SAYS.wrong, DOOR_SAYS.other]) add(EAGLE, line);
   for (const line of [PASSWORD.ask, PASSWORD.hint, DOOR_SAYS.no]) add(GARGOYLE, line);
+  for (const line of [WHISPERS.wakes, ...WHISPERS.breaks, ...WHISPERS.idle.flat(), WHISPERS.won, WHISPERS.dies]) add(MAGISTER, line);
   return [...all.values()];
 }
