@@ -18,7 +18,7 @@ import type { Box, Label, PointLightDef, Prop, Wood, WoodTree, Zone } from "./ty
 export const WOOD_GATE: [number, number] = [9.4, 13.6];
 export const GATE_Z = (WOOD_GATE[0] + WOOD_GATE[1]) / 2;
 
-const [X0, X1, Z0, Z1] = [-238, GROUNDS.x0 - 1.5, -83, 46]; // (it begins where the lawn's own ground ends)
+const [X0, X1, Z0, Z1] = [-237.5, GROUNDS.x0 - 1.5, -83, 46]; // (it begins where the lawn's own ground ends; whole steps of 1.5 m each way, see gridOf)
 const FENCE = 3; // m inside the edge: as far as you get
 
 // The clearings: where, how wide, how high its floor is, and how much sky you

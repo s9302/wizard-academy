@@ -83,7 +83,7 @@ docker compose -p wizard-test --env-file .env.test down -v         # delete it a
 ```
 
 Scripts: `security-check`, `parkour-check`, `chase-check`, `bots-check`,
-`hub-check`, `doors-check`, `royale-check`, `classes-check`, `abilities-check`, `arena-check`, `unlocks-check`, `story-check`, `admin-check`,
+`hub-check`, `doors-check`, `charms-check`, `royale-check`, `classes-check`, `abilities-check`, `arena-check`, `unlocks-check`, `story-check`, `admin-check`,
 `trials-check`, `features-check`, `boss-check` (`BOSS_ROOM=trial8`, `trial9` or `chamber` for the later bosses), `teams-check`, `horde-check`, `druid-monk-check` and `nullzone-imps-check` (all need an admin account), `ready-check` (needs `ROUND_READY=on`), `mastery-check` (needs an admin account) (the boss ones want `BOSS_HP_SCALE=0.05` on the server),
 `accounts-check` (run it last:
 it trips the login rate limit for your IP). Each new test account starts with
@@ -829,6 +829,14 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 - **The Triwizard Maze** (`academyMaze.ts`): hedges 4.4 m high, 9 x 9 cells, worked
   out from one number (`SEED`), so it's the same for everybody. The Triwizard
   Cup in the middle is a Portkey: touch it and you're outside again.
+- **The Forbidden Forest**, through the gate in the west wall: some 500 trees on
+  hills of its own, paths, and mist between the trunks (`academyForest.ts`).
+  Its animals are in `forestLife.ts`, and the server moves them (`Wilds.ts`):
+  centaurs who read the stars and will talk to you, unicorns and deer that bolt
+  if you run at them, thestrals, Buckbeak (bow before you come near), and Grawp,
+  Hagrid's half-brother. In the hollow at the far end live Aragog's children: four
+  bites and you wake up at the gate, wrapped in silk. They keep out of a
+  Glimmer's light, and a charm sends one running.
 - **The Bath Wing**, on the staircase's south side: a washroom on the ground
   floor, and over it the **Prefects' bathroom**, with a pool full of foam.
 - **The Chamber of Secrets**: one of the taps in Myrtle's bathroom has a snake
