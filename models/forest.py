@@ -428,8 +428,10 @@ def centaur(bearded=False):
     strap = [q(0.120, 0.300, 0.140), q(0.135, 0.470, 0.105), q(0.138, 0.535, 0.020)]
     for i in range(9):
         k = i / 8
-        strap.append(tuple(on_skin(t, q(lerp(0.128, -0.128, k), 0, 0)[0], q(0, lerp(0.480, 0.120, k), 0)[1]) + Vector((0, 0, -0.012))))
-    strap += [q(-0.172, 0.085, 0.0), q(-0.120, 0.090, 0.110)]
+        p = on_skin(t, q(lerp(0.120, -0.098, k), 0, 0)[0], q(0, lerp(0.455, 0.150, k), 0)[1])
+        if abs(p.z) < 2:  # (it can miss him, right at his side)
+            strap.append((p.x, p.y, p.z - 0.012))
+    strap += [q(-0.135, 0.105, 0.0), q(-0.105, 0.100, 0.100)]
     b.put_on("waist", tube([p[:3] for p in spline(strap, 2)], 0.019, 6, flat=0.45), HIDE_, wear=0.2)
     bow = spline([(0.30, 0.62, 0.17, 0.007), (0.20, 0.50, 0.215, 0.013), (0.02, 0.27, 0.235, 0.017), (-0.17, 0.05, 0.225, 0.013), (-0.33, -0.08, 0.175, 0.007)], 4)
     b.put_on("waist", tube([q(*p[:3]) for p in bow], [p[3] * K for p in bow], 7), WOOD, wear=0.5)

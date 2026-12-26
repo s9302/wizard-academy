@@ -15,6 +15,8 @@ import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight } from "../src/graphics/worldLight.ts";
 import type { Creature } from "../src/motion/creature.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
+import { type Mood, Horse, moverFor as moverForWild } from "../src/motion/forest.ts";
+import { KINDS, WILDS } from "../../shared/src/levels/forestLife.ts";
 import { moverFor } from "../src/royale/Monsters.ts";
 import { buildMonster } from "../src/royale/monsterModels.ts";
 import { devSky } from "./devSky.ts";
@@ -25,6 +27,8 @@ type One = {
   thing?: string; // instead of one of those: something from models/things.py
   model?: string; // or a model with joints, as it was made
   colors?: Record<string, string>;
+  wild?: number; // or one of the forest's animals (its number in WILDS),
+  mood?: Partial<Mood>; // and what it's doing
   boss?: boolean; // (there's a golem of either sort)
   speed?: number; // m/s, forward
   climb?: number; // m/s, up
@@ -108,15 +112,19 @@ async function creatures(o: Sheet): Promise<string> {
   camera.updateProjectionMatrix();
   const each: string[] = [];
   for (const [n, one] of o.who.entries()) {
+    const wild = one.wild === undefined ? null : WILDS[one.wild];
     const boss = one.boss || !(one.kind in MONSTERS);
-    const { height } = one.thing || one.model ? { height: one.high0 ?? 0 } : boss ? BOSSES[one.kind as BossKind] : MONSTERS[one.kind as MonsterKind];
-    const { model, mover }: { model: Beast; mover: Creature } = one.thing
+    const { height } = wild ? { height: KINDS[wild.kind].high } : one.thing || one.model ? { height: one.high0 ?? 0 } : boss ? BOSSES[one.kind as BossKind] : MONSTERS[one.kind as MonsterKind];
+    const { model, mover }: { model: Beast; mover: Creature } = wild
+      ? ((m) => ({ model: m, mover: moverForWild(wild.kind, m.joints) }))(beast(wild.model, undefined, undefined, wild.colors))
+      : one.thing
       ? { model: { body: thing(one.thing, one.colors), joints: {}, mats: [] }, mover: null! }
       : one.model
       ? { model: beast(one.model, undefined, undefined, one.colors), mover: null! }
       : boss
       ? bossBody(one.kind as BossKind, () => {})
       : ((m) => ({ model: m, mover: moverFor(one.kind as MonsterKind, m.joints, () => {}) }))(buildMonster(one.kind as MonsterKind, one.tint ? new THREE.Color(one.tint) : undefined));
+    if (mover instanceof Horse) Object.assign(mover.mood, one.mood);
     const root = new THREE.Group();
     root.add(model.body);
     scene.add(root);

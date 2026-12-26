@@ -315,6 +315,7 @@ export type Level = {
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;
   mere?: Mere;
+  wood?: Wood; // a forest you can walk into (the academy)
   secrets?: Secret[];
   sorting?: Sorting; // the hat that picks your house (sorting.ts)
   courage?: Courage; // Gryffindor's test (courage.ts)
@@ -378,3 +379,19 @@ export function segmentTouchesZone(from: Vec3, to: Vec3, zone: Zone, steps = 6):
   }
   return false;
 }
+
+// ---- The Forbidden Forest ----
+
+// It isn't built of blocks: a piece of land, and what grows on it
+// (academyForest.ts). client/src/levels/landforms.ts makes it solid.
+export type WoodTree = { model: string; x: number; y: number; z: number; yaw: number; s: number; r: number; tone: number }; // y: where its trunk meets the ground; r: how thick it is (m); tone: 0..1, its shade of green
+export type Wood = {
+  area: [x0: number, x1: number, z0: number, z1: number];
+  height: (x: number, z: number) => number; // how high the ground is
+  path: (x: number, z: number) => number; // how far it is to the middle of the nearest path (m)
+  gloom: (x: number, z: number) => number; // how dark it is under the trees, 0..1
+  trees: WoodTree[];
+  growth: WoodTree[]; // ferns and bushes: nothing you'd bump into
+  solids: { pos: Vec3; size: Vec3; yaw: number }[]; // logs, stones, and the fence at the far side nobody sees
+  pool: { x: number; y: number; z: number; r: number };
+};

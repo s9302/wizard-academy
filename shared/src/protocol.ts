@@ -271,6 +271,12 @@ export type VigilMsg = { t: "vigil"; by: number; p: Vec3; from: number; until: n
 // The Thumping Willow strikes: this branch lands there, at that moment (server
 // clock, ms; see levels/willow.ts).
 export type WhipMsg = { t: "whip"; limb: number; to: Vec3; at: number };
+// Where the forest's animals are (levels/forestLife.ts, in the same order): x, z,
+// which way it faces, and what it's doing. Only to those who are near.
+export type WildsMsg = { t: "wilds"; time: number; at: number[][] };
+// To one player: one of them got you. n: how many times lately (the last time, and
+// you wake up at the gate); 0: the hippogriff; -1: he bowed to you.
+export type StungMsg = { t: "stung"; by: string; n: number };
 // To one player: the door's riddle. wrong: that's what your answer was. hint: a
 // nudge, after a wrong one.
 export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
@@ -302,6 +308,8 @@ export type EmotedMsg = { t: "emoted"; id: number; e: EmoteId };
 export type ServerMsg =
   | EmotedMsg
   | CharmedMsg
+  | WildsMsg
+  | StungMsg
   | WelcomeMsg
   | JoinMsg
   | LeaveMsg

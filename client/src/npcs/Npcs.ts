@@ -30,7 +30,9 @@ const STUDENT_ACCEL = 2.2; // m/s²: they set off and pull up over a step or so
 const NOTICE = 5; // how close you come before they look at you
 
 // Someone you can talk to.
-export type Speaker = { name: string; avatar: THREE.Group; lines: string[] };
+// (reach: from how near, if not the usual. say: how one who isn't built like a
+// person shows that they're talking.)
+export type Speaker = { name: string; avatar: THREE.Group; lines: string[]; reach?: number; say?: (line: string | null) => void };
 type Person = Speaker & {
   home: THREE.Vector3; // feet height is home.y
   student: boolean;
@@ -57,6 +59,7 @@ export class Npcs {
   private talking: { person: Speaker; lines: string[]; line: number } | null = null;
   readonly residents: Residents | null; // the castle's
   private now = 0; // the clock everyone's moved by, ms
+  others: Speaker[] = []; // who else there is to talk to: in the forest (hub/Wilds.ts)
 
   constructor(scene: THREE.Object3D, level: Level) {
     this.scene = scene;
@@ -116,10 +119,10 @@ export class Npcs {
 
   private closest(p: THREE.Vector3): Speaker | null {
     let best: Speaker | null = null;
-    let bestD = TALK_REACH;
-    for (const person of [...this.people, ...(this.residents?.people ?? [])]) {
+    let bestD = Infinity;
+    for (const person of [...this.people, ...(this.residents?.people ?? []), ...this.others] as Speaker[]) {
       const d = Math.hypot(person.avatar.position.x - p.x, person.avatar.position.z - p.z);
-      if (d < bestD && Math.abs(person.avatar.position.y - p.y) < 2) {
+      if (d < (person.reach ?? TALK_REACH) && d < bestD && Math.abs(person.avatar.position.y - p.y) < (person.reach ? 3 : 2)) {
         best = person;
         bestD = d;
       }
@@ -163,14 +166,19 @@ export class Npcs {
     const t = this.talking!;
     this.nameEl.textContent = t.person.name; // textContent: plain text only
     this.lineEl.textContent = t.lines[t.line];
-    sayAvatar(t.person.avatar, t.lines[t.line], this.now);
+    this.speak(t.person, t.lines[t.line]);
     const last = t.line === t.lines.length - 1;
     this.box.dataset.more = last ? "E to close" : "E for more";
     this.box.hidden = false;
   }
 
+  private speak(person: Speaker, line: string | null): void {
+    if (person.say) person.say(line);
+    else sayAvatar(person.avatar, line, this.now);
+  }
+
   stop(): void {
-    if (this.talking) sayAvatar(this.talking.person.avatar, null, this.now);
+    if (this.talking) this.speak(this.talking.person, null);
     this.talking = null;
     this.box.hidden = true;
   }
@@ -183,7 +191,7 @@ export class Npcs {
       this.answer = null;
     }
     // Walked off mid-conversation.
-    if (this.talking && this.talking.person.avatar.position.distanceTo(player) > TALK_REACH + 2.5) this.stop();
+    if (this.talking && this.talking.person.avatar.position.distanceTo(player) > (this.talking.person.reach ?? TALK_REACH) + 2.5) this.stop();
     this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground, playerSize);
     for (const person of this.people) {
       const a = person.avatar;

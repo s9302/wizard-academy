@@ -22,6 +22,7 @@ import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
 import { maze } from "./academyMaze.ts";
+import { FOREST, forest } from "./academyForest.ts";
 import { MERE, mere } from "./academyMere.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
@@ -264,14 +265,15 @@ const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
 const shore = mere(boxes, props);
 const contest = maze(boxes, props);
+const dark = forest(boxes, props);
 const vanishing = cabinets(mason, kit);
 for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, library, below, contest]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
 for (const part of [lion, raven, deep, hall, stairs, school, baths, below, contest]) lights.push(...part.lights);
-labels.push(...court.labels, ...outside.labels, ...shore.labels);
-lights.push(...outside.lights, ...shore.lights);
+labels.push(...court.labels, ...outside.labels, ...shore.labels, ...dark.labels);
+lights.push(...outside.lights, ...shore.lights, ...dark.lights);
 
 // ---- Central plaza ----
 
@@ -447,6 +449,7 @@ export const academy: Level = {
   vigil: VIGIL,
   lake: LAKE,
   mere: MERE,
+  wood: FOREST,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   secrets,
   sorting: SORTING,
