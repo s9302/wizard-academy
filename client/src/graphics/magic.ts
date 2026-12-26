@@ -327,6 +327,20 @@ const LOOKS = {
     a = 0.16 + 0.22 * w + t1 * 0.55 + t2 * 0.3 + edge * 0.4;
     c = mix( color, vec3( 1.0 ), clamp( t1 * 0.45 + edge * 0.25, 0.0, 0.7 ) );
     cover = 0.3 + 0.2 * w;`,
+
+  // Where a map ends (the Call of Duty ones): threads of light, there only
+  // when you come near.
+  edge: /* glsl */ `
+    float off = distance( cameraPosition, vW );
+    if ( off > 11.0 ) discard;
+    vec2 p = abs( vN.x ) > abs( vN.z ) ? vW.zy : vW.xy;
+    float w = lumps( p * 0.03 + vec2( 0.0, -time * 0.012 ) );
+    float t1 = threads( p * 0.045 + vec2( w * 0.12, -time * 0.018 ) );
+    float t2 = threads( p * 0.08 - vec2( w * 0.1 - time * 0.01, time * 0.009 ) + 0.4 );
+    float close = smoothstep( 11.0, 3.0, off );
+    a = ( 0.12 + 0.2 * w + t1 * 0.6 + t2 * 0.35 ) * close;
+    c = mix( color, vec3( 1.0 ), clamp( t1 * 0.45, 0.0, 0.7 ) );
+    cover = ( 0.22 + 0.15 * w ) * close;`,
 } as const;
 export type Look = keyof typeof LOOKS;
 
@@ -413,7 +427,7 @@ const BALL = new THREE.SphereGeometry(1, 40, 24);
 const WAVE = new THREE.LatheGeometry([[0.72, 0.05], [0.86, 0.05], [0.995, 0.06], [1.0, 0.5], [1.012, 1]].map(([r, y]) => new THREE.Vector2(r, y)), 96);
 const CARD = new THREE.PlaneGeometry(1, 1);
 for (const g of [FLAT, TUBE, FUNNEL, BALL, WAVE, CARD]) g.userData.shared = true; // (screen.ts)
-const SHAPE: Record<Look, THREE.BufferGeometry> = { circle: FLAT, pit: FLAT, hole: CARD, funnel: FUNNEL, dome: BALL, pillar: TUBE, curtain: TUBE, wave: WAVE, storm: TUBE, barrier: CARD };
+const SHAPE: Record<Look, THREE.BufferGeometry> = { circle: FLAT, pit: FLAT, hole: CARD, funnel: FUNNEL, dome: BALL, pillar: TUBE, curtain: TUBE, wave: WAVE, storm: TUBE, barrier: CARD, edge: CARD };
 
 export type MagicMesh = THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>;
 export type MagicOptions = {
@@ -435,7 +449,7 @@ export function magic(look: Look, o: MagicOptions, geometry = SHAPE[look]): Magi
       age: { value: 10 }, // seconds since it appeared
       done: { value: 0 },
       fade: { value: 1 },
-      boost: { value: (o.strength ?? 1) * (ultra() ? (look === "storm" || look === "barrier" ? 1.3 : 2) : 1.1) },
+      boost: { value: (o.strength ?? 1) * (ultra() ? (look === "storm" || look === "barrier" || look === "edge" ? 1.3 : 2) : 1.1) },
       color: { value: new THREE.Color(o.color) },
       at: { value: new THREE.Vector3() },
       size: { value: new THREE.Vector2(o.size, o.height ?? o.size) },
