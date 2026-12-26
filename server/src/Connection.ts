@@ -5,7 +5,7 @@
 import { WebSocket } from "ws";
 import type { ServerMsg } from "../../shared/src/protocol.ts";
 import { DEFAULT_LOOK, type Look, lookOf } from "../../shared/src/unlocks.ts";
-import { randomAppearance } from "../../shared/src/appearance.ts";
+import { BROOMS, randomAppearance } from "../../shared/src/appearance.ts";
 import type { Account } from "./accounts.ts";
 import { TokenBucket } from "./limits.ts";
 import type { Room } from "./rooms/Room.ts";
@@ -95,7 +95,7 @@ export class BotPeer implements Peer {
     this.id = nextId++;
     this.name = name;
     // Every bot looks a little different.
-    this.look = { ...DEFAULT_LOOK, ...randomAppearance(this.id * 7919) };
+    this.look = { ...DEFAULT_LOOK, ...randomAppearance(this.id * 7919), broom: BROOMS[(this.id * 5) % BROOMS.length] };
   }
 
   send(): void {}

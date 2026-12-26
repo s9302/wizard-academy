@@ -27,6 +27,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `sorting.py` | `sorting.pack` | The Sorting Hat, torn in two so that it can talk, and its stool |
 | `quidditch.py` | `quidditch.pack` | The Ditchquid stadium: the towers in the houses' colors, the stands, the hoops' poles |
 | `elves.py` | `elves.pack` | Where the house-elves sleep: double bunks with patchwork quilts, a line of odd socks |
+| `brooms.py` | `brooms.pack` | The brooms to choose from in the Wardrobe (the school's own is in `people.pack`) |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |
 
 ```sh

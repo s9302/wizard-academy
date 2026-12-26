@@ -1,5 +1,5 @@
 // The window that opens when you press E at a hub station: the Spellbook
-// (pick your left-click spell, see your perks), the Wardrobe (hat and robe),
+// (pick your left-click spell, see your perks), the Wardrobe (Wardrobe.ts),
 // the Chronicle (the story so far), the lore tablets, the riddles of
 // Ravenclaw's bronze eagle, the Sorting Hat (SortingTalk.ts), and the Prowler's
 // Map (the secrets you've found).
@@ -8,32 +8,13 @@
 // saves them; the panel redraws when the server confirms.
 
 import { SPELLS } from "../../../shared/src/combat.ts";
-import {
-  FACE_NAMES,
-  FACES,
-  HAIR_COLOR_VALUES,
-  HAIR_COLORS,
-  HAIR_NAMES,
-  HAIRS,
-  LOCKED_OUTFITS,
-  OUTFIT_NAMES,
-  OUTFITS,
-  SKIN_COLORS,
-  SKINS,
-  ACCESSORIES,
-  SHAPES,
-  SHAPE_NAMES,
-  ACCESSORY_NAMES,
-  FEATURES,
-  FEATURE_NAMES,
-} from "../../../shared/src/appearance.ts";
 import { getHallOfFame, TRIALS } from "./hallOfFame.ts";
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
 import { crest, el } from "./elements.ts";
 import { voices } from "../audio/voice.ts";
 import { DOOR_SAYS, EAGLE, GARGOYLE } from "../../../shared/src/voices.ts";
 import { SortingTalk, type SortingCalls } from "./SortingTalk.ts";
-import { WardrobePreview } from "./WardrobePreview.ts";
+import { Wardrobe } from "./Wardrobe.ts";
 import { formatTime } from "../ParkourHud.ts";
 import { NPCS } from "../../../shared/src/npcs.ts";
 import { levelInfo } from "../../../shared/src/progression.ts";
@@ -42,25 +23,11 @@ import { MAX_ANSWER_LENGTH, type RiddleMsg } from "../../../shared/src/protocol.
 import { type QuestLog, QUESTS } from "../../../shared/src/quests.ts";
 import type { SecretsFound } from "./secrets.ts";
 import { CHAPTERS, chaptersDone, TABLETS } from "../../../shared/src/story.ts";
-import {
-  type Hat,
-  HAT_NAMES,
-  HATS,
-  type Loadout,
-  PRIMARY_SPELLS,
-  type PrimarySpell,
-  requirementText,
-  type Robe,
-  ROBE_COLORS,
-  ROBE_NAMES,
-  ROBES,
-  UNLOCKS,
-  unlocksFor,
-  unlocksForChapter,
-  lookOf,
-} from "../../../shared/src/unlocks.ts";
+import { type Loadout, PRIMARY_SPELLS, type PrimarySpell, requirementText, UNLOCKS, unlocksFor, unlocksForChapter } from "../../../shared/src/unlocks.ts";
 
 export type PanelProfile = { xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean; quests: QuestLog };
+
+const SAVE_MS = 450; // (the server takes one save every 400 ms)
 
 const SPELL_TEXT: Record<PrimarySpell, string> = {
   bolt: "20 damage, fast. The reliable one.",
@@ -77,13 +44,12 @@ export class HubPanel {
   private sendLoadout: (loadout: Loadout) => void;
   private onClose: () => void;
   private myId: () => number;
-  // Wardrobe: what you're trying on (saved shortly after you stop clicking,
-  // since the server takes one save every 400 ms), the preview, the tab.
+  // Wardrobe: what you're trying on, saved shortly after you stop clicking.
   private draft: Loadout | null = null;
   private saveTimer: number | undefined;
   private pendingSave = false;
-  private preview: WardrobePreview | null = null;
-  private tab = "outfit";
+  private savedAt = -SAVE_MS;
+  private wardrobe: Wardrobe | null = null;
   private asked: { msg: RiddleMsg; send: (answer?: string) => void } | null = null;
   private secrets: () => SecretsFound | null;
   private hat: SortingTalk | null;
@@ -109,7 +75,7 @@ export class HubPanel {
     if (station.kind === "sorting") this.hat?.begin(this.current.house);
     this.station = station;
     this.root.hidden = false;
-    this.root.classList.toggle("wide", station.kind === "wardrobe");
+    this.root.classList.toggle("dressing", station.kind === "wardrobe");
     this.render();
   }
 
@@ -143,6 +109,7 @@ export class HubPanel {
   // knew this panel, the panel's game and its whole castle stayed in memory.)
   dispose(): void {
     this.close();
+    this.send(); // (now or never)
     document.getElementById("hub-panel-close")!.onclick = null;
   }
 
@@ -154,8 +121,8 @@ export class HubPanel {
     voices.hush();
     this.station = null;
     this.root.hidden = true;
-    this.preview?.dispose();
-    this.preview = null;
+    this.wardrobe?.dispose();
+    this.wardrobe = null;
     if (relock) this.onClose();
   }
 
@@ -163,16 +130,25 @@ export class HubPanel {
     this.draft = loadout;
     this.pendingSave = true;
     window.clearTimeout(this.saveTimer);
-    this.saveTimer = window.setTimeout(() => this.flushSave(), 450);
-    if (this.station?.kind === "wardrobe") {
-      this.preview?.setLook(lookOf(loadout));
-      this.render();
-    } else this.flushSave();
+    this.saveTimer = window.setTimeout(() => this.send(), SAVE_MS);
+    if (this.station?.kind !== "wardrobe") this.flushSave();
   }
 
+  // As soon as the server takes another one.
   private flushSave(): void {
+    if (!this.pendingSave) return;
     window.clearTimeout(this.saveTimer);
-    if (this.draft && this.pendingSave) this.sendLoadout(this.draft);
+    const wait = this.savedAt + SAVE_MS - performance.now();
+    if (wait > 0) this.saveTimer = window.setTimeout(() => this.send(), wait);
+    else this.send();
+  }
+
+  private send(): void {
+    window.clearTimeout(this.saveTimer);
+    if (this.draft && this.pendingSave) {
+      this.sendLoadout(this.draft);
+      this.savedAt = performance.now();
+    }
     this.pendingSave = false;
   }
 
@@ -191,16 +167,17 @@ export class HubPanel {
 
   private render(): void {
     const s = this.station!;
-    if (s.kind !== "wardrobe" && this.preview) {
-      this.preview.dispose();
-      this.preview = null;
+    if (s.kind === "wardrobe") {
+      // (It keeps itself up to date.)
+      if (this.wardrobe) return this.wardrobe.show(this.current);
+      this.body.replaceChildren();
+      this.wardrobe = new Wardrobe(this.body, this.myId(), this.current, (id) => this.lockText(id), (loadout) => this.save(loadout));
+      return;
     }
-    // Keep the preview canvas across redraws (it's a WebGL context).
-    const keep = this.preview?.canvas;
-    keep?.remove();
+    this.wardrobe?.dispose();
+    this.wardrobe = null;
     this.body.replaceChildren();
     if (s.kind === "spellbook") this.spellbook();
-    else if (s.kind === "wardrobe") this.wardrobe();
     else if (s.kind === "chronicle") this.chronicle();
     else if (s.kind === "leaderboard") this.champions();
     else if (s.kind === "house" && s.house) this.houseRoll(s.house);
@@ -265,91 +242,6 @@ export class HubPanel {
       } else el("div", card, "Active", "choice-on");
     }
     el("p", b, "Fireball (right click) comes from Fire Tomes in the arena.", "panel-hint");
-  }
-
-  private wardrobe(): void {
-    const b = this.body;
-    const look = this.current;
-    el("h2", b, "Wardrobe");
-    const layout = el("div", b, "", "wardrobe");
-    const left = el("div", layout, "", "wardrobe-left");
-    if (!this.preview) this.preview = new WardrobePreview(this.myId(), lookOf(look));
-    left.appendChild(this.preview.canvas);
-    el("div", left, "Drag to turn", "panel-hint");
-    const right = el("div", layout, "", "wardrobe-right");
-    const tabs = el("div", right, "", "wardrobe-tabs");
-    const TABS: [string, string][] = [
-      ["outfit", "Outfit"],
-      ["robe", "Color"],
-      ["hat", "Hat"],
-      ["hair", "Hair"],
-      ["hairColor", "Hair color"],
-      ["skin", "Skin"],
-      ["shape", "Face shape"],
-      ["face", "Expression"],
-      ["features", "Features"],
-      ["acc", "Accessory"],
-    ];
-    for (const [id, name] of TABS) {
-      const t = el("button", tabs, name, id === this.tab ? "tab on" : "tab");
-      t.type = "button";
-      t.onclick = () => {
-        this.tab = id;
-        this.render();
-      };
-    }
-    const list = el("div", right, "", "wardrobe-options");
-    // A chip: a choice, with a swatch, maybe locked.
-    const chip = (label: string, on: boolean, pick: () => void, swatch?: string, unlockId?: string) => {
-      const lock = unlockId ? this.lockText(unlockId) : null;
-      const button = el("button", list, "", `chip${on ? " on" : ""}${lock ? " locked" : ""}`);
-      button.type = "button";
-      if (swatch) el("span", button, "", "swatch").style.background = swatch;
-      el("span", button, label);
-      if (lock) {
-        el("small", button, lock);
-        button.disabled = true;
-      } else button.onclick = pick;
-    };
-    switch (this.tab) {
-      case "outfit":
-        for (const o of OUTFITS) chip(OUTFIT_NAMES[o], look.outfit === o, () => this.save({ ...look, outfit: o }), undefined, LOCKED_OUTFITS[o]);
-        break;
-      case "robe":
-        for (const robe of ROBES as Robe[]) {
-          const swatch = robe === "auto" ? "linear-gradient(90deg, #e86f6f, #6fe8a8, #6f8fe8)" : ROBE_COLORS[robe];
-          chip(ROBE_NAMES[robe], look.robe === robe, () => this.save({ ...look, robe }), swatch, `robe:${robe}`);
-        }
-        break;
-      case "hat":
-        for (const hat of HATS as Hat[]) chip(HAT_NAMES[hat], look.hat === hat, () => this.save({ ...look, hat }), undefined, `hat:${hat}`);
-        break;
-      case "hair":
-        for (const h of HAIRS) chip(HAIR_NAMES[h], look.hair === h, () => this.save({ ...look, hair: h }));
-        break;
-      case "hairColor":
-        for (const c of HAIR_COLORS) chip(c[0].toUpperCase() + c.slice(1), look.hairColor === c, () => this.save({ ...look, hairColor: c }), HAIR_COLOR_VALUES[c]);
-        break;
-      case "skin":
-        for (const sk of SKINS) chip(sk[0].toUpperCase() + sk.slice(1), look.skin === sk, () => this.save({ ...look, skin: sk }), SKIN_COLORS[sk]);
-        break;
-      case "shape":
-        for (const s of SHAPES) chip(SHAPE_NAMES[s], (look.shape ?? "classic") === s, () => this.save({ ...look, shape: s }));
-        break;
-      case "face":
-        for (const f of FACES) chip(FACE_NAMES[f], look.face === f, () => this.save({ ...look, face: f }));
-        break;
-      case "features": {
-        // Any number at once: each chip turns one on or off.
-        const on = look.features ?? [];
-        for (const f of FEATURES) chip(FEATURE_NAMES[f], on.includes(f), () => this.save({ ...look, features: on.includes(f) ? on.filter((x) => x !== f) : [...on, f] }));
-        break;
-      }
-      case "acc":
-        for (const a of ACCESSORIES) chip(ACCESSORY_NAMES[a], (look.acc ?? "none") === a, () => this.save({ ...look, acc: a }));
-        break;
-    }
-    el("p", right, "Changes save automatically. Everyone sees your new look right away.", "panel-hint");
   }
 
   private chronicle(): void {

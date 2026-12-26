@@ -38,7 +38,7 @@ export const FALL_RESPAWN_Y = -30;
 
 // Limits on what clients may send.
 export const MAX_NAME_LENGTH = 16;
-export const MAX_MESSAGE_BYTES = 512;
+export const MAX_MESSAGE_BYTES = 1536;
 export const MAX_PLAYERS_PER_ROOM = 16;
 
 // Tag and infection. Distances are between capsule centers; two players

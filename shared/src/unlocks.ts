@@ -7,7 +7,7 @@
 // (an equipped spell or hat must really be unlocked).
 
 import { type HouseId, isHouse } from "./houses.ts";
-import { type Appearance, DEFAULT_APPEARANCE, sanitizeAppearance } from "./appearance.ts";
+import { type Appearance, DEFAULT_APPEARANCE, detailsOf, sanitizeAppearance } from "./appearance.ts";
 import { ABILITIES, type AbilityId, abilityLevel, CLASS_ABILITIES, CLASS_ABILITY_POOL } from "./abilities.ts";
 import { CLASS_IDS, CLASSES, type ClassId } from "./classes.ts";
 
@@ -26,7 +26,7 @@ export type Robe = "auto" | "crimson" | "emerald" | "midnight" | "ivory" | "gold
 export type Unlock = {
   id: string;
   name: string;
-  kind: "spell" | "perk" | "hat" | "robe" | "area" | "outfit" | "abilities";
+  kind: "spell" | "perk" | "hat" | "robe" | "area" | "outfit" | "broom" | "abilities";
   requires: Requirement;
   description: string;
 };
@@ -44,6 +44,7 @@ export const UNLOCKS: Unlock[] = [
   { id: "robe:midnight", name: "Midnight robe", kind: "robe", requires: { level: 7 }, description: "A robe the color of the night sky." },
   { id: "outfit:monk", name: "Monk's wraps", kind: "outfit", requires: { level: 7 }, description: "Bare-chested, all muscle: a sash, loose trousers and hand wraps." },
   { id: "outfit:battlemage", name: "Battlemage armor", kind: "outfit", requires: { level: 8 }, description: "Plate shoulders and a belted coat." },
+  { id: "broom:firebolt", name: "Firebolt", kind: "broom", requires: { level: 9 }, description: "Polished mahogany and hand-picked birch twigs. The one in the shop window." },
   { id: "robe:gold", name: "Gold robe", kind: "robe", requires: { level: 10 }, description: "For the truly dedicated." },
   { id: "outfit:stargazer", name: "Stargazer's regalia", kind: "outfit", requires: { level: 12 }, description: "A robe sewn with stars and moons, and a golden ring behind the shoulders." },
   // Extra E/R abilities, one at a time (pick them in the arena's Esc panel).
@@ -71,9 +72,11 @@ export const UNLOCKS: Unlock[] = [
   { id: "robe:ember", name: "Ember robe", kind: "robe", requires: { chapter: 5 }, description: "Still warm from the hollow." },
   { id: "outfit:gravecaller", name: "Gravecaller's rags", kind: "outfit", requires: { chapter: 5 }, description: "Tattered cloth, ribs and horns of bone, and small green lights." },
   { id: "hat:storm", name: "Stormcaller's hat", kind: "hat", requires: { chapter: 6 }, description: "It crackles." },
+  { id: "broom:storm", name: "Stormrider", kind: "broom", requires: { chapter: 6 }, description: "Storm crystal and steel. It hums when it rains." },
   { id: "hat:tyrant", name: "Tyrant's crown", kind: "hat", requires: { chapter: 7 }, description: "Taken off the Storm Tyrant." },
   { id: "area:trial7", name: "Trial VII", kind: "area", requires: { chapter: 6 }, description: "The portal to the Tyrant's Crown." },
   { id: "robe:frost", name: "Wyrmfrost robe", kind: "robe", requires: { chapter: 8 }, description: "Woven from the Frost Wyrm's shed scales." },
+  { id: "broom:wyrmfrost", name: "Wyrmfrost broom", kind: "broom", requires: { chapter: 8 }, description: "Bone and ice from the Frozen Summit. Wear gloves." },
   { id: "robe:sovereign", name: "Sovereign robe", kind: "robe", requires: { chapter: 9 }, description: "The Lich's own colors, taken from his throne." },
   { id: "area:trial8", name: "Trial VIII", kind: "area", requires: { chapter: 7 }, description: "The portal to the Frozen Summit." },
   { id: "area:trial9", name: "Trial IX", kind: "area", requires: { chapter: 8 }, description: "The portal to the Hollow Throne." },
@@ -253,5 +256,5 @@ export const CLASS_LOOK: Record<ClassId, Pick<Look, "outfit" | "hat" | "robe">> 
 export const DEFAULT_LOOK: Look = { hat: "classic", robe: "auto", ...DEFAULT_APPEARANCE };
 
 export function lookOf(l: Loadout): Look {
-  return { hat: l.hat, robe: l.robe, skin: l.skin, hair: l.hair, hairColor: l.hairColor, face: l.face, features: l.features, acc: l.acc, outfit: l.outfit, shape: l.shape, ...(l.house ? { house: l.house } : {}) };
+  return { hat: l.hat, robe: l.robe, skin: l.skin, hair: l.hair, hairColor: l.hairColor, face: l.face, features: l.features, acc: l.acc, outfit: l.outfit, shape: l.shape, ...detailsOf(l), ...(l.house ? { house: l.house } : {}) };
 }

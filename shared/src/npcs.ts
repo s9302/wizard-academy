@@ -219,7 +219,7 @@ export const NPCS: Record<string, Npc> = {
   },
   hooch: {
     name: "Madam Hooch",
-    look: L({ hat: "none", robe: "ivory", skin: "light", hair: "spiky", hairColor: "silver", face: "fierce", acc: "goggles", outfit: "duelist" }),
+    look: L({ hat: "none", robe: "ivory", skin: "light", hair: "spiky", hairColor: "silver", face: "fierce", acc: "goggles", outfit: "duelist", broom: "nimbus" }),
     at: {
       staff: "I'm off duty. If somebody's fallen off something, tell Poppy.",
     },

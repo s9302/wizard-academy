@@ -136,7 +136,7 @@ export const SHAPE_NAMES: Record<Shape, string> = {
 };
 
 // Features (any number at once).
-export const FEATURES = ["beard", "mustache", "stubble", "freckles", "blush", "scar", "mole"] as const;
+export const FEATURES = ["beard", "mustache", "stubble", "freckles", "blush", "scar", "mole", "goatee", "longbeard", "lightning", "lines", "liner", "warpaint"] as const;
 export type Feature = (typeof FEATURES)[number];
 export const FEATURE_NAMES: Record<Feature, string> = {
   beard: "Beard",
@@ -146,7 +146,15 @@ export const FEATURE_NAMES: Record<Feature, string> = {
   blush: "Rosy cheeks",
   scar: "Scar",
   mole: "Beauty mark",
+  goatee: "Goatee",
+  longbeard: "Long beard",
+  lightning: "Lightning scar",
+  lines: "Laugh lines",
+  liner: "Eyeliner",
+  warpaint: "War paint",
 };
+// You can only grow one of these.
+export const BEARDS = ["stubble", "goatee", "beard", "longbeard"] as const satisfies readonly Feature[];
 
 // An accessory (one, or none).
 export const ACCESSORIES = ["none", "spectacles", "round", "sunglasses", "monocle", "eyepatch", "goggles", "earrings"] as const;
@@ -203,8 +211,114 @@ export const LOCKED_OUTFITS: Partial<Record<Outfit, string>> = {
   stargazer: "outfit:stargazer",
 };
 
-export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit; shape: Shape };
+// ---- The face, bit by bit ----
+
+// Sliders on top of the face's shape: -100..100, 0 is how the shape has it.
+// (client/src/graphics/faceShape.ts says what each one bends.) Names: what it
+// is, and what it's like all the way to the left and to the right.
+export const SCULPTS = {
+  jaw: ["Jaw", "Slim", "Wide"],
+  cheeks: ["Cheeks", "Hollow", "Full"],
+  chin: ["Chin length", "Short", "Long"],
+  chinWide: ["Chin width", "Pointed", "Broad"],
+  ears: ["Ear size", "Small", "Large"],
+  earPoint: ["Ear tips", "Rounded", "Pointed"],
+  eyeSize: ["Eye size", "Small", "Large"],
+  eyeApart: ["Eye spacing", "Close", "Wide"],
+  eyeHigh: ["Eye height", "Low", "High"],
+  eyeTilt: ["Eye tilt", "Droopy", "Upturned"],
+  browThick: ["Brow thickness", "Thin", "Bushy"],
+  browHigh: ["Brow height", "Low", "High"],
+  browTilt: ["Brow angle", "Gentle", "Stern"],
+  nose: ["Nose length", "Short", "Long"],
+  noseWide: ["Nose width", "Narrow", "Wide"],
+  noseTip: ["Nose tip", "Down", "Up"],
+  noseBridge: ["Nose bridge", "Scooped", "Arched"],
+  mouthWide: ["Mouth width", "Narrow", "Wide"],
+  mouthHigh: ["Mouth height", "Low", "High"],
+  lips: ["Lips", "Thin", "Full"],
+} as const satisfies Record<string, readonly [string, string, string]>;
+export type SculptId = keyof typeof SCULPTS;
+export const SCULPT_IDS = Object.keys(SCULPTS) as SculptId[];
+export const SCULPT_MAX = 100;
+// Only what isn't 0.
+export type Sculpt = Partial<Record<SculptId, number>>;
+
+// Eyes. (No choice: a color that suits the skin, always the same for the same
+// person.)
+export const EYE_COLOR_VALUES = {
+  brown: "#5a3518",
+  hazel: "#80602c",
+  amber: "#b8781e",
+  olive: "#5c6a2c",
+  green: "#3f8a4c",
+  emerald: "#1fa866",
+  teal: "#2a9a96",
+  blue: "#3f6a94",
+  sky: "#4fa6e0",
+  ice: "#a9d4ea",
+  gray: "#7d8894",
+  violet: "#7a5fd0",
+  rose: "#d0608c",
+  crimson: "#b8202c",
+  gold: "#e0b02a",
+  black: "#17120f",
+} as const;
+export type EyeColor = keyof typeof EYE_COLOR_VALUES;
+export const EYE_COLORS = Object.keys(EYE_COLOR_VALUES) as EyeColor[];
+
+// Makeup: on the lips, and over the eyes.
+export const MAKEUP_VALUES = {
+  rose: "#c2566a",
+  red: "#a81426",
+  coral: "#d8644a",
+  plum: "#6a1f48",
+  berry: "#8a2050",
+  brown: "#6e3a28",
+  gold: "#d0a02c",
+  silver: "#b4bccc",
+  blue: "#2f56b8",
+  teal: "#1c8a86",
+  green: "#2c8a4a",
+  violet: "#6a3cc0",
+  black: "#1a1418",
+} as const;
+export type Makeup = keyof typeof MAKEUP_VALUES;
+export const MAKEUPS = Object.keys(MAKEUP_VALUES) as Makeup[];
+
+// What you fly on. They all fly the same; some have to be unlocked.
+export const BROOMS = ["school", "cleansweep", "besom", "willow", "nimbus", "firebolt", "storm", "wyrmfrost"] as const;
+export type Broom = (typeof BROOMS)[number];
+export const BROOM_NAMES: Record<Broom, string> = {
+  school: "School broom",
+  cleansweep: "Cleansweep Seven",
+  besom: "Hedge witch's besom",
+  willow: "Blossoming willow",
+  nimbus: "Nimbus 2000",
+  firebolt: "Firebolt",
+  storm: "Stormrider",
+  wyrmfrost: "Wyrmfrost",
+};
+export const LOCKED_BROOMS: Partial<Record<Broom, string>> = {
+  firebolt: "broom:firebolt",
+  storm: "broom:storm",
+  wyrmfrost: "broom:wyrmfrost",
+};
+
+// What's left out is as it always was (so looks saved before there was a
+// choice stay the same). eyeL: the left eye, if it has a color of its own.
+export type Details = { sculpt?: Sculpt; eyes?: EyeColor; eyeL?: EyeColor; lipColor?: Makeup; shadow?: Makeup; broom?: Broom };
+const DETAILS = ["sculpt", "eyes", "eyeL", "lipColor", "shadow", "broom"] as const satisfies readonly (keyof Details)[];
+
+export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit; shape: Shape } & Details;
 export const DEFAULT_APPEARANCE: Appearance = { skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", shape: "classic" };
+
+// Only the details, and only those there are.
+export function detailsOf(a: Details): Details {
+  return Object.fromEntries(DETAILS.filter((k) => a[k] !== undefined).map((k) => [k, a[k]]));
+}
+
+const RANDOM_FEATURES: readonly Feature[] = FEATURES.slice(0, 7); // (as many as there were: another number, and everyone would look different)
 
 // A random look (bots, academy students), from a seed so it stays the same.
 export function randomAppearance(seed: number): Appearance {
@@ -216,7 +330,7 @@ export function randomAppearance(seed: number): Appearance {
     hair: pick(HAIRS),
     hairColor: pick(HAIR_COLORS.slice(0, 8)),
     face: pick(FACES),
-    features: FEATURES.filter(() => r() < 0.15),
+    features: RANDOM_FEATURES.filter(() => r() < 0.15),
     acc: r() < 0.25 ? pick(ACCESSORIES.slice(1)) : "none",
     outfit: pick(["robe", "robe", "tunic", "cloak", "scholar", "uniform", "uniform", "gown", "wrap", "winter", "traveler", ...UNIFORMS.slice(1)] as const),
     shape: pick(SHAPES),
@@ -238,14 +352,40 @@ export function sanitizeAppearance(raw: Record<string, unknown>, unlocked: Set<s
   if (raw.face === "bearded" && !features.includes("beard")) features.push("beard");
   if (raw.face === "freckled" && !features.includes("freckles")) features.push("freckles");
   if (raw.face === "spectacled" && acc === "none") acc = "spectacles";
+  const beard = BEARDS.filter((f) => features.includes(f)).at(-1);
   return {
     skin: one(raw.skin, SKINS, DEFAULT_APPEARANCE.skin),
     hair: one(raw.hair, HAIRS, DEFAULT_APPEARANCE.hair),
     hairColor: one(raw.hairColor, HAIR_COLORS, DEFAULT_APPEARANCE.hairColor),
     face: one(raw.face, FACES, DEFAULT_APPEARANCE.face),
-    features,
+    features: features.filter((f) => f === beard || !(BEARDS as readonly Feature[]).includes(f)),
     acc,
     outfit,
     shape: one(raw.shape, SHAPES, DEFAULT_APPEARANCE.shape),
+    ...sanitizeDetails(raw, unlocked),
   };
+}
+
+function sanitizeDetails(raw: Record<string, unknown>, unlocked: Set<string>): Details {
+  const some = <T extends string>(value: unknown, options: readonly T[]): T | undefined =>
+    typeof value === "string" && (options as readonly string[]).includes(value) ? (value as T) : undefined;
+  const sculpt: Sculpt = {};
+  if (typeof raw.sculpt === "object" && raw.sculpt !== null) {
+    for (const id of SCULPT_IDS) {
+      const v = (raw.sculpt as Record<string, unknown>)[id];
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      const n = Math.round(Math.max(-SCULPT_MAX, Math.min(SCULPT_MAX, v)));
+      if (n) sculpt[id] = n;
+    }
+  }
+  const broom = some(raw.broom, BROOMS);
+  const needs = broom && LOCKED_BROOMS[broom];
+  return detailsOf({
+    sculpt: Object.keys(sculpt).length ? sculpt : undefined,
+    eyes: some(raw.eyes, EYE_COLORS),
+    eyeL: some(raw.eyeL, EYE_COLORS),
+    lipColor: some(raw.lipColor, MAKEUPS),
+    shadow: some(raw.shadow, MAKEUPS),
+    broom: broom === "school" || (needs && !unlocked.has(needs)) ? undefined : broom,
+  });
 }

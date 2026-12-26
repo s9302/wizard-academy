@@ -812,8 +812,12 @@ A chapter is complete once you have a time on its trial. The text is in
 **In the hub:**
 - **Spellbook** (lectern, left of the arrival path): choose your left-click
   spell; see your perks.
-- **Wardrobe** (right of the path): hat and robe. Everyone in the hub sees
-  the change right away.
+- **Wardrobe** (right of the path, or "Customize your wizard" in the Esc
+  panel): everything about how you look, with a picture of every choice.
+  Clothes, hair, beards, makeup and marks, eye colors, 20 sliders for the face
+  (`SCULPTS` in `shared/src/appearance.ts`, bent by
+  `client/src/graphics/faceShape.ts`), and eight brooms (`models/brooms.py`;
+  they all fly the same). Everyone sees the change right away.
 - **The Chronicle** (board on the far side of the plaza): the chapters so far.
 - **Hidden areas** behind magic barriers, opened by chapters: the **Triwizard
   Maze** (out of the court's west gate, next to the pumpkin patch), the

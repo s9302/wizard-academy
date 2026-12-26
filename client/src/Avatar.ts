@@ -13,9 +13,9 @@ import { HOUSES } from "../../shared/src/houses.ts";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
-import { type Hair, HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
+import { type Broom, EYE_COLOR_VALUES, type Feature, type Hair, HAIR_COLOR_VALUES, MAKEUP_VALUES, type Makeup, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
-import { bendFace } from "./graphics/faceShape.ts";
+import { bendEyes, bendFace, growBeard, trimBeard, trimmed } from "./graphics/faceShape.ts";
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
 import { hasModel, model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
@@ -106,6 +106,13 @@ function pressed(by: number[]): (v: THREE.Vector3) => void {
   };
 }
 
+const BEARDS_LIKE: Partial<Record<Feature, Pick<FigurePart, "model" | "cut" | "strict"> & { press?: (v: THREE.Vector3) => void }>> = {
+  mustache: { model: "hair_mustache" },
+  beard: { model: "hair_beard" },
+  goatee: { model: "hair_beard", press: trimBeard, cut: trimmed, strict: true },
+  longbeard: { model: "hair_beard", press: growBeard },
+};
+
 const overArmor = (v: THREE.Vector3): void => {
   if (v.y < TUCKED) v.z *= 1 + Math.min(1, (TUCKED - v.y) / 0.05) * 0.26;
 };
@@ -114,12 +121,12 @@ const overArmor = (v: THREE.Vector3): void => {
 function partsOf(look: Look): FigurePart[] {
   const outfit = `outfit_${look.outfit}`;
   const features = look.features ?? [];
-  const bend = bendFace(look.shape);
+  const bend = bendFace(look.shape, look.sculpt, model("eyes").extra.eye as V3);
   const parts: FigurePart[] = [
     { model: "head", at: HEAD, press: bend },
-    { model: "eyes", on: "head", at: HEAD },
-    { model: "lidR", on: "lidR", at: HEAD },
-    { model: "lidL", on: "lidL", at: HEAD },
+    { model: "eyes", on: "head", at: HEAD, press: bend },
+    { model: "lidR", on: "lidR", at: HEAD, press: bend },
+    { model: "lidL", on: "lidL", at: HEAD, press: bend },
     { model: outfit },
     ...SLOTS.map((slot) => ({ model: { openR: "hand_openR", openL: "hand_openL", gripR: "hand_gripR", gripL: "hand_gripL" }[slot], slot })),
   ];
@@ -131,7 +138,11 @@ function partsOf(look: Look): FigurePart[] {
     const tucked = !hood && LONG[look.hair] && COLLARS[look.outfit];
     parts.push({ model: `hair_${look.hair}`, on: hood ? "head" : undefined, at: HEAD, press: hat?.extra.press ? pressed(hat.extra.press as number[]) : undefined, cut: tucked ? (v) => v.y < TUCKED : undefined });
   }
-  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD, press: bend });
+  for (const f of features) {
+    const beard = BEARDS_LIKE[f];
+    // (Cut or grown first, then bent like the face it's on.)
+    if (beard) parts.push({ model: beard.model, at: HEAD, press: (v) => (beard.press?.(v), bend?.(v)), cut: beard.cut, strict: beard.strict });
+  }
   if (look.acc && look.acc !== "none") parts.push({ model: `acc_${look.acc}`, on: "head", at: HEAD });
   // A house crest, sewn on the chest.
   const spot = model(outfit).extra.crest as number[];
@@ -273,8 +284,14 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   const tail = look.hair !== "bald" ? (model(`hair_${look.hair}`).extra.tail as { at: V3; on: "head" | "chest"; rest: number; back: number; most: number; loose: number } | undefined) : undefined;
   if (tail) extras.dangles.push(dangle((more.tail = hung(rig[tail.on], tail.at)), tail.rest, tail.back, tail.most, tail.loose));
   const eye = model("eyes").extra as { eye: V3; shut: number };
-  more.lidR = hung(rig.head, eye.eye);
-  more.lidL = hung(rig.head, [-eye.eye[0], eye.eye[1], eye.eye[2]]);
+  const eyes = bendEyes(look.sculpt, eye.eye);
+  for (const side of [1, -1]) {
+    // (Order: first it turns about its own hinge, then the hinge is tilted.)
+    const lid = hung(rig.head, [side * eyes.at.x, eyes.at.y, eyes.at.z]);
+    lid.rotation.order = "ZYX";
+    lid.rotation.z = side * eyes.tilt;
+    more[side > 0 ? "lidR" : "lidL"] = lid;
+  }
 
   const figure = new Figure(partsOf(look), { ...rig, ...more }, extras.skirt);
   rig.body.add(figure.mesh);
@@ -293,14 +310,34 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
     figure.paint("crest", house.color);
     figure.paint("crestTrim", house.trim);
   }
-  figure.iris.set(eyeColor(id, look.skin));
+  figure.iris.set(look.eyes ? EYE_COLOR_VALUES[look.eyes] : eyeColor(id, look.skin));
+  figure.irisL.copy(look.eyeL ? shade.set(EYE_COLOR_VALUES[look.eyeL]) : figure.iris);
+  figure.eyeAt.set(eyes.at.x, eyes.at.y, eyes.size);
+  wear(figure.lipColor, look.lipColor);
+  wear(figure.shadow, look.shadow);
+  figure.lips.value = 1 + ((look.sculpt?.lips ?? 0) / 100) * 0.6;
   const has = (f: string) => ((look.features as string[] | undefined)?.includes(f) ? 1 : 0);
   figure.marks.set(has("blush"), has("freckles"), has("mole"), has("scar"));
+  figure.marks2.set(has("lightning"), has("lines"), has("liner"), has("warpaint"));
   figure.stubble.value = has("beard") ? 0 : has("stubble");
   closeHands(parts, (oldWeapon ?? null) as WeaponId | null);
   setAvatarStatus(group, parts.status);
   if (oldWeapon) setAvatarWeapon(group, oldWeapon);
+  // Sitting on another broom than they'd choose now.
+  const broom = group.userData.broom as THREE.Group | undefined;
+  if (broom && broom.userData.style !== broomOf(look)) {
+    group.remove(broom);
+    discard(broom);
+    group.userData.broom = undefined;
+    setAvatarBroom(group, broom.visible);
+  }
   if ((group.userData.opacity ?? 1) < 1) fadeAvatar(group, group.userData.opacity as number);
+}
+
+function wear(on: THREE.Vector4, color: Makeup | undefined): void {
+  if (!color) return void on.set(0, 0, 0, 0);
+  shade.set(MAKEUP_VALUES[color]);
+  on.set(shade.r, shade.g, shade.b, 1);
 }
 
 // ---- Battle royale: the weapon in hand ----
@@ -451,12 +488,16 @@ export function feelAvatar(group: THREE.Group, what: Feeling, ms: number, streng
   (group.userData.parts as AvatarParts).face.feel(what, now, ms, strength);
 }
 
+const broomOf = (look: Look): Broom => (look.broom && hasModel(`broom_${look.broom}`) ? look.broom : "school");
+
 // A broom under someone (made the first time they get on one).
 export function setAvatarBroom(group: THREE.Group, on: boolean): void {
   let broom = group.userData.broom as THREE.Group | undefined;
   if (!on && !broom) return;
   if (!broom) {
-    broom = new THREE.Group().add(heldMesh(heldParts(PLAIN, false), { model: "broom" }));
+    const style = broomOf((group.userData.parts as AvatarParts).look);
+    broom = new THREE.Group().add(heldMesh(heldParts(PLAIN, false), { model: style === "school" ? "broom" : `broom_${style}` }));
+    broom.userData.style = style;
     broom.children[0].castShadow = true;
     broom.position.y = -0.22; // under the seat (the avatar's origin is its middle)
     group.add(broom);

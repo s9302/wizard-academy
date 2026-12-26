@@ -17,6 +17,7 @@
 // one number, not a new mesh.
 
 import * as THREE from "three";
+import { HEAD_Y } from "../motion/rig.ts";
 import type { Skirt } from "../motion/skirt.ts";
 import { type Quality, quality, ultra } from "../quality.ts";
 import { type Aura, aura } from "./aura.ts";
@@ -40,8 +41,9 @@ export type FigurePart = {
   on?: string; // the joint it hangs from, if its corners don't say
   at?: THREE.Matrix4; // where it goes on a body standing straight
   slot?: Slot;
-  press?: (v: THREE.Vector3) => void; // moves corners first (hair under a hat)
+  press?: (v: THREE.Vector3, color: string) => void; // moves corners first (hair under a hat); color: what it's painted with
   cut?: (v: THREE.Vector3) => boolean; // leaves out triangles that are in there with all their corners
+  strict?: boolean; // (with any of them)
 };
 
 // The skeleton's joints by name; those in models/people.pack, and any others
@@ -67,7 +69,13 @@ export class Figure {
   readonly gaze = new THREE.Vector2(); // which way the eyes look (0, 0: ahead)
   readonly iris = new THREE.Color("#5a3a22");
   readonly marks = new THREE.Vector4(); // on the face, 0..1: rosy cheeks, freckles, a beauty mark, a scar
+  readonly marks2 = new THREE.Vector4(); // and: a lightning scar, laugh lines, eyeliner, war paint
+  readonly irisL = new THREE.Color("#5a3a22"); // the left eye's
   readonly stubble = { value: 0 };
+  readonly lipColor = new THREE.Vector4(0, 0, 0, 0); // makeup, and how much of it
+  readonly shadow = new THREE.Vector4(0, 0, 0, 0);
+  readonly lips = { value: 1 }; // how full they are
+  readonly eyeAt = new THREE.Vector3(0.0459, -0.0077, 1); // the middle of the right one, and its size
   face: Float32Array = new Float32Array(FACE_NUMBERS); // how much of each shape: right, left, right... (motion/face.ts)
 
   // joints: standing straight, before they've moved.
@@ -120,7 +128,13 @@ export class Figure {
         uShown: this.shown,
         uGaze: { value: this.gaze },
         uIris: { value: this.iris },
+        uIrisL: { value: this.irisL },
         uMarks: { value: this.marks },
+        uMarks2: { value: this.marks2 },
+        uLipColor: { value: this.lipColor },
+        uShadow: { value: this.shadow },
+        uLips: this.lips,
+        uEyeAt: { value: this.eyeAt },
         uStubble: this.stubble,
         uFaceTable: { value: faceTable() },
         uFace: { value: this.face },
@@ -213,7 +227,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
     const slot = p.slot ? SLOTS.indexOf(p.slot) + 1 : 0;
     for (let c = 0, k = first; c < m.n; c++, k++) {
       v.fromArray(m.pos, c * 3);
-      p.press?.(v);
+      p.press?.(v, m.parts[m.sur[c * 3 + 2]].color);
       if (p.cut) gone[c] = p.cut(v) ? 1 : 0;
       v.applyMatrix4(place).toArray(pos, k * 3);
       v.set(m.nor[c * 3], m.nor[c * 3 + 1], m.nor[c * 3 + 2]).applyMatrix3(turn).normalize();
@@ -246,7 +260,7 @@ function pour(parts: FigurePart[], names: string[]): { geometry: THREE.BufferGeo
     const flip = place.determinant() < 0;
     for (let t = 0; t < m.idx.length; t += 3) {
       const [a, b, c] = [m.idx[t], m.idx[t + (flip ? 2 : 1)], m.idx[t + (flip ? 1 : 2)]];
-      if (p.cut && gone[a] && gone[b] && gone[c]) continue;
+      if (p.cut && (p.strict ? gone[a] || gone[b] || gone[c] : gone[a] && gone[b] && gone[c])) continue;
       idx.push(first + a, first + b, first + c);
     }
     first += m.n;
@@ -308,8 +322,10 @@ varying vec4 vWhat;
 uniform sampler2D uNoise;
 uniform vec3 uPalette[${ROLES.length}];
 uniform vec2 uGaze;
-uniform vec3 uIris;
-uniform vec4 uMarks;
+uniform vec3 uIris, uIrisL;
+uniform vec4 uMarks, uMarks2, uLipColor, uShadow;
+uniform float uLips;
+uniform vec3 uEyeAt;
 uniform float uStubble;
 float heldMetal = 0.0;
 float heldGlow = 0.0;
@@ -320,6 +336,11 @@ float combed = 0.0; // hair
 float blob(vec2 p, vec2 middle, vec2 size) {
   p = (p - middle) / size;
   return exp(-dot(p, p));
+}
+
+// How far p is from the line a-b.
+float fromLine(vec2 p, vec2 a, vec2 b) {
+  return length(p - mix(a, b, clamp(dot(p - a, b - a) / dot(b - a, b - a), 0.0, 1.0)));
 }
 
 // A face seen from the front, in meters from the middle of the head (+x is
@@ -336,14 +357,15 @@ vec3 faceAt(vec2 p, vec3 c, float wide, float front) {
   float line = -0.0985 + 0.0035 * along * along - 0.0016 * exp(-pow(p.x / 0.006, 2.0));
   float up = p.y - line;
   float full = max(0.0, 1.0 - along * along);
-  float bow = 0.0085 * sqrt(full) * (0.92 - 0.16 * exp(-pow(p.x / 0.0055, 2.0)));
-  float low = 0.0118 * pow(full, 0.65);
+  float bow = 0.0085 * uLips * sqrt(full) * (0.92 - 0.16 * exp(-pow(p.x / 0.0055, 2.0)));
+  float low = 0.0118 * uLips * pow(full, 0.65);
   float lips = up > 0.0 ? 1.0 - smoothstep(bow - 0.0022, bow + 0.0008, up) : 1.0 - smoothstep(low - 0.0035, low + 0.0006, -up);
   lips *= step(side, 0.0345) * front;
   vec3 blood = c * vec3(1.02, 0.66, 0.62) + vec3(0.012, 0.0, 0.0);
   c = mix(c, blood, clamp(warm, 0.0, 0.85));
   c = mix(c, c * vec3(0.90, 0.56, 0.55) + vec3(0.018, 0.002, 0.004), lips * 0.78);
-  shiny = lips * 0.35;
+  c = mix(c, uLipColor.rgb, lips * uLipColor.a * 0.82);
+  shiny = lips * (0.35 + 0.3 * uLipColor.a);
   // The shade under the lower lip and beside the nose, a little deeper than the light makes it.
   c *= 1.0 - 0.10 * front * blob(p, vec2(0.0, -0.1175), vec2(0.016, 0.0035));
   float near = 1.0 - smoothstep(0.0009, 0.003, wide);
@@ -365,6 +387,45 @@ vec3 faceAt(vec2 p, vec3 c, float wide, float front) {
     float thick = 0.0021 * (1.0 - 0.75 * abs(t * 2.0 - 1.0)) + 0.0006;
     c = mix(c, c * vec3(0.98, 0.60, 0.58) + vec3(0.05, 0.02, 0.02), (1.0 - smoothstep(thick, thick + 0.0012 + wide * 0.5, off)) * uMarks.w * 0.85 * front);
   }
+  if (uMarks2.x > 0.0) {
+    // The famous one, on the forehead.
+    vec2 q = p - vec2(-0.034, 0.064);
+    float off = min(fromLine(q, vec2(0.0050, 0.0150), vec2(-0.0050, 0.0015)), min(fromLine(q, vec2(-0.0050, 0.0015), vec2(0.0055, 0.0005)), fromLine(q, vec2(0.0055, 0.0005), vec2(-0.0040, -0.0150))));
+    c = mix(c, c * vec3(0.92, 0.42, 0.40) + vec3(0.05, 0.01, 0.01), (1.0 - smoothstep(0.0011, 0.0026 + wide * 0.5, off)) * uMarks2.x * front);
+  }
+  if (uMarks2.y > 0.0) {
+    // Years of laughing: from the nose down past the mouth, and beside the eyes.
+    vec2 q = vec2(side, p.y);
+    float fold = abs(q.x - (0.0265 + 0.016 * smoothstep(-0.062, -0.106, q.y))) - 0.0002;
+    float line_ = (1.0 - smoothstep(0.0004, 0.0024, fold)) * smoothstep(-0.112, -0.098, q.y) * smoothstep(-0.056, -0.068, q.y);
+    for (int i = -1; i <= 1; i++) {
+      float f = float(i);
+      line_ = max(line_, 0.8 * (1.0 - smoothstep(0.0003, 0.0018, fromLine(q, vec2(0.0830, -0.006 + f * 0.0050), vec2(0.0960, -0.006 + f * 0.0105)))));
+      line_ = max(line_, 0.55 * (1.0 - smoothstep(0.0003, 0.0022, abs(p.y - 0.062 - f * 0.0125 - 0.003 * cos(p.x * 60.0)))) * smoothstep(0.052, 0.030, side));
+    }
+    c *= 1.0 - vec3(0.34, 0.44, 0.46) * line_ * uMarks2.y * front;
+  }
+  if (uMarks2.w > 0.0) {
+    // Two stripes on each cheek, in the color of the robe.
+    vec2 q = vec2(side, p.y);
+    float stripe = min(fromLine(q, vec2(0.040, -0.041), vec2(0.082, -0.031)), fromLine(q, vec2(0.042, -0.054), vec2(0.080, -0.046)));
+    float rub = 0.75 + 0.5 * (texture2D(uNoise, p * 14.0).a - 0.4);
+    c = mix(c, uPalette[4], (1.0 - smoothstep(0.0030, 0.0042 + wide * 0.5, stripe)) * clamp(rub, 0.0, 1.0) * uMarks2.w * front);
+  }
+  return c;
+}
+
+// Makeup round the eyes. p: from the middle of the head, as the face is now.
+vec3 madeUp(vec3 c, vec3 p) {
+  if (p.z > -0.06 || uShadow.a + uMarks2.z <= 0.0) return c;
+  vec2 q = (vec2(abs(p.x), p.y) - uEyeAt.xy) / uEyeAt.z - vec2(0.0065, 0.0);
+  float up = smoothstep(-0.004, 0.006, q.y);
+  c = mix(c, uShadow.rgb, uShadow.a * 0.72 * up * (1.0 - smoothstep(0.55, 1.0, length(q / vec2(0.035, 0.032)))));
+  if (uMarks2.z > 0.0) {
+    float rim = length(q / vec2(0.0250, 0.0180));
+    float wing = 1.0 - smoothstep(0.0012, 0.0024, fromLine(q, vec2(0.021, 0.005), vec2(0.035, 0.014)) + 0.0014 * smoothstep(0.021, 0.035, q.x));
+    c = mix(c, vec3(0.012, 0.009, 0.012), uMarks2.z * 0.9 * max(wing, 1.0 - smoothstep(0.98, 1.10, rim)));
+  }
   return c;
 }
 
@@ -379,7 +440,7 @@ float jaw(vec2 p, vec3 still) {
 }
 
 // An eye: p is the way that spot of it looks.
-vec3 eyeAt(vec2 p) {
+vec3 eyeAt(vec2 p, vec3 uIris) {
   vec2 d = p - uGaze;
   float r = length(d);
   float w = max(fwidth(r), 0.012);
@@ -408,11 +469,12 @@ const paint = (fine: boolean) => /* glsl */ `
   vec3 flat_ = abs(vStillN);
   vec2 uv = flat_.y > 0.75 * max(flat_.x, flat_.z) + 0.2 ? vStill.xz : flat_.x > flat_.z ? vStill.zy : vStill.xy;
   if (kind == ${Pattern.Eye}) {
-    tone = eyeAt(vWhat.zw);
+    tone = eyeAt(vWhat.zw, vStill.x < 0.0 ? uIrisL : uIris);
     shiny = 1.0;
   } else if (kind == ${Pattern.Face} || kind == ${Pattern.Skin}) {
     skinny = 1.0;
     ${fine ? "vec4 soft = texture2D(uNoise, uv * 1.4); tone *= 0.95 + 0.10 * soft.g; tone.gb *= 1.03 - 0.06 * texture2D(uNoise, uv * 0.6 + 0.4).g;" : ""}
+    tone = madeUp(tone, vStill - vec3(0.0, ${HEAD_Y.toFixed(4)}, 0.0));
     if (kind == ${Pattern.Face}) {
       float wide = length(fwidth(vWhat.zw));
       tone = faceAt(vWhat.zw, tone, wide, smoothstep(0.0, -0.04, vStill.z));

@@ -56,6 +56,16 @@ check(
     return l.skin === "deep" && l.hair === "short" && l.hairColor === "teal" && l.face === "wink" && l.outfit === "robe" && ok.outfit === "battlemage";
   })(),
 );
+check(
+  "the face's details: sliders are kept within bounds, made-up ones and locked brooms are dropped",
+  (() => {
+    const l = sanitizeLoadout({ sculpt: { jaw: 40.4, nose: 9999, lips: -5000, ears: 0, chin: "9", eyeSize: NaN, extra: 5, __proto__: 3 }, eyes: "violet", eyeL: "<b>", lipColor: 7, shadow: "gold", broom: "firebolt", features: ["beard", "longbeard", "scar", "scar"] }, fresh);
+    const same = JSON.stringify(l.sculpt) === JSON.stringify({ jaw: 40, nose: 100, lips: -100 }) && JSON.stringify(l.features) === JSON.stringify(["scar", "longbeard"]);
+    return same && l.eyes === "violet" && l.shadow === "gold" && !("eyeL" in l) && !("lipColor" in l) && !("broom" in l);
+  })(),
+);
+check("brooms: free ones at once, the Firebolt at level 9", sanitizeLoadout({ broom: "nimbus" }, fresh).broom === "nimbus" && sanitizeLoadout({ broom: "firebolt" }, unlockedSet(100_000, {})).broom === "firebolt");
+check("sliders that aren't a list of numbers do no harm", [null, [], "x", 5, [1, 2]].every((sculpt) => !("sculpt" in sanitizeLoadout({ sculpt }, fresh))));
 
 // ---- Against the server ----
 const name = `test_u${Date.now() % 1_000_000}`;
