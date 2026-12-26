@@ -198,7 +198,7 @@ if ("up the willow".includes(only)) {
   go("into the room that isn't there", [S.x, L2, -58], [[S.x, -56.9], "nowhere", [S.x, -53.5, L2]]);
 }
 
-// ---- The dungeons, and Snakerins' rooms under the lake ----
+// ---- The dungeons, and Slytherin's rooms under the lake ----
 {
   const D = DEEP;
   go("down the long stair to the dungeons", [-43.9, F, -64], [[-43.5, -67, F], [-43.5, -84, D], [-45, -85.2, D], [-60, -85.2, D], [-68, DOOR_Z, D], [VIGIL_RING, DOOR_Z, D]]);
@@ -208,7 +208,7 @@ if ("up the willow".includes(only)) {
   shut("the wall that waits", [VIGIL_RING, D, DOOR_Z], [-79, DOOR_Z]);
   go("past the serpent into the common room", [VIGIL_RING, D, DOOR_Z], ["serpent", [-78.6, DOOR_Z, D], [-81.6, -85.8, D]]);
   go("out of the common room", [-81, D, DOOR_Z], [[-78.4, DOOR_Z, D], "serpent", [VIGIL_RING, DOOR_Z, D], [-68, DOOR_Z, D]]);
-  go("to Snakerins' house roll", [-79.5, D, DOOR_Z], [[-80.6, -88, D]]);
+  go("to Slytherin's house roll", [-79.5, D, DOOR_Z], [[-80.6, -88, D]]);
   go("to the pad up to the lawn", [-79.5, D, DOOR_Z], [[COMMON[1] - 1.5, -90.2, D]]);
   go("round the common room", [-79.5, D, DOOR_Z], [[-81.9, -86.4, D], [-88, -85.6, D], [-91.6, -86.4, D], [-91.6, -93, D], [-86.8, -94.6, D], [-82, -93.4, D], [-81.9, -91, D]]);
   go("to the fire", [-79.5, D, DOOR_Z], [[-82.2, -83.4, D], [-85, -82.2, D]]);
@@ -334,7 +334,7 @@ if (!only || "pushed".includes(only)) {
   go("onto the roof from the East Range", [48, L3, SCHOOL.ways.range], [[56, SCHOOL.ways.range, L3]]);
 }
 
-// ---- Up to Ravenhand Tower ----
+// ---- Up to Ravenclaw Tower ----
 go("over the roof and the bridge", [BRIDGE.x, L3, S.z - ring], [[BRIDGE.x, -60, L3], [BRIDGE.x, RAVEN.z + 3, L3]]);
 {
   // The winding stair: round and round.

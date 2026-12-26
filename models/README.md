@@ -8,14 +8,14 @@ change a number, run the script, and the whole castle is rebuilt.
 |---|---|---|
 | `architecture.py` | `castle.pack` | Facade, towers, windows, vaults, arches, stairs, the bridge |
 | `academy.py` | `academy.pack` | The castle's own pieces: the hall, the towers, their common rooms |
-| `liondor.py` | `liondor.pack` | Liondor's tower: the great lion's head, the gate, the statues, the test of courage |
+| `liondor.py` | `liondor.pack` | Gryffindor's tower: the great lion's head, the gate, the statues, the test of courage |
 | `furniture.py` | `furniture.pack` | Tables, chairs, bookcases, beds, lamps, armor, cauldrons |
 | `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
 | `monsters.py` | `monsters.pack` | Monsters and bosses |
-| `snakerins.py` | `snakerins.pack` | The dungeons, Snakerins' common room, the stone serpent, the owls |
+| `snakerins.py` | `snakerins.pack` | The dungeons, Slytherin's common room, the stone serpent, the owls |
 | `school.py` | `school.pack` | The Schoolroom Wing: desks, a dragon's bones, the organ, rune stones, the teachers' lounge |
 | `library.py` | `library.pack` | The library's hall: its roof and gables, a ladder on wheels, reading lamps, piles of books |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |

@@ -4,17 +4,17 @@
 //
 // North is -z, up is +y, everything in meters. The storeys are STOREY apart.
 //
-//                              Library      Ravenhand Tower
+//                              Library      Ravenclaw Tower
 //        Great     Owlery       hall          |bridge|
 //        Hall   <  antechamber  main building  East Range      | Schoolroom
-//                  Liondor     (Hall of      Grand Staircase | Wing
+//                  Gryffindor     (Hall of      Grand Staircase | Wing
 //                               Trials)
 //    west ward  |          plaza court         |   east ward
 
 export const STOREY = 7.6;
 export const L1 = STOREY; // the old upper floor: Common Room, Library, Potions
 export const L2 = STOREY * 2;
-export const L3 = STOREY * 3; // the roof walk and the bridge to Ravenhand Tower
+export const L3 = STOREY * 3; // the roof walk and the bridge to Ravenclaw Tower
 export const CELLAR = -6.6; // the floor of everything under the castle
 
 // All the ground there is: past its edges are the cliffs.
@@ -45,7 +45,7 @@ export const HALL = { x0: -91.2, x1: -42.6, z: -51.5, half: 11.4, wall: 0.8, eav
 export const STAIRS = { x: 42, z: -39, half: 12, wall: 1, ring: 3.3, top: 43 };
 // The wing behind it.
 export const RANGE = { x0: 30, x1: 54, z0: -66, z1: -51 };
-// The bridge from its roof to Ravenhand Tower.
+// The bridge from its roof to Ravenclaw Tower.
 export const BRIDGE = { x: 48.2, half: 2, z0: -94.8, z1: -66 };
 
 // The Schoolroom Wing, against the east side of both: on every floor a corridor
@@ -63,6 +63,6 @@ export const SCHOOL_STAIR = { x: 57.6, z: -69.4, half: 3.4, wall: 0.5, wide: 1.4
 // The Divination tower on its roof, over the south room. half: outside.
 export const SEER = { x: 62.9, z: -33.1, half: 6.1, wall: 0.6, door: 60.4, top: L3 + 5.8 };
 
-// Ravenhand Tower, the tallest. r: outside; the turret with its stairs stands
+// Ravenclaw Tower, the tallest. r: outside; the turret with its stairs stands
 // against its east side.
 export const RAVEN = { x: 36, z: -98, r: 9, wall: 1, floor: 44, gallery: 48.6, top: 53.6, turret: { x: 48.2, r: 3.7, wall: 0.55 } };

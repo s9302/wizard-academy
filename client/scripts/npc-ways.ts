@@ -37,7 +37,7 @@ function offLimits(x: number, y: number, z: number): boolean {
   if (y > -1 && y < 8 && Math.hypot(x - w[0], z - w[2]) < NOTICES + 0.4) return true;
   // Under a flight of stairs that swings round.
   for (const s of academy.movingStairs!) if (Math.abs(y - s.pos[1]) < 1 && Math.hypot(x - s.pos[0], z - s.pos[2]) < 6.5) return true;
-  // The Liondors' hearth, which is a hole.
+  // The Gryffindors' hearth, which is a hole.
   const c = academy.courage!.up;
   return Math.abs(y - c[1]) < 1 && Math.hypot(x - c[0], z - c[2]) < 2.3;
 }

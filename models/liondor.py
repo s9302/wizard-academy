@@ -1,4 +1,4 @@
-# Liondor Tower: the keep, the great golden lion's head on its front (its open
+# Gryffindor Tower: the keep, the great golden lion's head on its front (its open
 # mouth is the balcony), and what stands along the test of courage inside it.
 # Run by build.sh.
 #

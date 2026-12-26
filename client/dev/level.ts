@@ -44,7 +44,7 @@ export type View = {
   range?: number; // how far shadows reach
   time?: number; // s, for what swims in the lake
   vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
-  test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Liondor's test: as it looks at that moment (rides, roars: for how many seconds so far)
+  test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Gryffindor's test: as it looks at that moment (rides, roars: for how many seconds so far)
   hour?: number; // the time of day (0 to 24)
   now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)

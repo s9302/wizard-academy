@@ -1,4 +1,4 @@
-// Liondor's test of courage, on a real server: whoever leaps from the plank is
+// Gryffindor's test of courage, on a real server: whoever leaps from the plank is
 // carried up into the common room without being snapped back, and everyone
 // hears the lion; whoever falls is thrown back to the start, and nobody hears
 // a thing; and without the fire nobody gets up there that fast.

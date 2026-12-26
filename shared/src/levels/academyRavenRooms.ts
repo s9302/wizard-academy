@@ -1,4 +1,4 @@
-// Ravenhand Tower's outside, and what's in it: the winding stair, the common
+// Ravenclaw Tower's outside, and what's in it: the winding stair, the common
 // room under its painted dome, the beds round the gallery. (Walls, floors and
 // the door that asks riddles: academyRaven.ts.)
 //
@@ -48,7 +48,7 @@ export function ravenRooms(boxes: Box[], props: Prop[], windingAt: (y: number) =
     props.push({ kind: "banner", pos: [x, F - 0.7, z], yaw: side * SIDE, size: [1.7, 6], color: BLUE, name: "eagle" });
   }
   const house = spot(14 * SIDE, R.r + 2.2);
-  labels.push({ pos: [house[0], F + 8.4, house[1]], title: "Ravenhand", subtitle: HOUSES.ravenhand.motto, color: BLUE });
+  labels.push({ pos: [house[0], F + 8.4, house[1]], title: "Ravenclaw", subtitle: HOUSES.ravenhand.motto, color: BLUE });
 
   // ---- The winding stair ----
   // Portraits on the way up, a flame every little while.

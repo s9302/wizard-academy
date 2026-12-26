@@ -1,4 +1,4 @@
-// Liondor's test of courage, the server's part: the fire at the bottom of the
+// Gryffindor's test of courage, the server's part: the fire at the bottom of the
 // pit throws people about faster than anyone can walk, so whoever it catches
 // may move as they like for as long as that takes. And when someone leapt,
 // everyone hears the lion. (The rest: shared/src/levels/courage.ts.)
@@ -45,6 +45,6 @@ export class CourageKeeper {
     this.broadcast({ t: "leap", id });
     if (this.leapt.has(id)) return;
     this.leapt.add(id);
-    this.broadcast({ t: "announce", text: `${player.conn.name} leapt into the fire, and Liondor's lion let them in.` });
+    this.broadcast({ t: "announce", text: `${player.conn.name} leapt into the fire, and Gryffindor's lion let them in.` });
   }
 }

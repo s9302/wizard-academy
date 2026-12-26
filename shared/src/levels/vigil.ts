@@ -1,4 +1,4 @@
-// The door to Snakerins' common room: a blank wall, with a stone serpent over
+// The door to Slytherin's common room: a blank wall, with a stone serpent over
 // it. It doesn't want a password. It comes down, looks you in the eye, and
 // waits for you to flinch: stand still long enough and the wall opens.
 //

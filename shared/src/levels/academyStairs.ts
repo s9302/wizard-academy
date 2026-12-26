@@ -1,5 +1,5 @@
 // The Grand Staircase, and what it leads to: the East Range behind it, the
-// roof walk on top of that, and the bridge over to Ravenhand Tower.
+// roof walk on top of that, and the bridge over to Ravenclaw Tower.
 //
 // The staircase is a square tower with a hollow middle. On each storey a
 // gallery runs round it, and between one storey and the next there's a single
