@@ -3,6 +3,7 @@
 // the server's royale messages and the player's clicks; this decides what to
 // draw and what to send.
 
+import type { Dot } from "../Minimap.ts";
 import * as THREE from "three";
 import {
   ABILITIES,
@@ -64,7 +65,7 @@ export type RoyaleHooks = {
   myId: () => number;
   horde?: boolean; // Horde mode (on an ordinary arena)
   onSlowed: (ms: number) => void; // hit by Frost Shard: slow the player down
-  brooms?: HTMLElement; // for the pause panel: brooms on or off
+  switches?: HTMLElement[]; // for the pause panel: brooms and the minimap, on or off (the battle royale)
   onSpeed: (multiplier: number) => void; // class and hand set how fast you move
   feed: (text: string) => void; // a line in the message feed
   onArena: (levelId: string) => void; // the server switched arenas
@@ -165,7 +166,7 @@ export class Royale {
       onPickTeam: (team) => hooks.send({ t: "pickTeam", team }),
       onBotSet: (id, change) => hooks.send({ t: "botSet", id, ...change }),
       onReady: () => hooks.send({ t: "ready" }),
-      brooms: hooks.brooms,
+      switches: hooks.switches,
       onMap: (map) => hooks.send({ t: "chaseMap", map }),
       onAbilities: (e, r) => {
         this.chosen = [e, r];
@@ -435,7 +436,26 @@ export class Royale {
   private refreshVisibility(): void {
     const hide = this.state === "playing";
     const now = performance.now();
-    this.remotes.forEachId((id) => this.remotes.setVisible(id, !hide || this.alive.has(id) || now < (this.dyingUntil.get(id) ?? 0)));
+    this.remotes.forEachId((id) => this.remotes.setVisible(id, !this.vanished.has(id) && (!hide || this.alive.has(id) || now < (this.dyingUntil.get(id) ?? 0))));
+  }
+  private vanished = new Set<number>(); // Rogues nobody sees just now
+
+  // For the minimap: the others still in it, a Rogue's copies too (or it would
+  // give away which is the real one), and the storm.
+  dots(): Dot[] {
+    const out: Dot[] = [];
+    const mine = this.teams.get(this.hooks.myId());
+    const add = (id: number, at: THREE.Vector3): void => {
+      const team = this.teams.get(id);
+      const color = team === undefined ? "#ff5a4a" : team === mine ? "#6fe08a" : team === 0 ? "#ff4a4a" : "#4a8cff";
+      out.push({ x: at.x, y: at.y, z: at.z, color });
+    };
+    this.remotes.forEachSeen((id, at) => (this.state !== "playing" || this.alive.has(id)) && add(id, at));
+    this.decoys.forEach(add);
+    return out;
+  }
+  stormCircle(now: number): [number, number, number] | null {
+    return this.storm.circle(now);
   }
 
   // E (slot 0) / R (slot 1): this class's ability. The server does the work
@@ -517,7 +537,11 @@ export class Royale {
         this.stealthed = ms > 0;
         this.hud.stealthed(ms > 0);
         this.hooks.self.vanish(ms > 0);
-      } else this.remotes.setVisible(id, ms === 0 && (this.state !== "playing" || this.alive.has(id)));
+      } else {
+        if (ms > 0) this.vanished.add(id);
+        else this.vanished.delete(id);
+        this.remotes.setVisible(id, ms === 0 && (this.state !== "playing" || this.alive.has(id)));
+      }
     } else if (kind === "fortify") {
       this.glow(id, "#c9a227", ms);
     }

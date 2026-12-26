@@ -135,6 +135,17 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} turned brooms ${on ? "on (B to get on and off)" : "off"}.` });
   }
 
+  // ---- The minimap: another setting of the room ----
+
+  private minimapOn = false;
+
+  private setMinimap(player: Player, on: boolean): void {
+    if (player.conn.isBot || on === this.minimapOn || !BROOM_MODES.includes(this.info.mode)) return;
+    this.minimapOn = on;
+    this.broadcast({ t: "minimap", on });
+    this.broadcast({ t: "announce", text: `${player.conn.name} turned the minimap ${on ? "on: it shows where everyone is" : "off"}.` });
+  }
+
   // The fastest anyone goes here before a spell or a powerup makes them faster.
   protected get topSpeed(): number {
     return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
@@ -263,6 +274,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     player.conn.send({ t: "round", state: this.state, endsAt: this.endsAt });
     player.conn.send({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
+    if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
   }
@@ -294,6 +306,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     }
     if (msg.t === "brooms") {
       this.setBrooms(player, msg.on);
+      return;
+    }
+    if (msg.t === "minimap") {
+      this.setMinimap(player, msg.on);
       return;
     }
     this.onRoundMessage(player, msg);

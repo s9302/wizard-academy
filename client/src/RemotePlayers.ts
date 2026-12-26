@@ -182,6 +182,11 @@ export class RemotePlayers {
     return this.remotes.get(id) ?? null;
   }
 
+  // Where everyone you can see is.
+  forEachSeen(fn: (id: number, at: THREE.Vector3) => void): void {
+    for (const [id, { avatar }] of this.remotes) if (avatar.visible) fn(id, avatar.position);
+  }
+
   // Hide players who are out of the round (they're spectating).
   setVisible(id: number, visible: boolean): void {
     const remote = this.remotes.get(id);
