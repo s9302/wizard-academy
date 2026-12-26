@@ -6,6 +6,9 @@
 // at the bottom. How you get across, and up: courage.ts. The fire comes up
 // through the hearth in the middle of the common room, and so do you.
 //
+// Over the common room there's a fan vault, and an eye in it into the lantern:
+// eight tall windows under the spire, 100 m up at its tip.
+//
 // Places inside are given from the tower's middle: u to the east, w to the
 // south.
 
@@ -28,7 +31,9 @@ export const LION = {
   far: 31.5, // where it ends: the plank
   floor: 40, // the common room
   gallery: 45, // the way to the beds
-  top: 50.4,
+  top: 60, // where the ceiling is, and the battlements
+  drum: { out: 4.3, in: 3, top: 69 }, // the lantern over the middle of it, and its spire:
+  spire: 25,
 };
 
 const WALL = "#857f99";
@@ -40,6 +45,8 @@ const PATH = "#9c9384";
 const RED = HOUSES.liondor.color;
 const PAINT = "#a8503f";
 const GOLD = "#c9973a";
+
+const WINDOW = { sill: 46, high: 9.6 }; // the two great ones to the north
 
 // The two dormitories, hung on its sides at the gallery's height. (The stair
 // takes up half of the west side, so that one's door is off its middle.)
@@ -74,8 +81,10 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   // ---- Outside ----
   kit.put("lionKeep", L.x, 0, L.z);
   kit.put("lionTop", L.x, 0, L.z);
+  kit.put("lionLantern", L.x, 0, L.z);
   kit.put("lionBalcony", L.x, F, front);
   kit.put("lionGate", L.x, 0, Z(L.foot.z));
+  for (const u of [-4.4, 4.4]) props.push({ kind: "banner", pos: [X(u), 50.6, front + 0.34], yaw: 0, size: [2.1, 12], color: RED, name: "lion" });
   for (const u of [-5, 5]) props.push({ kind: "banner", pos: [X(u), 32, front + 0.3], yaw: 0, size: [1.9, 7], color: RED, name: "lion" });
   for (const w of [-4.4, 4.4]) props.push({ kind: "banner", pos: [X(-L.half) - 0.3, 24, Z(w)], yaw: -Math.PI / 2, size: [1.5, 5], color: RED, name: "lion" });
 
@@ -92,9 +101,10 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   // A path to it from the court, a pair of lions beside it.
   m.box(X(-1.3), X(1.3), 0, 0.06, Z(L.foot.z), -17.3, PATH);
   for (const s of [-1, 1]) {
-    kit.put("lionStatue", X(s * 1.8), 0, -20.6, 0, { scale: 0.8 });
-    kit.solid([X(s * 1.8), 1.2, -20.6], [1.36, 2.4, 1.8]);
-    props.push({ kind: "sconce", pos: [X(s * 2.9), 2.9, Z(L.foot.z) + 0.5], yaw: 0, light: s > 0 });
+    kit.put("lionStatue", X(s * 2.6), 0, -20.6, 0, { scale: 1.35 });
+    kit.solid([X(s * 2.6), 2.1, -20.6], [2.3, 4.2, 3]);
+    box(s * 3.1 - 0.6, s * 3.1 + 0.6, 0, 9, L.foot.z, L.foot.z + 1.3, WALL, hidden); // the gate's piers
+    props.push({ kind: "sconce", pos: [X(s * 3.1), 2.9, Z(L.foot.z) + 1.16], yaw: 0, light: s > 0 });
   }
   labels.push({ pos: [L.x, 7.0, Z(L.foot.z) + 2.4], title: "Gryffindor Tower", subtitle: "Walk in. It hardly ever bites.", color: RED });
   labels.push({ pos: [X(-0.8), 3.35, Z(3)], yaw: Math.PI / 2, title: "For friends of the lion", subtitle: "Straight up, once you've made the leap", color: GOLD, near: 5, width: 1.3 });
@@ -105,8 +115,8 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   const pane = 1.81; // half as wide as one
   const views: [side: "n" | "e" | "w", at: number, y: number, high: number][] = [
     ["e", 0, F + 0.9, 3],
-    ["n", -3.3, G + 1, 3.2],
-    ["n", 3.3, G + 1, 3.2],
+    ["n", -3.3, WINDOW.sill, WINDOW.high],
+    ["n", 3.3, WINDOW.sill, WINDOW.high],
   ];
   const holes = (side: string, middle: number): Rect[] => views.filter((v) => v[0] === side).map(([, at, y, high]) => [middle + at - pane, middle + at + pane, y, y + high]);
   const doorway = (w: number): Rect => [Z(w - WING.door / 2), Z(w + WING.door / 2), G, G + WING.doorHigh];
@@ -117,16 +127,37 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   for (const [side, at, y, high] of views) {
     const mid = I + L.wall / 2;
     const [u, w, yaw] = side === "n" ? [at, -mid, Math.PI] : side === "e" ? [mid, at, Math.PI / 2] : [-mid, at, -Math.PI / 2];
-    kit.put("ravenWindow", X(u), y, Z(w), yaw, { ...look, stretch: [1, high / 3, 1] });
+    if (side === "n") kit.put("lionWindow", X(u), y, Z(w), yaw, look);
+    else kit.put("ravenWindow", X(u), y, Z(w), yaw, { ...look, stretch: [1, high / 3, 1] });
     boxes.push({ pos: [X(u), y + high / 2, Z(w)], size: side === "n" ? [2 * pane, high, 0.2] : [0.2, high, 2 * pane], color: WALL, clear: true });
   }
-  m.slab(T - 0.4, T + 0.5, X(-L.half), X(L.half), Z(-L.half), Z(L.half), WALL);
-  // The roof and the turrets, for whoever flies into them.
-  for (const [r, y0, y1] of [[6.6, T + 0.5, 56], [4.6, 56, 61], [2.8, 61, 66], [1.2, 66, 71]]) box(-r, r, y0, y1, -r, r, WALL, hidden);
+  // The top, with the eye in the middle of it; the lantern over that.
+  const D = L.drum;
+  m.slab(T - 0.4, T + 0.5, X(-L.half), X(L.half), Z(-L.half), Z(L.half), WALL, [[X(-D.in), X(D.in), Z(-D.in), Z(D.in)]]);
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    const mid = (D.out + D.in) / 2;
+    boxes.push({ pos: [X(Math.sin(a) * mid), (T + 0.5 + D.top) / 2, Z(Math.cos(a) * mid)], size: [2 * D.out * Math.tan(Math.PI / 8), D.top - T - 0.5, D.out - D.in], color: WALL, rot: [0, a, 0] });
+  }
+  // Its roof, the gables and the turrets, for whoever flies into them. (You can
+  // land behind the battlements.)
+  for (const [k, y0, y1] of [[1.08, 0, 0.08], [0.82, 0.08, 0.28], [0.6, 0.28, 0.52], [0.36, 0.52, 0.77], [0.14, 0.77, 1.1]]) {
+    for (const a of [0, Math.PI / 4]) boxes.push({ pos: [L.x, D.top + ((y0 + y1) / 2) * L.spire, L.z], size: [2 * D.out * k * 0.95, (y1 - y0) * L.spire, 2 * D.out * k * 0.95], color: WALL, rot: [0, a, 0], ...hidden });
+  }
+  for (const s of [-1, 1]) {
+    for (const [a, b] of [[L.half - 0.4, L.half + 0.4]]) {
+      box(-L.half, L.half, T + 0.5, T + 1.7, s > 0 ? a : -b, s > 0 ? b : -a, WALL, hidden);
+      box(s > 0 ? a : -b, s > 0 ? b : -a, T + 0.5, T + 1.7, -L.half, L.half, WALL, hidden);
+      for (const [half, y] of [[2.4, 3.4], [1.2, 5.6]]) {
+        box(-half, half, T + 0.5, T + y, s > 0 ? a : -b, s > 0 ? b : -a, WALL, hidden);
+        box(s > 0 ? a : -b, s > 0 ? b : -a, T + 0.5, T + y, -half, half, WALL, hidden);
+      }
+    }
+  }
   for (const u of [-7.35, 7.35]) {
     for (const w of [-7.35, 7.35]) {
-      for (const a of [0, Math.PI / 4]) boxes.push({ pos: [X(u), 38.8, Z(w)], size: [2.5, 28.6, 2.5], color: WALL, rot: [0, a, 0], ...hidden });
-      box(u - 0.8, u + 0.8, 53, 59, w - 0.8, w + 0.8, WALL, hidden);
+      for (const a of [0, Math.PI / 4]) boxes.push({ pos: [X(u), 44, Z(w)], size: [2.5, 39, 2.5], color: WALL, rot: [0, a, 0], ...hidden });
+      box(u - 0.8, u + 0.8, 63.5, 71, w - 0.8, w + 0.8, WALL, hidden);
     }
   }
   const h = L.half;
@@ -197,14 +228,14 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   const low = G - 0.4;
   kit.wall(X(-I), Z(-I), X(I), Z(-I), F, low, PAINT, 1.2);
   kit.wall(X(I), Z(-I), X(I), Z(I), F, low, PAINT, 0.9, [[I - pane, I + pane, 3.9]]);
-  kit.wall(X(I), Z(I), X(-I), Z(I), F, G + 5, PAINT, 1.2, [[I - 1.95, I + 1.95, 3.45]]);
+  kit.wall(X(I), Z(I), X(-I), Z(I), F, T - 0.4, PAINT, 1.2, [[I - 1.95, I + 1.95, 3.45]]);
   kit.wall(X(-I), Z(I), X(-I), Z(-I), F, low, PAINT, 1.2);
   kit.row("wainscot", 2, X(I), Z(-pane), X(I), Z(pane), F, [0.9 / 1.3, 1], { inside: true });
   const sides: [number, number, number, number][] = [[-I, -I, I, -I], [I, -I, I, I], [-I, I, -I, -I]];
   for (const [u0, w0, u1, w1] of sides) {
     // (Windows to the north; to the sides, a door.)
     const door = u0 === u1 ? (u0 > 0 ? DOORS.e + I : I - DOORS.w) : null;
-    const gaps: [number, number, number][] = door === null ? [3.3, 2 * I - 3.3].map((t) => [t - pane, t + pane, 4.2]) : [[door - WING.door / 2 - 0.1, door + WING.door / 2 + 0.1, WING.doorHigh + 0.1]];
+    const gaps: [number, number, number][] = door === null ? [3.3, 2 * I - 3.3].map((t) => [t - pane, t + pane, WINDOW.sill + WINDOW.high - G]) : [[door - WING.door / 2 - 0.1, door + WING.door / 2 + 0.1, WING.doorHigh + 0.1]];
     kit.wall(X(u0), Z(w0), X(u1), Z(w1), G, T - 0.4, PAINT, 1, gaps);
     for (const [a, b] of door === null ? gaps : []) {
       const at = (t: number): [number, number] => [X(u0 + ((u1 - u0) * t) / (2 * I)), Z(w0 + ((w1 - w0) * t) / (2 * I))];
@@ -237,10 +268,17 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   for (const s of [-1, 1]) {
     props.push({ kind: "armor", pos: [X(s * 2.75), F, Z(I - 0.55)], yaw: Math.PI, color: RED });
     kit.solid([X(s * 2.75), F + 1, Z(I - 0.55)], [0.8, 2, 0.7]);
-    props.push({ kind: "banner", pos: [X(s * 2.9), F + 8.6, Z(I - 0.08)], yaw: Math.PI, size: [1.5, 4.2], color: RED, name: "lion" });
+    props.push({ kind: "banner", pos: [X(s * 4.7), F + 12.6, Z(I - 0.08)], yaw: Math.PI, size: [2, 6.4], color: RED, name: "lion" });
   }
   props.push({ kind: "painting", pos: [X(0), F + 6.3, Z(I - 0.08)], yaw: Math.PI, size: [2.6, 3], name: `crest|${HOUSES.liondor.name}`, color: RED });
-  props.push({ kind: "chandelier", pos: [L.x, T - 0.4, L.z], size: [1.7, 2.4], light: false, inside: true });
+  // Over it all, stone fans open out from the corners round an eye into the
+  // lantern, and from the very top of that hangs the chandelier.
+  kit.put("lionVault", L.x, T, L.z, 0, { inside: true });
+  props.push({ kind: "chandelier", pos: [L.x, D.top + 2.6, L.z], size: [2.4, D.top + 2.6 - (G + 5)], light: false, inside: true });
+  for (const s of [-1, 1]) {
+    for (const w of [-3.6, 3.6]) props.push({ kind: "banner", pos: [X(s * (I - 0.08)), T - 4.2, Z(w)], yaw: (-s * Math.PI) / 2, size: [2.1, 7], color: RED, name: "lion" });
+    props.push({ kind: "painting", pos: [X(s * (I - 0.08)), G + 7, Z(0)], yaw: (-s * Math.PI) / 2, size: [3.8, 2.8], name: s > 0 ? "dragon|The Horntail, before the egg" : "landscape|Godric's Hollow, in October", inside: true });
+  }
   for (const [u, w, yaw] of [[-I + 0.08, -4.2, Math.PI / 2], [I - 0.08, -3.6, -Math.PI / 2], [I - 0.08, 3.6, -Math.PI / 2]]) props.push({ kind: "sconce", pos: [X(u), F + 2.6, Z(w)], yaw, light: false });
 
   // ---- The gallery, and the doors to the dormitories ----
@@ -254,7 +292,10 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.planks(X(-I), X(-inner), Z(-inner), Z(stair.w1), G);
   // Its edge, a carved beam on posts.
   for (const [u0, u1, w0, w1] of [[-inner, inner, -inner - 0.24, -inner], [inner, inner + 0.24, -inner, I], [-inner - 0.24, -inner, -inner, stair.w1]]) box(u0, u1, G - 0.62, G - 0.4, w0, w1, OAK);
-  for (const [u, w] of [[-inner - 0.12, -inner - 0.12], [inner + 0.12, -inner - 0.12], [inner + 0.12, 0.6], [-inner - 0.12, stair.w1 - 0.14]]) box(u - 0.13, u + 0.13, F, G - 0.6, w - 0.13, w + 0.13, OAK);
+  for (const [u, w] of [[-inner - 0.12, -inner - 0.12], [inner + 0.12, -inner - 0.12], [inner + 0.12, 0.6], [-inner - 0.12, stair.w1 - 0.14]]) {
+    kit.in("lionColumn", X(u), F, Z(w), 0);
+    kit.solid([X(u), (F + G) / 2 - 0.3, Z(w)], [0.36, G - F - 0.6, 0.36]);
+  }
   kit.rail(X(-inner - 0.13), Z(-inner - 0.13), X(inner + 0.13), Z(-inner - 0.13), G);
   kit.rail(X(inner + 0.13), Z(-inner - 0.13), X(inner + 0.13), Z(I), G);
   kit.rail(X(-inner - 0.13), Z(stair.w1), X(-inner - 0.13), Z(-inner - 0.13), G);
@@ -284,7 +325,6 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   }
   kit.potted(X(I - 0.5), G, Z(-3), 0.7);
   kit.rug(X(0), G + 0.01, Z(-4.5), 4.4, 1.8, RED);
-  for (let w = -4.4; w < I; w += 2.2) box(-I, I, T - 0.75, T - 0.4, w - 0.13, w + 0.13, OAK);
 
   // ---- Up and down ----
   const out: Vec3 = [L.x, 1, -18.6];
@@ -305,6 +345,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     { pos: [X(1), 35.5, Z(1)], color: "#ff9a4a", intensity: 12, distance: 14 },
     { pos: [L.x, F + 2.4, L.z], color: "#ffab5e", intensity: 34, distance: 15 },
     { pos: [L.x, G + 2.6, Z(0.6)], color: "#ffd09a", intensity: 32, distance: 16 },
+    { pos: [L.x, T - 5.5, L.z], color: "#ffd9a8", intensity: 60, distance: 20 }, // up in the vault
     { pos: [L.x, F + 1.9, front + 1.4], color: "#ff7a2a", intensity: 12, distance: 9 }, // the fire in the arch
     { pos: [L.x, 1.8, Z(2.4)], color: "#ff7a2a", intensity: 12, distance: 8 },
   );

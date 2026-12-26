@@ -976,8 +976,12 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
   and another riddle after the next.
-- **Gryffindor's tower**, on the south-west corner: a keep with the
-  common room's balcony high over the plaza. Walk in through the fangs at its foot and you're on a ledge over a
+- **Gryffindor's tower**, on the south-west corner: the tallest
+  thing in the castle, with a rose window over the common room's balcony, a
+  gable on every side of its battlements, and a lantern of glass under a
+  crimson spire. Inside, the common room goes up 20 m to a fan vault with a
+  round eye into that lantern (`levels/academyLion.ts`, `models/liondor.py`).
+  Walk in through the fangs at its foot and you're on a ledge over a
   pit of fire, at the start of the **test of courage**: seven steps that only
   show themselves when you're nearly on them, three walls of flame that bow to
   whoever keeps walking (and blow back whoever stops), and a plank. Fall in and

@@ -12,14 +12,17 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np
 import architecture as arch
-from architecture import GOLD, IRON, JAMB, LEAD, OAK, SMOOTH, TRIM, WALL, lancet, mould, pinnacle, scaled, slope_uv, vane, window
-from academy import corbelled, rib, tall_window
+from architecture import GOLD, IRON, JAMB, LEAD, OAK, SMOOTH, TRIM, WALL, crocket, lancet, mould, pinnacle, plane, rose, scaled, slope_uv, vane, window
+from academy import CLEAR, corbelled, rib, tall_window
 from lib import pack
 from lib.clay import Clay, step
 from lib.shapes import *
 
 HALF, BASE_X, BASE_Z = 7.5, 5.5, 6.0  # half as wide as the keep, and as its foot
-FOOT, FLOOR, GALLERY, TOP = 16.0, 40.0, 45.0, 50.4  # heights
+FOOT, FLOOR, GALLERY, TOP = 16.0, 40.0, 45.0, 60.0  # heights
+ROSE, ROSE_R = 54.4, 3.0  # the round window over the balcony: its middle, and its size
+DRUM, DRUM_IN, DRUM_TOP = 4.3, 3.0, 69.0  # the lantern on top: from its middle to its sides, outside and inside; where its walls end
+SPIRE = 25.0  # how high the great roof on that is
 RED = "#8e2230:roof"
 GILT = "#d8a13a:metal"  # the lion's face
 MANE = "#a9662a:metal"
@@ -279,7 +282,7 @@ def lion_keep(name="lionKeep"):
     for x, z in ((-1, 1), (-1, -1), (1, 1)):
         p.add(corbelled(0.8, 3.4, 2.75), TRIM, move(x * (BASE_X - 0.2), FOOT + 0.05, z * (BASE_Z - 0.2)) @ rot("Y", math.degrees(math.atan2(x, z))))
     p.add(box(-HALF - 0.12, HALF + 0.12, FOOT - 0.08, FOOT + 0.42, -HALF - 0.12, HALF + 0.12, 0.08), TRIM)
-    for y in (24.2, 32.2):
+    for y in (24.2, 32.2, 49.3):
         band(p, y, HALF, HALF, BAND)
     band(p, FLOOR - 0.7, HALF, HALF, BAND)
     band(p, TOP - 1.1, HALF, HALF, BAND)
@@ -299,7 +302,12 @@ def lion_keep(name="lionKeep"):
         p.put(small, *[rot("Y", a) @ move(x, 34.4, HALF) for x in (-4.4, 0, 4.4)])
     # The front of the common room, either side of the balcony and over it.
     p.put(tall_window("w", 1.7, 2.2, 2, frame=0.85, transoms=()), move(0, 44.9, HALF))
-    p.put(small, *[move(s * 4.4, y, HALF) for s in (-1, 1) for y in (FLOOR + 0.8, GALLERY + 0.7)])
+    # The great rose over that. (lion_vault has the back of it.)
+    w = rose(r=ROSE_R)
+    p.put(w, move(0, ROSE, HALF))
+    p.add(mould(list(reversed(circle(0, 0, ROSE_R + 0.52, 48))), [(0, 0), (0, 0.42), (0.1, 0.5), (0.2, 0.42), (0.22, 0)], closed=True), GOLD, move(0, ROSE, HALF))
+    for a in (-90, 90):  # (over the dormitories' roofs)
+        p.put(big, rot("Y", a) @ move(0, 52.6, HALF))
     p.put(window("w", 1.7, 2.6, 2), move(0, 8.9, BASE_Z), rot("Y", -90) @ move(0, 9.0, BASE_X), rot("Y", -90) @ move(0, 3.8, BASE_X))
     p.put(small, *[move(s * 3.2, 9.4, BASE_Z) for s in (-1, 1)])
     # What's inside: the pit and the rooms over it.
@@ -308,21 +316,204 @@ def lion_keep(name="lionKeep"):
     return p
 
 
+def gablet(w=4.6, wall=1.7):
+    """A steep gable standing up out of the battlements, a window in it.
+    y = 0 the foot of the battlements, z = 0 its face."""
+    p = Piece("gablet", on=None, smooth=35)
+    h, peak = w / 2, wall + w * 1.12
+    p.add(prism([(-h, 0), (h, 0), (h, wall), (0, peak), (-h, wall)], -0.7, 0, bevel=0.03), WALL)
+    lean = math.degrees(math.atan2(peak - wall, h))
+    for s in (-1, 1):
+        ring = [(0.0, -0.78), (0.0, 0.1), (0.14, 0.2), (0.28, 0.1), (0.28, -0.8), (0.0, -0.78)]
+        p.add(sweep(ring if s > 0 else [(-o, k) for o, k in ring], [(s * (h + 0.05), wall - 0.05, 0), (0, peak, 0)]), TRIM)
+        p.add(crocket(0.15), GOLD + "+fine", *[move(s * h * (1 - t) + s * 0.2, lerp(wall, peak, t) + 0.2, -0.3) @ rot("Z", s * (lean - 90)) @ rot("X", -90) @ scale(2.2) for t in (0.14, 0.32, 0.5, 0.68, 0.86)])
+        p.put(pinnacle(w=0.6, shaft=1.6, spire=2.6), move(s * (h + 0.3), wall - 1.1, -0.3))
+    p.add(lathe([(0.0, 0), (0.2, 0.08), (0.12, 0.3), (0.26, 0.55), (0.12, 0.85), (0.04, 1.5)], 10, cap=False), GOLD, move(0, peak + 0.1, -0.3))
+    p.put(tall_window("w", 1.5, 2.0, 2, frame=0.75, transoms=()), move(0, 0.7, 0))
+    return p
+
+
 def lion_top(name="lionTop"):
-    """Battlements, four corner turrets, and a great crimson roof with gold
-    along its edges."""
+    """The tower's crown: battlements with a gable on every side, and four
+    corner turrets."""
     p = Piece(name, on=None, smooth=32)
     p.block.append(box(-HALF, HALF, FLOOR - 14, TOP + 0.4, -HALF, HALF))
+    p.block.append(prismatic([(DRUM, TOP), (DRUM, DRUM_TOP)], 8))
     b = arch.parapet(w=1.78)
     k = 7
     w = (2 * HALF - 2.2) / k
+    g = gablet()
     for a in (0, 90, 180, 270):
         p.put(b, *[rot("Y", a) @ move((i + 0.5 - k / 2) * w, TOP + 0.45, HALF) @ scale(w / 1.78, 1, 1) for i in range(k)])
-    t = hung_turret("t", lights_=((0, 5.5), (0, 14.5), (0, 23.4), (60, 9), (-60, 19), (80, 23.4), (-80, 23.4)))
+        p.put(g, rot("Y", a) @ move(0, TOP + 0.45, HALF + 0.32))
+    lit = ((0, 5.5), (0, 14.5), (0, 23.4), (0, 32.6), (60, 9), (-60, 19), (80, 23.4), (-80, 23.4), (60, 32.6), (-60, 32.6))
+    t = hung_turret("t", h=37.5, roof=13.0, lights_=lit)
+    t.add(prismatic([(1.6, 36.6), (1.86, 36.8), (1.86, 37.0), (1.6, 37.2)], 14, cap=False), GOLD)
     for sx in (-1, 1):
         for sz in (-1, 1):
             p.put(t, move(sx * (HALF - 0.15), 26.0, sz * (HALF - 0.15)) @ rot("Y", math.degrees(math.atan2(sx, sz))))
-    p.put(recolor(arch.spire("s", 2 * HALF - 1.6, 2 * HALF - 1.6, 21.0, flag=RED), roof=RED, iron=GOLD), move(0, TOP + 0.75, 0))
+    return p
+
+
+def lion_lantern(name="lionLantern"):
+    """In the middle of the crown: an eight-sided lantern, all windows, under a
+    crimson spire with gold along its edges."""
+    p = Piece(name, on=None, smooth=32)
+    p.block.append(box(-HALF, HALF, TOP - 3, TOP + 0.4, -HALF, HALF))
+    p.block.append(prismatic([(DRUM, TOP), (DRUM, DRUM_TOP)], 8))
+    # A tall window in each side, a pinnacle on each corner.
+    c = 1 / math.cos(math.pi / 8)
+    p.add(prismatic([(DRUM - 0.02, TOP + 0.4), (DRUM + 0.4, TOP + 0.5), (DRUM + 0.34, TOP + 0.95), (DRUM - 0.02, TOP + 1.3)], 8, cap=False), TRIM)
+    p.add(prismatic([(DRUM - 0.05, DRUM_TOP - 0.9), (DRUM + 0.2, DRUM_TOP - 0.7), (DRUM + 0.24, DRUM_TOP - 0.45), (DRUM + 0.6, DRUM_TOP - 0.1), (DRUM + 0.6, DRUM_TOP + 0.15), (DRUM - 0.4, DRUM_TOP + 0.2)], 8, cap=False), TRIM)
+    tall = tall_window("w", 1.9, 4.2, 2, frame=0.85, transoms=())
+    p.put(tall, *[rot("Y", 45 * i) @ move(0, TOP + 1.7, DRUM) for i in range(8)])
+    pin = pinnacle(w=0.62, shaft=1.5, spire=2.8)
+    for i in range(8):
+        m = rot("Y", 45 * i + 22.5)
+        p.add(rib(0.3, TOP + 0.5, DRUM_TOP - 0.2, DRUM * c - 0.3, DRUM * c + 0.3), WALL, m)
+        p.put(pin, m @ move(0, DRUM_TOP - 0.1, DRUM * c + 0.3))
+    # Arches that spring from the turrets and lean on it.
+    n = 8
+    x0, x1 = DRUM - 0.1, (HALF - 0.15) * math.sqrt(2) - 1.4
+    low = [(lerp(x1, x0, i / n), TOP + 1.6 + 5.0 * math.sin(math.pi / 2 * i / n)) for i in range(n + 1)]
+    flyer = prism(low + [(x0, TOP + 7.8), (x1, TOP + 4.6)], -0.24, 0.24, bevel=0.03)
+    p.add(transform(flyer, rot("Y", -90)), TRIM, *[rot("Y", a) for a in (45, 135, 225, 315)])
+    # The spire.
+    y, r = DRUM_TOP + 0.1, DRUM
+    prof = [(r + 0.75, y), (r + 0.7, y + 0.2), (r - 0.25, y + 2.0), (r * 0.72, y + SPIRE * 0.28), (r * 0.47, y + SPIRE * 0.52), (r * 0.22, y + SPIRE * 0.77), (0.05, y + SPIRE)]
+    p.add(slope_uv(prismatic(prof, 8, cap=False)), RED)
+    for i in range(8):
+        a = TAU * (i + 0.5) / 8
+        p.add(tube([(math.sin(a) * q * c, h + 0.03, math.cos(a) * q * c) for q, h in prof[:-1]] + [(0, y + SPIRE, 0)], 0.1, 6), GOLD)
+    d = recolor(arch.dormer(w=1.4, wall=1.6, deep=2.4), roof=RED, iron=GOLD)
+    s = recolor(arch.dormer(w=0.85, wall=0.9, deep=1.5), roof=RED, iron=GOLD)
+    p.put(d, *[rot("Y", a) @ move(0, y + 2.3, r * 0.9 + 0.25) for a in (0, 90, 180, 270)])
+    p.put(s, *[rot("Y", a) @ move(0, y + SPIRE * 0.34, r * 0.66 + 0.2) for a in (45, 135, 225, 315)])
+    # A gold crown round it, high up, and a great gold finial.
+    q, h = r * 0.34, y + SPIRE * 0.65
+    p.add(prismatic([(q - 0.1, h - 0.2), (q + 0.28, h), (q + 0.34, h + 0.3), (q + 0.1, h + 0.42)], 8, cap=False), GOLD)
+    p.add(tube([(0, 0, 0), (0, 0.55, 0.16), (0, 1.15, 0.05)], [0.13, 0.1, 0.02], 6), GOLD, *[rot("Y", 45 * i) @ move(0, h + 0.25, q + 0.2) for i in range(8)])
+    p.add(lathe([(0.0, 0), (0.5, 0.12), (0.34, 0.5), (0.72, 1.0), (0.34, 1.5), (0.14, 1.8), (0.3, 2.1), (0.07, 2.5), (0.05, 3.2)], 12, cap=False), GOLD, move(0, y + SPIRE - 1.2, 0))
+    p.put(vane(2.4, RED), move(0, y + SPIRE + 1.2, 0) @ scale(1.9))
+    return p
+
+
+# ---- The common room's ceiling ----
+
+
+def toward(bm, at):
+    """Turns every face of a thin sheet to where it's seen from."""
+    bm.normal_update()
+    wrong = [f for f in bm.faces if f.normal.dot(Vector(at) - f.calc_center_median()) < 0]
+    if wrong:
+        bmesh.ops.reverse_faces(bm, faces=wrong)
+    bm.normal_update()
+    return bm
+
+
+CREAM = "#dccbab:plain"
+WINE = "#7a1f2c:plain"
+
+
+def star(q):
+    return prism([(math.sin(TAU * i / 10) * (q if i % 2 == 0 else q * 0.42), math.cos(TAU * i / 10) * (q if i % 2 == 0 else q * 0.42)) for i in range(10)], 0, 0.015, back=False)
+
+
+def lion_vault(name="lionVault", drop=8.2):
+    """A fan vault: from each corner of the room the ribs of a stone fan open
+    out, and where the four meet there's a round eye, up into the lantern. y = 0
+    is the top of the walls (TOP); it's all seen from below."""
+    p = Piece(name, on=None, smooth=50)
+    I = HALF - 0.9
+    R = I  # the fans meet halfway along the walls...
+    eye = I * (math.sqrt(2) - 1)  # ...and leave just this much in the middle
+    flat = -0.45
+    n, m = 10, 12
+    below = (0, -7, 0)
+    high = lambda d: flat - drop * (1 - math.sqrt(max(0, 1 - (1 - d / R) ** 2)))
+    ds = [R * (1 - math.cos(math.pi / 2 * (i / n))) for i in range(n + 1)]
+    ds[0] = 0.02
+    def on(d, a, off=0.0):
+        return (-I + math.sin(a) * d, high(d) - off, -I + math.cos(a) * d)
+    turns = [rot("Y", 90 * i) for i in range(4)]
+    grid = [on(d, math.pi / 2 * j / m) for d in ds for j in range(m + 1)]
+    bm = new()
+    faces(bm, grid, [(i * (m + 1) + j, i * (m + 1) + j + 1, (i + 1) * (m + 1) + j + 1, (i + 1) * (m + 1) + j) for i in range(n) for j in range(m)])
+    toward(bm, below)
+    p.add(bm, CREAM, *turns)
+    for j in range(0, m + 1, 2):
+        a = math.pi / 2 * min(max(j / m, 0.012), 0.988)
+        p.add(tube([on(d, a, 0.03) for d in ds], [0.05 + 0.03 * i / n for i in range(n + 1)], 6), GOLD, *turns)
+    for t in (0.34, 0.62, 0.985):
+        d = R * t
+        p.add(tube([on(d, math.pi / 2 * j / m, 0.02) for j in range(m + 1)], 0.05 if t < 0.9 else 0.09, 6), GOLD, *turns)
+    # What each fan grows out of: a gilt bracket in the corner.
+    p.add(lathe([(0.0, -1.5), (0.14, -1.4), (0.1, -1.15), (0.34, -0.7), (0.46, -0.3), (0.46, -0.1), (0.2, 0.15)], 12, cap=False), GOLD, *[t @ move(-I, flat - drop + 0.75, -I) for t in turns])
+    # The flat bits between two fans and the eye.
+    bit = [(math.sin(a) * eye, math.cos(a) * eye) for a in (math.radians(-45 + 90 * i / 10) for i in range(11))]
+    right = [(I - math.sin(a) * R, I - math.cos(a) * R) for a in (math.radians(45 + 45 * i / 8) for i in range(1, 9))]
+    # (from the diagonal along the fan's edge to the middle of the wall, and back)
+    side = [(x, z) for x, z in ((I - math.cos(b) * R, I - math.sin(b) * R) for b in (math.radians(45 - 45 * i / 8) for i in range(1, 9)))]
+    outline = bit + side + [(-x, z) for x, z in reversed(side[:-1])]
+    bm = new()
+    k = len(outline)
+    faces(bm, [(x, flat, z) for x, z in outline] + [(0, flat, (eye + I) / 2)], [(i, (i + 1) % k, k) for i in range(k)])
+    toward(bm, below)
+    p.add(bm, WINE, *turns)
+    down = rot("X", 90)
+    p.add(star(0.3), GOLD, *[t @ move(0, flat - 0.005, z) @ down for t in turns for z in (3.7,)])
+    p.add(star(0.16), GOLD, *[t @ move(x, flat - 0.005, z) @ down for t in turns for x, z in ((0, 4.55), (-0.75, 3.3), (0.75, 3.3), (0, 5.2))])
+    # The rose over the balcony, from inside.
+    p.put(rose(r=ROSE_R), move(0, ROSE - TOP, I - 0.02) @ rot("Y", 180))
+    # The eye's rim, and the lantern over it.
+    p.add(lathe([(eye + 0.12, flat - 0.02), (eye + 0.02, flat - 0.24), (eye - 0.14, flat - 0.26), (eye - 0.24, flat - 0.1), (eye - 0.2, flat + 0.3), (eye - 0.02, flat + 1.0), (DRUM_IN + 0.3, flat + 1.05)], 32, cap=False), GOLD)
+    top = DRUM_TOP - TOP
+    glass = tall_window("w", 1.45, 4.4, 2, frame=0.7, stained=True, transoms=(2.3,))
+    c = 1 / math.cos(math.pi / 8)
+    for i in range(8):
+        p.put(glass, rot("Y", 45 * i) @ move(0, 1.5, -DRUM_IN))
+        a = TAU * (i + 0.5) / 8
+        p.add(tube([(math.sin(a) * DRUM_IN * c * 0.97, h, math.cos(a) * DRUM_IN * c * 0.97) for h in (0.6, 4, top - 0.4)], 0.13, 8), CREAM)
+    hat = [(DRUM_IN + 0.02, top - 0.5), (DRUM_IN - 0.25, top + 0.4), (DRUM_IN * 0.72, top + 1.6), (DRUM_IN * 0.38, top + 2.5), (0.02, top + 2.9)]
+    bm = toward(prismatic(hat, 8, cap=False), (0, top - 1, 0))
+    p.add(bm, "#7a1f2c:plain+glow")
+    for i in range(8):
+        a = TAU * (i + 0.5) / 8
+        p.add(tube([(math.sin(a) * q * c, h - 0.03, math.cos(a) * q * c) for q, h in hat], 0.06, 6), GOLD)
+    p.add(ball(0.42, 0.2, 0.42, 12, 6), GOLD, move(0, top + 2.8, 0))
+    p.add(prismatic([(DRUM_IN, top - 0.9), (DRUM_IN - 0.2, top - 0.75), (DRUM_IN - 0.2, top - 0.5), (DRUM_IN, top - 0.35)], 8, cap=False), GOLD)
+    return p
+
+
+def lion_window(name="lionWindow", w=3.62, h=9.6):
+    """A window you can look out of, as high as a house: two lights with a bar
+    across, a flower over them. (y = 0 is its sill; it faces both ways.)"""
+    p = Piece(name, on=None, smooth=40)
+    lw, low, bar = 1.36, 6.3, 3.3
+    holes = [pointed(lw, low, 8, 1.0, y0=bar + 0.16, cx=s * 0.75) for s in (-1, 1)]
+    holes += [[(s * 0.75 - lw / 2, 0.1), (s * 0.75 + lw / 2, 0.1), (s * 0.75 + lw / 2, bar), (s * 0.75 - lw / 2, bar)] for s in (-1, 1)]
+    holes.append(foil(0, 8.25, 0.8, 6, 5, phase=math.pi / 6))
+    holes += [foil(s * 1.2, 8.0, 0.24, 4, 4, phase=math.pi / 4) for s in (-1, 1)]
+    p.add(prism([(-w / 2, 0), (w / 2, 0), (w / 2, h), (-w / 2, h)], -0.14, 0.14, holes, bevel=0.03), SMOOTH)
+    for f in (0, 180):
+        m = rot("Y", f)
+        for s in (-1, 1):
+            p.add(transform(mould(pointed(lw, low, 8, 1.0, y0=0.1), [(-0.01, 0), (-0.01, 0.05), (0.05, 0.1), (0.1, 0.06), (0.11, 0)]), m @ move(s * 0.75, 0, 0.14)), TRIM)
+        p.add(transform(mould(list(reversed(circle(0, 0, 0.9, 24))), [(0, 0), (0, 0.07), (0.08, 0.12), (0.12, 0)], closed=True), m @ move(0, 8.25, 0.14)), GOLD)
+        p.add(transform(lathe([(0.1, 0.08), (0.1, 0.24), (0.06, 0.36), (0.06, low - 0.2), (0.1, low), (0.1, low + 0.1)], 8), m @ move(0, 0, 0.17)), SMOOTH)
+        p.add(box(-w / 2, w / 2, -0.06, 0.08, 0.1, 0.36, 0.03), TRIM, m)
+    p.add(plane([(-w / 2, 0, 0), (w / 2, 0, 0), (w / 2, h, 0), (-w / 2, h, 0)]), CLEAR)
+    return p
+
+
+def lion_column(name="lionColumn", h=4.4):
+    """What holds the gallery up: a marble column with gilt leaves at its top."""
+    p = Piece(name, on="ground", smooth=40)
+    p.add(cube(0.46, 0.14, 0.46, 0.02), TRIM)
+    p.add(lathe([(0.23, 0.14), (0.25, 0.2), (0.2, 0.28), (0.165, 0.36), (0.175, h * 0.4), (0.145, h - 0.62)], 14, cap=False), MARBLE)
+    p.add(lathe([(0.145, h - 0.64), (0.2, h - 0.6), (0.2, h - 0.55), (0.16, h - 0.5), (0.18, h - 0.3), (0.27, h - 0.12)], 14, cap=False), GOLD)
+    p.add(tube([(0, h - 0.5, 0.15), (0, h - 0.28, 0.21), (0, h - 0.16, 0.3), (0, h - 0.22, 0.34)], [0.07, 0.065, 0.045, 0.01], 6), GOLD, *[rot("Y", 45 * i) for i in range(8)])
+    p.add(cube(0.5, 0.12, 0.5, 0.02), TRIM, move(0, h - 0.12, 0))
     return p
 
 
@@ -377,8 +568,15 @@ def lion_gate(name="lionGate", w=3.2, h=3.9):
     for s in (-1, 1):
         p.add(tooth(0.95, 0.19, 0.1), IVORY, move(s * 1.33, 0, 0.1) @ rot("Z", 180))
     p.put(lion_head("m"), move(0, h + 0.45, -0.05) @ scale(0.2))
+    # A tall pier on either side, with a pinnacle and a band of gold.
+    for s in (-1, 1):
+        p.add(box(s * 3.1 - 0.62, s * 3.1 + 0.62, 0, 0.7, -0.05, 1.35, 0.05), TRIM)
+        p.add(box(s * 3.1 - 0.46, s * 3.1 + 0.46, 0.7, 5.4, -0.05, 1.12, 0.05), WALL)
+        p.add(box(s * 3.1 - 0.58, s * 3.1 + 0.58, 5.4, 5.75, -0.05, 1.24, 0.05), TRIM)
+        p.add(box(s * 3.1 - 0.5, s * 3.1 + 0.5, 4.95, 5.12, -0.05, 1.17, 0.03), GILT)
+        p.put(pinnacle(w=0.84, shaft=1.5, spire=3.4), move(s * 3.1, 5.75, 0.6))
     # Steps, worn in the middle.
-    p.add(box(-2.6, 2.6, 0, 0.12, 0, 1.5, 0.04), TRIM)
+    p.add(box(-2.4, 2.4, 0, 0.12, 0, 1.5, 0.04), TRIM)
     return p
 
 
@@ -485,7 +683,11 @@ def build():
     return [
         (lion_keep(), 1.1, 28),
         (lion_top(), 1.1, 28),
+        (lion_lantern(), 1.1, 28),
         (lion_balcony(), 0.8, 32),
+        (lion_vault(), 0.8, 28),
+        (lion_window(), 0.4, 24),
+        (lion_column(), 0.3, 24),
         (lion_gate(), 0.6, 28),
         (lion_statue(), 0.35, 28),
         (lion_mask(), 0.6, 24),
