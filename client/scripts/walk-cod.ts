@@ -61,6 +61,10 @@ const walk = (path: [number, number][], goal: Vec3): boolean => {
     const [x, z] = points[i];
     const d = Math.hypot(x - g.x, z - g.z);
     if (Math.hypot(g.x - goal[0], g.z - goal[2]) < 1.3 && Math.abs(g.y - goal[1]) < 0.7) return true;
+    if (d < 0.45 && i === points.length - 1 && g.y > goal[1] + 0.7 && t < 80) {
+      p.step(DT, still as unknown as Input); // (there, but still coming down from a jump)
+      continue;
+    }
     if (d < 0.45) {
       i++;
       best = Infinity;

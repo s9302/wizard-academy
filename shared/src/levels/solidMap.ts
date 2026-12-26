@@ -241,6 +241,17 @@ export class SolidMap {
     return q < -1e-4 || r < -1e-4 || q + r > 1.0002 ? Infinity : s;
   }
 
+  // Which hull that stops people is at this spot, or -1 (for tests).
+  hullAt(x: number, y: number, z: number): number {
+    for (let h = 0; h < this.hulls; h++) {
+      if (!(this.flags[h] & STOPS_PEOPLE)) continue;
+      let inside = true;
+      for (let p = this.planeAt[h] * 4; inside && p < this.planeAt[h + 1] * 4; p += 4) inside = this.planes[p] * x + this.planes[p + 1] * y + this.planes[p + 2] * z - this.planes[p + 3] < 0.02;
+      if (inside) return h;
+    }
+    return -1;
+  }
+
   // The highest floor at (x, z) no higher than maxY, or null.
   floor(x: number, z: number, maxY: number): number | null {
     const c = Math.floor((x - this.x0) / CELL);
