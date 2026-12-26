@@ -4,7 +4,8 @@
 // with old cells. It ends at a blank wall with a stone serpent over it (see
 // vigil.ts). Behind the wall: a vaulted room under the lake, with windows that
 // look out into the water (client/src/levels/Lake.ts), a dormitory with
-// portholes, and, for whoever finds it, something much older.
+// portholes. (What's behind its east wall is no part of it any more: that's
+// reached from a bathroom. See academyBaths.ts.)
 //
 // All of it lies deeper than the castle's earth is thick (academyGrounds.ts),
 // but for the stair. What's in the rooms: academySnakeRooms.ts.
@@ -34,13 +35,10 @@ export const CELL_BACK = -79.2;
 export const VIGIL_HALL: Rect = [-76.4, -66.8, -90, -80.4];
 export const COMMON: Rect = [-96.4, -77.2, -98, -78.4];
 export const DORM: Rect = [-96.4, -79, -77.6, -67.4];
-export const HOLLOW: Rect = [-73.6, -50, -110, -92];
-export const HOLLOW_WAY: Rect = [-76.8, -74, -95.6, -93.8];
 
 export const DOOR_Z = -85; // the wall that opens
 export const DORM_DOOR: [number, number] = [-81.6, -79.6]; // x
-export const TOPS = { passage: F + 4, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4, hollow: F + 6.1 };
-export const HOLLOW_ZONE: { min: Vec3; max: Vec3 } = { min: [HOLLOW[0], F - 1, HOLLOW[2]], max: [HOLLOW[1], TOPS.hollow, HOLLOW[3]] }; // (for the map of secrets)
+export const TOPS = { passage: F + 4, cell: F + 3.4, vigil: F + 6, common: F + 6.1, dorm: F + 4 };
 // The common room's windows: how wide, their sills and tops, and where.
 export const WINDOW = { wide: 3.8, sill: F + 0.9, top: F + 5.3 };
 export const WEST_WINDOWS = [-94.7, -88.2, -81.7]; // z
@@ -128,7 +126,7 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
   room(COMMON, TOPS.common, {
     w: WEST_WINDOWS.map((z): Hole => [z - pane, z + pane, tall, WINDOW.sill - F]),
     n: NORTH_WINDOWS.map((x): Hole => [x - pane, x + pane, tall, WINDOW.sill - F]),
-    e: [[DOOR_Z - 1.2, DOOR_Z + 1.2, 3.2], [HOLLOW_WAY[2], HOLLOW_WAY[3], 2.6]],
+    e: [[DOOR_Z - 1.2, DOOR_Z + 1.2, 3.2]],
     s: [[DORM_DOOR[0], DORM_DOOR[1], 2.8]],
   }, WALL, FLOOR, 0.5);
   const [cx0, , cz0] = COMMON;
@@ -141,27 +139,6 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
     n: [[DORM_DOOR[0], DORM_DOOR[1], 2.8]],
   }, WALL, FLOOR, 0.5);
   for (const z of PORTHOLES) m.box(cx0 - 0.4, cx0 - 0.1, PORT.y - PORT.half, PORT.y + PORT.half, z - PORT.half, z + PORT.half, WALL, clear);
-
-  // ---- The Hollow ----
-  // Older than the castle. Channels of black water run along both sides.
-  {
-    const [x0, x1, z0, z1] = HOLLOW;
-    const low = F - 0.3;
-    m.box(x0 - L, x1 + L, low - 0.4, low, z0 - L, z1 + L, FLOOR);
-    m.box(x0 - L, x1 + L, TOPS.hollow, -8.42, z0 - L, z1 + L, WALL);
-    m.wallX(z0 - L, z0, x0 - L, x1 + L, low, TOPS.hollow, WALL);
-    m.wallX(z1, z1 + L, x0 - L, x1 + L, low, TOPS.hollow, WALL);
-    m.wallZ(x0 - L, x0, z0, z1, low, TOPS.hollow, WALL, [[HOLLOW_WAY[2], HOLLOW_WAY[3], F, F + 2.6]]);
-    m.wallZ(x1, x1 + L, z0, z1, low, TOPS.hollow, WALL);
-    m.box(x0, x0 + 3.6, low, F, z0, z1, STONE); // where you come in,
-    m.box(x0 + 3.6, x1 - 8, low, F, -103.6, -98.4, STONE); // the way across,
-    m.box(x1 - 8, x1, low, F, z0, z1, STONE); // and where it leads
-    // The way there from the common room.
-    const [a, b, c, d] = HOLLOW_WAY;
-    m.box(a, b, F - 0.4, F, c - L, d + L, FLOOR);
-    m.box(a, b, F + 2.6, F + 3.1, c - L, d + L, WALL);
-    for (const [p, q] of [[c - L, c], [d, d + L]]) m.box(a, b, F, F + 2.6, p, q, WALL);
-  }
 
   // ---- Its doors ----
   const doors: Door[] = [
@@ -177,20 +154,6 @@ export function dungeons(boxes: Box[], props: Prop[]): { stations: Station[]; la
       back: [-78.6, F, DOOR_Z],
       ask: { back: "Lay a hand on the wall" },
       seconds: 11,
-      sound: "stone",
-    },
-    {
-      id: "hollow",
-      pos: [-77.05, F, (HOLLOW_WAY[2] + HOLLOW_WAY[3]) / 2],
-      yaw: -Math.PI / 2,
-      size: [1.8, 2.6, 0.3],
-      look: { wall: WALL },
-      move: { slide: [0, -2.58, 0] },
-      how: "use",
-      front: [-78.5, F, (HOLLOW_WAY[2] + HOLLOW_WAY[3]) / 2],
-      back: [-75.6, F, (HOLLOW_WAY[2] + HOLLOW_WAY[3]) / 2],
-      ask: { front: "Scratch the little snake's chin", back: "Push the stone" },
-      seconds: 9,
       sound: "stone",
     },
   ];

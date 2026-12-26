@@ -8,7 +8,7 @@
 // the other, so you can always go on; you just may come out somewhere else.
 // What's in the rooms and on the walls is in academyStairRooms.ts.
 
-import { BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
+import { BATHS, BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
 import { stairRooms } from "./academyStairRooms.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -36,7 +36,7 @@ export function grandStairs(boxes: Box[], props: Prop[]): { stations: Station[];
 
   // ---- The tower ----
   const doorN = BRIDGE.x;
-  m.wallX(z1 - W, z1, x0, x1, 0, S.top, WALL, [[32.6, 35.4, 0, 3.8]]);
+  m.wallX(z1 - W, z1, x0, x1, 0, S.top, WALL, [[32.6, 35.4, 0, 3.8], ...[0, L1].map((y): Rect => [BATHS.door - 1.2, BATHS.door + 1.2, y, y + 3.2])]); // (and to the Bath Wing)
   m.wallX(z0, z0 + W, x0, x1, 0, S.top, WALL, [
     [doorN - 1.4, doorN + 1.4, 0, 3.6],
     [S.x - 1.4, S.x + 1.4, L1, L1 + 3.6],

@@ -1,4 +1,4 @@
-// Trial VII: a boss fight played with the battle royale's classes. Everything
+// Trials VII to IX and the Chamber of Secrets: a boss fight played with the battle royale's classes. Everything
 // about fighting (classes, weapons, abilities, health, pickups, falls, the
 // wolves it summons) is RoyaleRoom's; this room turns off what doesn't
 // belong (players hurting each other, the storm, the arena vote) and adds
@@ -30,6 +30,7 @@ export class BossRoom extends RoyaleRoom {
   private boss: Boss;
   private fightStarted = 0;
   private won = false;
+  private lastHit: { by: Player | null; id: number; now: number } | null = null;
   private lastBossStep = Date.now();
   private board: { name: string; time: number }[] = [];
 
@@ -48,6 +49,11 @@ export class BossRoom extends RoyaleRoom {
         const target = this.players.get(id);
         if (target) this.damage(target, amount, null, this.boss.target(BOSS_BODY_ID)?.p, `was struck down by ${by}`);
       },
+      facing: (id) => {
+        const target = this.players.get(id);
+        return target && !target.conn.isBot ? target.ry : null;
+      },
+      pipes: fight.pipes,
       defeated: (ids) => this.victory(ids),
       broadcast: (msg) => this.broadcast(msg),
       boxes: () => this.level.boxes,
@@ -97,7 +103,7 @@ export class BossRoom extends RoyaleRoom {
   }
 
   protected override playStartText(): string {
-    return `${BOSSES[this.boss.kind].name} rises from its throne!`;
+    return `${BOSSES[this.boss.kind].name} ${BOSSES[this.boss.kind].rises ?? "rises from its throne"}!`;
   }
 
   protected override isRoundOver(): boolean {
@@ -142,11 +148,16 @@ export class BossRoom extends RoyaleRoom {
 
   protected override bodies(ago = 0): Body[] {
     const body = this.boss.target(BOSS_BODY_ID, ago);
-    return body ? [...super.bodies(ago), body] : super.bodies(ago);
+    return body ? [...super.bodies(ago), body, ...this.boss.coils()] : super.bodies(ago);
   }
 
   protected override hitOther(id: number, amount: number, by: Player | null): boolean {
-    if (id !== BOSS_BODY_ID) return false;
+    if (id < BOSS_BODY_ID) return false;
+    // A blast that reaches several parts of a long one hurts it once.
+    const now = Date.now();
+    const last = this.lastHit;
+    this.lastHit = { by, id, now };
+    if (last && last.by === by && last.id !== id && now - last.now < 3) return true;
     if (this.state === "playing" && (!by || this.alive.has(by.conn.id))) this.boss.hit(amount);
     return true;
   }

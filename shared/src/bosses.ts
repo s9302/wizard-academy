@@ -5,12 +5,13 @@
 
 import type { Vec3 } from "./protocol.ts";
 
-export type BossKind = "golem" | "wraith" | "tyrant" | "wyrm" | "lich";
+export type BossKind = "golem" | "wraith" | "tyrant" | "wyrm" | "lich" | "basilisk";
 
 // What it's drawing back for (the client shows each differently): a blow on
 // the ground, a leap, something thrown out around it, something called down
-// from the sky (or up from the ground), a blast of breath.
-export type BossAct = "slam" | "leap" | "cast" | "call" | "breath";
+// from the sky (or up from the ground), a blast of breath,
+// or its eyes, about to open.
+export type BossAct = "slam" | "leap" | "cast" | "call" | "breath" | "gaze";
 
 export type BossDef = {
   name: string;
@@ -23,6 +24,7 @@ export type BossDef = {
   // For the class-fought bosses: a short hint for the HUD, and the tip after a loss.
   hint?: string;
   tip?: string;
+  rises?: string; // what it does as the fight starts (default: "rises from its throne")
 };
 
 export const BOSSES: Record<BossKind, BossDef> = {
@@ -35,13 +37,15 @@ export const BOSSES: Record<BossKind, BossDef> = {
   // necromancer that teleports and raises the dead. Fought like the Tyrant.
   wyrm: { name: "The Frost Wyrm", title: "Wings of the Long Winter", hp: 2600, radius: 2.4, height: 2.2, speed: 0, color: "#bfeeff", hint: "pillars stop its breath; hit it when it lands", tip: "Ice pillars stop its frost breath. Get out of the circles, and when it swoops down, that's your chance up close." },
   lich: { name: "The Lich Sovereign", title: "King of the Hollow Dead", hp: 3400, radius: 1.3, height: 2.8, speed: 0, color: "#9a7bff", hint: "the dead shield it: kill them first", tip: "While its raised dead live, the Lich takes far less damage, so kill the wolves first. It blinks around, so don't stay put; jump its death rings and get out of the circles." },
+  // The Chamber of Secrets: not a trial. Its numbers are in BASILISK below.
+  basilisk: { name: "The Basilisk", title: "The Monster of the Chamber", hp: 2800, radius: 1.1, height: 1.7, speed: 5.2, color: "#8fe05a", rises: "slides out of the stone mouth", hint: "never look it in the eye; pillars hide you", tip: "When its eyes start to glow, look away or get behind a pillar. Get out of the circles before it bites, and hit its long body whenever its head is busy." },
 };
 
 // The Storm Tyrant (Trial VII). It walks after the nearest fighter and gets
 // meaner as it's hurt: phase 2 below 66% health, phase 3 below 33%.
 export const TYRANT = {
   // Damage to a fighter (before class defense, shields and Fortify).
-  damage: { slam: 28, rock: 20, leap: 38, orb: 14, frost: 14, lightning: 24, meteor: 30, ice: 26 },
+  damage: { slam: 28, rock: 20, leap: 38, orb: 14, frost: 14, lightning: 24, meteor: 30, ice: 26, venom: 18 },
   phase2: 0.66,
   phase3: 0.33,
   leapRadius: 4.5, // the marked circle it lands in
@@ -51,9 +55,27 @@ export const TYRANT = {
   wolves: 2, // per summon, at most 4 at once
 };
 
+// The Basilisk (the Chamber of Secrets). It slithers after you with twenty
+// meters of body behind it. Now and then its eyes start to glow, and then
+// they open: anyone who can see them, and is facing them, is hurt. From
+// phase 2 it slips into one of the pipes and comes out of another. In phase 3
+// Fawkes claws its eyes out: no more gaze, but it's faster.
+export const BASILISK = {
+  gazeWarnMs: 1700, // its eyes glow: look away!
+  gazeMs: 1300, // they're open
+  gazeDamage: 42,
+  gazeCos: 0.5, // facing it: within 60 degrees
+  gazeRange: 60,
+  long: 19.5, // from its neck to the tip of its tail
+  segments: 8, // of its body, for your spells: one every so often behind its head
+  every: 2.2,
+  thick: 0.9,
+  eyes: 1.2, // above its middle
+};
+
 // Where a boss is k (0..1) of the way through a leap that goes this high (the
 // Tyrant jumps; the Wyrm swoops).
-export const LEAP_HIGH: Partial<Record<BossKind, number>> = { tyrant: 9, wyrm: 3 };
+export const LEAP_HIGH: Partial<Record<BossKind, number>> = { tyrant: 9, wyrm: 3, basilisk: 1.1 };
 export const leapPoint = (from: Vec3, to: Vec3, k: number, high: number): Vec3 => [from[0] + (to[0] - from[0]) * k, from[1] + (to[1] - from[1]) * k + Math.sin(k * Math.PI) * high, from[2] + (to[2] - from[2]) * k];
 
 // In the battle royale's hit tests the boss is one more body to hit; its id
@@ -65,7 +87,7 @@ export const PLAYER_BOLT_DAMAGE = 18;
 export const PLAYER_BOLT_COOLDOWN_MS = 420;
 
 // Projectiles the boss throws: they fly straight at `speed` from o along d.
-export type BossShot = { id: number; o: Vec3; d: Vec3; speed: number; radius: number; kind: "rock" | "orb" | "frost"; time: number };
+export type BossShot = { id: number; o: Vec3; d: Vec3; speed: number; radius: number; kind: "rock" | "orb" | "frost" | "venom"; time: number };
 export const bossShotAt = (s: BossShot, t: number): Vec3 => [s.o[0] + s.d[0] * s.speed * t, s.o[1] + s.d[1] * s.speed * t, s.o[2] + s.d[2] * s.speed * t];
 export const SHOT_RANGE = 45;
 
@@ -79,4 +101,4 @@ export const WAVE_HEIGHT = 0.6; // your feet must be at least this high to clear
 export const STRIKE_DELAY_MS = 1300;
 export const STRIKE_RADIUS = 2.4;
 // What a marked circle is (lightning by default; the Tyrant also leaps and calls meteors).
-export type StrikeKind = "lightning" | "leap" | "meteor" | "ice"; // ice: the Frost Wyrm's spikes, out of the ground
+export type StrikeKind = "lightning" | "leap" | "meteor" | "ice" | "venom"; // venom: the Basilisk's, up through the floor; ice: the Frost Wyrm's spikes, out of the ground

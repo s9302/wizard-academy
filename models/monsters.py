@@ -1561,6 +1561,143 @@ def wyrm():
     return b
 
 
+# ---- The Basilisk ----
+
+BASILISK = {"joints": 26, "long": 19.5}  # (client/src/motion/basilisk.ts bends it)
+
+
+def basilisk():
+    """The serpent under the school: twenty meters of it, laid out straight
+    behind its neck. Its spine is a row of joints that each hang from the
+    body, since the game puts every one of them where it wants it."""
+    n, long = BASILISK["joints"], BASILISK["long"]
+    gap = long / (n - 1)
+    b = Beast("basilisk", [
+        ("body", None, 0, 0, 0),
+        *[(f"spine{i}", "body", 0, 0, i * gap) for i in range(n)],
+        ("head", "body", 0, 0, 0),
+        ("jaw", "head", 0, -0.16, -0.30),
+        ("eyes", "head", 0, 0.0, 0.0),
+        ("glare", "head", 0, 0.34, -1.02),
+        ("fire", "head", 0, -0.16, -1.75),
+    ], smooth=60)
+    b.small = 0.06
+    b.extra["big"] = 1.7
+    b.extra["spine"] = {"joints": n, "gap": round(gap, 5)}
+    SKIN, BELLY, HORN = "#6f9a3c>#17301f:scales", "#d6cf94>#77783c:hide", "#e8dfb4>#5a4a2c:bone"
+    girth = lambda z: 0.47 + 0.42 * smooth((z - 0.6) / 4.6) - 0.80 * smooth((z - 8.5) / 11.2) ** 1.25
+
+    def spine(p):
+        t = np.clip(p[:, 2] / gap, 0, n - 1.0001)
+        i = t.astype(int)
+        w = np.zeros((len(p), n), np.float32)
+        k = t - i
+        w[np.arange(len(p)), i] = 1 - k
+        w[np.arange(len(p)), i + 1] += k
+        return {f"spine{j}": w[:, j] for j in range(n)}
+
+    # Its back and its belly: half rings, all the way down.
+    rows = 34 if is_far() else 118
+    def half(a0, a1, around, plated):
+        around = max(4, around // 2) if is_far() else around
+        verts, polys = [], []
+        for i in range(rows + 1):
+            z = long * i / rows
+            r = max(0.03, girth(z))
+            for k in range(around + 1):
+                a = math.radians(lerp(a0, a1, k / around))
+                c, s = math.cos(a), math.sin(a)
+                q = r
+                if plated:
+                    q *= 0.985 + (0.055 if i % 2 else 0.0)
+                else:
+                    q *= 1 + 0.05 * max(0.0, s) ** 6  # (a ridge down its back)
+                verts.append((c * q * 1.06, s * q * (0.94 if s > 0 else 0.86), z))
+        m = around + 1
+        for i in range(rows):
+            for k in range(around):
+                polys.append((i * m + k, i * m + k + 1, (i + 1) * m + k + 1, (i + 1) * m + k))
+        bm = new()
+        faces(bm, [Vector(v) for v in verts], polys)
+        bm.normal_update()
+        f = bm.faces[:][0]
+        c = f.calc_center_median()
+        if f.normal.dot(Vector((c.x, c.y, 0))) < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces[:])
+        return bm
+
+    def pattern(p):
+        x, y, z = p.T
+        r = np.array([girth(float(q)) for q in z], np.float32)
+        band = 0.5 + 0.5 * np.sin(z * 2.9 + 0.8 * np.abs(x) / np.maximum(r, 0.05))
+        return np.clip(0.18 + 0.5 * step(0.35, 0.8, band) * step(-0.2, 0.5, y / np.maximum(r, 0.05)) + 0.3 * step(0.5, 1.0, y / np.maximum(r, 0.05)) + 0.3 * rough(p, 0.5, 5), 0, 1)
+
+    b.hang(half(-32, 212, 16, False), SKIN, spine, wear=pattern)
+    b.hang(half(210, 330, 7, True), BELLY, spine, wear=lambda p: np.clip(0.25 + 0.3 * rough(p, 0.4, 3), 0, 1))
+    b.hang(fix_normals(tube([(0, 0, long - 0.1), (0, 0.02, long + 0.7), (0, 0.06, long + 1.5)], [max(0.04, girth(long)), 0.045, 0.004], 7)), SKIN, spine, wear=0.7)
+    # Spines down its back, tallest behind the head.
+    z = 0.7
+    while z < long - 0.6:
+        r = girth(z)
+        big = 0.30 + 0.62 * r * (1 - 0.35 * smooth(z / long))
+        y = r * 0.95
+        for s in ((0,) if z > 5 else (-0.24, 0, 0.24)):
+            l = big * (1.0 if s == 0 else 0.62)
+            bm = spike([(s * r * 1.5, y * (1 - abs(s) * 0.5) - 0.06, z - 0.10 * l, 0.17 * l), (s * r * 1.9, y * (1 - abs(s) * 0.5) + 0.34 * l, z + 0.16 * l, 0.11 * l), (s * r * 2.1, y * (1 - abs(s) * 0.5) + 0.62 * l, z + 0.62 * l, 0)], 5, 1.7, rows=3)
+            b.hang(bm, HORN, lambda p, z=z: spine(np.repeat([[0, 0, z]], len(p), 0)), wear=lambda p, y=y, l=l: 1 - step(y - 0.1, y + 0.6 * l, p[:, 1]))
+        z += (0.62 if z < 9 else 0.5) * (2 if is_far() else 1)
+
+    # Its head: broad and flat, twice as long as a person is wide.
+    h = Clay(0.034)
+    h.rod([(0, 0.0, 0.40, 0.48), (0, 0.02, -0.10, 0.50)], "head", 0.16)
+    h.ball((0, 0.10, -0.42), (0.66, 0.40, 0.62), "head", 0.2)
+    h.ball((0.42, 0.00, -0.30), (0.36, 0.34, 0.46), "head", 0.16)  # venom glands
+    h.rod([(0, 0.10, -0.80, 0.42), (0, 0.04, -1.30, 0.33), (0, -0.01, -1.78, 0.25), (0, -0.03, -1.98, 0.20)], "head", 0.16, 1.28)
+    h.rod([(0.16, 0.44, -1.32, 0.075), (0.40, 0.50, -1.00, 0.125), (0.58, 0.42, -0.60, 0.12), (0.60, 0.30, -0.20, 0.09)], "head", 0.1)  # brow
+    h.rod([(0.62, -0.10, -0.40, 0.10), (0.50, -0.14, -1.05, 0.09), (0.32, -0.16, -1.65, 0.085), (0, -0.17, -2.06, 0.09)], "head", 0.08)  # lip
+    h.ball((0.13, 0.13, -1.95), (0.08, 0.07, 0.10), "head", 0.05)
+    h.ball((0.15, 0.15, -2.05), (0.042, 0.036, 0.07), None, 0.02, dig=True)
+    h.ball((0.47, 0.28, -1.00), (0.15, 0.125, 0.19), None, 0.04, rot("Y", 24), dig=True)
+    h.block((0, -0.42, -1.15), (1.9, 0.44, 2.3), None, 0.04, 0.04, dig=True)
+    b.clay(h, SKIN, 2600, move=lambda p, n: 0.016 * bumps(p, 0.16, 1) + 0.008 * bumps(p, 0.07, 2),
+           blend=lambda p, n: np.clip(0.22 + 0.5 * step(0.3, 0.95, n[:, 1]) + 0.6 * step(0.24, 0.08, np.hypot(np.abs(p[:, 0]) - 0.5, (p[:, 2] + 1.0) * 0.8)) + 0.3 * rough(p, 0.35, 3), 0, 1))
+    j = Clay(0.034)
+    j.rod([(0.52, -0.26, -0.20, 0.14), (0.46, -0.32, -0.75, 0.135), (0.30, -0.33, -1.45, 0.11), (0, -0.32, -1.86, 0.10)], "jaw", 0.1)
+    j.ball((0, -0.36, -0.85), (0.44, 0.10, 0.90), "jaw", 0.1)
+    b.clay(j, SKIN, 760, blend=lambda p, n: np.clip(0.12 + 0.3 * rough(p, 0.35, 3), 0, 1), move=lambda p, n: 0.012 * bumps(p, 0.14, 1))
+    b.put_on("head", tube([(0, -0.20, -0.25), (0, -0.19, -1.1), (0, -0.18, -1.85)], [0.42, 0.33, 0.16], 9, flat=0.2), "#6a1c26:plain")
+    b.put_on("jaw", tube([(0, -0.28, -0.25), (0, -0.265, -1.0), (0, -0.27, -1.7)], [0.38, 0.30, 0.14], 9, flat=0.2), "#8a2a36:plain")
+    fork = [(0, -0.22, -0.7, 0.07), (0, -0.19, -1.5, 0.055), (0, -0.21, -2.1, 0.045)]
+    b.put_on("jaw", rod(fork, 6, 1.6, each=3), "#c23a52:plain")
+    b.both("jaw", rod([(0.01, -0.21, -2.08, 0.036), (0.07, -0.23, -2.32, 0.024), (0.17, -0.20, -2.52, 0.004)], 5), "#c23a52:plain")
+    IVORY = "#f4ecd2:bone"
+    # Two fangs as long as an arm, and rows of smaller ones.
+    b.both("head", spike([(0.25, -0.16, -1.72, 0.088), (0.27, -0.46, -1.80, 0.068), (0.26, -0.78, -1.74, 0.036), (0.25, -0.96, -1.64, 0)], 8, rows=6), IVORY)
+    b.both("jaw", spike([(0.19, -0.27, -1.70, 0.055), (0.20, -0.06, -1.76, 0.038), (0.20, 0.10, -1.72, 0)], 6, rows=4), IVORY)
+    if not is_far():
+        for i in range(9):
+            t = i / 8
+            zz, x = lerp(-1.5, -0.45, t), lerp(0.37, 0.56, t)
+            l = (0.30, 0.20, 0.26, 0.17, 0.23, 0.15, 0.19, 0.13, 0.12)[i]
+            b.both("head", spike([(x, -0.17, zz, 0.036), (x * 1.01, -0.17 - l * 0.6, zz - 0.02, 0.024), (x * 0.98, -0.17 - l, zz + 0.03, 0)], 5, rows=2), IVORY)
+            b.both("jaw", spike([(x * 0.86, -0.26, zz + 0.06, 0.032), (x * 0.86, -0.26 + l * 0.5, zz + 0.05, 0.022), (x * 0.85, -0.26 + l * 0.85, zz + 0.08, 0)], 5, rows=2), IVORY)
+    # Horns swept back, a frill of them behind its jaws, and its plume.
+    b.both("head", ridged([(0.36, 0.44, -0.55, 0.15), (0.52, 0.72, -0.10, 0.12), (0.66, 0.86, 0.50, 0.075), (0.70, 0.84, 1.05, 0)], 9, 16), HORN, wear=lambda p: 1 - step(-0.5, 0.9, p[:, 2]))
+    for i, (x, y, l) in enumerate(((0.62, 0.22, 0.95), (0.70, 0.00, 0.85), (0.66, -0.22, 0.70))):
+        b.both("head", spike([(x, y, -0.12, 0.10), (x + 0.28 * l, y + 0.05, 0.28 * l, 0.07), (x + 0.46 * l, y + 0.02 - 0.1 * i, 0.85 * l, 0)], 6, rows=4), HORN, wear=0.35)
+    for i in range(7):
+        s = (i - 3) / 3
+        b.put_on("head", spike([(s * 0.16, 0.46, -0.45 + 0.1 * abs(s), 0.05), (s * 0.36, 0.98 - 0.18 * abs(s), -0.10, 0.085), (s * 0.55, 1.22 - 0.35 * abs(s), 0.55, 0)], 5, 0.4, rows=5), "#c22a28:plain")
+    # Its eyes. Do not look at them. ("glare": how bright they are when it
+    # opens them wide.)
+    eye(b, "eyes", (0.475, 0.285, -1.035), 0.150, "#ffe23a", yaw=52, pitch=8)
+    b.both("head", ball(0.105, 0.09, 0.13, 10, 7), "#1a0c0c:plain", move(0.455, 0.275, -1.0) @ rot("Y", 24))
+    for s in (1, -1):
+        b.put_on("glare", ball(0.17, 0.12, 0.17, 10, 7), "#fff6b0:plain+glow", move(s * 0.56, 0.30, -1.09))
+    flame(b, "fire", tuple(b.at["fire"]), 0.10, "#eaffb0", "#6fe03a", 7, 3, rise=0.6)
+    return b
+
+
 # ---- Robes with nobody's legs in them ----
 
 
@@ -2192,6 +2329,7 @@ def make():
     yield slime(), 0.3, 32
     yield dragon(), 0.4, 32
     yield wyrm(), 1.0, 32
+    yield basilisk(), 1.0, 32
     yield golem("golem", 1.0, 1.0, "#9c97ad>#5d586b", "#77728a>#3f3b4c", "#ffb347", 0.55, 1), 0.6, 32
     yield golem("elder", 1.5, 1.15, "#a5a1b0>#625e6e", "#7d788c>#44404f", "#ffb347", 1.0, 2), 0.9, 32
     yield wraith(), 0.9, 32

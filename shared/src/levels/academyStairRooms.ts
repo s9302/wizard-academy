@@ -5,7 +5,7 @@
 // watch you go by. The East Range has the infirmary, the Charms classroom,
 // and a room that isn't there.
 
-import { BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
+import { BATHS, BRIDGE, L1, L2, L3, RANGE, SCHOOL, STAIRS } from "./academyPlan.ts";
 import { NOWHERE } from "./academySecrets.ts";
 import type { Vec3 } from "../protocol.ts";
 import { Furnisher } from "./furnish.ts";
@@ -69,7 +69,8 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
     const [x, , z] = wall.at(u, y);
     kit.put(name, x, y, z, wall.yaw);
   };
-  const SOUTH: [number, number][] = [[44, 0], [49.4, 0], [36.4, L1], [42, L1], [47.6, L1], [36.4, L2], [42, L2], [47.6, L2]];
+  // (The Bath Wing hides the rest of the lower two storeys' south side.)
+  const SOUTH: [number, number][] = [[36.4, L1], [36.4, L2], [42, L2], [47.6, L2]];
   for (const [x, y] of SOUTH) outer(south, "window3", x, y + 1.5);
   const HIGH: [Wall, Wall, number[]][] = [
     [south, facing(N, z1 - T.wall), [34.6, 49.4]],
@@ -90,7 +91,7 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
 
   // ---- Its walls inside: doorways, portraits everywhere else ----
   const walls: { wall: Wall; from: number; to: number; doors: Rect[]; glass: [number, number][] }[] = [
-    { wall: facing(N, z1 - T.wall), from: x0 + 1, to: x1 - 1, doors: [[32.6, 35.4, 0, 3.8]], glass: SOUTH },
+    { wall: facing(N, z1 - T.wall), from: x0 + 1, to: x1 - 1, doors: [[32.6, 35.4, 0, 3.8], ...[0, L1].map((y): Rect => [BATHS.door - 1.2, BATHS.door + 1.2, y, y + 3.2])], glass: SOUTH },
     { wall: facing(W, x1 - T.wall), from: z0 + 1, to: z1 - 1, doors: [0, L1, L2].map((y): Rect => [T.z - 1.5, T.z + 1.5, y, y + 3.8]), glass: [] },
     { wall: facing(S, z0 + T.wall), from: x0 + 1, to: x1 - 1, doors: [[doorN - 1.4, doorN + 1.4, 0, 3.6], [T.x - 1.4, T.x + 1.4, L1, L1 + 3.6], [T.x - 1.4, T.x + 1.4, L2, L2 + 3.6], [doorN - 1.4, doorN + 1.4, L3, L3 + 3.8]], glass: [] },
     { wall: facing(E, x0 + T.wall), from: z0 + 1, to: z1 - 1, doors: [[T.z - 2.1, T.z + 2.1, 0, 5.2], [-31.4, -29, L1, L1 + 3.2]], glass: [] },
@@ -163,6 +164,8 @@ export function stairRooms(boxes: Box[], props: Prop[]): { labels: Label[] } {
   labels.push(
     { pos: [x0 + 2.4, 6.4, T.z], title: "The Grand Staircase", subtitle: "The stairs like to change", color: "#ffd25a", near: 22 },
     { pos: [doorN, L3 + 4.9, z0 + 1.7], title: "The High Bridge", subtitle: "To Ravenclaw Tower", color: "#5a8fe0", near: 16 },
+    { pos: [BATHS.door, 4.3, z1 - 2.9], title: "Washroom", subtitle: "Now wash your hands", color: "#9adfe0", near: 10, width: 2.8 },
+    { pos: [BATHS.door, L1 + 4.3, z1 - 2.9], title: "Prefects' Bathroom", subtitle: "The password is \"Pine fresh\". Everybody knows.", color: "#ffd98a", near: 10, width: 2.8 },
     { pos: [doorN, 4.7, z0 + 1.7], title: "The Infirmary", subtitle: "Quiet, please", color: "#e8e4dc", near: 13 },
     { pos: [T.x, L1 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Charms · Classrooms", color: "#ff8fb8", near: 13 },
     { pos: [T.x, L2 + 4.7, z0 + 1.7], title: "East Range", subtitle: "Nothing to see here", color: "#9a93b0", near: 13 },

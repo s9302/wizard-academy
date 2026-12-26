@@ -1,10 +1,10 @@
 // What's in the dungeons: the long stair, the cells, the hall with the stone
-// serpent, Slytherin's common room and dormitory under the lake, and the Hollow.
+// serpent, Slytherin's common room and dormitory under the lake.
 // (Walls, floors and doors: academySnake.ts.)
 
 import { HOUSES } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
-import { CELL_BACK, CELLS, COMMON, DEEP, DEEP_STAIR, DOOR_Z, DORM, DORM_DOOR, HOLLOW, HOLLOW_WAY, NORTH_WINDOWS, PASSAGE, PORT, PORTHOLES, TOPS, VIGIL_HALL, VIGIL_RING, WEST_WINDOWS, WINDOW } from "./academySnake.ts";
+import { CELL_BACK, CELLS, COMMON, DEEP, DEEP_STAIR, DOOR_Z, DORM, DORM_DOOR, NORTH_WINDOWS, PASSAGE, PORT, PORTHOLES, TOPS, VIGIL_HALL, VIGIL_RING, WEST_WINDOWS, WINDOW } from "./academySnake.ts";
 import { CELLAR } from "./academyPlan.ts";
 import { Furnisher } from "./furnish.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
@@ -181,7 +181,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     light(-86.8, F + 2, z0 + 1.6, "#ffd08a", 9, 7);
     labels.push({ pos: [-86.8, F + 2.15, z0 + 0.9], title: "Mr. Nibbles", subtitle: "Do not tap the glass", color: PALE, near: 3.2, width: 1.1 });
 
-    // The east wall: the way in, books, the founder, and a stone snake in a
+    // The east wall: the way in, books, the founder, and a
     // row of stone snakes.
     kit.put("serpentArch", x1, F, DOOR_Z, W);
     kit.books(x1 - 0.3, -88.4, 2, W, F, 3.6, 0.55, { inside: true });
@@ -194,8 +194,7 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
       candle(x + 0.3, F + 1.62, z + 1.5, 0.9);
       light(x - 1.4, F + 3, z, WARM, 7, 6);
     }
-    const hz = (HOLLOW_WAY[2] + HOLLOW_WAY[3]) / 2;
-    kit.in("snakeFrieze", x1, F, hz, W);
+    kit.in("snakeFrieze", x1, F, -94.7, W);
     torch(x1 - 0.1, F + 2.4, -92.4, W);
     torch(x1 - 0.1, F + 2.4, -97.1, W);
     // The house roll: E to join.
@@ -247,37 +246,6 @@ export function snakeRooms(boxes: Box[], props: Prop[]): { stations: Station[]; 
     for (const x of [-92.6, -85]) lamp(x, top, -72.5, 1.1, 20);
     for (const x of [-89.35, -82.75]) light(x, F + 1.9, z1 - 1.6, WARM, 7, 7);
     labels.push({ pos: [-80.6, F + 3.25, z0 + 1.6], title: "Slytherin Dormitory", subtitle: "Lights out when the lake goes dark", color: GREEN, near: 9, width: 2 });
-  }
-
-  // ---- The Hollow ----
-  {
-    const [x0, x1, z0, z1] = HOLLOW;
-    const top = TOPS.hollow;
-    const mid = (z0 + z1) / 2;
-    for (const z of [(z0 - 103.6) / 2, (z1 - 98.4) / 2]) props.push({ kind: "water", name: "underground", pos: [(x0 + 3.6 + x1 - 8) / 2, F - 0.07, z], size: [x1 - x0 - 11.6, z < mid ? -103.6 - z0 : z1 + 98.4], color: "#0f3b2c" });
-    for (const x of [-68.6, -64.4, -60.2]) {
-      for (const z of [-104.4, -97.6]) {
-        kit.in("snakePier", x, F - 0.3, z, x + z);
-        kit.solid([x, F + 1.8, z], [0.95, 4.2, 0.95]);
-        kit.in("pierCap", x, F + 3.6, z, 0, { stretch: [1, top - F - 3.6, 1] });
-      }
-      kit.put("bayArch", x, F + 3.9, mid, E, { stretch: [6.8 / 5.6, 1, 0.8], inside: true, color: GREEN });
-    }
-    for (const x of [-66.5, -58.6]) for (const [z, yaw] of [[z0 + 0.1, S], [z1 - 0.1, N]]) torch(x, F + 2.5, z, yaw);
-    // The first of them all, in stone; what she left; and what she's guarding.
-    kit.in("stoneFace", x1, F, mid, W);
-    for (const s of [-1, 1]) kit.solid([x1 - 1.9, F + 2, mid + s * 1.85], [3.8, 4, 1.1]);
-    kit.solid([x1 - 1.7, F + 3.9, mid], [3.4, 1.6, 4.4]);
-    kit.solid([x1 - 0.4, F + 1.5, mid], [0.8, 3, 3]);
-    kit.in("shedSkin", -61, F, mid - 0.2, 0);
-    kit.in("serpentEgg", x1 - 1.7, F + 0.12, mid, 0);
-    kit.solid([x1 - 1.7, F + 0.5, mid], [0.9, 1, 0.9]);
-    light(x1 - 2.6, F + 1.3, mid, "#7dffb0", 16, 11);
-    light(x1 - 5, F + 3.6, mid, GLOW, 12, 12);
-    for (const x of [-70, -63.4]) light(x, F + 3.4, mid, GLOW, 9, 11);
-    for (const [x, z, s] of [[-71.9, -108.6, 0.7], [-56.6, -108.4, 0.9], [-51.6, -93.6, 0.8]]) props.push({ kind: "crystal", pos: [x, F, z], scale: s, color: "#5fe0a0" });
-    for (const [x, z] of [[-72.6, -106.2], [-52.4, -107.6], [-56.8, -93.3]]) kit.in("toadstool", x, F, z, x, { scale: 1.3, color: "#6fe0a8" });
-    labels.push({ pos: [x1 - 5.4, F + 4.9, mid], title: "The Hollow", subtitle: "She left. She may only be late.", color: "#5fe0a0", near: 14, width: 2.8 });
   }
 
   return { stations, labels, lights };

@@ -211,9 +211,9 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
       kit.put("larderCrate1", x, 0, z, rand(0, 3));
       kit.solid([x, 0.25, z], [0.9, 0.5, 0.9]);
     }
-    for (const [x, z, k] of [[41, -11, 1.1], [41, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [63.4, -72.6, 1.1], [66.4, -84, 1.4], [57.6, -103, 1.2]]) bush(x, z, k);
+    for (const [x, z, k] of [[41, -11, 1.1], [39, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [63.4, -72.6, 1.1], [66.4, -84, 1.4], [57.6, -103, 1.2]]) bush(x, z, k);
     for (const [x, z, k] of [[66, -76, 1.6], [59.6, -82, 1.4], [65.6, -98, 1.8], [56.8, -109, 1.5]]) tree(boxes, props, x, z, k, "pine");
-    props.push({ kind: "flowers", pos: [44, 0, -24.6], size: [9, 1.3] }, { kind: "flowers", pos: [63, 0, -25.6], size: [9, 1.2] });
+    props.push({ kind: "flowers", pos: [63, 0, -25.6], size: [9, 1.2] });
     rand(); // (as above)
     rand(); // (as above)
   }

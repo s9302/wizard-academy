@@ -40,14 +40,14 @@ const STONES: [string, string] = ["#a8a3b5", "#6b6577"];
 const UP: Vec3 = [0, 1, 0];
 
 // The spell its orbs are like.
-const ORB: Record<BossKind, SpellId> = { golem: "bolt", wraith: "bolt", tyrant: "spark", wyrm: "frost", lich: "hex" };
-const STUFF: Partial<Record<SpellId, StuffName>> = { bolt: "arcane", spark: "lightning", frost: "frost", hex: "hex" };
+const ORB: Record<BossKind, SpellId> = { golem: "bolt", wraith: "bolt", tyrant: "spark", wyrm: "frost", lich: "hex", basilisk: "thorn" };
+const STUFF: Partial<Record<SpellId, StuffName>> = { bolt: "arcane", spark: "lightning", frost: "frost", hex: "hex", thorn: "arcane" };
 
-const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff" };
+const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff", basilisk: "#9fe07a" };
 const WAVE_TALL = 0.95; // (you clear it with your feet at 0.6 m: only wisps go higher)
 
-const STRIKE_COLOR: Record<StrikeKind, string> = { lightning: "#ff4a3d", leap: "#ff8a2a", meteor: "#ff7a2a", ice: "#7fdcff" };
-const STRIKE_DELAY: Record<StrikeKind, number> = { lightning: STRIKE_DELAY_MS, leap: TYRANT.leapDelayMs, meteor: TYRANT.meteorDelayMs, ice: 1200 };
+const STRIKE_COLOR: Record<StrikeKind, string> = { lightning: "#ff4a3d", leap: "#ff8a2a", meteor: "#ff7a2a", ice: "#7fdcff", venom: "#8fe03a" };
+const STRIKE_DELAY: Record<StrikeKind, number> = { lightning: STRIKE_DELAY_MS, leap: TYRANT.leapDelayMs, meteor: TYRANT.meteorDelayMs, ice: 1200, venom: STRIKE_DELAY_MS };
 const FALL_MS = 600; // a meteor is in sight for this long
 
 // The ice (models/things.py): so many crystals, in a circle this wide.
@@ -307,6 +307,16 @@ export class BossAttacks {
       smoke(at, "#eefaff", "#c4e8ff", { count: 12, alpha: 0.4, lit: 0.8, ring: r * 0.5, out: 1.8, up: 0.5, size: 0.7, grow: 2.4, life: 1.3 });
       particles.emit({ at, kind: "shard", count: 22, color: "#f2fdff", color2: "#9fdcff", solid: 1, lit: 0.6, ring: r * 0.4, out: 2.5, speed: 2, up: 5.5, gravity: 11, size: 0.2, spin: 7, life: 1 });
       sound.play("glass", { at: p, rate: 0.8 });
+    } else if (kind === "venom") {
+      // A burst of it, up through the floor.
+      flash(at, "#d8ff8a", r * 0.9, 45, 360);
+      mark(at, UP, "scorch", "#12200a", r * 1.8, 8);
+      mark(at, UP, "crack", "#9dff3a", r * 1.9, 2.6);
+      particles.emit({ at, kind: "wisp", count: 26, color: "#e4ff9a", color2: "#4fae1a", solid: 0.5, alpha: 0.8, ring: r * 0.3, out: 1.2, speed: 1, up: 9, gravity: 13, size: 0.7, grow: 1.5, spin: 2, life: 1 });
+      sparks(at, "#f0ffc0", "#7fd82a", { count: 30, speed: 3.5, up: 8.5, gravity: 14, life: 1.1 });
+      smoke(at, "#86a84a", "#3c5420", { count: 12, ring: r * 0.5, out: 1.8, up: 1.4, alpha: 0.45, size: 0.8, grow: 2.4, life: 1.5 });
+      sound.fx("hiss", { at: p, rate: 0.7 });
+      sound.play("glass", { at: p, volume: 0.35, rate: 0.6 });
     } else {
       // A boss, coming down.
       dustRing(p, r * 1.2, 1.5);

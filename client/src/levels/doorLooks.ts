@@ -96,6 +96,17 @@ export class MovingParts {
       return moving;
     }
     place.position.set(...d.pos);
+    if ("parts" in d.look) {
+      for (const part of d.look.parts) {
+        const piece = new THREE.Group();
+        this.model(piece, part.model, new THREE.Matrix4());
+        piece.position.set(...part.at);
+        piece.rotation.y = part.yaw;
+        moving.add(piece);
+      }
+      place.add(moving);
+      return moving;
+    }
     place.rotation.y = d.yaw;
     // (One that swings turns round its edge.)
     const side = "hinge" in d.move ? (d.move.hinge === "left" ? -w / 2 : w / 2) : 0;

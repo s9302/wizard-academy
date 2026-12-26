@@ -8,6 +8,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { academy } from "../../shared/src/levels/academy.ts";
+import { SINKS } from "../../shared/src/levels/academyPlan.ts";
 import { HOUSE_TOWERS, TOWER_FLOOR, TOWER_UPPER } from "../../shared/src/levels/academyHouses.ts";
 import { PlayerController } from "../src/PlayerController.ts";
 import type { Input } from "../src/Input.ts";
@@ -107,8 +108,10 @@ flyTo(10, 3, -40, 4);
 check(pos().z > -28.2, `walls stop a broom (stopped at z ${pos().z.toFixed(2)}, the facade is at -28)`);
 
 // Teleport pads stand on clear floor: a player dropped there lands on it.
+// (All but the one in the pipe under Moaning Myrtle's sinks: you fall into it.)
 player.setBroom(false);
 for (const tp of academy.teleporters ?? []) {
+  if (Math.hypot(tp.pos[0] - SINKS.x, tp.pos[2] - SINKS.z) < 0.1) continue;
   player.teleport(tp.pos[0], tp.pos[1] + 1.2, tp.pos[2]);
   for (let s = 0; s < 1; s += DT) player.step(DT, input as unknown as Input);
   check(Math.abs(pos().y - (tp.pos[1] + 0.85)) < 0.3, `pad at (${tp.pos.map((v) => v.toFixed(1)).join(", ")}) is clear floor`);

@@ -15,6 +15,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |
 | `monsters.py` | `monsters.pack` | Monsters and bosses |
+| `chamber.py` | `chamber.pack` | Bathrooms, the pipes, the Chamber of Secrets |
 | `snakerins.py` | `snakerins.pack` | The dungeons, Slytherin's common room, the stone serpent, the owls |
 | `school.py` | `school.pack` | The Schoolroom Wing: desks, a dragon's bones, the organ, rune stones, the teachers' lounge |
 | `things.py` | `things.pack` | Pickups, boulders, ice, flagpoles, the Ditchquid ball |

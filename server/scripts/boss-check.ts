@@ -13,7 +13,8 @@ import type { ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { XP } from "../src/xp.ts";
 import { signIn } from "./signIn.ts";
 
-// Which trial (BOSS_ROOM=trial8 or trial9 for the Wyrm and the Lich).
+// Which trial (BOSS_ROOM=trial8 or trial9 for the Wyrm and the Lich, chamber
+// for the Basilisk).
 const room = process.env.BOSS_ROOM ?? "trial7";
 const firstClearXp = XP.parkourFirstClear[room];
 

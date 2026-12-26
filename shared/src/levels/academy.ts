@@ -23,6 +23,7 @@ import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { schoolWing } from "./academySchool.ts";
 import { grandStairs } from "./academyStairs.ts";
+import { bathWing } from "./academyBaths.ts";
 import { cabinets, secrets } from "./academySecrets.ts";
 import { Furnisher } from "./furnish.ts";
 import { houseTowers } from "./academyHouses.ts";
@@ -317,13 +318,14 @@ const deep = dungeons(boxes, props);
 const hall = greatHall(boxes, props);
 const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
+const baths = bathWing(boxes, props);
 const below = cellars(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, below]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, baths, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, school, below]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, baths, below]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels);
 lights.push(...outside.lights);
 
@@ -480,14 +482,14 @@ export const academy: Level = {
   shadowReach: 110,
   boxes,
   props,
-  portals,
+  portals: [...portals, ...baths.portals],
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...raven.teleporters, ...deep.teleporters, ...vanishing, ...baths.teleporters],
   ladders: [...below.ladders, ...outside.ladders],
   movingStairs: stairs.movingStairs,
-  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],
+  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],
   vigil: VIGIL,
   lake: LAKE,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },

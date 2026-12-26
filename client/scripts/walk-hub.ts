@@ -9,6 +9,7 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
+import { PIPES } from "../../shared/src/levels/academyPlan.ts";
 import { academy } from "../../shared/src/levels/academy.ts";
 import { inPortal, type Portal, portalPoint } from "../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
@@ -85,8 +86,13 @@ const inSanctum = (p: Portal) => p.pos[2] < -50.5 || p.room === "trial9";
 for (const portal of portals) {
   // From the spawn to the south edge of the plaza, around it (the pedestal
   // is in the middle) to the portal's path, and in.
-  player.teleport(...academy.spawn);
-  const route: [number, number][] = inSanctum(portal)
+  // (The Chamber's: from where the pipe drops you.)
+  const deep = portal.room === "chamber";
+  const { x0, x1, floor, mid, pipe } = PIPES;
+  player.teleport(...(deep ? [x1 + 4.2, floor + 1, pipe] as Vec3 : academy.spawn));
+  const route: [number, number][] = deep
+    ? [[x1 - 1.5, pipe], [x1 - 4, mid], [-61, mid + 1.6], [x0 + 5, mid], xz(portalPoint(portal, 0, 0, -1))]
+    : inSanctum(portal)
     ? [...toSanctum, xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]
     : inAcademy(portal)
       ? [...toHall, [portal.pos[0] * 0.5, HALL_Z + 2], xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]
@@ -98,7 +104,7 @@ for (const portal of portals) {
   player.teleport(...portalPoint(portal, 0, 1.2, -3));
   const fromBehind = walk([xz(portalPoint(portal, 0, 0, 2))], 4);
   const out = outOf(portal);
-  check(fromBehind === null && out < -0.9, `${portal.room} can't be entered from behind (stopped ${(-out).toFixed(2)} m behind)`);
+  if (!deep) check(fromBehind === null && out < -0.9, `${portal.room} can't be entered from behind (stopped ${(-out).toFixed(2)} m behind)`);
 
   // Where you appear when coming back (same formula as server HubRoom).
   const arrival = portalPoint(portal, 0, PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.1, 3.5);
@@ -160,7 +166,7 @@ const routes: Record<string, [number, number][]> = {
   // The Schoolroom Wing: through the Grand Staircase, along the corridor, and up the stair at its end.
   staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],
   boggart: [...wing, [55.6, -46.5], [59.3, -46.5]],
-  mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.4, -56]],
+  mirror: [...wing, ...up(8), [55.6, -59.1], [59.4, -59.1], [59.8, -62.4], [66, -62.4]],
   crystal: [...wing, ...up(12), [55.6, -46], [60.4, -42], [60.4, -37.3]],
   library: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17, -64.5], [-10, -64.5], [-10, -69.4]],
 };
