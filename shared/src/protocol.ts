@@ -254,7 +254,7 @@ export type TaskMsg = { t: "task"; id: string; got: number[]; done: boolean; wro
 // ---- The academy's secret doors ----
 // One is open until then (server clock, ms); 0: it's shut again. by: who opened it.
 export type DoorMsg = { t: "door"; id: string; until: number; by?: number };
-// The stone serpent over Snakerins' door looks at someone standing at p, from
+// The stone serpent over Slytherin's door looks at someone standing at p, from
 // one moment until another (server clock, ms; levels/vigil.ts). Until 0: they moved.
 export type VigilMsg = { t: "vigil"; by: number; p: Vec3; from: number; until: number };
 // The Thumping Willow strikes: this branch lands there, at that moment (server
@@ -264,7 +264,7 @@ export type WhipMsg = { t: "whip"; limb: number; to: Vec3; at: number };
 // nudge, after a wrong one.
 export type RiddleMsg = { t: "riddle"; id: string; text: string; wrong?: boolean; hint?: string };
 
-// ---- Liondor's test of courage ----
+// ---- Gryffindor's test of courage ----
 // Someone leapt into the fire, and it's carrying them up: the lion roars.
 export type LeapMsg = { t: "leap"; id: number };
 

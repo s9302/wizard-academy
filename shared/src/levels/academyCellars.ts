@@ -34,7 +34,7 @@ export const LIBRARY_DOOR = { z: -71.6, wide: 2 }; // the bookcase, in the libra
 // The stair behind the tapestry in the Great Hall, and its way to the kitchens.
 export const TAPESTRY_SHAFT: Rect = [-97, -92.2, -62.9, -58.1];
 export const TAPESTRY_WAY: Rect = [-92.2, -80, -61.3, -59.7];
-// The tunnel: from the cider cellar, under Liondor Tower, out to the willow.
+// The tunnel: from the cider cellar, under Gryffindor Tower, out to the willow.
 export const TUNNEL: Rect[] = [
   [-38.9, -36.3, -42, -17.7],
   [-71.3, -36.3, -20.3, -17.7],

@@ -1,4 +1,4 @@
-// The lake outside Snakerins' windows: green water that gets darker the
+// The lake outside Slytherin's windows: green water that gets darker the
 // farther you look, weed that sways, shoals of fish, bubbles, and something
 // very long that swims round the common room every minute or so and looks in.
 //

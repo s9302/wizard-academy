@@ -136,7 +136,7 @@ export type JumpPad = { pos: Vec3; power: number };
 export type MovingStair = { id: string; pos: Vec3; rise: number; reach: number; yaws: [number, number]; period: number; shift: number };
 
 // A door that doesn't open for just anyone (the academy's secret passages, and
-// Ravenhand's common room). The server keeps track of which are open, so
+// Ravenclaw's common room). The server keeps track of which are open, so
 // everyone sees the same; the client moves them (client/src/levels/Doors.ts).
 export type Door = {
   id: string;
@@ -279,7 +279,7 @@ export type Level = {
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;
   secrets?: Secret[];
-  courage?: Courage; // Liondor's test (courage.ts)
+  courage?: Courage; // Gryffindor's test (courage.ts)
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).
   arena?: { size: "small" | "medium" | "large"; stormRadius: number; stormScale: number };

@@ -3,8 +3,8 @@
 // arch onto the balcony), and up a staircase inside, the dormitory. On foot, a
 // glowing pad takes you up, under an archway on the front lawn (so nobody has
 // to walk round the back of the academy). The other is the Owlery
-// (academyOwls.ts). Liondor and Ravenhand have towers of their own
-// (academyLion.ts, academyRaven.ts), and Snakerins live in the dungeons
+// (academyOwls.ts). Gryffindor and Ravenclaw have towers of their own
+// (academyLion.ts, academyRaven.ts), and Slytherins live in the dungeons
 // (academySnake.ts).
 //
 // academy.ts calls houseTowers() with its boxes and props.

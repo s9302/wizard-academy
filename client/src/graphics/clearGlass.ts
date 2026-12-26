@@ -1,5 +1,5 @@
 // Glass you can see through: the houses' great hourglasses, the greenhouse,
-// the windows of Ravenhand's common room. A level's glass is one mesh.
+// the windows of Ravenclaw's common room. A level's glass is one mesh.
 //
 // Game-dev note: real glass bends and mirrors what's around it, which costs a
 // lot to work out. What tells your eye "glass" is mostly this: you see right

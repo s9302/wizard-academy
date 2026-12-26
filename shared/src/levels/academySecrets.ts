@@ -94,7 +94,7 @@ export const secrets: Secret[] = [
   {
     id: "hollow",
     name: "The Hollow",
-    hint: "In the Snakerins common room a row of stone snakes looks out from the wall. One of them likes to be scratched under the chin.",
+    hint: "In the Slytherin common room a row of stone snakes looks out from the wall. One of them likes to be scratched under the chin.",
     zones: [HOLLOW_ZONE],
   },
 ];
