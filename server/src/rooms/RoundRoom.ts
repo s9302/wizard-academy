@@ -12,7 +12,7 @@
 // won, and what bots do.
 
 import type { Level } from "../../../shared/src/levels/types.ts";
-import type { ClientMsg, RoundState } from "../../../shared/src/protocol.ts";
+import type { ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
 import { BotPeer } from "../Connection.ts";
@@ -157,6 +157,17 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} turned the realistic look of the Call of Duty maps ${on ? "on" : "off"}.` });
   }
 
+  // ---- Day or night: held for the room, or left to each map ----
+
+  private skyTime: SkyTime = "auto";
+
+  private setSkyTime(player: Player, time: SkyTime): void {
+    if (player.conn.isBot || time === this.skyTime || !BROOM_MODES.includes(this.info.mode)) return;
+    this.skyTime = time;
+    this.broadcast({ t: "skyTime", time });
+    this.broadcast({ t: "announce", text: `${player.conn.name} ${time === "auto" ? "let the time of day go its own way again" : `made it ${time}`}.` });
+  }
+
   // The fastest anyone goes here before a spell or a powerup makes them faster.
   protected get topSpeed(): number {
     return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
@@ -287,6 +298,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
     if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
+    if (this.skyTime !== "auto") player.conn.send({ t: "skyTime", time: this.skyTime });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
   }
@@ -322,6 +334,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     }
     if (msg.t === "realistic") {
       this.setRealistic(player, msg.on);
+      return;
+    }
+    if (msg.t === "skyTime") {
+      this.setSkyTime(player, msg.time);
       return;
     }
     if (msg.t === "minimap") {

@@ -15,11 +15,11 @@ import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import { inZone } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
-import type { CharmedMsg, MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
+import type { CharmedMsg, MoveMsg, ServerMsg, SkyTime, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
 import { ChaseHud } from "./ChaseHud.ts";
 import { type Dot, Minimap } from "./Minimap.ts";
-import { roomSwitch } from "./ui/PausePages.ts";
+import { roomChoice, roomSwitch } from "./ui/PausePages.ts";
 import { Ditchquid } from "./ditchquid/Ditchquid.ts";
 import { Pickups } from "./royale/Pickups.ts";
 import { POWERUPS, type PowerupKind } from "../../shared/src/combat.ts";
@@ -80,6 +80,7 @@ import { Forest } from "./levels/Forest.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
 import { Sky } from "./Sky.ts";
+import { heldHour } from "./dayCycle.ts";
 import { Net } from "./Net.ts";
 import { ParkourHud } from "./ParkourHud.ts";
 import { PlayerController } from "./PlayerController.ts";
@@ -536,7 +537,7 @@ export class Game {
     const parts = levelParts(level.id);
     this.markers = buildLevel(this.levelRoot, this.world, level, parts, unlocked);
     this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
-    this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime());
+    this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime(), BROOM_MODES.includes(this.room.mode) ? heldHour(this.skyTime) : undefined);
     const country = addOutskirts(this.levelRoot, level, this.sky);
     this.mirrorSky();
     this.sun.shadow.camera.far = (level.shadowReach ?? SUN_DISTANCE) + 75;
@@ -650,7 +651,7 @@ export class Game {
     this.skylight();
     if (this.sky.turned) this.sunTurned = true;
     worldLight.follow(this.sky.light, dt, this.sky.jumped);
-    this.mirrorIn -= dt;
+    this.mirrorIn = this.sky.jumped ? 0 : this.mirrorIn - dt;
     if (this.mirrorIn <= 0) this.mirrorSky();
   }
 
@@ -915,6 +916,11 @@ export class Game {
       case "realistic":
         this.realisticSwitch.set(msg.on);
         setRealistic(msg.on);
+        break;
+      case "skyTime":
+        this.skyTime = msg.time;
+        this.skyTimeChoice.set(msg.time);
+        this.sky.pinned = heldHour(msg.time); // (the light follows by itself: passTime)
         break;
       case "minimap":
         this.minimapSwitch.set(msg.on);
@@ -1330,8 +1336,10 @@ export class Game {
   private readonly broomsSwitch = roomSwitch("brooms-button", "Brooms", "B to get on one and fly", (on) => this.net.send({ t: "brooms", on }));
   private readonly minimapSwitch = roomSwitch("minimap-button", "Minimap", "Shows where everyone is", (on) => this.net.send({ t: "minimap", on }));
   private readonly realisticSwitch = roomSwitch("realistic-button", "Realistic look", "Photo textures on the Call of Duty maps", (on) => this.net.send({ t: "realistic", on }));
+  private readonly skyTimeChoice = roomChoice("sky-time", "Time of day", "On every map", { auto: "Auto", day: "Day", night: "Night" }, (time) => this.net.send({ t: "skyTime", time }));
+  private skyTime: SkyTime = "auto";
   private get switches(): HTMLElement[] {
-    return [this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
+    return [this.skyTimeChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
   }
   private minimap: Minimap | null = null;
 

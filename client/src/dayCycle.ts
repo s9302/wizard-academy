@@ -11,6 +11,7 @@
 // gives no light at all, so you never see it jump.
 
 import * as THREE from "three";
+import type { SkyTime } from "../../shared/src/protocol.ts";
 import type { Level } from "../../shared/src/levels/types.ts";
 
 export const DAY_MS = 24 * 60_000;
@@ -22,6 +23,10 @@ const LOWEST = 9; // degrees: the light never comes in flatter, or shadows would
 export const hasDays = (level: Level): boolean => level.skyStyle === undefined || level.skyStyle === "day" || level.skyStyle === "golden";
 
 export const hourAt = (ms: number): number => ((((ms % DAY_MS) + DAY_MS) % DAY_MS) / DAY_MS) * 24;
+
+// The hour a room's setting holds the sky at (the sun, or the moon, at its
+// highest: short shadows, and as light as it gets). null: it isn't held.
+export const heldHour = (time: SkyTime): number | null => (time === "day" ? 13 : time === "night" ? 1 : null);
 
 // What the sky looks like at some hours; in between, a mix.
 export type SkyMoment = "night" | "dawn" | "golden" | "day" | "dusk";

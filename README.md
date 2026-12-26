@@ -1262,11 +1262,14 @@ the arenas) time passes: 24 hours take 24 minutes, with sunrise at 5:30 and
 sunset at 20:30. Maps with a mood of their own (dusk, moonlight) keep it. The
 hour comes from the server's clock (`client/src/dayCycle.ts`), so it's the
 same for everyone in every room, and nothing extra is sent. It changes only
-how things look, not the game. The colors of each hour are in
-`client/src/Sky.ts`.
+how things look, not the game. In tag, infection and the battle royale anyone
+can hold it at day or night for the whole room (Esc, Settings, Time of day),
+also on the dusk and moonlit maps; Auto lets it go again. The colors of each
+hour are in `client/src/Sky.ts`.
 
 ```sh
 node client/scripts/day-cycle.ts   # the light never jumps, and sun and moon take turns
+GAME_PIN=... node server/scripts/sky-time-check.ts http://localhost:3000   # the room's day or night setting
 ```
 
 - **One light is both sun and moon.** It changes over while both are at the
