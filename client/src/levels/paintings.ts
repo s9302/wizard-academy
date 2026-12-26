@@ -19,6 +19,45 @@ export function drawEmblem(g: CanvasRenderingContext2D, emblem: string, cx: numb
   g.fillStyle = g.strokeStyle = color;
   g.lineCap = g.lineJoin = "round";
   switch (emblem) {
+    // The schools that come for the Triwizard Tournament: Beauxbatons' crossed
+    // wands, three stars from each, and Durmstrang's ship.
+    case "wands":
+      g.lineWidth = 6;
+      for (const m of [-1, 1]) {
+        g.beginPath();
+        g.moveTo(m * -30, 44);
+        g.lineTo(m * 22, -18);
+        g.stroke();
+        for (const [x, y, r] of [[27, -30, 8], [42, -20, 6], [38, -42, 6]]) {
+          g.beginPath();
+          for (let i = 0; i < 10; i++) {
+            const [a, q] = [(i / 10) * Math.PI * 2 - Math.PI / 2, i % 2 ? r * 0.42 : r];
+            g.lineTo(m * x + Math.cos(a) * q, y + Math.sin(a) * q);
+          }
+          g.fill();
+        }
+      }
+      break;
+    case "ship":
+      g.beginPath();
+      g.moveTo(-46, 14);
+      g.quadraticCurveTo(0, 26, 46, 8);
+      g.quadraticCurveTo(36, 40, 18, 42);
+      g.lineTo(-24, 42);
+      g.quadraticCurveTo(-40, 36, -46, 14);
+      g.fill();
+      g.lineWidth = 4;
+      for (const [x, top] of [[-20, -34], [8, -46]]) {
+        g.beginPath();
+        g.moveTo(x, 18);
+        g.lineTo(x, top);
+        g.stroke();
+        g.beginPath();
+        g.moveTo(x + 3, top + 4);
+        g.quadraticCurveTo(x + 30, top + 26, x + 3, 10);
+        g.fill();
+      }
+      break;
     case "lion": {
       // A mane of points round a face, ears, a muzzle.
       g.beginPath();
@@ -141,6 +180,89 @@ export function drawEmblem(g: CanvasRenderingContext2D, emblem: string, cx: numb
       g.fill();
     }
   }
+  g.restore();
+}
+
+// A dragon of the color given, wings up, breathing fire to the right; about
+// 260 across at size 1.
+function firedrake(g: CanvasRenderingContext2D, x: number, y: number, size: number, hide: string): void {
+  g.save();
+  g.translate(x, y);
+  g.scale(size, size);
+  g.lineCap = g.lineJoin = "round";
+  const fire = g.createLinearGradient(74, 0, 142, 0);
+  fire.addColorStop(0, "#fff2b0");
+  fire.addColorStop(0.4, "#ffa22a");
+  fire.addColorStop(1, "rgba(255,70,20,0)");
+  g.fillStyle = fire;
+  g.beginPath();
+  g.moveTo(74, -14);
+  g.bezierCurveTo(98, -34, 124, -26, 142, -34);
+  g.bezierCurveTo(134, -12, 140, 0, 142, 20);
+  g.bezierCurveTo(118, 6, 100, 8, 74, -10);
+  g.fill();
+  const wing = (shade: string, dx: number) => {
+    // An arm, and skin hung in scallops between three long fingers.
+    g.fillStyle = hide;
+    g.beginPath();
+    g.moveTo(dx + 14, 6);
+    g.lineTo(dx - 2, -62);
+    g.quadraticCurveTo(dx - 40, -84, dx - 92, -62);
+    g.quadraticCurveTo(dx - 68, -46, dx - 78, -18);
+    g.quadraticCurveTo(dx - 52, -26, dx - 46, 6);
+    g.quadraticCurveTo(dx - 30, -8, dx - 14, 12);
+    g.fill();
+    g.fillStyle = shade;
+    g.fill();
+    g.strokeStyle = "rgba(0,0,0,0.4)";
+    g.lineWidth = 2;
+    for (const [tx, ty] of [[-92, -62], [-78, -18], [-46, 6]]) {
+      g.beginPath();
+      g.moveTo(dx - 2, -62);
+      g.lineTo(dx + tx, ty);
+      g.stroke();
+    }
+  };
+  wing("rgba(0,0,0,0.35)", 26);
+  // Tail, body and neck in one line, thick in the middle.
+  g.fillStyle = hide;
+  g.beginPath();
+  g.moveTo(-124, 34);
+  g.bezierCurveTo(-90, 62, -58, 30, -30, 8);
+  g.bezierCurveTo(-8, -10, 18, -6, 34, -12);
+  g.bezierCurveTo(44, -18, 40, -36, 56, -34);
+  g.lineTo(80, -20);
+  g.lineTo(76, -12);
+  g.lineTo(58, -14);
+  g.bezierCurveTo(56, 6, 44, 22, 18, 28);
+  g.bezierCurveTo(-20, 38, -70, 70, -124, 34);
+  g.fill();
+  g.beginPath(); // the point of the tail
+  g.moveTo(-118, 36);
+  g.lineTo(-140, 20);
+  g.lineTo(-134, 44);
+  g.fill();
+  g.strokeStyle = hide;
+  g.lineWidth = 6;
+  for (const lx of [-16, 20]) { // legs, tucked up
+    g.beginPath();
+    g.moveTo(lx, 24);
+    g.lineTo(lx - 10, 42);
+    g.lineTo(lx + 4, 48);
+    g.stroke();
+  }
+  g.lineWidth = 3.5;
+  for (const h of [0, 7]) { // horns
+    g.beginPath();
+    g.moveTo(56 + h, -32);
+    g.lineTo(40 + h, -48);
+    g.stroke();
+  }
+  wing("rgba(255,255,255,0.14)", 0);
+  g.fillStyle = "#ffe27a";
+  g.beginPath();
+  g.arc(63, -26, 2.4, 0, Math.PI * 2);
+  g.fill();
   g.restore();
 }
 
@@ -315,6 +437,10 @@ export function painting(subject: string, caption: string, accent: string | unde
       sky("#1a2a4a", "#9ad0ff");
       mountains(H * 0.75, H * 0.35, "#e8f4ff");
       mountains(H * 0.88, H * 0.12, "#a8c4dc");
+      if (accent) {
+        firedrake(g, W * 0.5, H * 0.45, Math.min(W, H * 1.5) / 300, accent);
+        break;
+      }
       // A pale dragon in flight: body, wings, tail.
       const cx = W * 0.5;
       const cy = H * 0.38;

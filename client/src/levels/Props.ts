@@ -390,7 +390,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
         starryCeiling(parent, p);
         break;
       case "fire":
-        put("logs", at(x, y, z, yaw));
+        if (p.name !== "bare") put("logs", at(x, y, z, yaw));
         for (const [dx, dz, w, h] of [[0, 0, 0.75, 1.05], [-0.25, 0.1, 0.5, 0.7], [0.25, -0.1, 0.55, 0.75], [0.06, 0.16, 0.4, 0.5]]) parts.flames.add([x + dx, y + 0.08, z + dz], { width: w, height: h, color: p.color });
         if (!p.color) sparks.push({ pos: new THREE.Vector3(x, y + 0.6, z), every: 0.12, next: rand(), big: 0.05 });
         firelight(x, y + 0.7, z, p.color ?? "#ff9a4a", p.light ? 9 : 5, 9);

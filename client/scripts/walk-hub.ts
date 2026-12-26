@@ -191,7 +191,9 @@ const routes: Record<string, [number, number][]> = {
   sanctum: [...toHall, [0, -47], [0, -56], [-6.5, -56]],
   // Upstairs: round the open door, up the east or west flight, through the
   // Study Hall or the Common Room and through the inner wall's upper doorways.
-  office: [...upEast, [20, -48.4], [20, -53], [19, -57], [19, -66.8]],
+  goblet: [...upEast, [20, -48.4], [20, -53], [19, -57]],
+  egg: [...upEast, [20, -48.4], [20, -53], [19, -57], [15, -60]],
+  journal: [...upWest, [-20, -48.4], [-20, -53], [-18, -57], [-17.6, -69.4]],
   champions: [...upEast, [20, -48.4], [20, -53], [0, -53], [0, -57], [3.6, -67], [3.6, -73]],
   // The Schoolroom Wing: through the Grand Staircase, along the corridor, and up the stair at its end.
   staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],

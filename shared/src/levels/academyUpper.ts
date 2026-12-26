@@ -4,8 +4,8 @@
 // walled off from it: you can't see into them from the hall), and a bridge over
 // the Sanctum's doors. Over
 // the Sanctum, the Portrait Gallery (armor and paintings) leads to the
-// Library, the Hall of Champions (the leaderboards) and the Headmaster's
-// Office. None of it is gated: it's somewhere to explore and hang out.
+// Library, the Hall of Champions (the leaderboards) and the
+// Champions' Chamber (the Goblet of Fire). None of it is gated: it's somewhere to explore and hang out.
 //
 // Everything is level data like the rest of the hub (its furniture comes from
 // furnish.ts); academy.ts calls upperFloor() with its own boxes and props.
@@ -225,7 +225,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   floor(-inner, inner, zBack, zMidS);
   const CORR = zMidS - 5; // the Portrait Gallery is between the inner wall and here
   const ROOMS = CORR - 0.4; // rooms start behind the gallery's back wall
-  const doors: [number, 3 | 4][] = [[-18, 3], [0, 4], [19, 3]]; // library, champions, office
+  const doors: [number, 3 | 4][] = [[-18, 3], [0, 4], [19, 3]]; // library, leaderboards, goblet
   // The gallery's back wall, with three doorways.
   {
     let x = -inner;
@@ -278,7 +278,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   labels.push(
     { pos: [-18, F + 4.5, (CORR + zMidS) / 2], title: "The Library", color: "#8fb8ff", yaw: 0, near: 14 },
     { pos: [0, F + 4.5, (CORR + zMidS) / 2], title: "Hall of Champions", subtitle: "The leaderboards", color: GOLD, yaw: 0, near: 14 },
-    { pos: [19, F + 4.5, (CORR + zMidS) / 2], title: "The Headmaster's Office", color: "#ff8fb8", yaw: 0, near: 14 },
+    { pos: [19, F + 4.5, (CORR + zMidS) / 2], title: "The Goblet of Fire", subtitle: "The Champions' Chamber", color: "#7fc4ff", yaw: 0, near: 14 },
   );
   lights.push({ pos: [0, F + 4.5, (CORR + zMidS) / 2], color: "#ffd7a0", intensity: 30, distance: 32 });
 
@@ -315,6 +315,8 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     kit.in("openBook", -13.4, F + 0.85, z + 0.35, Math.PI + 0.3, { color: "#2f6fa8" });
     kit.in("openBook", -11.9, F + 0.85, z - 0.4, -0.2, { color: "#a8483b" });
   }
+  // (One of the open books is a journal somebody shouldn't have left here.)
+  stations.push({ id: "journal", kind: "tablet", pos: [-11.9, F, -69.3], label: "Vale's journal", tablet: "journal" });
   props.push({ kind: "globe", pos: [-10.2, F, -58.8] });
   props.push({ kind: "chandelier", pos: [-17.4, CEIL, -64.5], size: [1.6, 1.9], light: false, inside: true });
   for (let z = -58; z > zBack; z -= 4.2) beam(LIB.x0, LIB.x1, z - 0.14, z + 0.14, CEIL);
@@ -351,49 +353,73 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   stations.push({ id: "champions", kind: "leaderboard", pos: [0, F, HC.z0 + 2.4], label: "Hall of Champions" });
   lights.push({ pos: [0, F + 4.8, -65], color: "#ffe2a8", intensity: 30, distance: 16 });
 
-  // ---- The Headmaster's Office (east) ----
-  const OF = { x0: 8.2, x1: inner, z0: zBack, z1: ROOMS };
-  const DESK = { x: 19, z: -70.2 };
-  kit.planks(OF.x0, OF.x1, OF.z0, OF.z1, F, "#5a3e28");
+  // ---- The Champions' Chamber (east): the Goblet of Fire ----
+  // (The Headmaster's office was here, until he got a tower: academyHead.ts.)
+  const CC = { x0: 8.2, x1: inner, z0: zBack, z1: ROOMS };
+  const CUP = { x: 19, z: -65.6 };
+  kit.planks(CC.x0, CC.x1, CC.z0, CC.z1, F, "#6b4a30");
   {
-    const paint = "#3f5f52";
-    kit.wall(OF.x0, OF.z1, OF.x0, OF.z0, F, CEIL, paint);
-    kit.wall(OF.x0, OF.z0, OF.x1, OF.z0, F, CEIL, paint, 1.1, [[0.8, 6, 4.9], [15.8, 21, 4.9]]);
-    kit.wall(OF.x1, OF.z0, OF.x1, OF.z1, F, CEIL, paint, 1.2, [[-64.5 - 2 - OF.z0, -64.5 + 2 - OF.z0]]);
-    kit.wall(OF.x1, OF.z1, OF.x0, OF.z1, F, CEIL, paint, 1.2, [[inner - 19 - 1.84, inner - 19 + 1.84, 3.6]]);
+    const paint = "#5a7d9a";
+    kit.wall(CC.x0, CC.z1, CC.x0, CC.z0, F, CEIL, paint);
+    kit.wall(CC.x0, CC.z0, CC.x1, CC.z0, F, CEIL, paint);
+    kit.wall(CC.x1, CC.z0, CC.x1, CC.z1, F, CEIL, paint, 1.2, [[-64.5 - 2 - CC.z0, -64.5 + 2 - CC.z0]]);
+    kit.wall(CC.x1, CC.z1, CC.x0, CC.z1, F, CEIL, paint, 1.2, [[inner - 19 - 1.84, inner - 19 + 1.84, 3.6]]);
   }
-  kit.rug((OF.x0 + OF.x1) / 2, F, -65.6, 13, 9.6, "#5a1f3a");
-  // The desk: a big one, papers, an inkwell and a quill, and his chair; a
-  // tall window behind.
-  kit.in("desk", DESK.x, F, DESK.z, 0, { color: "#2a4a3a" });
-  kit.solid([DESK.x, F + 0.51, DESK.z], [4.1, 1.02, 1.7]);
-  kit.in("deskSet", DESK.x, F + 1.03, DESK.z, Math.PI);
-  props.push({ kind: "candle", pos: [DESK.x + 1.65, F + 1.02, DESK.z - 0.35], scale: 1.2 });
-  kit.chair(DESK.x, F, DESK.z - 1.4, 0, CARPET, true);
-  for (const s of [-1.3, 1.3]) kit.chair(DESK.x + s, F, DESK.z + 2.2, Math.PI, "#3a2a5a");
-  kit.glass(DESK.x, F + 1.2, OF.z0, 0, 2.7);
-  for (const s of [-1, 1]) kit.glass(DESK.x + s * 2.9, F + 1.5, OF.z0, 0, 1.9);
-  stations.push({ id: "office", kind: "tablet", pos: [DESK.x, F, DESK.z + 1.6], label: "Vale's journal", tablet: "office" });
-  // The fireplace, with Vale's portrait over it.
+  for (let z = -58; z > zBack; z -= 4.2) beam(CC.x0, CC.x1, z - 0.14, z + 0.14, CEIL);
+  // The goblet on its plinth, burning blue, and the Age Line round it.
+  kit.in("goblet", CUP.x, F, CUP.z);
+  kit.solid([CUP.x, F + 0.12, CUP.z], [2.2, 0.24, 2.2]);
+  kit.solid([CUP.x, F + 1.2, CUP.z], [0.9, 2.4, 0.9]);
+  kit.in("ageLine", CUP.x, F + 0.012, CUP.z);
+  props.push({ kind: "fire", name: "bare", pos: [CUP.x, F + 2.12, CUP.z], color: "#3f9dff", light: true });
+  stations.push({ id: "goblet", kind: "tablet", pos: [CUP.x, F, CUP.z + 1.9], label: "The Goblet of Fire", tablet: "goblet" });
+  // Where you write your name down, on the way in.
+  kit.table(24.2, F, -59.4, 1.8, 1.1, 0.85);
+  kit.in("deskSet", 24.2, F + 0.86, -59.4, 0, { scale: 0.85 });
+  props.push({ kind: "candle", pos: [23.5, F + 0.85, -59.6], scale: 1.1 });
+  // The judges' table, under the colors of the three schools: Beauxbatons, this one, Durmstrang.
+  const JZ = CC.z0 + 2.6;
+  for (const s of [-1, 1]) kit.table(CUP.x + s * 1.6, F, JZ, 3.2, 1.1);
+  for (const [i, color] of ["#8fc4e8", "#c8963c", "#4a2a9e", "#2a4a3a", "#7a1f2a"].entries()) kit.chair(CUP.x + (i - 2) * 1.25, F, JZ - 1.1, 0, color, true);
+  for (const x of [-2.6, 0, 2.6]) props.push({ kind: "candle", pos: [CUP.x + x, F + 0.85, JZ], scale: 1.1 });
+  kit.in("deskSet", CUP.x + 1.2, F + 0.86, JZ, Math.PI, { scale: 0.8 });
+  for (const [x, color, name] of [[-3.5, "#5f9fd0", "wands"], [0, "#4a2a9e", undefined], [3.5, "#7a1a22", "ship"]] as const) {
+    props.push({ kind: "banner", pos: [CUP.x + x, CEIL - 0.7, CC.z0 + 0.15], yaw: 0, size: [1.7, 4], color, name });
+  }
+  for (const s of [-1, 1]) kit.glass(CUP.x + s * 1.75, F + 1.9, CC.z0, 0, 1.4);
+  // The last four champions.
+  for (const [x, name, color] of [[10.3, "Cedric Diggory", "#c8a02a"], [12.9, "Fleur Delacour", "#6fa8d8"], [25.1, "Viktor Krum", "#7a1a22"], [27.7, "Harry Potter", "#a82a2a"]] as const) {
+    painting(x, F + 3, CC.z0 + 0.08, 0, 1.8, 2.3, `portrait|${name}`, color);
+  }
+  // The four dragons of the First Task, and a golden egg one of them sat on.
+  for (const [z, name, color] of [[-59, "The Swedish Short-Snout", "#7fa8d8"], [-63.6, "The Common Welsh Green", "#5fae5a"], [-68.2, "The Chinese Fireball", "#d8402a"], [-72.8, "The Hungarian Horntail", "#2e2622"]] as const) {
+    painting(CC.x0 + 0.08, F + 3.1, z, Math.PI / 2, 3, 2, `dragon|${name}`, color);
+  }
+  for (const z of [-61.3, -70.5]) {
+    kit.in("bench", CC.x0 + 0.8, F, z, Math.PI / 2);
+    kit.solid([CC.x0 + 0.8, F + 0.24, z], [0.6, 0.48, 2]);
+  }
+  kit.in("goldenEgg", 12.4, F, -65.9, Math.PI / 2);
+  kit.solid([12.4, F + 0.75, -65.9], [0.8, 1.5, 0.8]);
+  stations.push({ id: "egg", kind: "tablet", pos: [13.7, F, -65.9], label: "The golden egg", tablet: "egg" });
+  // Where the champions wait: four armchairs round the fire.
   kit.fireplace(inner, F, -64.5, -Math.PI / 2);
-  painting(inner - 0.9, F + 3.62, -64.5, -Math.PI / 2, 1.5, 1.95, "portrait|Orrin Vale|#4a2a9e");
-  kit.armchair(inner - 4, F, -62, 2.1, "#4a2a6a"); // facing the fire
-  // Bookcases on the back wall; past headmasters on the west wall (the first
-  // one's face has been scratched out).
-  for (const cx of [11.6, 26.6]) kit.books(cx, OF.z0 + 0.3, 5, 0, F, 5, 0.6, { inside: true });
-  for (let z = -58; z > zBack; z -= 4.2) beam(OF.x0, OF.x1, z - 0.14, z + 0.14, CEIL);
-  for (const [z, subject, color] of [[-60, "portrait|Aldous Thorne", "#7a1f3a"], [-65.5, "portrait|Seraphine Ashdown", "#1f6f5a"], [-71, "portrait|The First Headmaster", "#3a1f4a"]] as const) {
-    painting(OF.x0 + 0.08, F + 3, z, Math.PI / 2, 1.8, 2.3, subject, color);
+  painting(inner - 0.9, F + 3.62, -64.5, -Math.PI / 2, 2.2, 1.6, "castle|The First Tournament");
+  for (const [x, z, color] of [[2.6, -61.9, "#c8a02a"], [4.6, -63.3, "#5f9fd0"], [4.6, -65.7, "#7a1a22"], [2.6, -67.1, "#a82a2a"]] as const) {
+    const [ax, az] = [inner - x, z];
+    kit.armchair(ax, F, az, Math.atan2(inner - 0.4 - ax, -64.5 - az), color);
   }
-  // A brass orrery, the scrying basin, and a phoenix on its perch.
-  kit.table(12.4, F, -60.5, 1.4, 1.4, 0.9);
-  props.push({ kind: "orrery", pos: [12.4, F + 0.9, -60.5] });
-  kit.in("basin", 24.5, F, -59.2);
-  kit.solid([24.5, F + 0.5, -59.2], [1.2, 1, 1.2]);
-  lights.push({ pos: [24.5, F + 1.7, -59.2], color: "#9ad8ff", intensity: 7, distance: 8 });
-  props.push({ kind: "phoenix", pos: [14.2, F, -71.5], yaw: 0.6 });
+  for (const x of [16.2, 21.8]) armor(x, CC.z1 - 0.7, Math.PI, x < 19 ? "#5f9fd0" : "#7a1a22");
   kit.glass(inner, F + 1.5, -57.4, -Math.PI / 2, 2.1);
-  lights.push({ pos: [19, F + 4.6, -65], color: "#ffd0a0", intensity: 30, distance: 18 });
+  // (A carpet from the door to the Age Line, and rugs by the egg and the fire.)
+  box(CUP.x - 1.1, CUP.x + 1.1, F + 0.008, F + 0.03, CUP.z + 3.1, CC.z1, "#2a3f7a");
+  for (const s of [-1, 1]) box(CUP.x + s * 0.98 - 0.04, CUP.x + s * 0.98 + 0.04, F + 0.03, F + 0.036, CUP.z + 3.1, CC.z1, GOLD);
+  kit.rug(12, F, -65.9, 4.6, 6.6, "#2a3f7a");
+  kit.rug(inner - 3.8, F, -64.5, 4, 6.6, "#6a2a3a");
+  props.push({ kind: "chandelier", pos: [CUP.x, CEIL, -70], size: [1.5, 1.5], light: false, inside: true });
+  for (const z of [-61.3, -70.5]) sconce(CC.x0 + 0.35, F + 2.6, z, Math.PI / 2);
+  for (const x of [11.6, 26.4]) sconce(x, F + 2.6, CC.z0 + 0.35, 0);
+  lights.push({ pos: [20.4, F + 4.4, -67], color: "#ffd7a8", intensity: 40, distance: 22 }, { pos: [11.6, F + 3.6, -66], color: "#ffd7a8", intensity: 20, distance: 13 });
 
   return { stations, labels, lights };
 }

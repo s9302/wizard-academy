@@ -233,7 +233,7 @@ const labels: Label[] = [
   { pos: [-4.8, 0, -19.4], yaw: 0, stands: true, width: 2.4, title: "The Academy", subtitle: "The Hall of Trials", color: "#ff8fb8" },
   { pos: [0, 6.4, MID + 1.2], title: "The Sanctum", width: 2, color: "#ff8fb8", unlock: "area:sanctum", near: 45 },
   { pos: [-7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Common Room · Library", color: "#ffd25a", near: 32 },
-  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Study Hall · Champions · Office", color: "#ffd25a", near: 32 },
+  { pos: [7.6, 4.9, FRONT - 2.4], title: "Upstairs", subtitle: "Study Hall · Champions · Goblet", color: "#ffd25a", near: 32 },
   { pos: [-13, 3, BACK + 2.6], title: "Trial V", width: 2.4, color: "#7b5bd6", unlock: "area:trial5", onlyLocked: true, near: 32 },
   { pos: [13, 3, BACK + 2.6], title: "Trial VI", width: 2.4, color: "#c65bd6", unlock: "area:trial6", onlyLocked: true, near: 32 },
   { pos: [INNER - 1.4, 3, SANC_Z], title: "Trial VII", width: 2.4, color: "#ffcf5a", unlock: "area:trial7", onlyLocked: true, near: 32 },
