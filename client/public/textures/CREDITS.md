@@ -21,8 +21,8 @@ are positions in the atlas (16 per row), as listed in
 | [5 Wood Textures](https://opengameart.org/content/5-wood-textures) | Luke.RUSTLTD | 2: 121, 122 |
 | [150 Roof Textures](https://opengameart.org/content/150-roof-textures) | Screaming Brain Studios | 19: 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169 |
 
-`real-color.webp` and `real-height.webp` are the "Realistic" look of the Call of Duty maps (the button in the
-pause menu): photographs of real materials and how high each spot stands out. Every one is **CC0** (public domain),
+`real-color.webp` and `real-height.webp` are the "Realistic" look of the Call of Duty maps (a switch in
+the pause menu's settings): photographs of real materials and how high each spot stands out. Every one is **CC0** (public domain),
 free to use, no attribution required; from Poly Haven (polyhaven.com) and ambientCG (ambientcg.com). Credited anyway,
 with thanks. Each was scaled to 512 x 512, and some made lighter, darker or paler. The last column is the name in
 `client/src/graphics/realAtlas.ts`.

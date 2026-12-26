@@ -93,6 +93,8 @@ export type GrappleMsg = { t: "grapple"; d: Vec3 };
 export type BroomsMsg = { t: "brooms"; on: boolean };
 // The same rooms: show everyone a minimap with the others on it, or not.
 export type MinimapMsg = { t: "minimap"; on: boolean };
+// The same rooms: photo textures on the Call of Duty maps, or not (realLook.ts).
+export type RealisticMsg = { t: "realistic"; on: boolean };
 // Vote for the next arena (a level id from the options offered).
 export type VoteMsg = { t: "vote"; arena: string };
 // Which arenas the battle royale's vote offers: the academy's own, or the Call
@@ -122,7 +124,7 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg;
+export type ClientMsg = RealisticMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
@@ -383,6 +385,7 @@ export type ServerMsg =
   | ChaseSettingsMsg
   | BroomsMsg
   | MinimapMsg
+  | RealisticMsg
   | DqTeamsMsg
   | DqBallMsg
   | DqScoreMsg

@@ -13,7 +13,7 @@ import { Particles, particles } from "../src/graphics/Particles.ts";
 import { PostFX } from "../src/graphics/PostFX.ts";
 import { installSoftShadows, softenShadow } from "../src/graphics/softShadows.ts";
 import { levelMaterial } from "../src/graphics/surface.ts";
-import { setCodLook } from "../src/graphics/realLook.ts";
+import { realisticShown } from "../src/graphics/realLook.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
@@ -178,7 +178,7 @@ async function view(o: View): Promise<string> {
       await new Promise((r) => setTimeout(r, 30));
     }
   }
-  await setCodLook(o.look ?? "storybook");
+  await realisticShown(o.look === "realistic");
   const t1 = performance.now();
   const [x, y, z, yaw, pitch] = o.at ?? [0, 0, 30, 0, 0.1];
   const [w, h] = [o.width ?? innerWidth, o.height ?? innerHeight];

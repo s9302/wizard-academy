@@ -146,6 +146,17 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} turned the minimap ${on ? "on: it shows where everyone is" : "off"}.` });
   }
 
+  // ---- How the Call of Duty maps look: photo textures, or the game's own style ----
+
+  private realisticOn = false;
+
+  private setRealistic(player: Player, on: boolean): void {
+    if (player.conn.isBot || on === this.realisticOn || !BROOM_MODES.includes(this.info.mode)) return;
+    this.realisticOn = on;
+    this.broadcast({ t: "realistic", on });
+    this.broadcast({ t: "announce", text: `${player.conn.name} turned the realistic look of the Call of Duty maps ${on ? "on" : "off"}.` });
+  }
+
   // The fastest anyone goes here before a spell or a powerup makes them faster.
   protected get topSpeed(): number {
     return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
@@ -275,6 +286,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     player.conn.send({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
+    if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
   }
@@ -306,6 +318,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     }
     if (msg.t === "brooms") {
       this.setBrooms(player, msg.on);
+      return;
+    }
+    if (msg.t === "realistic") {
+      this.setRealistic(player, msg.on);
       return;
     }
     if (msg.t === "minimap") {

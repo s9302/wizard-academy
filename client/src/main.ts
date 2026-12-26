@@ -12,7 +12,6 @@ import { graphicsCard, softwareDrawn } from "./graphics/Governor.ts";
 import { QUALITIES, QUALITY_NAMES, quality, RESOLUTION_NAMES, RESOLUTIONS, resolution, setQuality, setResolution, setShowFps, showFps } from "./quality.ts";
 import { loadArenas, loadModels } from "./graphics/models.ts";
 import { worldLight } from "./graphics/worldLight.ts";
-import { COD_LOOK_NAMES, codLook, setCodLook } from "./graphics/realLook.ts";
 import { initTextures, setTextureSet, TEXTURE_SET_NAMES, textureSet } from "./graphics/textures.ts";
 import { Input } from "./Input.ts";
 import { formatTime } from "./ParkourHud.ts";
@@ -375,25 +374,6 @@ texturesButton.addEventListener("click", (e) => {
     });
 });
 initTextures();
-
-// How the Call of Duty maps look: this game's own patterns, or photographs of
-// real materials. Switches at once.
-const codLookButton = $<HTMLButtonElement>("cod-look-button");
-const showCodLook = (note = "") => (codLookButton.textContent = `Call of Duty maps: ${COD_LOOK_NAMES[codLook()]}${note}`);
-showCodLook();
-codLookButton.title = "How the Call of Duty maps look, just for you. Storybook: like the rest of the game. Realistic: photo textures of real brick, plaster, wood and mud (a download of a few MB the first time).";
-codLookButton.addEventListener("click", (e) => {
-  e.stopPropagation();
-  const next = codLook() === "realistic" ? "storybook" : "realistic";
-  const done = setCodLook(next);
-  showCodLook(next === "realistic" ? " (loading...)" : "");
-  done
-    .then(() => showCodLook())
-    .catch(() => {
-      void setCodLook("storybook");
-      showCodLook(" (couldn't load)");
-    });
-});
 
 setupControlsPanel($("control-settings"));
 
