@@ -100,6 +100,8 @@ import type { Feeling } from "./motion/face.ts";
 import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
 import { type Look, lookOf } from "../../shared/src/unlocks.ts";
+import { Fires } from "./audio/Fires.ts";
+import { RUBBLE } from "./audio/recorded.ts";
 import { sound } from "./audio/Sound.ts";
 import { type Heard, voices } from "./audio/voice.ts";
 import { shouted, VERDICT } from "../../shared/src/sorting.ts";
@@ -189,6 +191,7 @@ export class Game {
   private fpsFrames = 0;
   private compiled: Promise<unknown> = Promise.resolve();
   private props: { update(time: number, dt: number, camera: THREE.Camera): void } | null = null;
+  private fires: Fires | null = null; // (you hear them)
   private flames: { update(time: number): void } | null = null;
   private still: StaticBatch | null = null; // the level's solid parts
   private occlusion: Occlusion;
@@ -583,6 +586,7 @@ export class Game {
     parts.clear.build(this.levelRoot, this.sky.sunDirection, this.sky.horizon);
     parts.flames.build(this.levelRoot);
     this.flames = parts.flames;
+    this.fires = new Fires(parts.flames.fires());
     this.still = parts.still;
     worldLight.bake(
       level,
@@ -669,7 +673,7 @@ export class Game {
     );
     this.conjured.set(id, { mesh, collider, box, born: performance.now() });
     sound.fx("rumble", { at: box.pos });
-    sound.play(["mining0", "mining1"], { at: box.pos, volume: 0.7, rate: 0.8 });
+    sound.play(RUBBLE, { at: box.pos });
     this.royale?.setBoxes([...this.level.boxes, ...[...this.conjured.values()].map((c) => c.box)]);
   }
 
@@ -1660,6 +1664,7 @@ export class Game {
   // what it had on the graphics card, the physics world, and the mode's HUD
   // elements. The page can then start a new Game in another room.
   async dispose(): Promise<void> {
+    this.fires?.dispose();
     if (this.disposed) return;
     this.disposed = true;
     this.running = false;
@@ -2072,6 +2077,7 @@ export class Game {
 
     this.props?.update(now / 1000, dt, this.camera);
     this.flames?.update(now / 1000);
+    this.fires?.update(this.view.eye, now / 1000);
     this.still?.update(this.camera.position);
     this.decor?.update(now / 1000, this.camera, this.player.position);
     this.trial?.update(now / 1000, this.ground);

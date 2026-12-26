@@ -6,11 +6,12 @@
 import * as THREE from "three";
 import { type FieldInfo, fieldCenter, inField, TORNADO } from "../../../shared/src/abilities.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
-import { sound } from "../audio/Sound.ts";
+import { THUNDER } from "../audio/recorded.ts";
+import { type Playing, sound } from "../audio/Sound.ts";
 import { debris, dustRing, flames, flash, mark, shockwave, smoke, SPARKS, sparks } from "../graphics/effects.ts";
 import { type Glow, lights } from "../graphics/lightPool.ts";
 import { magic, type MagicMesh, place, warmUp } from "../graphics/magic.ts";
-import { crash, Meteor } from "../graphics/meteor.ts";
+import { crash, fallNoise, Meteor } from "../graphics/meteor.ts";
 import { Particles, particles } from "../graphics/Particles.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import { Vines } from "./vines.ts";
@@ -25,6 +26,7 @@ type View = {
   meteor?: Meteor;
   vines?: Vines;
   cloud?: Particles;
+  noise?: Playing | null; // for as long as it's there
 };
 
 // The last of a spell: a pillar of light fading away.
@@ -68,6 +70,7 @@ export class Fields {
         add(magic("funnel", { color: "#d8d2c4", size: r, height: 8 }), 0).scale.setScalar(0.62);
         dustRing(info.p, r, 1.2);
         sound.fx("rumble", { at: info.p });
+        v.noise = sound.loop("wind", { at: info.p });
         break;
       case "hellpit":
         add(magic("pit", { color: "#ff5a1a", size: r * 1.2 }), 0.06);
@@ -77,8 +80,9 @@ export class Fields {
         flames(at, SPARKS.fireball[0], "#ff4a10", { count: 34, ring: r * 0.85, up: 2.2, size: 0.85, life: 0.7 });
         smoke(at, "#3b2f2a", "#171110", { count: 14, hot: 1, ring: r * 0.6, up: 1.6, size: 0.9, life: 1.6 });
         debris(at, "#5a4a40", "#2e2622", { count: 14, ring: r * 0.7, out: 2, up: 4.5 });
-        sound.fx("explosion", { at: info.p, volume: 0.7 });
+        sound.boom("boom", { at: info.p, volume: 0.8 });
         sound.fx("rumble", { at: info.p });
+        v.noise = sound.loop("fire", { at: info.p, rate: 0.8, volume: 1.6, reach: 30 });
         break;
       case "nullzone":
         // A whole bubble (the lower half shows from below a ledge, or through a slope).
@@ -98,6 +102,7 @@ export class Fields {
         v.meteor = new Meteor(this.scene, info.p, FROM);
         shine("#ff8a3a", 0.8, 5, r * 2.2, 0.5);
         sound.fx("charge", { at: info.p, rate: 0.7 });
+        fallNoise(info.p, (info.time + info.ms - this.clock.now()) / 1000);
         break;
       case "blackhole":
         add(magic("hole", { color: "#a04dff", size: Math.min(3.4, r * 0.55) }), 1.6);
@@ -105,6 +110,7 @@ export class Fields {
         shine("#a45bff", 1.6, 14, r * 1.8, 0.8);
         sound.fx("rumble", { at: info.p, rate: 0.5 });
         sound.fx("stealth", { at: info.p, rate: 0.4 });
+        v.noise = sound.loop("hum", { at: info.p });
         break;
       case "sanctuary":
         add(magic("circle", { color: "#ffd98a", size: r }));
@@ -121,6 +127,7 @@ export class Fields {
         debris(at, "#5a4630", "#3a2e20", { count: 12, spread: r * 1.4, up: 3 });
         emitLeaves(at, r, 16);
         sound.fx("rumble", { at: info.p, volume: 0.5 });
+        sound.play("thorns", { at: info.p });
         break;
       case "smoke": {
         // A bank of smoke you really can't see through: puffs all over a
@@ -140,7 +147,7 @@ export class Fields {
         }
         v.cloud = cloud;
         smoke(at, "#a8a4b0", "#7d7986", { count: 18, ring: r * 0.5, out: 4, size: 0.9, life: 1.1 });
-        sound.fx("explosion", { at: info.p, volume: 0.4 });
+        sound.play("puff", { at: info.p });
         break;
       }
     }
@@ -160,6 +167,7 @@ export class Fields {
     v.vines?.dispose();
     v.cloud?.dispose();
     v.meteor?.dispose();
+    v.noise?.stop(0.5);
     if (!over) return;
     const { info } = v;
     const [x, y, z] = info.p;
@@ -177,14 +185,14 @@ export class Fields {
       particles.emit({ at, kind: "star", count: 26, color: "#fff6d8", color2: "#ffc83a", spread: info.r * 1.4, up: 2.4, speed: 0.8, gravity: -0.5, size: 0.24, life: 1.3 });
       mark(at, [0, 1, 0], "scorch", "#17110a", info.r * 1.7, 9);
       mark(at, [0, 1, 0], "crack", "#ffc83a", info.r * 1.5, 1.8);
-      sound.fx("thunder", { at: info.p, volume: 0.7 });
-      sound.fx("explosion", { at: info.p, volume: 0.5 });
+      sound.play(THUNDER, { at: info.p, reach: 110 });
+      sound.boom("boom", { at: info.p, volume: 0.6 });
     } else if (info.kind === "meteor") {
       crash(info.p, info.r);
-      sound.fx("explosion", { at: info.p });
-      sound.fx("rumble", { at: info.p });
+      sound.boom("blast", { at: info.p });
     } else if (info.kind === "blackhole") {
       const middle: Vec3 = [x, y + 1.6, z];
+      sound.play("shock", { at: middle, reach: 70 });
       flash(middle, "#d9b0ff", 2.6, 60, 420);
       particles.emit({ at: middle, kind: "shock", count: 1, even: true, color: "#a45bff", size: 0.8, grow: 9, life: 0.4 });
       sparks(middle, "#f0dcff", "#8a3aff", { count: 44, speed: 11, gravity: 1, life: 0.7 });
@@ -250,6 +258,7 @@ export class Fields {
       }
       if (moved) {
         for (const m of v.magic) place(m);
+        v.noise?.move([root.position.x, root.position.y + 1, root.position.z]);
         v.glow?.pos.set(root.position.x, root.position.y + 1.5, root.position.z);
       }
       const left = Math.max(0, info.time + info.ms - now);

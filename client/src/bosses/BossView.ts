@@ -15,6 +15,7 @@ import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import type { Pipe } from "../../../shared/src/levels/types.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
+import { BOSS_ROARS, type FxId, GHOSTS } from "../audio/recorded.ts";
 import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
 import { redden, stomp } from "../graphics/creatureFx.ts";
@@ -36,6 +37,8 @@ const DOWN_MS = 3200; // knocked out: how long it lies there,
 const SINK_MS = 1300; // the last of it sinking away
 // Lying on the ground: how high its middle is.
 const THICK: Record<BossKind, number> = { golem: 0.9, wraith: 0.5, tyrant: 0.9, wyrm: 0.9, lich: 0.4, basilisk: 0.8, magister: 0.4 };
+
+const VOICE: Partial<Record<BossKind, FxId | readonly FxId[]>> = { golem: "stoneRoar", tyrant: BOSS_ROARS, wyrm: BOSS_ROARS, wraith: GHOSTS, lich: GHOSTS };
 
 export class BossView {
   readonly kind: BossKind;
@@ -132,9 +135,13 @@ export class BossView {
           if (now - this.hurtAt > 250) this.mover.flinch();
           this.hurtAt = now;
         }
-        if (msg.state === "fight" && this.state === "sleep") sound.fx("sting", { rate: 0.6 });
+        if (msg.state === "fight" && this.state === "sleep") {
+          sound.fx("sting", { rate: 0.6 });
+          this.roar(msg.p, 1, now);
+        }
         if (msg.windup && !this.windup) {
           sound.fx("charge", { at: msg.p, rate: 0.6 });
+          if (now - this.roaredAt > 7000) this.roar(msg.p, 0.6, now);
           this.mover.draw(msg.act ?? "slam", msg.ms ?? 800, now);
         } else if (!msg.windup && this.windup) this.mover.land(now);
         this.state = msg.state;
@@ -172,6 +179,14 @@ export class BossView {
     }
   }
 
+  // Its voice, if it has one. (The snake hisses, and the Magister says nothing.)
+  private roaredAt = -Infinity;
+  private roar(at: Vec3, volume: number, now: number, rate = 1): void {
+    this.roaredAt = now;
+    const voice = VOICE[this.kind];
+    if (voice) sound.play(voice, { at, volume, rate, reach: 90 });
+  }
+
   // Knocked out.
   private fell(p: Vec3, now: number): void {
     const at = this.root.position;
@@ -182,7 +197,8 @@ export class BossView {
     shockwave([p[0], p[1] - height, p[2]], 9, "#ffffff", color, 0.7);
     celebrate(p, color, "#ffffff", 3);
     particles.emit({ at: p, kind: "wisp", count: 26, color, color2: "#ffffff", solid: 0.15, alpha: 0.6, spread: height * 1.4, speed: 2.4, up: 2.2, drag: 1.4, gravity: -1.2, wander: 0.8, size: 1.1, grow: 1.8, spin: 1.5, life: 2.4 });
-    sound.fx("explosion");
+    sound.boom("blast");
+    this.roar(p, 1, now, 0.75);
     sound.fx("victory");
   }
 

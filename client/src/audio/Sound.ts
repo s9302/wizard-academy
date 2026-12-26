@@ -11,12 +11,15 @@
 //   Kenney's CC0 packs. Magic is synthesized on the spot from oscillators and
 //   filtered noise, so it costs no downloads and every cast sounds a little
 //   different.
+// - Battle's big noises (explosions, thunder, beasts) are recordings as well:
+//   see recorded.ts. An explosion far off loses its crack and comes late.
 // - Voices are recordings too, but far too many to fetch beforehand: see voice.ts.
 // - Music is a pair of <audio> elements that crossfade, so tracks without a
 //   perfect loop point still flow into each other.
 
 import { MUSIC, TRACK_GAIN, type MusicMood } from "./tracks.ts";
 import { synth, type SynthId } from "./synth.ts";
+import { BOOMS, type BoomSize, FAR_BOOMS, FX_IDS, type FxId, LOOP_FROM, type LoopId, LOOPS } from "./recorded.ts";
 
 export type SampleId =
   | "knifeSlice" | "knifeSlice2" | "drawKnife" | "chop" | "bookOpen" | "bookClose" | "coins" | "cloth"
@@ -38,11 +41,16 @@ const SAMPLES: SampleId[] = [
 export type Vec3 = readonly [number, number, number];
 // Something that goes on for a while, and may move.
 export type Playing = { move(at: Vec3): void; stop(fade: number): void };
-export type PlayOptions = { volume?: number; rate?: number; at?: Vec3 | null };
+// delay: seconds from now. reach: how far off it can be heard (m).
+export type PlayOptions = { volume?: number; rate?: number; at?: Vec3 | null; delay?: number; reach?: number };
 
 const CROSSFADE_S = 3;
 const DUCKED = 0.4; // how much of the music is left while somebody talks
 const HEARING_RANGE = 45; // meters; positional sounds fade out by here
+const SPEED_OF_SOUND = 343; // m/s
+const MOST_BOOMS = 7; // explosions at once; more is only mud
+
+const BOOM_LEVEL = 1.25;
 
 const loadVolume = (key: string, fallback: number): number => {
   try {
@@ -67,7 +75,11 @@ class SoundSystem {
   private musicBus!: GainNode;
   private voiceBus!: GainNode;
   private ducked = false;
-  private buffers = new Map<SampleId, AudioBuffer>();
+  private boomBus!: AudioNode; // explosions: several at once are squeezed, not distorted
+  private booms = 0;
+  private ear: [number, number, number] = [0, 0, 0];
+  private starts = new Map<FxId, number>(); // where the silence an MP3 begins with ends (s)
+  private buffers = new Map<SampleId | FxId, AudioBuffer>();
   private loading: Promise<void> | null = null;
   musicVolume = loadVolume("wa.music", 0.45);
   sfxVolume = loadVolume("wa.sfx", 0.8);
@@ -93,6 +105,21 @@ class SoundSystem {
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.gain.value = this.sfxVolume;
       this.sfxBus.connect(this.master);
+      const squeeze = this.ctx.createDynamicsCompressor();
+      squeeze.threshold.value = -8;
+      squeeze.ratio.value = 8;
+      squeeze.attack.value = 0.02; // (the crack gets through)
+      squeeze.release.value = 0.25;
+      const level = this.ctx.createGain();
+      level.gain.value = BOOM_LEVEL;
+      // Whatever's still too loud is rounded off.
+      const round = this.ctx.createWaveShaper();
+      round.curve = Float32Array.from({ length: 1025 }, (_, i) => {
+        const v = i / 512 - 1;
+        return Math.abs(v) < 0.5 ? v : Math.sign(v) * (0.5 + 0.45 * Math.tanh((Math.abs(v) - 0.5) / 0.45));
+      });
+      squeeze.connect(level).connect(round).connect(this.sfxBus);
+      this.boomBus = squeeze;
       this.musicBus = this.ctx.createGain();
       this.musicBus.gain.value = this.musicVolume;
       this.musicBus.connect(this.master);
@@ -121,17 +148,21 @@ class SoundSystem {
 
   private async loadSamples(): Promise<void> {
     const ctx = this.ctx!;
-    await Promise.all(
-      SAMPLES.map(async (id) => {
-        try {
-          const res = await fetch(`/audio/sfx/${id}.wav`);
-          if (!res.ok) return;
-          this.buffers.set(id, await ctx.decodeAudioData(await res.arrayBuffer()));
-        } catch {
-          // a missing effect is silence, not an error
-        }
-      }),
-    );
+    const load = async (id: SampleId | FxId, url: string) => {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) return;
+        this.buffers.set(id, await ctx.decodeAudioData(await res.arrayBuffer()));
+      } catch {
+        // a missing effect is silence, not an error
+      }
+    };
+    await Promise.all(SAMPLES.map((id) => load(id, `/audio/sfx/${id}.wav`)));
+    await Promise.all(FX_IDS.map((id) => load(id, `/audio/fx/${id}.mp3`)));
+    for (const id of FX_IDS) {
+      const d = this.buffers.get(id)?.getChannelData(0);
+      if (d && !(id in LOOPS)) this.starts.set(id, Math.max(0, d.findIndex((v) => Math.abs(v) > 0.02)) / ctx.sampleRate);
+    }
   }
 
   setMusicVolume(v: number): void {
@@ -161,6 +192,7 @@ class SoundSystem {
 
   // Where the listener (camera) is and which way it faces.
   listen(x: number, y: number, z: number, fx: number, fy: number, fz: number): void {
+    this.ear = [x, y, z];
     const ctx = this.ctx;
     if (!ctx) return;
     const l = ctx.listener;
@@ -235,7 +267,7 @@ class SoundSystem {
 
   // The node a sound should connect to: straight to the bus, or through a
   // panner at a spot in the world.
-  private output(volume: number, at: Vec3 | null | undefined): { node: AudioNode; done: () => void } | null {
+  private output(volume: number, at: Vec3 | null | undefined, reach = HEARING_RANGE, near = 2, bus: AudioNode = this.sfxBus): { node: GainNode; place: PannerNode | null; done: () => void } | null {
     const ctx = this.ctx;
     if (!ctx || ctx.state !== "running") return null;
     const gain = ctx.createGain();
@@ -244,42 +276,104 @@ class SoundSystem {
       const p = ctx.createPanner();
       p.panningModel = "equalpower"; // HRTF sounds nicer but costs far more per voice
       p.distanceModel = "linear";
-      p.refDistance = 2;
-      p.maxDistance = HEARING_RANGE;
+      p.refDistance = near;
+      p.maxDistance = reach;
       p.rolloffFactor = 1;
       if (p.positionX) {
         p.positionX.value = at[0];
         p.positionY.value = at[1];
         p.positionZ.value = at[2];
       } else (p as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(at[0], at[1], at[2]);
-      gain.connect(p).connect(this.sfxBus);
-      return { node: gain, done: () => p.disconnect() };
+      gain.connect(p).connect(bus);
+      return { node: gain, place: p, done: () => p.disconnect() };
     }
-    gain.connect(this.sfxBus);
-    return { node: gain, done: () => gain.disconnect() };
+    gain.connect(bus);
+    return { node: gain, place: null, done: () => gain.disconnect() };
   }
 
   // A recorded effect. Pick one of several ids at random for variety.
-  play(id: SampleId | SampleId[], opts: PlayOptions = {}): void {
-    const pick = Array.isArray(id) ? id[Math.floor(Math.random() * id.length)] : id;
+  play(id: SampleId | FxId | readonly (SampleId | FxId)[], opts: PlayOptions = {}): void {
+    const pick = typeof id === "string" ? id : id[Math.floor(Math.random() * id.length)];
     const buffer = this.buffers.get(pick);
     if (!buffer) return;
-    const out = this.output(opts.volume ?? 1, opts.at);
+    const out = this.output(opts.volume ?? 1, opts.at, opts.reach);
     if (!out) return;
     const src = this.ctx!.createBufferSource();
     src.buffer = buffer;
     src.playbackRate.value = (opts.rate ?? 1) * (0.94 + Math.random() * 0.12);
     src.connect(out.node);
     src.onended = out.done;
-    src.start();
+    src.start(this.ctx!.currentTime + (opts.delay ?? 0), this.starts.get(pick as FxId) ?? 0);
+  }
+
+  // Something blows up. Close by it's a crack and a thump in your chest; the
+  // farther off, the duller, and it reaches you later.
+  boom(size: BoomSize, opts: PlayOptions = {}): void {
+    const ctx = this.ctx;
+    const { takes, near, reach, volume } = BOOMS[size];
+    const away = opts.at ? Math.hypot(opts.at[0] - this.ear[0], opts.at[1] - this.ear[1], opts.at[2] - this.ear[2]) : 0;
+    if (!ctx || away >= reach || this.booms >= MOST_BOOMS) return;
+    const far = Math.max(0, away - near) / (reach - near); // 0 .. 1
+    const one = (ids: readonly FxId[], loud: number, dull: number) => {
+      const id = ids[Math.floor(Math.random() * ids.length)];
+      const buffer = this.buffers.get(id);
+      const out = buffer && loud > 0.01 ? this.output(loud * volume * (opts.volume ?? 1), opts.at, reach, near, this.boomBus) : null;
+      if (!out) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer!;
+      src.playbackRate.value = (opts.rate ?? 1) * (0.92 + Math.random() * 0.16);
+      const muffle = ctx.createBiquadFilter();
+      muffle.type = "lowpass";
+      muffle.frequency.value = dull;
+      src.connect(muffle).connect(out.node);
+      this.booms += 1;
+      src.onended = () => {
+        this.booms -= 1;
+        out.done();
+      };
+      src.start(ctx.currentTime + (opts.delay ?? 0) + away / SPEED_OF_SOUND, this.starts.get(id) ?? 0);
+    };
+    one(takes, 1 - 0.7 * far, 500 + 17500 * (1 - far) ** 4);
+    if (far > 0.2) one(FAR_BOOMS, Math.min(1, far * 1.6), 2000);
+  }
+
+  // Something that goes on until it's stopped (null: no sound yet).
+  loop(id: LoopId, opts: PlayOptions & { fade?: number } = {}): Playing | null {
+    const buffer = this.buffers.get(id);
+    const out = buffer ? this.output(0, opts.at, opts.reach) : null;
+    if (!buffer || !out) return null;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.playbackRate.value = opts.rate ?? 1;
+    src.loop = true;
+    src.loopStart = LOOP_FROM;
+    src.loopEnd = LOOP_FROM + LOOPS[id];
+    src.connect(out.node);
+    src.onended = out.done;
+    out.node.gain.setTargetAtTime(opts.volume ?? 1, ctx.currentTime, (opts.fade ?? 0.3) / 3);
+    src.start(0, LOOP_FROM + Math.random() * LOOPS[id]);
+    return {
+      move: ([x, y, z]) => {
+        const p = out.place;
+        if (!p) return;
+        if (p.positionX) [p.positionX.value, p.positionY.value, p.positionZ.value] = [x, y, z];
+        else (p as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(x, y, z);
+      },
+      stop: (fade) => {
+        out.node.gain.cancelScheduledValues(ctx.currentTime);
+        out.node.gain.setTargetAtTime(0, ctx.currentTime, fade / 4);
+        src.stop(ctx.currentTime + fade);
+      },
+    };
   }
 
   // A synthesized effect (spells, whooshes, jingles).
   fx(id: SynthId, opts: PlayOptions = {}): void {
-    const out = this.output(opts.volume ?? 1, opts.at);
+    const out = this.output(opts.volume ?? 1, opts.at, opts.reach);
     if (!out) return;
-    const seconds = synth(this.ctx!, id, out.node, opts.rate ?? 1);
-    window.setTimeout(out.done, (seconds + 0.2) * 1000);
+    const seconds = synth(this.ctx!, id, out.node, opts.rate ?? 1, opts.delay);
+    window.setTimeout(out.done, (seconds + (opts.delay ?? 0) + 0.2) * 1000);
   }
 
   // ---- Music ----

@@ -10,7 +10,8 @@ export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
   | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
-  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke" | "shriek" | "creak" | "crowd";
+  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke" | "shriek" | "creak" | "crowd"
+  | "falling" | "zap" | "hitMark" | "killMark";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -66,8 +67,8 @@ function notes(ctx: BaseAudioContext, out: AudioNode, t: number, freqs: number[]
   return freqs.length * step + len;
 }
 
-export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate = 1): number {
-  const t = ctx.currentTime + 0.005;
+export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate = 1, delay = 0): number {
+  const t = ctx.currentTime + 0.005 + delay;
   const r = rate * (0.95 + Math.random() * 0.1); // a little variety per play
   switch (id) {
     case "bolt": // arcane zap
@@ -91,6 +92,25 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       hiss(ctx, out, "lowpass", 2400, 90, 0.8, t, 0.9, 1.0, 0.004);
       tone(ctx, out, "sine", 110 * r, 38, t, 0.6, 0.8, 0.004);
       return 1.0;
+    case "falling": { // something burning comes down on you, for 1 s: louder and lower until it lands
+      const k = 1 / rate; // (this one has to end on time: no variety in how long it is)
+      hiss(ctx, out, "bandpass", 1900, 320, 1.1, t, 0.08, 0.9, 0.94 * k);
+      hiss(ctx, out, "lowpass", 260, 1100, 0.8, t, 0.08, 0.8, 0.94 * k);
+      tone(ctx, out, "sine", 1250, 330, t, 0.08, 0.1, 0.94 * k);
+      return 1.1 * k;
+    }
+    case "zap": // lightning into a wall
+      for (let i = 0; i < 4; i++) hiss(ctx, out, "bandpass", (2400 + Math.random() * 3600) * r, 1200, 5, t + i * 0.03 + Math.random() * 0.012, 0.035, 0.6, 0.002);
+      tone(ctx, out, "sawtooth", 620 * r, 70, t, 0.16, 0.14, 0.002);
+      return 0.3;
+    case "hitMark": // your shot landed
+      hiss(ctx, out, "bandpass", 3600 * r, 2600, 3, t, 0.035, 0.5, 0.002);
+      tone(ctx, out, "triangle", 1500 * r, 1100 * r, t, 0.05, 0.22, 0.002);
+      return 0.12;
+    case "killMark": // and finished it
+      tone(ctx, out, "triangle", 980 * r, 980 * r, t, 0.1, 0.25, 0.002);
+      tone(ctx, out, "triangle", 1470 * r, 1470 * r, t + 0.07, 0.22, 0.25, 0.002);
+      return 0.35;
     case "fizzle": // a small spell hitting a wall
       hiss(ctx, out, "bandpass", 2600 * r, 900, 3, t, 0.14, 0.45, 0.003);
       return 0.2;

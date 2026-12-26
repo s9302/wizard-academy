@@ -116,6 +116,21 @@ export class Flames {
     return phase;
   }
 
+  // The real fires among them, not the candles (audio/Fires.ts). Several
+  // flames of one fire are one.
+  fires(): { at: [number, number, number]; big: number }[] {
+    const out: { at: [number, number, number]; big: number }[] = [];
+    for (let i = 0; i * 4 < this.at.length; i++) {
+      const [x, y, z] = this.at.slice(i * 4, i * 4 + 3);
+      const [wide] = this.shape.slice(i * 4);
+      if (wide < 0.4) continue;
+      const same = out.find(({ at: [a, b, c] }) => Math.hypot(a - x, b - y, c - z) < 1.5);
+      if (same) same.big = Math.max(same.big, wide);
+      else out.push({ at: [x, y, z], big: wide });
+    }
+    return out;
+  }
+
   build(parent: THREE.Object3D): void {
     if (!this.at.length) return;
     const g = new THREE.InstancedBufferGeometry();
