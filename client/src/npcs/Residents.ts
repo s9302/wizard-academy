@@ -7,8 +7,9 @@
 import * as THREE from "three";
 import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
+import { segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
-import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, feelAvatar, hauntAvatar, isSpeaking, sayAvatar, setAvatarBroom } from "../Avatar.ts";
+import { animateAvatar, createAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, feelAvatar, hauntAvatar, holdAvatar, isHeld, isSpeaking, sayAvatar, setAvatarBroom } from "../Avatar.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import type { Ground, Moves } from "../motion/avatarMotion.ts";
 import { clamp, easing, wrap } from "../motion/ease.ts";
@@ -24,13 +25,21 @@ const NOTICE = 5;
 const NAME_RANGE = 8; // students' names, or a full hall would be all labels
 const PATIENCE = 2500; // ms they wait for you to get out of the way
 
-type Resident = Speaker & {
+export type Resident = Speaker & {
+  id: string;
   who: Npc;
   routine: Routine;
   is: Where;
   tag: THREE.Object3D | null;
   tagRange: number;
-  size: number;
+  size: number; // as drawn now
+  // Charmed (hub/Charms.ts): how big they are for now, how high they float (m),
+  // and how far they've been pushed off their spot.
+  growth: number;
+  floats: boolean;
+  lift: number;
+  pushed: THREE.Vector3;
+  pushing: THREE.Vector3; // ...and how much further they're still going
   behind: number; // ms late, from talking to you
   blocked: number; // ms you've been in the way
   aside: number; // m to the right, to let somebody by
@@ -111,7 +120,7 @@ export class Residents {
       scene.add(avatar);
       const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
       tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
-      this.people.push({ name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
+      this.people.push({ id, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
     }
   }
 
@@ -145,6 +154,24 @@ export class Residents {
       const mine = talkingTo === p;
       const near = a.position.distanceTo(player);
 
+      // ---- Charmed ----
+      const wasSize = p.size;
+      p.size += ((p.who.size ?? 1) * p.growth - p.size) * easing(9, dt);
+      a.scale.setScalar(p.size);
+      if (isHeld(a, now)) {
+        // Time stands still for them; they catch up afterwards.
+        p.behind += dt * 1000;
+        a.position.y += FEET * (p.size - wasSize);
+        p.before.copy(a.position);
+        a.visible = near < DRAW_RANGE;
+        continue;
+      }
+      p.lift += ((p.floats ? 1.5 + 0.12 * Math.sin(now * 0.002) : 0) - p.lift) * easing(p.floats ? 2.2 : 4, dt);
+      const slides = easing(9, dt);
+      p.pushed.addScaledVector(p.pushing, slides);
+      p.pushing.multiplyScalar(1 - slides);
+      if (p.pushing.lengthSq() < 0.01) p.pushed.multiplyScalar(1 - easing(1.4, dt)); // (they walk back)
+
       // ---- When they are ----
       if (mine) p.behind += dt * 1000;
       else if (p.is.going && !p.who.ghost && !p.is.flying && this.inTheWay(p, player) && p.blocked < PATIENCE) {
@@ -165,7 +192,7 @@ export class Residents {
       let y = is.at[1] + FEET * p.size;
       if (is.lie) y = is.at[1] + is.lie + 0.17 * p.size;
       else if (p.who.ghost) y += 0.25 + 0.09 * Math.sin(now * 0.0011 + p.routine.odd);
-      a.position.set(is.at[0] + Math.cos(is.yaw) * p.aside, y, is.at[2] - Math.sin(is.yaw) * p.aside);
+      a.position.set(is.at[0] + Math.cos(is.yaw) * p.aside + p.pushed.x, y + p.lift, is.at[2] - Math.sin(is.yaw) * p.aside + p.pushed.z);
       const vx = (a.position.x - p.before.x) / Math.max(dt, 1e-3);
       const vy = (a.position.y - p.before.y) / Math.max(dt, 1e-3);
       const vz = (a.position.z - p.before.z) / Math.max(dt, 1e-3);
@@ -228,6 +255,7 @@ export class Residents {
         p.greeted = true;
         if (WARM.includes(p.who.look.face)) feelAvatar(a, "joy", 1300, 0.55, now);
       }
+      if (p.lift > 0.25) moves.air = true;
       if (is.sit) moves.sit = is.sit;
       if (is.lie) moves.lie = true;
       if (asleep) moves.asleep = true;
@@ -235,9 +263,30 @@ export class Residents {
       else if (is.doing === "read") moves.busy = "read";
       else if (is.doing === "learn" && is.sit && beat < 2) moves.busy = beat ? "read" : "work";
       else if (is.doing === "work" && beat !== 3) moves.busy = "work";
-      if (is.going && !is.flying && ground && near < 18 && Math.abs(vy) > 0.15) moves.floor = ground;
+      if (is.going && !is.flying && p.lift < 0.05 && ground && near < 18 && Math.abs(vy) > 0.15) moves.floor = ground;
       animateAvatar(a, now, moves);
     }
+  }
+
+  // ---- Charms ----
+
+  hold(p: Resident, ms: number, now: number): void {
+    holdAvatar(p.avatar, ms, now);
+  }
+  disguise(p: Resident, model: THREE.Object3D | null): void {
+    disguiseAvatar(p.avatar, model);
+  }
+
+  // The first of them this ray passes through (slack: or nearly), and how far off.
+  whoAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number, slack: number): { who: Resident; far: number } | null {
+    const to = from.clone().addScaledVector(dir, range).toArray();
+    let best: { who: Resident; far: number } | null = null;
+    for (const p of this.people) {
+      if (!p.avatar.visible || p.avatar.position.distanceTo(from) > range + 2) continue;
+      const t = segmentHitsPlayer(from.toArray(), to, p.avatar.position.toArray(), slack);
+      if (t !== null && (!best || t * range < best.far)) best = { who: p, far: t * range };
+    }
+    return best;
   }
 
   // Are you standing right in front of them?

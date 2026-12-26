@@ -1,6 +1,7 @@
 // Every WebSocket message is a small JSON object with a "t" (type) field.
 // Client and server import these types so both sides agree on the shape.
 
+import type { CharmId } from "./charms.ts";
 import type { EmoteId } from "./emotes.ts";
 import type { HouseId } from "./houses.ts";
 import type { ClassId, Hand, WeaponId } from "./classes.ts";
@@ -101,7 +102,10 @@ export type UseDoorMsg = { t: "useDoor"; id: string; answer?: string };
 export const MAX_ANSWER_LENGTH = 60;
 // Wave, bow, dance (emotes.ts). The server passes it on to everyone else.
 export type EmoteMsg = { t: "emote"; e: EmoteId };
-export type ClientMsg = EmoteMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
+// A charm (charms.ts; only in the academy), on another player, on one of the
+// castle's people (npcs.ts), or (neither) on yourself.
+export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
+export type ClientMsg = EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
 
 // ---- Server -> Client ----
 
@@ -281,10 +285,15 @@ export type LoadoutSavedMsg = { t: "loadoutSaved"; primary: PrimarySpell; hat: H
 // total = your XP after this award. The client works out the level from it.
 export type XpMsg = { t: "xp"; amount: number; reason: string; total: number };
 
+// Someone (by) charmed a player (their id) or one of the castle's people, for
+// this long. by 0: a while ago, before you came in. failed: nothing happened,
+// because of their ward, or because they've only just thawed.
+export type CharmedMsg = { t: "charmed"; by: number; c: CharmId; on: number | string; ms: number; failed?: "ward" | "thawed" };
 export type EmotedMsg = { t: "emoted"; id: number; e: EmoteId };
 
 export type ServerMsg =
   | EmotedMsg
+  | CharmedMsg
   | WelcomeMsg
   | JoinMsg
   | LeaveMsg

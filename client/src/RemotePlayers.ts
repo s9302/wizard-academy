@@ -26,6 +26,8 @@ import {
   reviveAvatar,
   disposeAvatar,
   emoteAvatar,
+  holdAvatar,
+  isHeld,
   feelAvatar,
   flashAvatar,
   setAvatarHealth,
@@ -158,6 +160,17 @@ export class RemotePlayers {
     if (remote) disguiseAvatar(remote.avatar, model, hideTags);
   }
 
+  // Like a statue for a while (0: no longer).
+  hold(id: number, ms: number): void {
+    const remote = this.remotes.get(id);
+    if (remote) holdAvatar(remote.avatar, ms);
+  }
+
+  // Their name and body, as drawn.
+  who(id: number): { name: string; avatar: THREE.Group } | null {
+    return this.remotes.get(id) ?? null;
+  }
+
   // Hide players who are out of the round (they're spectating).
   setVisible(id: number, visible: boolean): void {
     const remote = this.remotes.get(id);
@@ -247,16 +260,21 @@ export class RemotePlayers {
   // can see, or null. Third-person aim stops there, like at a wall: other
   // players have no physics colliders, so the aim used to go right past them.
   firstAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number): number | null {
+    return this.whoAlong(from, dir, range, 0.1)?.far ?? null;
+  }
+
+  // ...and who that is. slack: how far (m) past them still counts.
+  whoAlong(from: THREE.Vector3, dir: THREE.Vector3, range: number, slack: number): { id: number; far: number } | null {
     const a: Vec3 = [from.x, from.y, from.z];
     const b: Vec3 = [from.x + dir.x * range, from.y + dir.y * range, from.z + dir.z * range];
-    let best: number | null = null;
-    for (const { avatar } of this.remotes.values()) {
+    let best: { id: number; far: number } | null = null;
+    for (const [id, { avatar }] of this.remotes) {
       if (!avatar.visible || isDead(avatar)) continue;
       const p = avatar.position;
-      const t = segmentHitsPlayer(a, b, [p.x, p.y, p.z], 0.1);
-      if (t !== null && (best === null || t < best)) best = t;
+      const t = segmentHitsPlayer(a, b, [p.x, p.y, p.z], slack);
+      if (t !== null && (best === null || t * range < best.far)) best = { id, far: t * range };
     }
-    return best === null ? null : best * range;
+    return best;
   }
 
   // Where a player is drawn right now (for positional sound), or null.
@@ -300,7 +318,7 @@ export class RemotePlayers {
       const ladder = doing.ladder ? ladders.find((l) => onLadder([pose.x, pose.y, pose.z], l)) : undefined;
       remote.turn += wrap((ladder ? ladder.yaw - pose.yaw : 0) - remote.turn) * (1 - Math.exp(-dt * 12));
       // (A Wizard being a rock doesn't turn with their eyes: that'd give them away.)
-      if (!a.userData.hideTags) a.rotation.y = pose.yaw + remote.turn;
+      if (!a.userData.hideTags && !isHeld(a, now)) a.rotation.y = pose.yaw + remote.turn;
       // Giant Form: grow and shrink smoothly; the avatar's origin is its middle, so lift it.
       const want = now < remote.scaleUntil ? remote.scale : 1;
       const s = a.scale.x + (want - a.scale.x) * (1 - Math.exp(-dt * 10));
