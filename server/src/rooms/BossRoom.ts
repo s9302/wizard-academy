@@ -53,6 +53,7 @@ export class BossRoom extends RoyaleRoom {
         const target = this.players.get(id);
         return target && !target.conn.isBot ? target.ry : null;
       },
+      shielded: (p) => this.shielded(p),
       pipes: fight.pipes,
       defeated: (ids) => this.victory(ids),
       broadcast: (msg) => this.broadcast(msg),
@@ -160,6 +161,12 @@ export class BossRoom extends RoyaleRoom {
   protected override bodies(ago = 0): Body[] {
     const body = this.boss.target(BOSS_BODY_ID, ago);
     return body ? [...super.bodies(ago), body, ...this.boss.coils()] : super.bodies(ago);
+  }
+
+  // The Druid's beasts go for it too, once it's awake.
+  protected override beastFoes(): Body[] {
+    const body = this.state === "playing" && this.boss.fighting ? this.boss.target(BOSS_BODY_ID) : null;
+    return body ? [body, ...this.boss.coils()] : [];
   }
 
   protected override hitOther(id: number, amount: number, by: Player | null): boolean {

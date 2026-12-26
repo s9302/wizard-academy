@@ -704,6 +704,10 @@ are in the Sanctum: VIII on the west wall, IX by the Sanctum's doors.
 
 Each also gives a robe (Wyrmfrost, Sovereign).
 
+In every one of these fights a Druid's beasts attack the boss too, once it's awake
+(`beastFoes()` in `BossRoom.ts`; `node server/scripts/beasts-boss-sim.ts` checks each
+beast against each boss, `beasts-boss-check.ts <url>` a real fight).
+
 ## The Chamber of Secrets: the Basilisk
 
 A boss fight that isn't a trial: no portal in the Sanctum leads to it. You find
