@@ -403,9 +403,11 @@ export class HubPanel {
       if (answer) send(answer);
       else input.focus();
     };
-    const other = el("button", b, "Ask me another one", "secondary");
-    other.type = "button";
-    other.onclick = () => send();
+    if (!gargoyle) {
+      const other = el("button", b, "Ask me another one", "secondary");
+      other.type = "button";
+      other.onclick = () => send();
+    }
     input.focus();
   }
 
