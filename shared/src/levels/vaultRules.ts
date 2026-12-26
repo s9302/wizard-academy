@@ -57,6 +57,8 @@ export const WAVES: [MonsterKind, file: number, rank: number][][] = [
   [["rook", 0, 0], ["rook", 7, 0], ["queen", 3, 0]],
   [["king", 4, 0], ["pawn", 3, 1], ["pawn", 5, 1]],
 ];
+// One more pawn in every wave for each extra wizard (up to these).
+export const EXTRA_PAWNS: [file: number, rank: number][] = [[2, 2], [5, 2], [0, 2], [7, 2]];
 // The middle of a square (rank 0: the far side).
 export const squareOf = (file: number, rank: number): Vec3 => [BOARD_AT[0] + (file - 3.5) * SQUARE_M, 0, BOARD_AT[1] + (rank - 3.5) * SQUARE_M];
 

@@ -5,12 +5,15 @@
 //
 //   BOSS_HP_SCALE=0.1 ROUND_READY=off ROUND_TIME_SCALE=0.25 ... node server/src/index.ts
 //   GAME_PIN=... node server/scripts/vault-check.ts http://localhost:3006
+//   TEAM=3 GAME_PIN=... node server/scripts/vault-check.ts ...   # the first rooms with three people: harder?
 
 import WebSocket from "ws";
+import { teamUp } from "../../shared/src/bosses.ts";
 import { EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { segmentHitsLevel } from "../../shared/src/levels/geometry.ts";
 import { vault } from "../../shared/src/levels/vault.ts";
 import { birdAt, VAULT_DOORS, VIALS } from "../../shared/src/levels/vaultRules.ts";
+import { MONSTERS } from "../../shared/src/monsters.ts";
 import type { ClientMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { NavGrid } from "../src/bots/NavGrid.ts";
 import { XP } from "../src/xp.ts";
@@ -113,6 +116,35 @@ async function enter(name: string, room: string, cls = "wizard") {
     return done();
   };
   return { ws, me, send, hold, walk, fight, act: (what: "catch" | "drink", i: number) => send({ t: "vaultDo", do: what, i }), close: async () => (ws.close(), await waitFor(() => !!me.closed, 3000), await sleep(150)) };
+}
+
+// ---- A team (TEAM=3, on a fresh server): tougher hearts, and more pawns. Only as far as the board ----
+const team = Number(process.env.TEAM ?? 1);
+if (team > 1) {
+  const all = await Promise.all(Array.from({ length: team }, (_, i) => enter(`test_vault_t${i}`, "vault")));
+  const { me } = all[0];
+  const tough = teamUp(team, true);
+  const hearts = Math.round(MONSTERS.briar.hp * tough.hp);
+  check("a run starts for all of them", await waitFor(() => (all.forEach((p) => p.hold()), all.every((p) => p.me.state === "playing") && me.monsters.length === 3), 20000));
+  check(`hearts for ${team}`, me.monsters.every((m) => m.max === hearts), `${me.monsters.map((m) => m.max)}, should be ${hearts}`);
+  await Promise.all(all.map((p, i) => p.walk(i * 2 - 2, 57)));
+  const hits = () => all.flatMap((p) => p.me.msgs).filter((m) => m.t === "health").length;
+  await Promise.all(all.map((p) => p.fight(() => me.vault?.stage === 1, 60000)));
+  check("together they cut them out", me.vault?.stage === 1, `stage ${me.vault?.stage}, ${hits()} health updates`);
+  for (const until = Date.now() + 40000; me.vault?.stage === 1 && Date.now() < until; ) {
+    const [bx, by, bz] = birdAt(0, (Date.now() + me.clock) / 1000 + 0.4);
+    if (grid.isWalkable(bx, bz)) await all[0].walk(bx, bz);
+    if (by < 3.3) all[0].act("catch", 0);
+    await sleep(60);
+  }
+  check("they get the key", me.vault?.stage === 2);
+  await all[0].walk(0, 13);
+  const pawns = 4 + Math.min(4, team - 1);
+  check(`${pawns} pawns in the first wave`, await waitFor(() => (all[0].hold(), me.vault?.wave === 1 && me.monsters.length === pawns), 5000), `${me.monsters.length}: ${me.monsters.map((m) => m.max)}`);
+  check("...each tougher", me.monsters.every((m) => m.kind === "pawn" && m.max === Math.round(MONSTERS.pawn.hp * tough.hp)));
+  await Promise.all(all.map((p) => p.close()));
+  console.log(failures ? `${failures} FAILED` : "ALL PASSED");
+  process.exit(failures ? 1 : 0);
 }
 
 // ---- Sealed ----
