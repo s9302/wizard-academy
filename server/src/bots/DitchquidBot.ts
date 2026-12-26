@@ -10,8 +10,8 @@
 //   everyone else chases the carrier and jinxes them.
 // - Nobody has it: the two nearest go for it, the rest spread out.
 
-import { DQ, type Hoop } from "../../../shared/src/ditchquid.ts";
-import { BROOM_SPEED, EYE_HEIGHT } from "../../../shared/src/constants.ts";
+import { DQ, type Hoop, outside, type Oval } from "../../../shared/src/ditchquid.ts";
+import { BROOM_BOOST, BROOM_SPEED, EYE_HEIGHT } from "../../../shared/src/constants.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
 import { newBody, turnTo, yawOf } from "./stride.ts";
@@ -19,6 +19,7 @@ import { newBody, turnTo, yawOf } from "./stride.ts";
 const SPEED = BROOM_SPEED * 0.85;
 const ACCEL = 2.5; // how quickly it turns and gets up to speed (per second)
 const TURN = 5; // radians/s
+const DASH = 18; // meters: farther than this to go, and it speeds up, as people do
 const THROW_FROM = 9; // meters in front of the hoop
 
 export type DqView = {
@@ -32,7 +33,7 @@ export type DqView = {
   ball: { p: Vec3; carrier: number | null; free: boolean };
   players: { id: number; p: Vec3; v: Vec3; team: 0 | 1 }[]; // everyone else
   hoops: Hoop[];
-  bounds: { x: number; z: number; top: number };
+  bounds: Oval;
   canJinx: boolean;
 };
 
@@ -93,8 +94,8 @@ export class DitchquidBot {
       if (carrier && carrier.team === v.team) {
         // Support: fly ahead of the carrier, jinx whoever's closest to them.
         const ahead = Math.sign(theirs[0].pos[0]);
-        const side = me.id % 2 ? 6 : -6;
-        target = [carrier.p[0] + ahead * 8, carrier.p[1], carrier.p[2] + side];
+        const side = me.id % 2 ? 9 : -9;
+        target = [carrier.p[0] + ahead * 12, carrier.p[1], carrier.p[2] + side];
         const chaser = enemies.sort((a, b) => len(sub(a.p, carrier.p)) - len(sub(b.p, carrier.p)))[0];
         if (chaser && len(sub(chaser.p, carrier.p)) < 15) jinxAt = chaser;
       } else if (carrier) {
@@ -114,7 +115,7 @@ export class DitchquidBot {
         if (nearer < 2 && ball.free) target = ball.p;
         else {
           const h = ours[1] ?? ours[0];
-          target = v.keeper ? [h.pos[0] + Math.sign(-h.pos[0]) * 4, h.pos[1], h.pos[2]] : [ball.p[0] * 0.5, 8 + (me.id % 3) * 3, ((me.id % 5) - 2) * 6];
+          target = v.keeper ? [h.pos[0] + Math.sign(-h.pos[0]) * 4, h.pos[1], h.pos[2]] : [ball.p[0] * 0.5, 9 + (me.id % 3) * 4, ((me.id % 5) - 2) * 11];
         }
         const near = enemies.find((e) => len(sub(e.p, ball.p)) < 6);
         if (near && mine < 25) jinxAt = near;
@@ -122,18 +123,23 @@ export class DitchquidBot {
     }
 
     // Fly: ease the velocity toward the target, keep inside the pitch.
-    const speed = SPEED * (v.slowed ? DQ.jinx.slowFactor : 1);
     const to = sub(target, me.p);
     const dist = len(to);
+    const speed = SPEED * (v.slowed ? DQ.jinx.slowFactor : 1) * (dist > DASH ? BROOM_BOOST : 1);
     const want: Vec3 = dist > 0.5 ? norm(to).map((c) => c * Math.min(speed, dist * 2)) as Vec3 : [0, 0, 0];
     const k = Math.min(1, v.dt * ACCEL);
     this.vel = this.vel.map((c, i) => c + (want[i] - c) * k) as Vec3;
     const b = v.bounds;
     const p: Vec3 = [
-      Math.max(-b.x, Math.min(b.x, me.p[0] + this.vel[0] * v.dt)),
+      me.p[0] + this.vel[0] * v.dt,
       Math.max(1, Math.min(b.top, me.p[1] + this.vel[1] * v.dt)),
-      Math.max(-b.z, Math.min(b.z, me.p[2] + this.vel[2] * v.dt)),
+      me.p[2] + this.vel[2] * v.dt,
     ];
+    const edge = outside(b, p[0], p[2]);
+    if (edge.by > -0.5) {
+      p[0] -= edge.nx * (edge.by + 0.5);
+      p[2] -= edge.nz * (edge.by + 0.5);
+    }
     if (Math.hypot(this.vel[0], this.vel[2]) > 0.5) turnTo(this.body, yawOf(this.vel[0], this.vel[2]), TURN, v.dt);
     else if (Math.hypot(to[0], to[2]) > 0.5) turnTo(this.body, yawOf(to[0], to[2]), TURN, v.dt);
     const ry = this.body.ry;

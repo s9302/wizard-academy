@@ -9,6 +9,7 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import type { RoundState, ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import { BotControls } from "../BotControls.ts";
+import { cheer } from "../levels/Crowd.ts";
 import { thing } from "../graphics/beast.ts";
 import { type Comet, Comets } from "../graphics/Comets.ts";
 import { celebrate, impact, SPARKS } from "../graphics/effects.ts";
@@ -54,6 +55,7 @@ export class Ditchquid {
   private level: Level;
   private bots: BotControls;
   private ball: THREE.Group;
+  private light = halo("#ff8a2a", 1.5);
   private wasAt = new THREE.Vector3();
   private rolling = new THREE.Vector3(0, 1.6, 0); // round this, this fast (radians/s)
   private track = new Track<null>(); // the ball's way through the air
@@ -103,7 +105,7 @@ export class Ditchquid {
     // it (you have to find it from the other end of the pitch).
     this.ball = thing("ditchquid");
     this.ball.traverse((o) => o instanceof THREE.Mesh && (o.material as THREE.MeshLambertMaterial).emissive.set("#a8321a"));
-    this.ball.add(halo("#ff8a2a", 1.5));
+    this.ball.add(this.light);
     this.ball.scale.setScalar(DQ.ball.radius);
     this.ball.position.set(...(level.ditchquid?.ball ?? [0, 10, 0]));
     this.wasAt.copy(this.ball.position);
@@ -130,6 +132,8 @@ export class Ditchquid {
         if (msg.state === "playing") {
           sound.fx("go", { volume: 0.7 });
           this.banner("Go! Grab the ball", 2200);
+          cheer(3);
+          sound.fx("crowd", { volume: 0.35 });
         }
         if (msg.state === "ended") sound.play("bell", { volume: 0.6 });
         this.updateRole();
@@ -180,6 +184,8 @@ export class Ditchquid {
         sound.fx(mine ? "levelUp" : "sting", { volume: 0.8 });
         const hoop = this.level.ditchquid?.hoops[msg.hoop];
         if (hoop) celebrate(hoop.pos, team.color, "#ffe58a", 4);
+        cheer(5);
+        sound.fx("crowd", { volume: 0.6 });
         return true;
       }
       case "dqJinxCast": {
@@ -224,6 +230,8 @@ export class Ditchquid {
   // eyes: the camera in first person (else null). me, yaw: where you are, and
   // the way you face.
   update(now: number, eyes: THREE.Camera | null, me: THREE.Vector3, yaw: number): void {
+    // (Its glow grows with the distance: the pitch is 170 m long.)
+    this.light.scale.setScalar(Math.max(1, this.ball.position.distanceTo(me) / 30));
     // The clock.
     const left = this.endsAt === null ? 0 : this.endsAt - this.clock.now();
     this.timerEl.textContent =
@@ -291,7 +299,7 @@ export class Ditchquid {
     else if (team === null) this.roleEl.textContent = "Joining a team...";
     else {
       const t = DQ_TEAMS[team];
-      this.roleEl.textContent = this.carrier === this.hooks.myId() ? "You have the ball: throw it!" : `You fly for the ${t.name}`;
+      this.roleEl.textContent = this.carrier === this.hooks.myId() ? "You have the ball: throw it!" : `You fly for the ${t.name}: score at the ${team ? "red" : "blue"} end`;
       this.roleEl.style.color = t.color;
     }
   }

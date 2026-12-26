@@ -2,11 +2,23 @@
 // pitch, each at a different height. Grab the ball (fly into it), throw it
 // (click) through one of the other team's hoops for 10 points. Without the
 // ball, click casts a Slowing Jinx: whoever it hits flies at half speed for
-// a moment, and drops the ball if they had it. The server owns the ball.
+// a moment, and drops the ball if they had it. The ball can't leave the pitch:
+// fly off with it and you lose it. The server owns the ball.
 
 import type { Vec3 } from "./protocol.ts";
 
 export type Hoop = { pos: Vec3; r: number; team: 0 | 1 }; // team: whose hoop it is (they defend it)
+
+// The pitch: everything within r of the line from x = -half to x = half (two
+// half circles with straight sides between them), up to top.
+export type Oval = { half: number; r: number; top: number };
+
+// How far outside it a spot is (less than 0: inside), and which way is out.
+export function outside(o: Oval, x: number, z: number): { by: number; nx: number; nz: number } {
+  const dx = x - Math.max(-o.half, Math.min(o.half, x));
+  const d = Math.hypot(dx, z);
+  return { by: d - o.r, nx: d ? dx / d : 0, nz: d ? z / d : 0 };
+}
 
 export const DQ = {
   roundMs: 300_000, // five minutes
@@ -20,6 +32,7 @@ export const DQ = {
     bounce: 0.5,
     reach: 1.8, // grab it from this close (flat and up/down)
     rethrowMs: 700, // you can't catch your own throw straight away
+    strayed: 2, // m past the edge of the pitch, and it slips out of your hands
     holdMs: 2_000, // just caught it: a jinx slows you but can't knock it loose yet
   },
   jinx: {

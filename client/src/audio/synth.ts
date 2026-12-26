@@ -10,7 +10,7 @@ export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
   | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
-  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke" | "shriek" | "creak";
+  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke" | "shriek" | "creak" | "crowd";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -215,6 +215,14 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       hiss(ctx, out, "bandpass", 700 * r, 1500 * r, 5, t, 0.9, 0.35, 0.35);
       hiss(ctx, out, "bandpass", 1500 * r, 620 * r, 4, t + 0.7, 1.6, 0.4, 0.25);
       return 2.6;
+    case "crowd": // a stadium on its feet
+      hiss(ctx, out, "bandpass", 620 * r, 950 * r, 1.1, t, 3.2, 0.5, 0.35);
+      hiss(ctx, out, "bandpass", 1350 * r, 1000 * r, 1.6, t + 0.1, 2.6, 0.3, 0.5);
+      for (let i = 0; i < 14; i++) {
+        const f = (190 + 260 * Math.abs(Math.sin(i * 4.7))) * r;
+        tone(ctx, out, "sawtooth", f, f * (i % 3 ? 1.25 : 0.85), t + i * 0.09, 0.9 + (i % 4) * 0.3, 0.022, 0.2);
+      }
+      return 3.6;
     case "creak": // old boards
       for (let i = 0; i < 9; i++) {
         const f = (74 + 9 * i + 26 * Math.sin(i * 1.9)) * r;

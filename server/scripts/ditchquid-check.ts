@@ -10,7 +10,7 @@
 //   GAME_PIN=... node server/scripts/ditchquid-check.ts http://localhost:3000
 
 import WebSocket from "ws";
-import { DQ } from "../../shared/src/ditchquid.ts";
+import { DQ, outside } from "../../shared/src/ditchquid.ts";
 import { EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { ditchfield } from "../../shared/src/levels/ditchfield.ts";
 import type { ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
@@ -81,6 +81,15 @@ await waitFor(() => !!a.me.ball, 2000);
 // Fly to the ball: it's yours.
 await a.flyTo([a.me.ball!.p[0], a.me.ball!.p[1] - 0.2, a.me.ball!.p[2]]);
 check("flying into the ball grabs it", await waitFor(() => a.me.ball?.carrier === a.me.id, 2000), JSON.stringify(a.me.ball));
+
+// Fly off over the stands with it: it slips away, back onto the pitch.
+const { bounds } = ditchfield.ditchquid!;
+await a.flyTo([a.me.pos[0], 14, bounds.r + DQ.ball.strayed + 2], 16);
+check("leaving the pitch loses it", await waitFor(() => a.me.ball?.carrier === null, 1500), JSON.stringify(a.me.ball));
+await sleep(DQ.ball.rethrowMs);
+check("...and it stays inside", outside(bounds, a.me.ball!.p[0], a.me.ball!.p[2]).by <= 0.01, JSON.stringify(a.me.ball));
+for (let i = 0; i < 8 && a.me.ball?.carrier !== a.me.id; i++) await a.flyTo([a.me.ball!.p[0], Math.max(1, a.me.ball!.p[1] - 0.2), a.me.ball!.p[2]], 16);
+check("...where you can fetch it again", a.me.ball?.carrier === a.me.id, JSON.stringify(a.me.ball));
 
 // Carry it through an enemy hoop: no goal.
 const theirs = ditchfield.ditchquid!.hoops.filter((h) => h.team !== a.me.team);

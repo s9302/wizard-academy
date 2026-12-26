@@ -1230,6 +1230,10 @@ pressed into them.
   bone inside.
 - The motion code turns their joints by name, so a new model with the same
   joints moves right away.
+- The Ditchquid stadium (`levels/ditchfield.ts`, `models/quidditch.py`) is an
+  oval 170 m long and 90 m wide between the stands. The thousand and more people
+  watching are one shape, drawn many times (`client/src/levels/Crowd.ts`); the
+  shader moves them. `node client/scripts/fly-pitch.ts` flies all over it.
 - Pickups, boulders, the flags' poles and the Ditchquid ball are made the same
   way, but don't bend (`models/things.py`, `thing()` in `beast.ts`). A flag's
   cloth is a net of points blown about by the wind (`ctf/flagCloth.ts`).

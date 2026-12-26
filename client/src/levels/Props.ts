@@ -16,6 +16,7 @@
 import * as THREE from "three";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { model } from "../graphics/models.ts";
+import { Crowd } from "./Crowd.ts";
 import { PALETTE } from "./palette.ts";
 import { PictureBatch } from "../graphics/atlas.ts";
 import { crystalCluster, crystalMaterial } from "../graphics/crystal.ts";
@@ -538,6 +539,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
     parent.add(mesh);
   }
 
+  const crowd = level.crowd ? new Crowd(parent, level.crowd) : null;
   let emitClock = 0;
   let cullClock = 0;
   const eye = new THREE.Vector3();
@@ -547,6 +549,7 @@ export function addProps(parent: THREE.Object3D, level: Level, parts: LevelParts
       time.value = wind.value = t;
       eye.copy(camera.position);
       portraits.update();
+      crowd?.update(t, dt);
       cullClock -= dt;
       if (cullClock <= 0) {
         cullClock = 0.2;

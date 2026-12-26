@@ -186,6 +186,7 @@ export class Sky {
   private step = NaN;
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private fog: THREE.Fog;
+  private clearAir = 1;
   private time = { value: Math.random() * 500 };
   private toSun = new THREE.Vector3();
   private toMoon = new THREE.Vector3(0, -1, 0);
@@ -322,6 +323,7 @@ export class Sky {
     parent.add(this.dome);
     scene.background = null;
     scene.fog = this.fog = new THREE.Fog(this.horizon, mood.near, mood.far);
+    this.clearAir = level.clearAir ?? 1;
     this.pass(now);
 
     // The OpenGameArt look: Kenney's sky panoramas (with their own clouds),
@@ -423,8 +425,8 @@ export class Sky {
     this.cover.value = this.clouds ? mood.cover : 0;
     this.starlight.value = this.clouds ? mood.stars : 0;
     this.fog.color.copy(mood.horizon);
-    this.fog.near = mood.near;
-    this.fog.far = mood.far;
+    this.fog.near = mood.near * this.clearAir;
+    this.fog.far = mood.far * this.clearAir;
   }
 
   // The sky as a reflection map (Ultra): what shiny surfaces mirror. The

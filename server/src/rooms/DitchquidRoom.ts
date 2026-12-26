@@ -3,7 +3,7 @@
 // flies when thrown, and whether it went through a hoop. Movement is the
 // players' own, on brooms (Room.allowsBrooms).
 
-import { DQ, DQ_TEAMS, throughHoop } from "../../../shared/src/ditchquid.ts";
+import { DQ, DQ_TEAMS, outside, throughHoop } from "../../../shared/src/ditchquid.ts";
 import { CAST_ORIGIN_SLACK } from "../../../shared/src/combat.ts";
 import { EYE_HEIGHT } from "../../../shared/src/constants.ts";
 import { segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
@@ -135,6 +135,12 @@ export class DitchquidRoom extends RoundRoom<DitchquidBot> {
         return;
       }
       b.p = [c.p[0], c.p[1] + 0.2, c.p[2]];
+      // Off the pitch with it (behind the stands, say): it flies back in.
+      const { by, nx, nz } = outside(this.dq.bounds, b.p[0], b.p[2]);
+      if (by > DQ.ball.strayed) {
+        this.release([b.p[0] - nx * by, Math.min(b.p[1], this.dq.bounds.top), b.p[2] - nz * by], [-nx * 9, 3, -nz * 9], b.carrier, now);
+        this.broadcast({ t: "announce", text: `${c.conn.name} left the pitch: the ball's loose!` });
+      }
       return;
     }
     if (!b.hovering) {
@@ -153,10 +159,14 @@ export class DitchquidRoom extends RoundRoom<DitchquidBot> {
       }
       // The pitch's edges and ceiling.
       const lim = this.dq.bounds;
-      for (const [axis, max] of [[0, lim.x], [2, lim.z]] as const) {
-        if (Math.abs(b.p[axis]) > max) {
-          b.p[axis] = Math.sign(b.p[axis]) * max;
-          b.v[axis] = -b.v[axis] * DQ.ball.bounce;
+      const { by, nx, nz } = outside(lim, b.p[0], b.p[2]);
+      if (by > 0) {
+        b.p[0] -= nx * by;
+        b.p[2] -= nz * by;
+        const out = b.v[0] * nx + b.v[2] * nz;
+        if (out > 0) {
+          b.v[0] -= nx * out * (1 + DQ.ball.bounce);
+          b.v[2] -= nz * out * (1 + DQ.ball.bounce);
         }
       }
       if (b.p[1] > lim.top) {

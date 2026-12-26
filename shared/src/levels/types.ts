@@ -3,7 +3,7 @@
 // (checkpoints, finish...) and spawn points to judge the rules.
 
 import type { Sorting } from "../sorting.ts";
-import type { Hoop } from "../ditchquid.ts";
+import type { Hoop, Oval } from "../ditchquid.ts";
 import type { HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
 import type { BossKind } from "../bosses.ts";
@@ -88,6 +88,9 @@ export type Prop = {
   talk?: string;
   look?: string; // an outfit preset id
 };
+
+// Somebody in the stands: their feet, which way they face, and their scarf.
+export type Spectator = { pos: Vec3; yaw: number; color: string; trim: string };
 
 // Something to walk up to and press E at (hub only).
 export type Station = {
@@ -316,6 +319,7 @@ export type Level = {
   // (1: as usual), and from how far toward the sun things still cast shadows (m).
   lightDetail?: number;
   shadowReach?: number;
+  clearAir?: number; // how many times farther than usual you see through its haze
   boxes: Box[];
   course?: Course; // parkour levels only
   portals?: Portal[]; // the hub only
@@ -350,8 +354,9 @@ export type Level = {
   // Capture the flag: each team's flag stand (red, blue) and where it spawns.
   ctf?: { flags: [Vec3, Vec3]; spawns: [Vec3[], Vec3[]] };
   // Ditchquid: the hoops, each team's spawns, where the ball starts, and
-  // how far anyone (or the ball) can go.
-  ditchquid?: { hoops: Hoop[]; spawns: [Vec3[], Vec3[]]; ball: Vec3; bounds: { x: number; z: number; top: number } };
+  // the oval it can't leave (ditchquid.ts).
+  ditchquid?: { hoops: Hoop[]; spawns: [Vec3[], Vec3[]]; ball: Vec3; bounds: Oval };
+  crowd?: Spectator[]; // people watching (client/src/levels/Crowd.ts draws them)
   noBots?: boolean; // a parkour map: bots can't get around it, so they aren't allowed
 };
 
