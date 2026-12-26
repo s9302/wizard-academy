@@ -14,6 +14,7 @@
 // for spells (unlike tags): they fly against where players are *now* on the
 // server, which is what dodging needs.
 
+import { flightRoom } from "../../../shared/src/flight.ts";
 import type { EmoteId } from "../../../shared/src/emotes.ts";
 import {
   ABILITIES,
@@ -106,7 +107,7 @@ import {
   type PowerupKind,
   WARD_SHIELD,
 } from "../../../shared/src/combat.ts";
-import { CREATURE_DELAY_MS, EYE_HEIGHT, GRAVITY, PLAYER_RADIUS, RUN_SPEED, VIEW_DELAY_MS } from "../../../shared/src/constants.ts";
+import { CREATURE_DELAY_MS, EYE_HEIGHT, GRAVITY, PLAYER_RADIUS, VIEW_DELAY_MS } from "../../../shared/src/constants.ts";
 import { abilitiesFor, abilityAllowed, CLASS_LOOK } from "../../../shared/src/unlocks.ts";
 import { boxTouchesPlayer, floorBelow, groundTarget, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import { isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
@@ -1627,7 +1628,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         // The player flies themselves (like a jump pad, then a slow fall);
         // the server allows the climb and the extra speed.
         player.moveCheck.grantUp((GLIDE.lift * GLIDE.lift) / (2 * GRAVITY) + 1.5);
-        player.moveCheck.grant(RUN_SPEED * (GLIDE.speed - 1) * (ms / 1000) + 4);
+        player.moveCheck.grant(this.topSpeed * (GLIDE.speed - 1) * (ms / 1000) + 4);
         this.padGrace.set(pid, now + ms + 1500); // no fall damage
         this.broadcast({ t: "effect", id: pid, kind: "glide", ms });
         return null;
@@ -1709,7 +1710,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         this.heal(player, INNER_PEACE_HEAL);
         return null;
       case "windstep":
-        player.moveCheck.grant(RUN_SPEED * CLASSES[f.cls].speed * (WINDSTEP_SPEED - 1) * (ms / 1000) + 3);
+        player.moveCheck.grant(this.topSpeed * CLASSES[f.cls].speed * (WINDSTEP_SPEED - 1) * (ms / 1000) + 3);
         this.broadcast({ t: "effect", id: pid, kind: "windstep", ms });
         return null;
       case "palm": {
@@ -1874,7 +1875,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       case "ascend":
         f.ascendUntil = now + ms;
         f.slowedUntil = 0;
-        player.moveCheck.grant(RUN_SPEED * CLASSES[f.cls].speed * (ASCEND.speed - 1) * (ms / 1000) + 4);
+        player.moveCheck.grant(this.topSpeed * CLASSES[f.cls].speed * (ASCEND.speed - 1) * (ms / 1000) + 4);
         this.broadcast({ t: "effect", id: pid, kind: "ascend", ms });
         return null;
       case "decoys": {
@@ -2442,6 +2443,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // they landed on someone.
   private trackFall(player: Player, from: Vec3, to: Vec3, now: number): void {
     const id = player.conn.id;
+    if (player.broom) {
+      this.falls.delete(id); // (diving at someone isn't falling on them)
+      return;
+    }
     const f = this.falls.get(id);
     const dt = f ? Math.max(0.02, (now - f.lastMove) / 1000) : 0.05;
     const vy = (to[1] - from[1]) / dt;
@@ -2519,7 +2524,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     switch (kind) {
       case "haste":
         // The player speeds themselves up; let the extra distance through.
-        player.moveCheck.grant(RUN_SPEED * CLASSES[f.cls].speed * (POWERUPS.haste.speed - 1) * (ms / 1000) + 3);
+        player.moveCheck.grant(this.topSpeed * CLASSES[f.cls].speed * (POWERUPS.haste.speed - 1) * (ms / 1000) + 3);
         break;
       case "quadjump":
         // Four jumps' worth of climb at once (a jump rises ~1.2 m).
@@ -2604,6 +2609,11 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       return;
     }
     const f = this.fighters.get(me.conn.id);
+    // Frozen on its broom: it drops, like anyone would.
+    if (bot.broom && now < (f?.frozenUntil ?? 0)) {
+      this.botPush.set(me.conn.id, { v: [0, 0, 0], until: now });
+      return;
+    }
     const action = bot.think({
       now,
       dt,
@@ -2619,6 +2629,8 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       circles: this.safeCircles(now),
       pickups: this.pickupList(),
       objective: this.botObjective(me),
+      brooms: this.broomsOn,
+      sky: flightRoom(this.level),
     });
     // Inverted (a bot has no screen to turn upside down): it walks the wrong
     // way and its aim goes wild, like a person fighting their own controls.
@@ -2627,7 +2639,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       const grid = navGridFor(this.level);
       const [bx, bz] = [2 * me.p[0] - action.p[0], 2 * me.p[2] - action.p[2]];
       const floor = grid.isWalkable(bx, bz) ? grid.floorAt(bx, bz) : NaN;
-      action.p = Number.isNaN(floor) ? me.p : [bx, floor + 0.95, bz];
+      action.p = Number.isNaN(floor) || bot.broom ? me.p : [bx, floor + 0.95, bz];
       const wild = (d: Vec3): Vec3 => {
         const a = (Math.random() - 0.5) * 1.6; // up to ~45 degrees off
         return [d[0] * Math.cos(a) - d[2] * Math.sin(a), d[1], d[0] * Math.sin(a) + d[2] * Math.cos(a)];

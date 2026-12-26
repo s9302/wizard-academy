@@ -12,7 +12,7 @@
 
 import { CHAIN } from "../../../shared/src/abilities.ts";
 import { isPowerup, PICKUP_REACH, PICKUPS, POWERUPS, type PowerupKind } from "../../../shared/src/combat.ts";
-import { EYE_HEIGHT, GRAVITY, RUN_SPEED, TAG_RANGE } from "../../../shared/src/constants.ts";
+import { EYE_HEIGHT, GRAVITY, TAG_RANGE } from "../../../shared/src/constants.ts";
 import { segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import type { ClientMsg, PickupInfo, Vec3 } from "../../../shared/src/protocol.ts";
@@ -22,6 +22,7 @@ import type { BotPeer } from "../Connection.ts";
 import { CHASE_MAPS } from "../../../shared/src/levels/chaseMaps.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import type { Player } from "./Room.ts";
+import { flightRoom } from "../../../shared/src/flight.ts";
 import { navGridFor, RoundRoom, SCALE } from "./RoundRoom.ts";
 
 const ROUND_MS = 180_000 * SCALE; // 3 minutes
@@ -175,7 +176,7 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
     this.held.delete(id);
     player.conn.send({ t: "held", kind: null });
     const ms = POWERUPS[kind].ms;
-    if (kind === "haste") player.moveCheck.grant(RUN_SPEED * (POWERUPS.haste.speed - 1) * (ms / 1000) + 3);
+    if (kind === "haste") player.moveCheck.grant(this.topSpeed * (POWERUPS.haste.speed - 1) * (ms / 1000) + 3);
     else if (kind === "quadjump") player.moveCheck.grantUp(POWERUPS.quadjump.jumps * 1.3 + 1);
     if (kind === "cloak") {
       this.cloaked.set(id, Date.now() + ms);
@@ -414,6 +415,9 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
       chasers: this.chasers,
       playing: this.state === "playing",
       grapple: this.grappleOn,
+      brooms: this.broomsOn,
+      sky: flightRoom(this.level),
+      boxes: this.level.boxes,
     });
     this.moveBot(me, action.p, action.ry, now, bot);
     if (action.tag !== null) this.handleTag(me, action.tag);

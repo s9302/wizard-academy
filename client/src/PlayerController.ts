@@ -32,6 +32,7 @@
 //   The server's movement check already allows short bursts (it's built for
 //   lag spikes), so a dash fits inside it.
 
+import { type FlightRoom, keepIn } from "../../shared/src/flight.ts";
 import { AFLOAT, CLIMB_SPEED, depthAt, depthFor, type JumpPad, type Ladder, type Mere, onLadder, onPad, PAD_RADIUS, WADING } from "../../shared/src/levels/types.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
@@ -132,6 +133,7 @@ export class PlayerController {
   perks: Perks = { doubleJump: false, dash: false };
   flying = false; // admins only: no gravity, no walls
   broom = false; // on a broom (the academy, ditchquid): no gravity, walls still count
+  sky: FlightRoom | null = null; // how far it can fly (the arenas: flight.ts)
   private broomVel = new THREE.Vector3();
   speedMul = 1; // battle royale class (and the Knight's raised shield)
   private airJumpsUsed = 0;
@@ -342,6 +344,11 @@ export class PlayerController {
     this.velocityY = Math.max(this.velocityY, lift);
   }
 
+  // Flying as a dragon?
+  get soaring(): boolean {
+    return this.soarLeft > 0;
+  }
+
   get gliding(): boolean {
     return this.glideLeft > 0;
   }
@@ -494,6 +501,7 @@ export class PlayerController {
       desired.y = Math.max(desired.y, Math.min(low, BROOM_CLIMB * dt));
       this.broomVel.y = Math.max(0, this.broomVel.y);
     }
+    if (this.sky) keepIn(this.current, desired, this.sky);
     this.controller.computeColliderMovement(this.collider, desired);
     const moved = this.controller.computedMovement();
     this.grounded = this.controller.computedGrounded();

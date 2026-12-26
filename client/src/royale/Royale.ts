@@ -64,6 +64,7 @@ export type RoyaleHooks = {
   myId: () => number;
   horde?: boolean; // Horde mode (on an ordinary arena)
   onSlowed: (ms: number) => void; // hit by Frost Shard: slow the player down
+  brooms?: HTMLElement; // for the pause panel: brooms on or off
   onSpeed: (multiplier: number) => void; // class and hand set how fast you move
   feed: (text: string) => void; // a line in the message feed
   onArena: (levelId: string) => void; // the server switched arenas
@@ -162,6 +163,7 @@ export class Royale {
       onPickTeam: (team) => hooks.send({ t: "pickTeam", team }),
       onBotSet: (id, change) => hooks.send({ t: "botSet", id, ...change }),
       onReady: () => hooks.send({ t: "ready" }),
+      brooms: hooks.brooms,
       onMap: (map) => hooks.send({ t: "chaseMap", map }),
       onAbilities: (e, r) => {
         this.chosen = [e, r];

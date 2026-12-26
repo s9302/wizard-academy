@@ -28,6 +28,9 @@ export class MoveCheck {
   private up = UP.cap;
   private down = DOWN.cap;
   private last: number;
+  // How much of that at most was granted (see below), and not used yet.
+  private granted = 0;
+  private grantedUp = 0;
 
   constructor(now = Date.now()) {
     this.last = now;
@@ -38,6 +41,7 @@ export class MoveCheck {
     this.horizontal = HORIZONTAL.cap;
     this.up = UP.cap;
     this.down = DOWN.cap;
+    this.granted = this.grantedUp = 0;
     this.last = now;
   }
 
@@ -51,8 +55,9 @@ export class MoveCheck {
   }
   set broom(on: boolean) {
     if (this.riding && !on) {
-      this.horizontal = Math.min(this.horizontal, HORIZONTAL.cap * Math.max(1, this.speedMul));
-      this.up = Math.min(this.up, UP.cap);
+      // (But what you were granted is yours: thrown off it, you fly on.)
+      this.horizontal = Math.min(this.horizontal, HORIZONTAL.cap * Math.max(1, this.speedMul) + this.granted);
+      this.up = Math.min(this.up, Math.max(UP.cap, this.grantedUp));
     }
     this.riding = on;
   }
@@ -65,11 +70,13 @@ export class MoveCheck {
   // over the usual cap; it's spent like any other distance.
   grant(meters: number): void {
     this.horizontal += meters;
+    this.granted += meters;
   }
 
   // Allow this much extra climb (a jump pad's launch).
   grantUp(meters: number): void {
     this.up = Math.max(this.up, meters);
+    this.grantedUp = Math.max(this.grantedUp, meters);
   }
 
   // Returns true if moving from `from` to `to` is plausible.
@@ -93,6 +100,8 @@ export class MoveCheck {
     if (horizontal > this.horizontal || up > this.up || down > this.down) return false;
     this.horizontal -= horizontal;
     this.up -= up;
+    this.granted = Math.min(this.granted, this.horizontal);
+    this.grantedUp = Math.min(this.grantedUp, this.up);
     this.down -= down;
     return true;
   }

@@ -120,6 +120,7 @@ export class RoyaleHud {
       onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void;
       onReady: () => void;
       onMap: (map: string) => void;
+      brooms?: HTMLElement; // the button that lets everyone fly, or not (the battle royale)
     },
     variant: "royale" | "boss" | "ctf" | "horde" = "royale", // a boss fight (other words; no monsters, no teams), capture the flag (always teams), or Horde (like a boss fight, in waves)
   ) {
@@ -201,7 +202,7 @@ export class RoyaleHud {
     this.modeBox.id = "mode-box";
     this.teamBox = document.createElement("div");
     this.teamBox.id = "team-box";
-    this.match.append(this.readyButton, this.modeBox, this.teamBox, this.votePanel, this.mapBox, document.getElementById("monster-controls")!, this.monsterKinds);
+    this.match.append(this.readyButton, this.modeBox, this.teamBox, ...(actions.brooms ? [actions.brooms] : []), this.votePanel, this.mapBox, document.getElementById("monster-controls")!, this.monsterKinds);
     pausePanel.appendChild(this.match);
     if (this.boss) {
       document.getElementById("monster-controls")!.hidden = true;

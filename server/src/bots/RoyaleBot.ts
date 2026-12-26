@@ -16,11 +16,15 @@
 //
 // In the water it swims, and dives after someone (or for a pickup). It uses what
 // works there: a Rogue draws daggers. From land it can't see far down.
+//
+// With brooms on, it takes to the air after someone up there, or to get
+// somewhere far off.
 
 import { type SpellId, SPELLS } from "../../../shared/src/combat.ts";
 import { BOT_CLASSES, type ClassId, type Hand, moveSpeed, WEAPONS, weaponOf } from "../../../shared/src/classes.ts";
 import type { PrimarySpell } from "../../../shared/src/unlocks.ts";
-import { EYE_HEIGHT, RUN_SPEED, WALK_SPEED } from "../../../shared/src/constants.ts";
+import { BROOM_BOOST, BROOM_SPEED, EYE_HEIGHT, RUN_SPEED, WALK_SPEED } from "../../../shared/src/constants.ts";
+import type { FlightRoom } from "../../../shared/src/flight.ts";
 import { lineOfSight } from "../../../shared/src/levels/geometry.ts";
 import { type Box, SWIM_FLOOR } from "../../../shared/src/levels/types.ts";
 import type { PickupInfo, Vec3 } from "../../../shared/src/protocol.ts";
@@ -32,6 +36,10 @@ import type { NavGrid } from "./NavGrid.ts";
 const FIGHT_SPEED = RUN_SPEED * 0.7;
 const TRAVEL_SPEED = RUN_SPEED * 0.8;
 const WANDER_SPEED = WALK_SPEED * 0.6;
+const FLY_TRAVEL = BROOM_SPEED * BROOM_BOOST * 0.75;
+const FLY_FIGHT = BROOM_SPEED;
+const FAR_OFF = 24; // m: worth a broom
+const HIGH_UP = 3; // m
 const SIGHT_RANGE = 34;
 const SIGHT_CHECK_MS = 250; // line-of-sight checks are the expensive part
 const AIM_ERROR = 0.05; // radians, up to about 3 degrees either way
@@ -62,6 +70,8 @@ export type RoyaleView = {
   // A job besides fighting (capture the flag): go here. urgent: go even
   // with enemies around (shooting on the way), e.g. carrying the flag home.
   objective?: { p: Vec3; urgent: boolean } | null;
+  brooms: boolean; // they're on
+  sky: FlightRoom; // how far you can fly
 };
 
 const OBJECTIVE_FIGHT_RANGE = 12; // m: closer enemies get fought on the way
@@ -121,12 +131,13 @@ export class RoyaleBot extends BotWalker {
     if (!view.fighting) {
       this.target = null;
       this.wander(now);
-      const p = this.step(me.p, WANDER_SPEED, view.dt);
+      const p = this.airborne(view, null, WANDER_SPEED) ?? this.step(me.p, WANDER_SPEED, view.dt);
       this.lookAt(null, view.dt);
       return { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     }
 
     let speed = TRAVEL_SPEED;
+    let way: Vec3 | null = null; // through the air, if that's better
     const target = this.pickTarget(view);
     const safe = this.safeGoal(view);
 
@@ -135,19 +146,23 @@ export class RoyaleBot extends BotWalker {
     if (safe) {
       // The storm comes first; still shoot on the way if someone's in sight.
       if (now >= this.replanAt || !this.path.length) this.planTo(safe, now, 1500);
+      if (this.broom || Math.hypot(safe[0] - me.p[0], safe[1] - me.p[2]) > FAR_OFF / 2) way = [safe[0], Math.max(me.p[1], 4), safe[1]];
     } else if (objective && (objective.urgent || !fightFirst)) {
       // The job (the flag): head there, shooting whoever's in sight on the way.
       if (now >= this.replanAt || !this.path.length) this.planTo([objective.p[0], objective.p[2]], now, 900);
     } else if (target) {
       speed = FIGHT_SPEED;
       this.strafe(me, target, now);
+      if (target.broom || target.p[1] - me.p[1] > HIGH_UP) way = this.dogfight(me, target);
     } else {
       const pickup = this.wantedPickup(view);
       const nearest = view.enemies.reduce<Player | null>((a, b) => (!a || flatDist(me.p, b.p) < flatDist(me.p, a.p) ? b : a), null);
       if (pickup) {
         if (now >= this.replanAt || !this.path.length) this.planTo([pickup.p[0], pickup.p[2]], now, 1500);
+        if (this.broom) way = pickup.p;
       } else if (nearest) {
         if (now >= this.replanAt || !this.path.length) this.planTo([nearest.p[0], nearest.p[2]], now, 1500);
+        if (nearest.broom || flatDist(me.p, nearest.p) > FAR_OFF) way = [nearest.p[0], nearest.p[1] + 2, nearest.p[2]];
       } else {
         this.wander(now);
       }
@@ -159,7 +174,7 @@ export class RoyaleBot extends BotWalker {
       if (treasure && this.below(treasure.p) > 0.3 && flatDist(me.p, treasure.p) < 6) this.diveTo = treasure.p[1];
     }
     speed *= moveSpeed(this.cls, view.hand) * (view.slowed ? SLOW_FACTOR : 1);
-    const p = this.step(me.p, speed, view.dt, target?.p); // (facing them while strafing)
+    const p = this.airborne(view, way, (target && !safe ? FLY_FIGHT : FLY_TRAVEL) * (view.slowed ? SLOW_FACTOR : 1), target?.p) ?? this.step(me.p, speed, view.dt, target?.p); // (facing them while strafing)
     this.lookAt(target?.p ?? null, view.dt);
     const action: RoyaleAction = { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     if (target) {
@@ -169,6 +184,29 @@ export class RoyaleBot extends BotWalker {
       else this.fight(view, target, p, action);
     }
     return action;
+  }
+
+  // Up on its broom, or getting on it: a tick's flying toward `way` (null: it
+  // would rather be on its feet). Otherwise null: it walks.
+  private airborne(view: RoyaleView, way: Vec3 | null, speed: number, facing?: Vec3): Vec3 | null {
+    const sky = { room: view.sky, boxes: this.boxes() };
+    if (!this.rideIf(way !== null, view.brooms ? sky : null, view.now)) return null;
+    return this.fly(way ?? view.me.p, Math.max(4, speed), view.now, view.dt, sky, view.brooms, false, facing);
+  }
+
+  // Where to be in the air, fighting: like strafe(), and a little above them
+  // (someone with a sword goes right at them).
+  private dogfight(me: Player, target: Player): Vec3 {
+    const [dx, dz] = [target.p[0] - me.p[0], target.p[2] - me.p[2]];
+    const d = Math.hypot(dx, dz) || 1;
+    if (this.closeUp) return [target.p[0] - (dx / d) * 1.2, target.p[1], target.p[2] - (dz / d) * 1.2];
+    const forward = d > 16 ? 6 : d < 9 ? -5 : 0;
+    const side = 6 * this.strafeSide;
+    return [me.p[0] + (dx * forward - dz * side) / d, target.p[1] + 1.5, me.p[2] + (dz * forward + dx * side) / d];
+  }
+
+  private get closeUp(): boolean {
+    return (this.cls === "rogue" && this.soaked) || this.cls === "knight" || this.cls === "cleric" || this.cls === "monk";
   }
 
   // How far under the surface someone's eyes are (less than 0: above it).
@@ -227,7 +265,7 @@ export class RoyaleBot extends BotWalker {
     }
     const weapon = WEAPONS[weaponOf(this.cls, view.hand)];
     if (weapon.melee) {
-      if (dist > weapon.melee.reach + 0.2) return;
+      if (dist > weapon.melee.reach + 0.2 || Math.abs(target.p[1] - from[1]) > 1.8) return;
       this.nextCastAt = view.now + weapon.melee.cooldownMs + REACTION_MS[0] + Math.random() * (REACTION_MS[1] - REACTION_MS[0]);
       const o = eye(from);
       const d: Vec3 = [target.p[0] - o[0], target.p[1] - o[1], target.p[2] - o[2]];
@@ -248,8 +286,8 @@ export class RoyaleBot extends BotWalker {
       let v: Vec3 = prev?.v ?? [0, 0, 0];
       if (prev && now > prev.time) {
         const dt = (now - prev.time) / 1000;
-        v = [(e.p[0] - prev.p[0]) / dt, 0, (e.p[2] - prev.p[2]) / dt];
-        if (Math.hypot(v[0], v[2]) > RUN_SPEED * 1.5) v = [0, 0, 0]; // a teleport, not running
+        v = [(e.p[0] - prev.p[0]) / dt, e.broom ? (e.p[1] - prev.p[1]) / dt : 0, (e.p[2] - prev.p[2]) / dt];
+        if (Math.hypot(v[0], v[2]) > (e.broom ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED) * 1.5) v = [0, 0, 0]; // a teleport, not running
       }
       this.seen.set(e.conn.id, { p: e.p, time: now, v });
     }
@@ -304,7 +342,7 @@ export class RoyaleBot extends BotWalker {
     // How close to fight: Knights get in sword reach; Rogues stay far;
     // Spark Volley only reaches 20 m.
     const [far, near] =
-      (this.cls === "rogue" && this.soaked) || this.cls === "knight" || this.cls === "cleric" || this.cls === "monk" ? [1.8, 0] : this.cls === "rogue" ? [28, 14] : this.primary === "spark" ? [13, 6] : [22, 9];
+      this.closeUp ? [1.8, 0] : this.cls === "rogue" ? [28, 14] : this.primary === "spark" ? [13, 6] : [22, 9];
     const forward = d > far ? Math.min(4, d) : d < near ? -3 : 0;
     const side = (this.cls === "knight" || this.cls === "cleric") && d < 4 ? 1.2 : 4; // melee classes circle tight
     const goal: Vec2 = [me.p[0] + fx * forward - fz * side * this.strafeSide, me.p[2] + fz * forward + fx * side * this.strafeSide];
@@ -312,7 +350,7 @@ export class RoyaleBot extends BotWalker {
   }
 
   private aim(view: RoyaleView, target: Player, from: Vec3, spell: SpellId): RoyaleAction["cast"] {
-    const dist = flatDist(from, target.p);
+    const dist = Math.hypot(flatDist(from, target.p), target.p[1] - from[1]);
     const def = SPELLS[spell];
     if (dist > def.range * 0.9) return null;
     this.nextCastAt = view.now + def.cooldownMs + REACTION_MS[0] + Math.random() * (REACTION_MS[1] - REACTION_MS[0]);
@@ -322,7 +360,7 @@ export class RoyaleBot extends BotWalker {
     const flight = dist / def.speed;
     // Fireballs aim at the feet: a miss still splashes.
     const aimY = spell === "fireball" ? target.p[1] - 0.6 : target.p[1] + 0.2;
-    const aimAt: Vec3 = [target.p[0] + v[0] * flight * LEAD, aimY, target.p[2] + v[2] * flight * LEAD];
+    const aimAt: Vec3 = [target.p[0] + v[0] * flight * LEAD, aimY + v[1] * flight * LEAD, target.p[2] + v[2] * flight * LEAD];
     const o = eye(from);
     let yaw = Math.atan2(aimAt[0] - o[0], aimAt[2] - o[2]) + (Math.random() * 2 - 1) * AIM_ERROR;
     const x = Math.hypot(aimAt[0] - o[0], aimAt[2] - o[2]);

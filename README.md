@@ -121,7 +121,8 @@ back can trip the limit too: restart the test server between batches.
 | **Mouse wheel**, or **1** to **9** (academy) | choose a charm from the bar at the bottom |
 | **Left click**, **right click** (academy) | cast it on whoever you're looking at, or on yourself |
 | **G**, then **1** to **9** (in the academy also wheel and click) | wave, bow, cheer, laugh, dance and so on; moving ends it |
-| **E**, **B** (academy) | talk, open or use; get on or off your broom |
+| **E** (academy) | talk, open or use |
+| **B** (academy; tag, infection and the battle royale with brooms on) | get on or off your broom |
 | **Mouse wheel** (elsewhere) | swaps hands in the arena; camera distance in the other modes |
 | **X** | the camera looks over your other shoulder (also in the pause panel) |
 | **Esc** | releases the mouse and opens the pause panel |
@@ -368,6 +369,14 @@ countdown, then play until one wizard is left.
   tops, inside the arches and the wall ring). Walk into one to take it:
   Fire Tome, Healing Draught (+40 health) or Ward (+50 shield). You only pick
   up what you can use; a taken pickup comes back after 25 s.
+- **Brooms** (tag, infection, battle royale; off to start with): anyone can switch
+  them on or off for the room in the pause panel, at any time, and then **B** gets
+  you on and off. You fly between the map's outer walls and up to 7 m over its
+  highest roof (`shared/src/flight.ts`); you can tag, attack and pick things up
+  from the air. Anything that throws you (a grapple, a shockwave, lava) or freezes
+  you knocks you off; so do your own Charge, Glide and Dragon Form. Bots fly after
+  you (`server/src/bots/flying.ts`). Checks: `server/scripts/brooms-sim.ts` (every
+  map, no server needed) and `brooms-check.ts`.
 - **Powerups** are pickups you carry instead of using at once: you hold one
   at a time (walking over another leaves it there), it shows in the HUD's
   **F** slot, and **F** uses it, once. **Haste Charm** (run 60% faster for
