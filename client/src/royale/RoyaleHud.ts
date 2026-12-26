@@ -231,7 +231,9 @@ export class RoyaleHud {
     this.timerEl = el("div", "run-timer", panel);
     this.infoEl = el("div", "run-progress", panel);
     this.bannerEl = el("div", "banner", hud);
-    this.resultsEl = el("div", "results", hud);
+    // Between rounds: who won, and the arena vote beside it (never on top).
+    const between = el("div", "between", hud);
+    this.resultsEl = el("div", "results", between);
     this.resultsEl.hidden = true;
 
     this.calloutEl = el("div", "callout", hud);
@@ -239,7 +241,7 @@ export class RoyaleHud {
     this.respawnEl.hidden = true;
     this.stealthEl = el("div", "stealth-note", hud);
     this.stealthEl.textContent = "Hidden";
-    this.voteCard = el("div", "vote-card", hud);
+    this.voteCard = el("div", "vote-card", between);
     this.voteCard.hidden = true;
     // Bottom center: class and health, then an action bar of square slots
     // in three groups (weapons 1/2, abilities E/R, Fireball on right-click).
@@ -741,6 +743,9 @@ export class RoyaleHud {
       this.resultsEl.appendChild(div);
     }
     this.resultsEl.hidden = false;
+    // "You're out!" from the last moment of the round would cover it.
+    window.clearTimeout(this.bannerTimer);
+    this.bannerEl.classList.remove("show");
   }
 
   // readyIn: ms until the hand in use can attack again; swapIn: ms of hand
