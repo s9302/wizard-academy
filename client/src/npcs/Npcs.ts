@@ -14,7 +14,8 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
 import { animateAvatar, createAvatar, disposeAvatar, emoteAvatar, fadeAvatar, hauntAvatar, isSpeaking, sayAvatar } from "../Avatar.ts";
-import { sound } from "../audio/Sound.ts";
+import { sound, type Vec3 } from "../audio/Sound.ts";
+import { type Heard, voices } from "../audio/voice.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import { wrap } from "../motion/ease.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
@@ -31,8 +32,8 @@ const NOTICE = 5; // how close you come before they look at you
 
 // Someone you can talk to.
 // (reach: from how near, if not the usual. say: how one who isn't built like a
-// person shows that they're talking.)
-export type Speaker = { name: string; avatar: THREE.Group; lines: string[]; reach?: number; say?: (line: string | null) => void };
+// person shows that they're talking. voice: whose, in scripts/voiceCast.ts.)
+export type Speaker = { name: string; voice: string; avatar: THREE.Group; lines: string[]; reach?: number; say?: (line: string | null, heard: Heard | null) => void };
 type Person = Speaker & {
   home: THREE.Vector3; // feet height is home.y
   student: boolean;
@@ -46,6 +47,8 @@ type Person = Speaker & {
   glance: number; // how far the head is turned to look at you
   skipped: number; // how many frames they've stood still, out of sight
 };
+
+const mouth = ({ avatar: { position: p, scale } }: Speaker): Vec3 => [p.x, p.y + 0.6 * scale.y, p.z];
 
 let seed = 1;
 const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
@@ -86,6 +89,7 @@ export class Npcs {
       }
       this.people.push({
         name,
+        voice: def ? prop.talk! : "crowd",
         avatar,
         home,
         lines: def?.lines ?? [STUDENT_LINES[Math.floor(rand() * STUDENT_LINES.length)]],
@@ -166,19 +170,26 @@ export class Npcs {
     const t = this.talking!;
     this.nameEl.textContent = t.person.name; // textContent: plain text only
     this.lineEl.textContent = t.lines[t.line];
-    this.speak(t.person, t.lines[t.line]);
+    const { person } = t;
+    const line = t.lines[t.line];
+    this.speak(person, null); // (until the recording is here)
+    voices.tell([{ who: person.voice, line, at: mouth(person), starts: (heard) => this.speak(person, line, heard) }]);
+    if (t.line + 1 < t.lines.length) voices.prepare(person.voice, t.lines[t.line + 1]);
     const last = t.line === t.lines.length - 1;
     this.box.dataset.more = last ? "E to close" : "E for more";
     this.box.hidden = false;
   }
 
-  private speak(person: Speaker, line: string | null): void {
-    if (person.say) person.say(line);
-    else sayAvatar(person.avatar, line, this.now);
+  private speak(person: Speaker, line: string | null, heard: Heard | null = null): void {
+    if (person.say) person.say(line, heard);
+    else sayAvatar(person.avatar, line, this.now, heard);
   }
 
   stop(): void {
-    if (this.talking) this.speak(this.talking.person, null);
+    if (this.talking) {
+      this.speak(this.talking.person, null);
+      voices.hush();
+    }
     this.talking = null;
     this.box.hidden = true;
   }
@@ -192,6 +203,7 @@ export class Npcs {
     }
     // Walked off mid-conversation.
     if (this.talking && this.talking.person.avatar.position.distanceTo(player) > (this.talking.person.reach ?? TALK_REACH) + 2.5) this.stop();
+    if (this.talking) voices.from(mouth(this.talking.person));
     this.residents?.update(now, dt, player, clock, this.talking?.person ?? null, ground, playerSize);
     for (const person of this.people) {
       const a = person.avatar;
@@ -257,6 +269,7 @@ export class Npcs {
 
   dispose(): void {
     this.stop();
+    voices.silence();
     for (const person of this.people) {
       this.scene.remove(person.avatar);
       disposeAvatar(person.avatar);

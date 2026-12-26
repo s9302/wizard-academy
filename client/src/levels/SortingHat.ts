@@ -47,9 +47,9 @@ export class SortingHat {
     this.body.add(parts.brim);
   }
 
-  // now: ms, as in update.
-  say(text: string, now: number): void {
-    this.talks = { from: now, until: now + Math.min(LONGEST, text.length * PER_LETTER) };
+  // now: ms, as in update. ms: how long it takes (none: a guess).
+  say(text: string, now: number, ms = Math.min(LONGEST, text.length * PER_LETTER)): void {
+    this.talks = { from: now, until: now + ms };
   }
   shout(now: number): void {
     this.shouts = now;

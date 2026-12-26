@@ -10,13 +10,15 @@ import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
-import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
+import { type Npc, NPCS, onMyWay } from "../../../shared/src/npcs.ts";
 import { animateAvatar, createAvatar, disguiseAvatar, disposeAvatar, fadeAvatar, feelAvatar, hauntAvatar, holdAvatar, isHeld, isSpeaking, sayAvatar, setAvatarBroom } from "../Avatar.ts";
 import { isHidden } from "../graphics/occlusion.ts";
 import type { Ground, Moves } from "../motion/avatarMotion.ts";
 import { clamp, easing, wrap } from "../motion/ease.ts";
 import { TIMETABLES } from "./castleLife.ts";
 import { CASTLE_WAYS } from "./castleWays.ts";
+import type { Playing, Vec3 } from "../audio/Sound.ts";
+import { voices } from "../audio/voice.ts";
 import type { Speaker } from "./Npcs.ts";
 import { quality } from "../quality.ts";
 import { makeRoutines, type Routine, type Where, whereIs } from "./routines.ts";
@@ -58,6 +60,7 @@ export type Resident = Speaker & {
   glance: number;
   aloft: boolean;
   skipped: number;
+  chat: { it: Playing; until: number } | null; // what you hear them say to the others
   chatted: boolean; // was talking to the others a moment ago
   said: number; // how many things they've said to them
   greeted: boolean; // has smiled at you, this time
@@ -66,42 +69,10 @@ export type Resident = Speaker & {
 // Whoever smiles anyway smiles at you when you come up to them.
 const WARM = ["smile", "grin", "smirk", "wink"];
 const CLOSE = 14; // from further away nobody sees a mouth move
+const EARSHOT = 9; // m: close enough to make out what they say to each other
 const CAROL = "La, laaa, loo, la. Ohhh, laa, la-la, looo.";
 
-// What they call where they're going.
-const PLACES: [string, string][] = [
-  ["hall.", "the Great Hall"],
-  ["high.", "the Great Hall"],
-  ["potions.", "Potions, down in the dungeons"],
-  ["charms.", "Charms"],
-  ["defence.", "Defence Against the Dark Arts"],
-  ["transfiguration.", "Transfiguration"],
-  ["history.", "History of Magic"],
-  ["runes.", "Ancient Runes"],
-  ["arithmancy.", "Arithmancy"],
-  ["muggles.", "Muggle Studies"],
-  ["choir.", "choir practice"],
-  ["divination.", "Divination, all the way up on the roof"],
-  ["astronomy.", "the astronomers' roof"],
-  ["staff.", "the teachers' lounge"],
-  ["library.", "the library"],
-  ["greenhouse.", "the greenhouse"],
-  ["elves.", "bed. We has beds now"],
-  ["pitch.", "the broom pitch"],
-  ["pumpkins", "Hagrid's pumpkin patch"],
-  ["duel.", "a lesson with Professor Moody"],
-  ["lounge.", "the common room upstairs"],
-  ["lookout.", "the east wall, for the view"],
-  ["plaza.", "the plaza"],
-  ["court.", "the courtyard"],
-  ["infirmary", "the infirmary"],
-  ["office.", "the Headmaster's office"],
-  ["champions", "the Hall of Champions"],
-  ["liondor.", "Gryffindor's tower"],
-  ["ravenhand.", "Ravenclaw's tower"],
-  ["simpletonpuff.", "Hufflepuff's tower"],
-  ["snakerins.", "the dungeons"],
-];
+const mouth = ({ avatar: { position: p }, size }: Resident): Vec3 => [p.x, p.y + 0.6 * size, p.z];
 
 export class Residents {
   readonly people: Resident[] = [];
@@ -133,7 +104,7 @@ export class Residents {
       scene.add(avatar);
       const tag = avatar.children.find((o) => (o as THREE.Sprite).isSprite) ?? null;
       tag?.scale.multiplyScalar(pupil ? 0.55 : 0.72); // (they sit close together)
-      this.people.push({ id, filling, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
+      this.people.push({ id, voice: id, chat: null, filling, growth: 1, floats: false, lift: 0, pushed: new THREE.Vector3(), pushing: new THREE.Vector3(), name: who.name, avatar, lines: who.lines, who, routine, is, tag, tagRange: pupil ? NAME_RANGE : 28, size, behind: 0, blocked: 0, aside: 0, company: false, before: avatar.position.clone(), turning: 0, glance: 0, aloft: false, skipped: n++ % 10, chatted: false, said: n, greeted: false });
     }
   }
 
@@ -147,8 +118,8 @@ export class Residents {
     if (doing === "sleep") return [first ?? "Zzz..."];
     if (first) return [first, ...p.lines];
     if (doing === "walk" && !p.who.ghost) {
-      const place = PLACES.find(([start]) => spot.startsWith(start))?.[1];
-      if (place) return [`Can't stop long, I'm on my way to ${place}.`, ...p.lines];
+      const going = onMyWay(spot);
+      if (going) return [going, ...p.lines];
     }
     return p.lines;
   }
@@ -174,6 +145,8 @@ export class Residents {
       if (isHeld(a, now)) {
         // Time stands still for them; they catch up afterwards.
         p.behind += dt * 1000;
+        p.chat?.it.stop(0.1);
+        p.chat = null;
         a.position.y += FEET * (p.size - wasSize);
         p.before.copy(a.position);
         a.visible = near < DRAW_RANGE;
@@ -259,10 +232,23 @@ export class Residents {
       const chats = !is.going && ((is.doing === "teach" && beat !== 2) || (p.company && (is.doing === "rest" || is.doing === "eat") && beat === 0));
       const sings = !is.going && is.doing === "learn" && is.spot.startsWith("choir.");
       const talks = !mine && (chats || sings);
-      if (near < CLOSE && talks && (!p.chatted || (sings && !isSpeaking(a, now)))) sayAvatar(a, sings ? CAROL : p.lines[p.said++ % p.lines.length], now);
-      else if (p.chatted && !talks && !mine) sayAvatar(a, null, now);
+      if (p.chat) {
+        // (Heard: they finish what they're saying.)
+        if (now > p.chat.until || mine) p.chat = null;
+        else p.chat.it.move(mouth(p));
+      } else if (near < CLOSE && talks && (!p.chatted || (sings && !isSpeaking(a, now)))) {
+        const line = sings ? CAROL : p.lines[p.said++ % p.lines.length];
+        sayAvatar(a, line, now);
+        if (!sings && !talkingTo && near < EARSHOT && Math.abs(player.y - a.position.y) < 2.5 && !isHidden(a)) {
+          voices.chat(p.voice, line, mouth(p), now, (heard, it) => {
+            const from = performance.now();
+            p.chat = { it, until: from + heard.ms };
+            sayAvatar(a, line, from, heard);
+          });
+        }
+      } else if (p.chatted && !talks && !mine) sayAvatar(a, null, now);
       p.chatted = talks;
-      moves.talk = mine ? !asleep && isSpeaking(a, now) : talks && (near >= CLOSE || isSpeaking(a, now));
+      moves.talk = mine ? !asleep && isSpeaking(a, now) : p.chat ? isSpeaking(a, now) : talks && (near >= CLOSE || isSpeaking(a, now));
       if (near > NOTICE + 2) p.greeted = false;
       else if (noticing && near < 3.5 && !p.greeted && !p.who.ghost) {
         p.greeted = true;

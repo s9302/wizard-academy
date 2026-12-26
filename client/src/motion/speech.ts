@@ -3,6 +3,7 @@
 // the TalkingHead project; this gives each its moment and blends them.
 
 import { SHAPES, type Shape } from "../graphics/faceMoves.ts";
+import { type Heard, LOUD_MS } from "../audio/voice.ts";
 import { LipsyncEn, type Viseme } from "../lib/lipsync-en.js";
 
 const MOUTHS: Record<Viseme, Partial<Record<Shape, number>>> = {
@@ -27,12 +28,14 @@ const STOP = 330; // the breath after a sentence
 const COMMA = 170;
 
 type Moment = { at: number; ms: number; shape: Float32Array | null }; // (null: a pause)
-export type Speech = { ms: number; moments: Moment[]; next: number };
+export type Speech = { ms: number; moments: Moment[]; next: number; loud: Float32Array | null };
 
 const SHAPED = Object.fromEntries(Object.entries(MOUTHS).map(([v, mix]) => [v, Float32Array.from(SHAPES, (s) => mix[s] ?? 0)])) as Record<Viseme, Float32Array>;
 let reader: LipsyncEn | null = null;
 
-export function speak(text: string): Speech {
+// heard: the recording it goes with. The words are spread over as long as that
+// takes, and the mouth opens as far as it is loud.
+export function speak(text: string, heard: Heard | null = null): Speech {
   reader ??= new LipsyncEn();
   const moments: Moment[] = [];
   let at = 60;
@@ -55,7 +58,16 @@ export function speak(text: string): Speech {
     at += 22;
   }
   while (moments.length && !moments[moments.length - 1].shape) at = moments.pop()!.at;
-  return { ms: moments.length ? at : 0, moments, next: 0 };
+  if (!moments.length) at = 0;
+  if (heard && at) {
+    const slower = heard.ms / at;
+    for (const m of moments) {
+      m.at *= slower;
+      m.ms *= slower;
+    }
+    at = heard.ms;
+  }
+  return { ms: at, moments, next: 0, loud: heard?.loud ?? null };
 }
 
 // The mouth this long into it: how much of each shape, and how much it's
@@ -84,5 +96,6 @@ export function mouthAt(s: Speech, ms: number): typeof mouth {
     if (mouth.much > 0) for (let j = 0; j < SHAPES.length; j++) mouth.by[j] /= mouth.much;
     mouth.much /= Math.max(1, sum);
   }
+  if (s.loud) mouth.much *= Math.min(1, (s.loud[Math.floor(ms / LOUD_MS)] ?? 0) * 1.6);
   return mouth;
 }

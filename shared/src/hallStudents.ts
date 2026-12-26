@@ -64,7 +64,7 @@ const OWN: Record<HouseId, string[]> = {
   snakerins: ["Draco says his father built this table. His father did not build this table.", "You have to stand very still at our door. I once stood there for an hour. It was a coat rack.", "The squid tapped on my window again. I think it wants toast.", "We're not plotting. This is just how we sit."],
 };
 
-export type HallStudent = { id: string; name: string; house: HouseId; seat: string; look: { hair: string; hairColor: string; skin: string; face: string; features: string[]; acc: string; shape: string }; lines: string[] };
+export type HallStudent = { id: string; name: string; house: HouseId; seat: string; hers: boolean; look: { hair: string; hairColor: string; skin: string; face: string; features: string[]; acc: string; shape: string }; lines: string[] };
 
 const pick = <T>(list: readonly T[], i: number): T => list[((i % list.length) + list.length) % list.length];
 export const HALL_STUDENTS: HallStudent[] = [];
@@ -80,6 +80,7 @@ for (const [house, table] of Object.entries(TABLES) as [HouseId, string][]) {
       name,
       house,
       seat: `hall.${house}.${seat}`,
+      hers,
       look: {
         hair: pick<string>(hers ? HERS : HIS, i * 5 + k),
         hairColor: DARK.includes(skin) ? pick(["black", "brown", "black", "chestnut"], i) : pick(HAIR_COLORS.filter((c) => ["black", "brown", "chestnut", "auburn", "ginger", "blonde", "sandy", "copper"].includes(c)), i * 3 + k),

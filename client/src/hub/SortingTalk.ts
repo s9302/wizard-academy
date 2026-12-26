@@ -3,23 +3,17 @@
 // the last word.)
 
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
-import { ASKED, question, QUESTIONS, type SortAnswer, WHISPERED } from "../../../shared/src/sorting.ts";
+import { ASKED, greeting, LOST_THREAD, MUTTERS, PONDERING, question, QUESTIONS, type SortAnswer, VERDICT, WHISPERED } from "../../../shared/src/sorting.ts";
+import { HAT, YOU } from "../../../shared/src/voices.ts";
 import { crest, el } from "./elements.ts";
 
 export type SortingCalls = {
-  says(text: string): void; // the hat opens its mouth
+  says(...what: [who: typeof HAT | typeof YOU, line: string][]): void; // aloud, one after the other; the hat opens its mouth
   send(answers: SortAnswer[]): void;
 };
 
-const PONDERS = 2600; // ms it hums and haws
+const PONDERS = 5200; // ms it hums and haws (and says so)
 const LOST = 6000; // ms without an answer from the server
-const MUTTERS = ["Hmm. Interesting.", "Oh, I see. Yes.", "Plenty in here. A bit of dust, too.", "Well, well. I didn't expect that.", "Ha! That's what your sort always says.", "Now that tells me something."];
-const VERDICT: Record<HouseId, string> = {
-  liondor: "There's nerve in here, and not much of a brake on it.",
-  snakerins: "You know what you want, and you've already worked out how to get it.",
-  ravenhand: "A good mind, and it never sits still. I know just the tower.",
-  simpletonpuff: "A true heart, and you share your food. They'll be glad of you.",
-};
 
 function shuffled<T>(list: T[]): T[] {
   const out = [...list];
@@ -52,7 +46,7 @@ export class SortingTalk {
     this.stop();
     this.mine = mine;
     this.step = "greet";
-    this.calls.says(this.greeting);
+    this.calls.says([HAT, greeting(this.mine)]);
   }
 
   // You took it off.
@@ -64,16 +58,12 @@ export class SortingTalk {
     if (this.step !== "ponder" && this.step !== "lost") return;
     window.clearTimeout(this.timer);
     this.house = house;
-    this.go("done");
+    this.go("done"); // (what it shouts: Game.ts, for everyone in the hall)
   }
 
   private go(step: Step): void {
     this.step = step;
     this.redraw();
-  }
-
-  private get greeting(): string {
-    return this.mine ? `Back again? I put you down as ${HOUSES[this.mine].name}. I'm never wrong, but I'm happy to look twice.` : "Ah, a new head. Put me on, and let's see what you keep in there.";
   }
 
   private start(): void {
@@ -85,14 +75,18 @@ export class SortingTalk {
     this.next();
   }
 
-  private next(): void {
+  // said: what you've just picked to say to it.
+  private next(said?: string): void {
     const at = this.asked[this.answers.length];
-    this.calls.says(at ? question(at.q)!.ask : "Hmmmmm");
+    this.calls.says(...(said ? [[YOU, said] as [typeof YOU, string]] : []), ...(at && this.mutter ? [[HAT, this.mutter] as [typeof HAT, string]] : []), [HAT, at ? question(at.q)!.ask : PONDERING]);
     if (at) return this.go("ask");
     this.go("ponder");
     this.timer = window.setTimeout(() => {
       this.calls.send(this.answers);
-      this.timer = window.setTimeout(() => this.go("lost"), LOST);
+      this.timer = window.setTimeout(() => {
+        this.go("lost");
+        this.calls.says([HAT, LOST_THREAD]);
+      }, LOST);
     }, PONDERS);
   }
 
@@ -100,7 +94,7 @@ export class SortingTalk {
     this.answers.push({ q, a });
     const other = MUTTERS.filter((m) => m !== this.mutter);
     this.mutter = other[Math.floor(Math.random() * other.length)];
-    this.next();
+    this.next(question(q)!.choices[a].text);
   }
 
   render(b: HTMLElement, close: () => void): void {
@@ -122,7 +116,7 @@ export class SortingTalk {
     }
     el("h2", b, "The Sorting Hat");
     if (this.step === "greet") {
-      says(this.greeting);
+      says(greeting(this.mine));
       el("p", b, "It asks a few questions, then it shouts out your house. There are no wrong answers.", "panel-hint");
       button("Put on the hat", () => this.start());
     } else if (this.step === "ask") {
@@ -133,9 +127,9 @@ export class SortingTalk {
       for (const a of at.order) button(choices[a].text, () => this.answer(at.q, a), "sort-answer");
       el("p", b, `${this.answers.length + 1} of ${this.asked.length}`, "panel-hint");
     } else if (this.step === "ponder") {
-      says("Hmm\u2026 yes\u2026 no\u2026 oh, but then\u2026 better be\u2026");
+      says(PONDERING);
     } else {
-      says("Bother. I've lost my thread. Shall we start again?");
+      says(LOST_THREAD);
       button("Start again", () => this.start());
     }
   }

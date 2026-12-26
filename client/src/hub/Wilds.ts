@@ -73,7 +73,7 @@ export class Wilds {
         body: solid ? world.createCollider(RAPIER.ColliderDesc.cylinder(KINDS[def.kind].high * def.size, Math.min(1.5, KINDS[def.kind].wide * def.size * 0.75)).setTranslation(0, -200, 0), world.createRigidBody(RAPIER.RigidBodyDesc.kinematicPositionBased())) : null,
       };
       if (def.lines) {
-        v.speaks = { name: def.name, avatar: root, lines: def.lines, reach: 2.6 + KINDS[def.kind].wide * def.size, say: (line) => (v.talkUntil = line ? this.now + 900 + line.length * 45 : 0) };
+        v.speaks = { name: def.name, voice: def.id, avatar: root, lines: def.lines, reach: 2.6 + KINDS[def.kind].wide * def.size, say: (line, heard) => (v.talkUntil = line ? this.now + (heard?.ms ?? 900 + line.length * 45) : 0) };
         this.speakers.push(v.speaks);
       }
       return v;

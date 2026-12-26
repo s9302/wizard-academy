@@ -11,6 +11,7 @@
 //   Kenney's CC0 packs. Magic is synthesized on the spot from oscillators and
 //   filtered noise, so it costs no downloads and every cast sounds a little
 //   different.
+// - Voices are recordings too, but far too many to fetch beforehand: see voice.ts.
 // - Music is a pair of <audio> elements that crossfade, so tracks without a
 //   perfect loop point still flow into each other.
 
@@ -35,9 +36,12 @@ const SAMPLES: SampleId[] = [
 ];
 
 export type Vec3 = readonly [number, number, number];
+// Something that goes on for a while, and may move.
+export type Playing = { move(at: Vec3): void; stop(fade: number): void };
 export type PlayOptions = { volume?: number; rate?: number; at?: Vec3 | null };
 
 const CROSSFADE_S = 3;
+const DUCKED = 0.4; // how much of the music is left while somebody talks
 const HEARING_RANGE = 45; // meters; positional sounds fade out by here
 
 const loadVolume = (key: string, fallback: number): number => {
@@ -61,10 +65,13 @@ class SoundSystem {
   private master!: GainNode;
   private sfxBus!: GainNode;
   private musicBus!: GainNode;
+  private voiceBus!: GainNode;
+  private ducked = false;
   private buffers = new Map<SampleId, AudioBuffer>();
   private loading: Promise<void> | null = null;
   musicVolume = loadVolume("wa.music", 0.45);
   sfxVolume = loadVolume("wa.sfx", 0.8);
+  voiceVolume = loadVolume("wa.voice", 0.9);
 
   // Music state.
   private mood: MusicMood | null = null;
@@ -88,6 +95,9 @@ class SoundSystem {
       this.musicBus = this.ctx.createGain();
       this.musicBus.gain.value = this.musicVolume;
       this.musicBus.connect(this.master);
+      this.voiceBus = this.ctx.createGain();
+      this.voiceBus.gain.value = this.voiceVolume;
+      this.voiceBus.connect(this.master);
       this.loading = this.loadSamples();
       for (let i = 0; i < 2; i++) {
         const a = new Audio();
@@ -124,7 +134,20 @@ class SoundSystem {
   setMusicVolume(v: number): void {
     this.musicVolume = v;
     saveVolume("wa.music", v);
-    if (this.ctx) this.musicBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
+    if (this.ctx) this.musicBus.gain.setTargetAtTime(v * (this.ducked ? DUCKED : 1), this.ctx.currentTime, 0.05);
+  }
+
+  // Somebody's talking to you: the music steps back.
+  duck(on: boolean): void {
+    if (on === this.ducked) return;
+    this.ducked = on;
+    if (this.ctx) this.musicBus.gain.setTargetAtTime(this.musicVolume * (on ? DUCKED : 1), this.ctx.currentTime, on ? 0.12 : 0.6);
+  }
+
+  setVoiceVolume(v: number): void {
+    this.voiceVolume = v;
+    saveVolume("wa.voice", v);
+    if (this.ctx) this.voiceBus.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05);
   }
 
   setSfxVolume(v: number): void {
@@ -154,6 +177,57 @@ class SoundSystem {
       (l as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(x, y, z);
       (l as unknown as { setOrientation(...a: number[]): void }).setOrientation(fx, fy, fz, 0, 1, 0);
     }
+  }
+
+  // A sound file, ready to play (null: there isn't one).
+  async fetch(url: string): Promise<AudioBuffer | null> {
+    try {
+      const res = await fetch(url);
+      return res.ok && this.ctx ? await this.ctx.decodeAudioData(await res.arrayBuffer()) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  // Somebody talking (audio/voice.ts): at some place, heard up to range away.
+  voice(buffer: AudioBuffer, volume: number, at: Vec3 | null | undefined, range = 18, ended?: () => void): Playing | null {
+    const ctx = this.ctx;
+    if (!ctx || ctx.state !== "running") return null;
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    const p = at ? ctx.createPanner() : null;
+    const move = (to: Vec3) => {
+      if (!p) return;
+      if (p.positionX) {
+        p.positionX.value = to[0];
+        p.positionY.value = to[1];
+        p.positionZ.value = to[2];
+      } else (p as unknown as { setPosition(x: number, y: number, z: number): void }).setPosition(to[0], to[1], to[2]);
+    };
+    if (p) {
+      p.panningModel = "equalpower";
+      p.distanceModel = "linear";
+      p.refDistance = 2.5;
+      p.maxDistance = range;
+      move(at!);
+      gain.connect(p).connect(this.voiceBus);
+    } else gain.connect(this.voiceBus);
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.connect(gain);
+    src.onended = () => {
+      gain.disconnect();
+      p?.disconnect();
+      ended?.();
+    };
+    src.start();
+    return {
+      move,
+      stop: (fade) => {
+        gain.gain.setTargetAtTime(0, ctx.currentTime, fade / 3);
+        src.stop(ctx.currentTime + fade);
+      },
+    };
   }
 
   // The node a sound should connect to: straight to the bus, or through a

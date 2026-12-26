@@ -2,7 +2,7 @@
 // and says which house is yours. The page picks the questions and sends what
 // you answered; the server works out the house (server/src/rooms/HubRoom.ts).
 
-import { HOUSE_IDS, type HouseId } from "./houses.ts";
+import { HOUSE_IDS, HOUSES, type HouseId } from "./houses.ts";
 import type { Vec3 } from "./protocol.ts";
 
 export type Sorting = { pos: Vec3; yaw: number; seat: number }; // the stool's place on the floor, the way the hat looks, how high the seat is
@@ -69,3 +69,17 @@ export function sortInto(answers: SortAnswer[], random: number): HouseId {
   const best = HOUSE_IDS.filter((h) => score[h] === most);
   return best[Math.min(best.length - 1, Math.floor(random * best.length))];
 }
+
+// What else it has to say.
+export const greeting = (mine: HouseId | undefined): string =>
+  mine ? `Back again? I put you down as ${HOUSES[mine].name}. I'm never wrong, but I'm happy to look twice.` : "Ah, a new head. Put me on, and let's see what you keep in there.";
+export const MUTTERS = ["Hmm. Interesting.", "Oh, I see. Yes.", "Plenty in here. A bit of dust, too.", "Well, well. I didn't expect that.", "Ha! That's what your sort always says.", "Now that tells me something."];
+export const PONDERING = "Hmm\u2026 yes\u2026 no\u2026 oh, but then\u2026 better be\u2026";
+export const LOST_THREAD = "Bother. I've lost my thread. Shall we start again?";
+export const VERDICT: Record<HouseId, string> = {
+  liondor: "There's nerve in here, and not much of a brake on it.",
+  snakerins: "You know what you want, and you've already worked out how to get it.",
+  ravenhand: "A good mind, and it never sits still. I know just the tower.",
+  simpletonpuff: "A true heart, and you share your food. They'll be glad of you.",
+};
+export const shouted = (house: HouseId): string => `${HOUSES[house].name.toUpperCase()}!`;

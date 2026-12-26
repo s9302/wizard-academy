@@ -91,6 +91,9 @@ import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
 import { lookOf } from "../../shared/src/unlocks.ts";
 import { sound } from "./audio/Sound.ts";
+import { type Heard, voices } from "./audio/voice.ts";
+import { shouted, VERDICT } from "../../shared/src/sorting.ts";
+import { HAT } from "../../shared/src/voices.ts";
 import { moodFor } from "./audio/tracks.ts";
 
 const FIXED_DT = 1 / 60;
@@ -388,10 +391,19 @@ export class Game {
         () => this.name,
         () => this.secrets,
         {
-          says: (text) => {
-            this.hat?.say(text, performance.now());
-            sound.fx("mumble", { at: this.hat?.at ?? null, volume: 0.6 });
-          },
+          // (You're wearing it: its voice is in your ear.)
+          says: (...what) =>
+            voices.tell(
+              what.map(([who, line]) => ({
+                who,
+                line,
+                starts: (heard) => {
+                  if (who !== HAT) return;
+                  this.hat?.say(line, performance.now(), heard?.ms);
+                  if (!heard) sound.fx("mumble", { at: this.hat?.at ?? null, volume: 0.6 });
+                },
+              })),
+            ),
           send: (answers) => this.net.send({ t: "sort", answers }),
         },
       );
@@ -869,7 +881,11 @@ export class Game {
         const mine = msg.id === this.myId;
         const who = mine ? "you" : this.remotes.nameOf(msg.id);
         this.hat?.shout(performance.now());
-        sound.fx("shout", { at: this.hat?.at ?? null, volume: 1 });
+        const loud = { who: HAT, line: shouted(msg.house), at: this.hat?.at ?? null, range: 60, starts: (heard: Heard | null) => sound.fx("shout", { at: this.hat?.at ?? null, volume: heard ? 0.3 : 1 }) };
+        const then = { who: HAT, line: VERDICT[msg.house], starts: (heard: Heard | null) => heard && this.hat?.say(VERDICT[msg.house], performance.now(), heard.ms) };
+        if (mine) voices.tell([loud, then]);
+        else if (!voices.talking) voices.tell([loud]);
+        else loud.starts(null);
         sound.fx("levelUp", { at: mine ? null : (this.hat?.at ?? null), volume: 0.6 });
         if (this.hat) particles.emit({ at: [this.hat.at[0], this.hat.at[1] + 0.6, this.hat.at[2]], kind: "leaf", color: h.color, color2: h.trim, count: 70, spread: 0.3, speed: 2.4, up: 3.6, gravity: 2.4, drag: 1.1, wander: 1.2, swirl: 1.5, spin: 4, size: 0.09, life: 3, solid: 1, lit: 0.6 });
         this.addFeed(`The Sorting Hat shouts: ${h.name.toUpperCase()}!${who ? ` (${who})` : ""}`);

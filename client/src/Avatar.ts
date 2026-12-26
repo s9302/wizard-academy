@@ -25,6 +25,7 @@ import { EMOTE_MOVES } from "./motion/emotes.ts";
 import { Eyes } from "./motion/eyes.ts";
 import { Face, type Feeling } from "./motion/face.ts";
 import { speak } from "./motion/speech.ts";
+import type { Heard } from "./audio/voice.ts";
 import { fallDown, poseOf } from "./motion/fall.ts";
 import { FOREARM, HEAD_Y, HIPS_Y, type Joints, makeJoints, SHOULDER_X, SHOULDER_Y, UPPER_ARM } from "./motion/rig.ts";
 import { Skirt } from "./motion/skirt.ts";
@@ -439,8 +440,9 @@ export function emoteAvatar(group: THREE.Group, what: EmoteId, now = performance
 export const isEmoting = (group: THREE.Group, now = performance.now()): boolean => (group.userData.parts as AvatarParts).motion.emoting(now) !== null;
 
 // They say this (null: they stop): the mouth goes along with the words.
-export function sayAvatar(group: THREE.Group, text: string | null, now: number): void {
-  (group.userData.parts as AvatarParts).face.say(text ? speak(text) : null, now);
+// heard: the recording that's playing, if there is one.
+export function sayAvatar(group: THREE.Group, text: string | null, now: number, heard: Heard | null = null): void {
+  (group.userData.parts as AvatarParts).face.say(text ? speak(text, heard) : null, now);
 }
 export const isSpeaking = (group: THREE.Group, now: number): boolean => (group.userData.parts as AvatarParts).face.speaking(now);
 

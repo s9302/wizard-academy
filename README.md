@@ -1219,7 +1219,8 @@ an outfit, and hands that are open or closed around something.
   head and beard to match (`graphics/faceMoves.ts`). So people look hurt when hit,
   strain when they attack, grin when they win and droop when they lose.
 - **Mouths follow the words.** `motion/speech.ts` turns a line into sounds, and
-  each sound into a shape of the mouth. There's no voice, only the lips.
+  each sound into a shape of the mouth, for as long as the recording takes and
+  as far open as it is loud (see [Voices](#voices)).
 - **Emotes** (`motion/emotes.ts`) are moves on the same joints as walking. Most
   are in `motion/takes.json`, made from recorded animations by
   `client/scripts/takes.ts`; the rest are written by hand. The server passes them
@@ -1560,6 +1561,39 @@ npm run typecheck
 The dev server doesn't gate the page, but the API and WebSocket still need a
 session: open `http://localhost:5173/auth/check` once and enter the PIN, then
 log in on the game page.
+
+## Voices
+
+Everybody you can talk to has a voice of their own, and so do the Sorting Hat,
+Ravenclaw's eagle, the gargoyle, and whatever you pick to say to the hat. The
+castle's people can be overheard, too: two at a time, close by, and nobody
+repeats themselves for four minutes. "Voices" in the pause panel sets how loud.
+
+Nothing is spoken by a service while you play. Each line is a small MP3 in
+`client/public/audio/voice/`, named after who says it and the words
+(`shared/src/voices.ts`), so the page finds it without a list. A line that has no
+recording is only shown.
+
+- `client/scripts/voiceLines.ts`: every line there is.
+- `client/scripts/voiceCast.ts`: who sounds like what. Each voice is a mixture of
+  the stock voices of [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M) (nobody
+  imitates an actor), with a pace, a pitch and sometimes an effect: ghosts echo,
+  the gargoyle is stone. Words the reader doesn't know are spelled out there.
+- `client/src/audio/voice.ts` plays them; the music steps back meanwhile.
+
+After changing or adding a line:
+
+```sh
+node client/scripts/voices.ts             # records what's missing, throws out what nobody says
+node client/scripts/voices.ts --redo ron  # somebody again, after recasting them
+node client/scripts/voice-check.ts        # is it all there?
+```
+
+Recording needs a folder (`VOICE_KIT`, default `~/wizard-dev/voice`) with
+`model/kokoro-multi-lang-v1_0` (from sherpa-onnx's releases), `lame/` (the npm
+package `@breezystack/lamejs`, unpacked), `node/node_modules/sherpa-onnx-node`,
+and `ear/` (optional): a Parakeet speech recognizer. It listens to every line,
+and what it can't make out is read again. `SHARD=1/4` to `4/4` share the work.
 
 ## Music
 

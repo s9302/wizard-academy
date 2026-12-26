@@ -1261,3 +1261,42 @@ for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.hous
 // No two faces quite alike: whoever has no shape of their own above gets one by
 // their place in the list.
 for (const [i, npc] of Object.values(NPCS).entries()) if (npc.look.shape === "classic") npc.look.shape = SHAPES[(i * 3) % SHAPES.length];
+
+// What they call where they're going.
+const PLACES: [string, string][] = [
+  ["hall.", "the Great Hall"],
+  ["high.", "the Great Hall"],
+  ["potions.", "Potions, down in the dungeons"],
+  ["charms.", "Charms"],
+  ["defence.", "Defence Against the Dark Arts"],
+  ["transfiguration.", "Transfiguration"],
+  ["history.", "History of Magic"],
+  ["runes.", "Ancient Runes"],
+  ["arithmancy.", "Arithmancy"],
+  ["muggles.", "Muggle Studies"],
+  ["choir.", "choir practice"],
+  ["divination.", "Divination, all the way up on the roof"],
+  ["astronomy.", "the astronomers' roof"],
+  ["staff.", "the teachers' lounge"],
+  ["library.", "the library"],
+  ["greenhouse.", "the greenhouse"],
+  ["elves.", "bed. We has beds now"],
+  ["pitch.", "the broom pitch"],
+  ["pumpkins", "Hagrid's pumpkin patch"],
+  ["duel.", "a lesson with Professor Moody"],
+  ["lounge.", "the common room upstairs"],
+  ["lookout.", "the east wall, for the view"],
+  ["plaza.", "the plaza"],
+  ["court.", "the courtyard"],
+  ["infirmary", "the infirmary"],
+  ["office.", "the Headmaster's office"],
+  ["champions", "the Hall of Champions"],
+  ["liondor.", "Gryffindor's tower"],
+  ["ravenhand.", "Ravenclaw's tower"],
+  ["simpletonpuff.", "Hufflepuff's tower"],
+  ["snakerins.", "the dungeons"],
+];
+export function onMyWay(spot: string): string | null {
+  const place = PLACES.find(([start]) => spot.startsWith(start))?.[1];
+  return place ? `Can't stop long, I'm on my way to ${place}.` : null;
+}

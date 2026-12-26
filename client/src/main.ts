@@ -146,9 +146,12 @@ sound.music("academy"); // starts with the first click
 const musicSlider = $<HTMLInputElement>("music-volume");
 const sfxSlider = $<HTMLInputElement>("sfx-volume");
 musicSlider.value = String(Math.round(sound.musicVolume * 100));
+const voiceSlider = $<HTMLInputElement>("voice-volume");
 sfxSlider.value = String(Math.round(sound.sfxVolume * 100));
 musicSlider.addEventListener("input", () => sound.setMusicVolume(Number(musicSlider.value) / 100));
 sfxSlider.addEventListener("input", () => sound.setSfxVolume(Number(sfxSlider.value) / 100));
+voiceSlider.value = String(Math.round(sound.voiceVolume * 100));
+voiceSlider.addEventListener("input", () => sound.setVoiceVolume(Number(voiceSlider.value) / 100));
 
 // ---- Playing ----
 

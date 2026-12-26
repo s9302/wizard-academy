@@ -30,6 +30,8 @@ import {
 import { getHallOfFame, TRIALS } from "./hallOfFame.ts";
 import { HOUSES, type HouseId } from "../../../shared/src/houses.ts";
 import { crest, el } from "./elements.ts";
+import { voices } from "../audio/voice.ts";
+import { DOOR_SAYS, EAGLE, GARGOYLE } from "../../../shared/src/voices.ts";
 import { SortingTalk, type SortingCalls } from "./SortingTalk.ts";
 import { WardrobePreview } from "./WardrobePreview.ts";
 import { formatTime } from "../ParkourHud.ts";
@@ -117,7 +119,10 @@ export class HubPanel {
   // The bronze eagle asks you something. send: your answer (nothing: another
   // riddle, please).
   riddle(msg: RiddleMsg, send: (answer?: string) => void): void {
+    const going = this.station?.kind === "riddle"; // (another one, please)
     this.asked = { msg, send };
+    if (msg.id === "gargoyle") voices.tell((msg.wrong ? [DOOR_SAYS.no, msg.hint ?? msg.text] : [msg.text]).map((line) => ({ who: GARGOYLE, line })));
+    else voices.tell((msg.wrong ? (msg.hint ? [DOOR_SAYS.wrong, msg.hint] : [DOOR_SAYS.other, msg.text]) : going ? [msg.text] : [DOOR_SAYS.ask, msg.text]).map((line) => ({ who: EAGLE, line })));
     this.open({ id: msg.id, kind: "riddle", pos: [0, 0, 0], label: msg.id === "gargoyle" ? "The stone gargoyle" : "The bronze eagle" });
   }
 
@@ -144,6 +149,7 @@ export class HubPanel {
     if (!this.station) return;
     this.flushSave();
     this.hat?.stop();
+    voices.hush();
     this.station = null;
     this.root.hidden = true;
     this.preview?.dispose();
@@ -385,8 +391,8 @@ export class HubPanel {
     const b = this.body;
     const gargoyle = msg.id === "gargoyle"; // (at the Headmaster's stair: it only wants the password)
     el("h2", b, gargoyle ? "The stone gargoyle" : "The bronze eagle").style.color = gargoyle ? "#ffcf6a" : HOUSES.ravenhand.trim;
-    if (gargoyle) el("p", b, msg.wrong ? "The gargoyle looks you up and down. \u201cNo.\u201d" : "One stone eye opens. It has clearly been asleep.", "panel-hint");
-    else el("p", b, msg.wrong ? (msg.hint ? "The eagle tilts its head. \u201cThat is not it.\u201d" : "\u201cNo. Let us try another.\u201d") : "The eagle on the door opens its beak. \u201cAnswer me this, and you may come in.\u201d", "panel-hint");
+    if (gargoyle) el("p", b, msg.wrong ? `The gargoyle looks you up and down. \u201c${DOOR_SAYS.no}\u201d` : "One stone eye opens. It has clearly been asleep.", "panel-hint");
+    else el("p", b, msg.wrong ? (msg.hint ? `The eagle tilts its head. \u201c${DOOR_SAYS.wrong}\u201d` : `\u201c${DOOR_SAYS.other}\u201d`) : `The eagle on the door opens its beak. \u201c${DOOR_SAYS.ask}\u201d`, "panel-hint");
     el("p", b, msg.text, "riddle");
     if (msg.hint) el("p", b, `\u201c${msg.hint}\u201d`, "riddle-hint");
     const form = el("form", b, "", "riddle-form");
