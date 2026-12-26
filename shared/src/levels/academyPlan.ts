@@ -101,3 +101,30 @@ export const PIPES = { x0: -73.6, x1: -50, z0: -110, z1: -92, floor: -15, top: -
 // Ravenclaw Tower, the tallest. r: outside; the turret with its stairs stands
 // against its east side.
 export const RAVEN = { x: 36, z: -98, r: 9, wall: 1, floor: 44, gallery: 48.6, top: 53.6, turret: { x: 48.2, r: 3.7, wall: 0.55 } };
+
+// The Cloister, on the lawn outside the court's east gate (academyCloister.ts):
+// four walks round a garden, with rooms on its west and south sides and more
+// over those. x0..z1: the inside, wall: its outer walls. west and south: where
+// the walks end and the rooms' walls begin (x, z). garth: the garden. high: the
+// walks' ceilings, up: the upper floor's, eaves: where the roofs start.
+export const CLOISTER = {
+  x0: 41.6, x1: 68, z0: -1, z1: 35, wall: 0.6, west: 49.4, south: 23, north: 6,
+  garth: [53.2, 64.8, 2.2, 19.8] as [number, number, number, number],
+  high: 5, up: L1 + 5.5, eaves: L1 + 6,
+};
+// Its stair, in a square tower on its north side, and the covered bridge that
+// comes to it from the Schoolroom Wing's first floor (x of its middle).
+export const CLOISTER_STAIR = { x: 57.8, z: -4.9, half: 3.4, wall: 0.5, wide: 1.4, top: L1 + 5.6 };
+export const COVERED = { x: 55.6, wide: 3, z0: SCHOOL.z1, z1: CLOISTER_STAIR.z - CLOISTER_STAIR.half };
+// The Headmaster's tower at its north-west corner (academyHead.ts): a stair
+// behind a gargoyle, and on top of it a round office, whose middle is `off`
+// north of the stair's. r: outside.
+export const HEAD = { x: 45, z: 0.6, r: 4.8, wall: 0.7, floor: 22, off: 3.2, office: 8, high: 8.4 };
+// The trapdoor in the forbidden room on the Cloister's upper floor, and the
+// rooms it leads to, deep under the lawn (academyUnder.ts): x from, x to, z
+// from, z to.
+export const TRAP = { x: 64.8, z: 31.6 };
+export const UNDER_FLOOR = -20;
+export const TRIALS_UNDER = {
+  snare: [57, 67, 25, 35], keys: [57, 67, 7.4, 24.4], chess: [40.8, 56.4, 3.6, 20.4], flasks: [44, 53.4, -7, 3], mirror: [54.2, 68, -13, 2.4],
+} as Record<"snare" | "keys" | "chess" | "flasks" | "mirror", [number, number, number, number]>;

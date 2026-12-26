@@ -1,5 +1,5 @@
 // The Black Lake, below the cliffs on the castle's east side, and the
-// boathouse on its shore. A gate in the orchard's wall leads to a stone stair
+// boathouse on its shore. A gate in the lawn's wall leads to a stone stair
 // that goes down the cliff in three flights, to a quay.
 //
 // You can swim in it (client/src/PlayerController.ts). The shores and the bed

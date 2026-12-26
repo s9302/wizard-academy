@@ -45,6 +45,7 @@ const FRAGMENT = /* glsl */ `
 uniform float time;
 uniform float boost;
 uniform float core;
+uniform float black;
 uniform sampler2D uNoise;
 varying vec2 vUv;
 varying vec3 vColor;
@@ -72,9 +73,11 @@ void main() {
   col = mix(col, vec3(1.0, 0.93, 0.72), smoothstep(0.55, 1.0, heat) * core);
   // The blue root of the flame, where it meets the wick.
   col = mix(col, vec3(0.25, 0.4, 1.0) * 0.6, (1.0 - smoothstep(0.0, 0.14, h)) * 0.5);
+  // Black fire: only its edges glow.
+  col = mix(col, mix(vColor * 1.6, vColor * 0.06, smoothstep(0.12, 0.6, heat)), black);
   float a = body * smoothstep(0.0, 0.08, y);
   if (a < 0.01) discard;
-  gl_FragColor = vec4(col * boost * a, a * 0.55);
+  gl_FragColor = vec4(col * boost * a, a * mix(0.55, 0.93, black));
   #ifdef USE_FOG
   float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
   gl_FragColor *= 1.0 - fogFactor;
@@ -90,11 +93,14 @@ export class Flames {
   private swell = { value: 1 };
   private mesh: THREE.Mesh | null = null;
   private core: number;
+  private black: boolean;
 
   // core: how white they are at heart. Less than 1 for flames that burn close
   // together: they add up, and would turn plain white.
-  constructor(core = 1) {
+  // black: it hides what's behind it, and only its edges glow.
+  constructor(core = 1, black = false) {
     this.core = core;
+    this.black = black;
   }
   private c = new THREE.Color();
 
@@ -122,7 +128,7 @@ export class Flames {
     g.setAttribute("aColor", new THREE.InstancedBufferAttribute(new Float32Array(this.color), 3));
     g.instanceCount = this.at.length / 4;
     const material = new THREE.ShaderMaterial({
-      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: this.time, swell: this.swell, boost: { value: (ultra() ? 2.6 : 1.25) * (0.5 + 0.5 * this.core) }, core: { value: this.core }, uNoise: { value: noiseTexture() } },
+      uniforms: { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), time: this.time, swell: this.swell, boost: { value: (ultra() ? 2.6 : 1.25) * (0.5 + 0.5 * this.core) }, core: { value: this.core }, black: { value: this.black ? 1 : 0 }, uNoise: { value: noiseTexture() } },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,
       transparent: true,

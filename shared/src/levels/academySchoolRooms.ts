@@ -103,11 +103,11 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     if (floor) west.push([zs - range - 1.35, zs - range + 1.35, 3.3]);
     kit.wall(x0, zs, x0, zn, f, top, paint, 1.2, west);
     kit.wall(hall, zn, hall, zs, f, top, paint, 1.2, doorways(zn, 1));
-    kit.wall(hall, zs, x0, zs, f, top, paint, 1.2, floor ? [] : [[hall - x0 - 1.6 - 1.25, hall - x0 - 1.6 + 1.25, 3.1]]);
+    kit.wall(hall, zs, x0, zs, f, top, paint, 1.2, floor > 1 ? [] : [[hall - x0 - 1.6 - 1.25, hall - x0 - 1.6 + 1.25, 3.1]]);
     kit.wall(x0, zn, hall, zn, f, top, paint, 1.2, [[0.65, 2.2, 2.9]]);
     for (let k = 0; k < 7; k++) kit.rug((x0 + hall) / 2, f, zn + 1.6 + (k + 0.5) * 4.9, 1.7, 4.6, ["#7a3a2a", "#2f4f7a", "#5a3a6a"][floor]);
     SCHOOL.doors.forEach((z, i) => kit.put("doorway3", hall + 0.2, y, z, W, { stretch: [2.4 / 3, 3.2 / 3.4, 0.8], color: DOORS[floor * 3 + i], inside: true }));
-    if (floor) kit.glass(x0 + 1.6, y + 1.8, zs, N, 1.8);
+    if (floor > 1) kit.glass(x0 + 1.6, y + 1.8, zs, N, 1.8);
     // Between the doors: a bench, someone in armor, pictures of nobody you've heard of.
     for (const [k, z] of [-40.2, -52.8].entries()) {
       if ((floor + k) % 2) armor(hall - 0.5, f, z, W, ["#8c2a3c", "#1f4f9e", "#2f7d4f"][floor]);
@@ -118,7 +118,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
       props.push({ kind: "sconce", pos: [hall - 0.1, f + 3.2, z + 1.9], yaw: W, light: false }, { kind: "sconce", pos: [hall - 0.1, f + 3.2, z - 1.9], yaw: W, light: false });
     }
     [[-31, 1], [-33.6, 0.85], [-44, 1.1], [-46.8, 0.9], [-49.4, 1], [-57.4, 0.9], [-60, 1.15], [-62.8, 0.9]].forEach(([z, w], k) => props.push({ kind: "portrait", pos: [x0 + 0.1, f + 2.5 + (k % 3) * 0.25, z], yaw: E, size: [w, w * 1.3], inside: true }));
-    kit.potted(x0 + 0.65, f, floor ? zs - 0.7 : -29.8, 0.75);
+    kit.potted(x0 + 0.65, f, floor > 1 ? zs - 0.7 : -29.8, 0.75);
     kit.potted(hall - 0.6, f, zn + 0.7, 0.7);
   });
   labels.push(

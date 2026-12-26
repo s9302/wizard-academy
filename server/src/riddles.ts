@@ -89,6 +89,14 @@ const words = (text: string): string[] =>
 const bare = (list: string[]): string => list.filter((w) => !FILLER.has(w)).join(" ");
 const single = (text: string): string => text.replace(/(?<=\w{3})s\b/g, "");
 
+// The stone gargoyle at the Headmaster's stair only wants the password. He
+// changes it now and then, but it's always something from the sweet shop.
+export const PASSWORD: Riddle = {
+  ask: "Password?",
+  answers: ["sherbet lemon", "lemon drop", "lemon sherbet", "cockroach cluster", "acid pop", "fizzing whizzbee", "toffee eclair", "chocolate frog", "pumpkin pasty", "treacle tart", "sugar quill", "bertie botts every flavour beans", "every flavour beans", "pepper imp", "peppermint toad", "ice mouse", "blood lollipop", "liquorice wand", "cauldron cake", "canary cream"],
+  hint: "The Headmaster has a very sweet tooth. And Mr. Filch writes everything down.",
+};
+
 // Is that the answer? Forgiving about small words, plurals and punctuation, but
 // not about a list of guesses.
 export function isAnswer(riddle: Riddle, text: string): boolean {

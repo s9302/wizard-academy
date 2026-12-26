@@ -4,7 +4,7 @@
 
 import { atDoor, type Door } from "../../../shared/src/levels/types.ts";
 import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
-import { isAnswer, RIDDLES } from "../riddles.ts";
+import { isAnswer, PASSWORD, RIDDLES } from "../riddles.ts";
 import type { Player } from "./Room.ts";
 
 const THINK_MS = 500; // at least this long between two tries at a door
@@ -57,6 +57,10 @@ export class DoorKeeper {
     this.triedAt.set(who, now);
     if (side === "back" || door.how === "use") return this.unlock(door, who, now);
     if (door.how === "riddle") this.riddle(player, door, answer, now);
+    if (door.how === "password") {
+      if (answer !== undefined && isAnswer(PASSWORD, answer)) this.unlock(door, who, now);
+      else player.conn.send({ t: "riddle", id: door.id, text: PASSWORD.ask, ...(answer === undefined ? {} : { wrong: true, hint: PASSWORD.hint }) });
+    }
   }
 
   private riddle(player: Player, door: Door, answer: string | undefined, now: number): void {

@@ -177,6 +177,78 @@ export const TABLETS: Record<string, { title: string; lines: string[] }> = {
       "Someone has scratched into the wood, low down, about where you'd sit: \"Go to dinner. It will still be here tomorrow. That's the trouble with it. (A.D.)\"",
     ],
   },
+  filch: {
+    title: "Drawer 19: confiscated this week",
+    lines: [
+      "Item: one Fanged Frisbee. Item: nine Dungbombs (used). Item: a blank bit of old parchment that insulted me. Item: a tooth.",
+      "Item: a note in the Headmaster's own hand, dropped on MY clean floor: \"Minerva, the gargoyle will let you up. It's sherbet lemon again. A.D.\" Filed under Litter.",
+      "Requests to bring back hanging by the thumbs: 212. Replies: 0.",
+    ],
+  },
+  trophies: {
+    title: "The shields along the wall",
+    lines: [
+      "Quidditch: a small brass plate says SEEKER, J. POTTER. Someone polishes that one more than the others.",
+      "Special Award for Services to the School: T. M. RIDDLE. It's very clean, and it's turned to face the wall.",
+      "Medal for Magical Merit. Best Kept Cauldron, 1894. And in the corner, for the losing side of a duel at midnight that nobody turned up to: nothing at all.",
+    ],
+  },
+  duelling: {
+    title: "The rules of the Duelling Club",
+    lines: [
+      "One: wands at the ready. Two: BOW. (You too, Mr. Malfoy.) Three: on the count of three, disarm your opponent. Only disarm.",
+      "Four: whoever conjures a snake takes it home.",
+      "Beneath, in a different, much more elegant hand: \"First demonstration went exactly as I planned. G. Lockhart.\" And beneath that, very small: \"He bounced. S.S.\"",
+    ],
+  },
+  decrees: {
+    title: "By order of the High Inquisitor",
+    lines: [
+      "Decree 24: all clubs, teams, groups and gatherings of three or more are hereby disbanded. Decree 26: teachers may not tell students anything that isn't about lessons.",
+      "Decree 31: boys and girls are to stay eight inches apart. A ruler hangs beneath it, on a pink ribbon.",
+      "One of the kittens has turned its back. The one next to it is telling it something.",
+    ],
+  },
+  lockhart: {
+    title: "A little quiz, to see how well you've read my books",
+    lines: [
+      "1. What is Gilderoy Lockhart's favourite colour? 2. What is Gilderoy Lockhart's secret ambition?",
+      "54. When is Gilderoy Lockhart's birthday, and what would his ideal gift be?",
+      "One paper has full marks, and small hearts round the edges. Somebody has crossed out the hearts since.",
+    ],
+  },
+  felix: {
+    title: "The little golden cauldron",
+    lines: [
+      "It looks like melted sunshine. Drops leap out of it like goldfish, and not one ever lands on the table.",
+      "\"Felix Felicis,\" says the card. \"Liquid luck. Desperately tricky to make, disastrous to get wrong. ONE spoonful, twelve hours. The spoon is counted. H.S.\"",
+      "You feel luckier only for having looked. It's possibly the pineapple.",
+    ],
+  },
+  headmaster: {
+    title: "On the Headmaster's desk",
+    lines: [
+      "A dish of sherbet lemons, half empty. A knitting pattern. A letter to a Mr. Flamel, about something being \"quite safe, behind seven of us and a dog\".",
+      "A list, in thin slanting writing: \"Socks. One can never have enough socks.\"",
+      "All the old Headmasters on the walls are fast asleep. One opens an eye, sees you looking, and snores louder.",
+    ],
+  },
+  pensieve: {
+    title: "The Pensieve",
+    lines: [
+      "Something that's neither water nor light goes slowly round in the stone basin. You lean in.",
+      "For a moment you're standing in this same room, years ago. A boy with very untidy hair is asking a hat a question. The hat is taking its time.",
+      "Then you're back, and your nose is dry. It never was water.",
+    ],
+  },
+  flasks: {
+    title: "The parchment by the flasks",
+    lines: [
+      "Seven stand in a row, and you're the one who chooses: one walks you through black fire, and one walks you back through purple. Two are only nettle wine. Three are poison.",
+      "The two at the ends are twins: whatever one holds, so does the other. The two of wine stand side by side, and like it so.",
+      "The one that takes you on has poison on its left hand and on its right. The way back stands in the very middle. And all the wine is to the right of it.",
+    ],
+  },
   crystal: {
     title: "The crystal ball",
     lines: [

@@ -10,6 +10,7 @@ import type { BossKind } from "../bosses.ts";
 import type { Vigil } from "./vigil.ts";
 import type { Courage } from "./courage.ts";
 import type { Willow } from "./willow.ts";
+import type { Ordeal } from "./ordeal.ts";
 
 export type Box = {
   pos: Vec3; // center
@@ -161,10 +162,10 @@ export type Door = {
   // It swings round its left or right edge (seen from the front), by this many
   // radians (more than 0: toward you), or slides (across, up, out).
   move: { hinge: "left" | "right"; turn: number } | { slide: Vec3 };
-  // How you open it from the front: answer its riddle, know where to push (E),
+  // How you open it from the front: answer its riddle, tell it the password, know where to push (E),
   // walk past it three times, or stand still in front of it (vigil.ts). From
   // the back, E always does.
-  how: "riddle" | "use" | "pace" | "still";
+  how: "riddle" | "use" | "pace" | "still" | "password";
   front: Vec3; // where to stand to use it, on the floor
   back: Vec3;
   ask: { front?: string; back: string }; // what E does, from either side
@@ -343,6 +344,7 @@ export type Level = {
   wood?: Wood; // a forest you can walk into (the academy)
   secrets?: Secret[];
   sorting?: Sorting; // the hat that picks your house (sorting.ts)
+  ordeal?: Ordeal; // what's under the trapdoor (ordeal.ts)
   courage?: Courage; // Gryffindor's test (courage.ts)
   // Battle royale arenas: size class, and the storm's starting radius and
   // how much to scale its stages (1 = the medium arena).

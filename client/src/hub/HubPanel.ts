@@ -118,7 +118,7 @@ export class HubPanel {
   // riddle, please).
   riddle(msg: RiddleMsg, send: (answer?: string) => void): void {
     this.asked = { msg, send };
-    this.open({ id: msg.id, kind: "riddle", pos: [0, 0, 0], label: "The bronze eagle" });
+    this.open({ id: msg.id, kind: "riddle", pos: [0, 0, 0], label: msg.id === "gargoyle" ? "The stone gargoyle" : "The bronze eagle" });
   }
 
   // A door opened: whoever was thinking about its riddle can go in. (yours: you
@@ -383,18 +383,20 @@ export class HubPanel {
     if (!this.asked) return;
     const { msg, send } = this.asked;
     const b = this.body;
-    el("h2", b, "The bronze eagle").style.color = HOUSES.ravenhand.trim;
-    el("p", b, msg.wrong ? (msg.hint ? "The eagle tilts its head. \u201cThat is not it.\u201d" : "\u201cNo. Let us try another.\u201d") : "The eagle on the door opens its beak. \u201cAnswer me this, and you may come in.\u201d", "panel-hint");
+    const gargoyle = msg.id === "gargoyle"; // (at the Headmaster's stair: it only wants the password)
+    el("h2", b, gargoyle ? "The stone gargoyle" : "The bronze eagle").style.color = gargoyle ? "#ffcf6a" : HOUSES.ravenhand.trim;
+    if (gargoyle) el("p", b, msg.wrong ? "The gargoyle looks you up and down. \u201cNo.\u201d" : "One stone eye opens. It has clearly been asleep.", "panel-hint");
+    else el("p", b, msg.wrong ? (msg.hint ? "The eagle tilts its head. \u201cThat is not it.\u201d" : "\u201cNo. Let us try another.\u201d") : "The eagle on the door opens its beak. \u201cAnswer me this, and you may come in.\u201d", "panel-hint");
     el("p", b, msg.text, "riddle");
     if (msg.hint) el("p", b, `\u201c${msg.hint}\u201d`, "riddle-hint");
     const form = el("form", b, "", "riddle-form");
     const input = el("input", form);
     input.maxLength = MAX_ANSWER_LENGTH;
-    input.placeholder = "Your answer";
+    input.placeholder = gargoyle ? "The password" : "Your answer";
     input.autocomplete = "off";
     input.spellcheck = false;
-    input.setAttribute("aria-label", "Your answer");
-    el("button", form, "Answer").type = "submit";
+    input.setAttribute("aria-label", input.placeholder);
+    el("button", form, gargoyle ? "Say it" : "Answer").type = "submit";
     form.onsubmit = (e) => {
       e.preventDefault();
       const answer = input.value.trim();

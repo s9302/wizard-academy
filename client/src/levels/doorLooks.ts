@@ -45,6 +45,13 @@ export class MovingParts {
     this.build(into, still, glow);
   }
 
+  // Anything else that moves, by itself (stoneLooks.ts).
+  piece = (name: string, color?: string): THREE.Object3D => {
+    const group = new THREE.Group();
+    this.model(group, name, new THREE.Matrix4(), color);
+    return group;
+  };
+
   // A boat on the lake (Mere.ts).
   boat = (): THREE.Object3D => {
     const group = new THREE.Group();

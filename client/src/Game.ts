@@ -53,6 +53,8 @@ import { addFeatures, type Features } from "./levels/Features.ts";
 import { Courage, type CourageEvents } from "./levels/Courage.ts";
 import { CourageLooks } from "./levels/courageLooks.ts";
 import { Doors } from "./levels/Doors.ts";
+import { Stone, type StoneEvents } from "./levels/Stone.ts";
+import { StoneLooks } from "./levels/stoneLooks.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
 import { Lake } from "./levels/Lake.ts";
@@ -135,6 +137,7 @@ const FELL = [
   "Back you go. Hardly anyone is brave on their first try.",
   "The lion yawns. Try again.",
 ];
+const BITTEN = ["All three heads agree about you. Out!", "He throws you across the room. Somebody left a harp by the door...", "Stand near the door, play him something, and don't stop to admire him."];
 const BLOWN = ["You stopped. The fire didn't.", "The flames only bow to someone who keeps walking.", "Don't think about it. Walk."];
 const THUMPED = ["The willow thumps you.", "Thump! The willow doesn't like visitors.", "The willow sends you off its lawn."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
@@ -188,7 +191,9 @@ export class Game {
   private wilds: Wilds | null = null; // its animals
   private courage: Courage | null = null; // Gryffindor's test
   private courageLooks: CourageLooks | null = null;
-  private tries = { fell: 0, blown: 0 };
+  private stone: Stone | null = null; // what's under the trapdoor
+  private stoneLooks: StoneLooks | null = null;
+  private tries = { fell: 0, blown: 0, bitten: 0, held: 0 };
   private doors: Doors | null = null;
   private serpent: Serpent | null = null; // the one over Slytherin's door,
   private mere: Mere | null = null; // the lake you can swim in
@@ -457,6 +462,8 @@ export class Game {
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
     this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
     this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
+    this.stone = level.ordeal ? new Stone(this.world, level.ordeal, this.stoneEvents) : null;
+    this.stoneLooks = this.stone ? new StoneLooks(this.levelRoot, this.stone, moving.piece) : null;
     this.haunted = level.haunted ?? null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
@@ -1229,6 +1236,14 @@ export class Game {
       if (this.input.consumeInteract()) this.net.send({ t: "useDoor", id: at.door.id });
       return;
     }
+    // Under the trapdoor: a key to catch, a knight to send, a flask to drink.
+    const deed = this.hubPanel.isOpen ? null : this.stone?.prompt(p.toArray());
+    if (deed) {
+      this.stationHint.textContent = `E \u00b7 ${deed.label}`;
+      this.stationHint.classList.add("show");
+      if (this.input.consumeInteract()) deed.act();
+      return;
+    }
     const near = this.level.stations?.find((s) => Math.hypot(s.pos[0] - p.x, s.pos[2] - p.z) < STATION_REACH && Math.abs(p.y - 0.9 - s.pos[1]) < 1.5);
     this.stationHint.textContent = near && !this.hubPanel.isOpen ? `E \u00b7 ${near.label}` : "";
     this.stationHint.classList.toggle("show", !!near && !this.hubPanel.isOpen);
@@ -1296,6 +1311,71 @@ export class Game {
     grounded: () => {
       sound.fx("blink", { rate: 0.8, volume: 0.6 });
       this.addFeed("No broom will fly over this fire.");
+    },
+  };
+
+  // The dog with three heads, and what he's guarding: what you hear and read.
+  private stoneEvents: StoneEvents = {
+    woke: () => {
+      sound.fx("roar", { at: this.stone!.def.fluffy.pos, volume: 0.6, rate: 1.5 });
+      this.addFeed("Three heads. Six eyes. All of them on you. (He's said to like music.)");
+    },
+    bitten: () => {
+      sound.fx("roar", { volume: 0.7, rate: 1.7 });
+      sound.play("punchHeavy0", { volume: 0.8, rate: 0.8 });
+      this.view.feel("hurt", 900);
+      this.addFeed(BITTEN[this.tries.bitten++ % BITTEN.length]);
+    },
+    held: () => {
+      sound.fx("slither", { volume: 0.9 });
+      this.addFeed(this.tries.held++ % 2 ? "The more you struggle, the tighter it holds. Stand still." : "The vines wind round your legs, and pull.");
+    },
+    released: () => {
+      sound.fx("slither", { volume: 0.7, rate: 1.4 });
+      this.addFeed("It loses interest. The vines slide apart under you.");
+    },
+    wrongKey: () => {
+      sound.play("wood0", { volume: 0.4, rate: 1.9 });
+      this.addFeed("A shiny new key. It bites you and flies off. The one you want is big, old, silver, and one blue wing is bent.");
+    },
+    caught: () => {
+      sound.fx("checkpoint", { volume: 0.7 });
+      this.addFeed("Got it! The old key flutters in your hand. Quick, the door.");
+    },
+    locked: () => {
+      sound.play("wood0", { volume: 0.7, rate: 0.7 });
+      this.addFeed("Locked, and not by a charm. One of all those keys must fit: something old, to go with the handle.");
+    },
+    unlocked: () => {
+      sound.fx("rumble", { volume: 0.6 });
+      this.addFeed("The old key turns, and limps away through the air.");
+    },
+    moved: (at) => sound.fx("rumble", { at, volume: 0.7, rate: 0.8 }),
+    taken: (at) => {
+      sound.fx("thump", { at, volume: 1 });
+      particles.emit({ at: [at[0], at[1] + 1.2, at[2]], kind: "smoke", count: 26, color: "#b8b4c4", color2: "#6a6678", solid: 1, lit: 1, alpha: 0.6, spread: 0.7, speed: 2.6, up: 1.4, gravity: 1.5, drag: 2.4, size: 0.45, grow: 2.2, life: 1.2 });
+    },
+    lost: () => this.addFeed("That wasn't it. The pieces gather themselves up and go back to their squares. Look at white's king: where can he go?"),
+    mate: () => {
+      sound.fx("victory", { volume: 0.7 });
+      this.addFeed("Checkmate. The white king lays down his crown, and the way on is open.");
+    },
+    drank: (what) => {
+      sound.fx("splash", { volume: 0.5, rate: 1.6 });
+      this.addFeed({ on: "Ice runs all through you. For a little while, the black fire can't touch you: go!", back: "It tastes of cold mornings. The purple fire bows, and lets you back.", wine: "Nettle wine. It's quite good. It does nothing.", poison: "Oh. That was one of the three. Everything goes slow, and green." }[what]);
+      if (what !== "poison") return;
+      this.view.feel("hurt", 2500);
+      this.player.slow(6, 0.35);
+    },
+    burned: () => {
+      sound.fx("flare", { volume: 0.8, rate: 1.2 });
+      this.view.feel("hurt", 700);
+      this.addFeed("The fire throws you back. One of the flasks would let you through.");
+    },
+    found: (first) => {
+      sound.fx(first ? "victory" : "checkpoint", { volume: 0.7 });
+      this.addFeed(first ? "In the mirror, you reach into your pocket and wink. Something heavy drops into your real one: the Philosopher's Stone." : "You're in there, winking. The Stone's still in your pocket.");
+      if (first) this.addFeed("You didn't want to use it. That's why you could find it. The way out is to your right.");
     },
   };
 
@@ -1659,6 +1739,7 @@ export class Game {
       while (this.accumulator >= FIXED_DT) {
         time += FIXED_DT * 1000;
         this.stairs?.step(time, this.player);
+        this.stone?.step(FIXED_DT, this.player, this.doors?.isCalled(this.stone.def.fluffy.door, this.clock.now()) ?? false, this.charms?.has(this.myId, "glimmer") ?? false);
         if (this.courage?.step(FIXED_DT, this.player)) {
           this.input.consumeJump(); // (the fire has you: no jumping, no dashing)
           this.input.consumeManeuver();
@@ -1755,6 +1836,7 @@ export class Game {
     this.lake?.update(this.clock.now());
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false, this.player.size);
     this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
+    this.stoneLooks?.update(dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
     this.haunt(dt);
     this.particleSystem.update(dt);

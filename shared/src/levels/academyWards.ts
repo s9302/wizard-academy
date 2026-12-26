@@ -1,6 +1,6 @@
 // The grounds outside the court's walls: the Thumping Willow, the
 // groundskeeper's hut and his pumpkins (the maze next to them is academyMaze.ts), the greenhouse, the Hushed Wood with
-// its ring of stones, the broom pitch behind the castle, and the orchard.
+// its ring of stones, the broom pitch behind the castle, and the lawn to the east.
 
 import { HOUSES, type HouseId } from "../houses.ts";
 import type { Vec3 } from "../protocol.ts";
@@ -200,20 +200,23 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
     rand(); // (as above)
   }
 
-  // ---- East: the orchard, and a quiet place to look out ----
+  // ---- East: the lawn before the Cloister, and a quiet place to look out ----
   {
-    for (const [i, z] of [-6, 2, 10, 18, 26].entries()) for (const [k, x] of [45, 53, 61].entries()) if ((i + k) % 4 !== 3) tree(boxes, props, x + rand(-0.8, 0.8), z + rand(-0.8, 0.8), rand(0.85, 1.15));
+    // (An orchard used to stand where the Cloister is now. Its turns of the dice
+    // are still taken, or every tree after it would move.)
+    for (let i = 0; i < 35; i++) rand();
     const out = COURT + 12;
     steps([[out, COURT_GATE], [58, -16.5], [65.5, -17]]);
+    steps([[62.6, -14.8], [64.4, -9], [64.4, -3]]);
+    steps([[50.4, -14.4], [51.6, -8], [53.4, -2.6]]);
+    for (const [x, z, k] of [[41.6, -12.6, 0.95], [46.6, -21.6, 1.05]]) tree(boxes, props, x, z, k);
     bench(66, -14.6, E);
     bench(66, -19.4, E);
     kit.put("telescope", 67.4, 0, -17, 1.3);
     kit.solid([67.4, 0.8, -17], [0.5, 1.6, 0.5]);
-    for (const [x, z] of [[48.2, 6], [57.2, 14.4]]) {
-      kit.put("larderCrate1", x, 0, z, rand(0, 3));
-      kit.solid([x, 0.25, z], [0.9, 0.5, 0.9]);
-    }
-    for (const [x, z, k] of [[41, -11, 1.1], [39, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [68.4, -68, 1.1], [57.6, -103, 1.2]]) bush(x, z, k);
+    rand();
+    rand();
+    for (const [x, z, k] of [[43.4, -9.6, 0.9], [39, -21, 1.2], [60, -24.6, 1.3], [66.5, -24.4, 1.2], [68.4, -68, 1.1], [57.6, -103, 1.2]]) bush(x, z, k);
     for (const [x, z, k] of [[65.6, -98, 1.8], [56.8, -109, 1.5]]) tree(boxes, props, x, z, k, "pine");
     props.push({ kind: "flowers", pos: [63, 0, -25.6], size: [9, 1.2] });
     rand(); // (as above)
@@ -228,7 +231,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   rand(); // (as above)
   rand(); // (as above)
   // The Schoolroom Wing's two doors.
-  steps([[55.6, -26], [55.4, -21], [53.4, -17.4]]);
+  steps([[55.6, -26], [54.6, -22.6], [52.6, -20], [52.4, -17.4]]);
   steps([[62, -67.3], [67.8, -71], [67.8, -94], [57, -97], [51.6, -92], [48.2, -84]]);
   // To the Professors' Quarters.
   steps([[50.7, -70.8], [48.2, -68]]);

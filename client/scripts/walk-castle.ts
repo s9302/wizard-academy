@@ -10,6 +10,8 @@ import { academy } from "../../shared/src/levels/academy.ts";
 import { CIDER, CORRIDOR, KITCHEN, LIBRARY_DOOR, WILLOW } from "../../shared/src/levels/academyCellars.ts";
 import { HALL_FLOOR } from "../../shared/src/levels/academyBadger.ts";
 import { ANTE, BATHS, BRIDGE, CELLAR, HALL, L1, L2, L3, LIBRARY, LIBRARY_STAIR, PIPES, QUARTERS, RANGE, RAVEN, SCHOOL, SCHOOL_STAIR, SEER, SINKS, STAIRS } from "../../shared/src/levels/academyPlan.ts";
+import { CLOISTER as CL, CLOISTER_STAIR, COVERED, HEAD } from "../../shared/src/levels/academyPlan.ts";
+import { DOORS as CD } from "../../shared/src/levels/academyCloister.ts";
 import { wingSpot } from "../../shared/src/levels/academyDorms.ts";
 import { RAVEN_DORMS } from "../../shared/src/levels/academyRaven.ts";
 import { COMMON, DEEP, DOOR_Z, DORMS, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
@@ -444,6 +446,40 @@ if (!only || "pushed".includes(only)) {
   go("up once more, to the girls'", [x + 9.1, 20, z + 9.8], [...higher, [x + 5, z + 2.2, 24.6], [x + 6, z + 8, 24.6], [x + 7.6, z + 9.6, 24.6]]);
   go("back down from the girls'", [x + 3.4, 24.6, z + 6.6], [...[...higher].reverse().slice(1), ...[...landing].reverse()]);
   go("back down and out", [x + 7, top, z + 10], [...[...up].reverse(), [35, z + 9.4, F], [35, z + 1, F], [35, -84.4, 0]]);
+}
+
+// ---- The Cloister ----
+{
+  const C = CLOISTER_STAIR;
+  const far = C.half - C.wall - C.wide / 2; // from the stair's middle to its steps'
+  const [wx, ex, nz, sz] = [51.6, 66.4, 0.6, 21.4]; // the middles of its walks
+  const south = C.z + far;
+  go("the Cloister: in from the court", [36, 0, -16], [[44, -16], [58, -13], [CD.lawn, -8], [CD.lawn, nz, 0.04]]);
+  go("the Cloister: all the way round its walks", [CD.lawn, 0.04, nz], [[ex, nz], [ex, sz, 0.04], [wx, sz], [wx, 3.4], [54, nz], [CD.lawn, nz, 0.04]]);
+  const [gx, gz] = [59, 11];
+  go("the Cloister: across the garden", [wx, 0.04, 9.5], [[54.6, 9.5], [56.6, 9.5, 0.05], [57.5, 5], [57.5, 3.4], [57.5, nz, 0.04], [57.5, 6.6], [gx - 2.3, gz + 2.3], [gx + 1.4, gz + 3], [60.5, 18], [60.5, sz, 0.04]]);
+  go("the Cloister: and out on its lake side", [60.4, 0.05, 13.4], [[63.4, 12.5], [ex, 12.5, 0.04]]);
+  go("into Mr. Filch's office", [wx, 0.04, CD.filch], [[47.4, CD.filch], [46.2, 7.6, 0.04]]);
+  go("round the Trophy Room", [wx, 0.04, CD.trophies], [[47.4, 17.3], [47.3, 13.7], [43.4, 13.9], [43.4, 20.6], [47.3, 20.7, 0.04]]);
+  go("round the Duelling Club", [59, 0.04, sz], [[59, 25.4], [65.8, 26.4], [65.8, 32], [44.6, 32.2], [44.6, 26.6], [55, 26.8, 0.04]]);
+  go("along the duelling stage", [66, 0.04, 29.6], [[62, 29.6, 1.02], [47.6, 29.6, 1.02], [44.4, 29.6, 0.04]]);
+  const turns: Spot[] = [[C.x - far, C.z - far], [C.x + far, C.z - far], [C.x + far, south], [C.x - far, south, L1]];
+  go("up the Cloister's stair, from the north walk", [C.x - far, 0.04, nz], [[C.x - far, south, 0.04], ...turns]);
+  go("the Cloister's stair, from the lawn", [52.4, 0, south], [[C.x - far, south, 0.04]]);
+  go("over the covered bridge to the Schoolroom Wing", [C.x - far, L1, south], [[COVERED.x, C.z - far, L1], [COVERED.x, COVERED.z1 - 1], [COVERED.x, COVERED.z0 + 1, L1], [COVERED.x, SCHOOL.z1 - 3, L1]]);
+  go("round the terrace", [C.x - far, L1, nz], [[ex, nz, L1], [ex, 18.4, L1], [ex, sz, L1]]);
+  go("along the upper corridor", [C.x - far, L1, nz], [[wx, nz, L1], [wx, 6.6], [51, 9], [wx, 12.4], [wx, sz, L1], [55, 21], [ex, 21, L1]]);
+  go("into Professor Umbridge's office", [51, L1, CD.umbridge], [[47.6, 10.6, L1], [46.7, 8]]);
+  go("into Professor Lockhart's office", [wx, L1, CD.lockhart], [[47.4, 18.6, L1], [46.4, 21]]);
+  go("round Professor Slughorn's rooms", [CD.slughorn, L1, sz], [[CD.slughorn, 25, L1], [52.2, 30], [48, 33.2], [44, 33], [43.6, 26.6, L1]]);
+  shut("the forbidden door", [CD.forbidden, L1, CL.south - 1.2], [CD.forbidden, 26]);
+  go("through the forbidden door", [CD.forbidden, L1, CL.south - 1.2], ["forbidden", [CD.forbidden, 25, L1]]);
+  // The Headmaster's stair: three times round.
+  const steps: Spot[] = [];
+  for (let a = Math.PI / 2 + 0.3; a < 6 * Math.PI + 1.3; a += 0.35) steps.push([HEAD.x + Math.sin(a) * 2.4, HEAD.z + Math.cos(a) * 2.4]);
+  shut("the gargoyle", [52.5, 0.04, HEAD.z], [48, HEAD.z]);
+  go("past the gargoyle and up to the Headmaster's office", [52.5, 0.04, HEAD.z], ["gargoyle", [49, HEAD.z], ...steps, [HEAD.x + 2.9, HEAD.z - 1, HEAD.floor]]);
+  go("round the Headmaster's office", [HEAD.x + 2.9, HEAD.floor, HEAD.z - 1], [[HEAD.x, -1.4, 22], [42.4, -3.6], [42.6, -5.4], [42.4, -7.6, 22.3], [44.2, -8.8, 22.3], [46.6, -8.6], [47.1, -4.4], [48, -2, 22]]);
 }
 
 // ---- Up to Ravenclaw Tower ----

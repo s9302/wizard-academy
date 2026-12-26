@@ -895,6 +895,20 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   floors of bedrooms, one each for the teachers (and Filch, Madam Pince and
   Madam Pomfrey), with their name by the door; at night they're in them. Who has
   which room is in `ROOMS` in `levels/academyQuarters.ts`.
+- **The Cloister**, on the lawn above the lake, where the orchard was: four walks
+  round a garden, and two floors of rooms. Downstairs: Mr. Filch's office, the
+  **Trophy Room**, the **Duelling Club** and Professor Slughorn's rooms. Upstairs:
+  Professor Umbridge's office, Professor Lockhart's, and the **Forbidden
+  Corridor**. The **Covered Bridge** joins its upper floor to the Schoolroom Wing
+  (`academyCloister.ts`, `academyCloisterRooms.ts`, models `models/cloister.py`).
+- **The Headmaster's office** is a round tower on the Cloister's corner. A stone
+  gargoyle guards its spiral stair and wants a **password**: it's a kind of sweet, and
+  there's more than one it takes (`academyHead.ts`, `server/src/riddles.ts`).
+- **Under the trapdoor**: in the Forbidden Corridor sleeps, or doesn't, a dog with
+  three heads. Play it the harp, and jump. Below are the **Devil's Snare** (hold
+  still), the **winged keys** (catch the right one), a **chess game** with pieces
+  taller than you, **seven flasks** and a riddle in logic, and the **Mirror of
+  Erised** (`academyUnder.ts`).
 - **Ravenclaw's tower**, across the High Bridge from the top of the stairs.
   Its door has no handle and no keyhole: a bronze eagle asks a **riddle**, one of
   several dozen (`server/src/riddles.ts`), gives a hint after a wrong answer
@@ -930,7 +944,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   on the sides of their towers, off the gallery over the common room
   (`levels/academyDorms.ts`, `models/dorms.py`). Hufflepuff's tower has a floor
   for each, one over the other. Slytherin's are off a passage under the lake.
-- **Eleven secrets.** The Prowler's Map, on a stand by the fountain, has a
+- **Twelve secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
   standing stones, a broom pitch, and on the west lawn the **Thumping Willow**.
@@ -943,7 +957,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   tunnel, under the pumpkins and out along a ridge, up into its cellar. It
   creaks, and at night you can hear it from the lawn
   (`levels/academyShack.ts`, `models/shack.py`).
-- **The Black Lake**: through the gate in the orchard's wall and down the
+- **The Black Lake**: through the gate in the lawn's wall, south of the Cloister, and down the
   cliff's stair, to a quay, a pier and **the boathouse**. You can swim: look
   down and press W to dive, C sinks, Space comes up and climbs out at an edge,
   Shift is faster. A breath lasts half a minute; after that you're carried up,
@@ -967,6 +981,10 @@ How it works:
   you're standing at the door, and it alone knows the answers to the riddles.
   A closed door is solid in each player's own game, like the magic barriers,
   so a modified client could walk through. Behind it is only scenery.
+- **The trials under the trapdoor** are each player's own: nothing is sent. The
+  rules and places are in `shared/src/levels/ordeal.ts`; what happens is
+  `client/src/levels/Stone.ts`, which draws nothing, so a test can play it;
+  `stoneLooks.ts` draws it.
 - **The stone serpent**: the server decides who it's looking at and since when
   (`rooms/Vigil.ts`); what it does meanwhile follows from the clock
   (`client/src/levels/Serpent.ts`), so everyone watching sees the same. The
@@ -993,6 +1011,7 @@ How it works:
 node client/scripts/signs-check.ts    # every name has a wall for its stone tablet
 node client/scripts/walk-castle.ts   # a physics bot walks every room, stair and passage
 GAME_PIN=... node server/scripts/doors-check.ts http://localhost:3000   # the riddles, the serpent and the secret doors
+node client/scripts/walk-stone.ts    # past the dog and through every trial under the trapdoor, right and wrong
 node client/scripts/swim-lake.ts     # down to the lake, into it, under it, across it and out again
 node client/scripts/walk-lion.ts     # the test of courage, the right way and every wrong one
 GAME_PIN=... node server/scripts/lion-check.ts http://localhost:3000    # who gets carried, who hears the lion
@@ -1002,10 +1021,10 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-137 people live in the castle. 74 students never leave the Great Hall: they sit
+140 people live in the castle. 74 students never leave the Great Hall: they sit
 in twos and threes along all four tables (`shared/src/hallStudents.ts` has their
 names, seats and faces), and about 20 more join them for meals. Three in each
-common room never leave that; the other 51 go by names you may know, and each has a day of
+common room never leave that; the other 54 go by names you may know, and each has a day of
 their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
 with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
 evening by the fire in their common room, and bed. The teachers have their

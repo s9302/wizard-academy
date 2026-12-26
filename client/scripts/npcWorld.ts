@@ -16,7 +16,8 @@ export function castleWorld(): RAPIER.World {
     world.createCollider(RAPIER.ColliderDesc.cuboid(size[0] / 2, size[1] / 2, size[2] / 2).setTranslation(pos[0], pos[1], pos[2]).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }));
   };
   for (const b of academy.boxes) solid(b.pos, b.size, b.rot);
-  for (const d of academy.doors!) solid([d.pos[0], d.pos[1] + d.size[1] / 2, d.pos[2]], d.size, [0, d.yaw, 0]);
+  // (But for the gargoyle, who knows the Headmaster when he sees him.)
+  for (const d of academy.doors!) if (d.id !== "gargoyle") solid([d.pos[0], d.pos[1] + d.size[1] / 2, d.pos[2]], d.size, [0, d.yaw, 0]);
   addBed(world, academy);
   world.step();
   return world;

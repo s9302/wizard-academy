@@ -12,6 +12,10 @@
 
 import { FALL_RESPAWN_Y } from "../constants.ts";
 import type { Vec3 } from "../protocol.ts";
+import { cloister } from "./academyCloister.ts";
+import { headTower } from "./academyHead.ts";
+import { underTrapdoor } from "./academyUnder.ts";
+import { ORDEAL } from "./ordeal.ts";
 import { castle } from "./academyCastle.ts";
 import { cellars, LIBRARY_DOOR, OPEN, UNDER, WILLOW } from "./academyCellars.ts";
 import { wards } from "./academyWards.ts";
@@ -272,12 +276,15 @@ const shore = mere(boxes, props);
 const contest = maze(boxes, props);
 const dark = forest(boxes, props);
 const haunt = shack(boxes, props);
+const walks = cloister(boxes, props);
+const head = headTower(boxes, props);
+const deepest = underTrapdoor(boxes, props);
 const vanishing = cabinets(mason, kit);
-for (const part of [houses, lion, raven, deep, hall, stairs, school, quarters, baths, library, below, contest]) {
+for (const part of [houses, lion, raven, deep, hall, stairs, school, quarters, baths, library, below, contest, walks, head, deepest]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
-for (const part of [lion, raven, deep, hall, stairs, school, quarters, baths, below, contest]) lights.push(...part.lights);
+for (const part of [lion, raven, deep, hall, stairs, school, quarters, baths, below, contest, walks, head, deepest]) lights.push(...part.lights);
 labels.push(...court.labels, ...outside.labels, ...shore.labels, ...dark.labels, ...haunt.labels);
 lights.push(...outside.lights, ...shore.lights, ...dark.lights, ...haunt.lights);
 
@@ -445,10 +452,10 @@ export const academy: Level = {
   stations,
   labels,
   lights,
-  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters, ...contest.teleporters],
+  teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing, ...baths.teleporters, ...contest.teleporters, ...deepest.teleporters],
   ladders: [...below.ladders, ...outside.ladders, ...shore.ladders],
   movingStairs: stairs.movingStairs,
-  doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],
+  doors: [...walks.doors, ...head.doors, ...raven.doors, ...deep.doors, ...stairs.doors, ...baths.doors, ...below.doors],
   vigil: VIGIL,
   lake: LAKE,
   mere: MERE,
@@ -459,4 +466,5 @@ export const academy: Level = {
   secrets,
   sorting: SORTING,
   courage: lion.courage,
+  ordeal: ORDEAL,
 };

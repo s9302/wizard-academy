@@ -23,6 +23,8 @@ import { Lake } from "../src/levels/Lake.ts";
 import { Serpent } from "../src/levels/Serpent.ts";
 import { addFeatures } from "../src/levels/Features.ts";
 import { Courage } from "../src/levels/Courage.ts";
+import { Stone } from "../src/levels/Stone.ts";
+import { StoneLooks } from "../src/levels/stoneLooks.ts";
 import { CourageLooks } from "../src/levels/courageLooks.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
 import { addOutskirts } from "../src/levels/outskirts.ts";
@@ -48,6 +50,7 @@ export type View = {
   time?: number; // s, for what swims in the lake
   vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
   test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Gryffindor's test: as it looks at that moment (rides, roars: for how many seconds so far)
+  stone?: { asleep?: boolean; open?: boolean; lit?: boolean; time?: number }; // under the trapdoor: the dog asleep, the plant and the doors open, purple fire behind you
   hour?: number; // the time of day (0 to 24)
   now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
@@ -74,6 +77,8 @@ let serpent: Serpent | null = null;
 let system: Particles;
 let courage: Courage | null = null;
 let looks: CourageLooks | null = null;
+let stone: Stone | null = null;
+let stoneLooks: StoneLooks | null = null;
 
 function build(o: View): void {
   const level = LEVELS[o.level ?? "academy"];
@@ -131,6 +136,11 @@ function build(o: View): void {
   portals = level.portals ? new Portals(root, level.portals, {}, parts.still) : null;
   const moving = new MovingParts(root, level.id);
   for (const d of level.doors ?? []) moving.door(d);
+  if (level.ordeal) {
+    const still = { setEnabled: () => {}, setTranslation: () => {} };
+    stone = new Stone({ createCollider: () => still } as never, level.ordeal, {} as never);
+    stoneLooks = new StoneLooks(root, stone, moving.piece);
+  }
   if (level.mere) mere = new Mere(root, level, country, sky.daylight, moving.boat);
   if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
@@ -199,6 +209,11 @@ async function view(o: View): Promise<string> {
   if (npcs) {
     if (npcs.residents) npcs.residents.pinned = o.now ?? 0;
     for (let i = 0; i < 40; i++) npcs.update(1.3 + i * 0.03, 0.03, feet, o.now ?? 0);
+  }
+  if (stone && stoneLooks) {
+    const t = o.stone ?? {};
+    Object.assign(stone, { time: t.time ?? 5, asleep: t.asleep ? 1 : 0, grip: t.open ? 0 : 1, opened: t.open ? 1 : 0, gate: t.open ? 1 : 0, lit: !!t.lit });
+    for (let i = 0; i < 40; i++) stoneLooks.update(0.05, camera.position, [x, y + 0.9, z]);
   }
   if (courage && looks) {
     const t = o.test ?? {};

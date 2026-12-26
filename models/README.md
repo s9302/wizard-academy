@@ -20,6 +20,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `monsters.py` | `monsters.pack` | Monsters and bosses |
 | `chamber.py` | `chamber.pack` | Bathrooms, the pipes, the Chamber of Secrets |
 | `snakerins.py` | `snakerins.pack` | The dungeons, Slytherin's common room, the stone serpent, the owls |
+| `cloister.py` | `cloister.pack` | The Cloister, the Covered Bridge, the Headmaster's tower, and what's under the trapdoor: the three-headed dog, chess pieces, the mirror |
 | `school.py` | `school.pack` | The Schoolroom Wing: desks, a dragon's bones, the organ, rune stones, the teachers' lounge |
 | `library.py` | `library.pack` | The library's hall: its roof and gables, a ladder on wheels, reading lamps, piles of books |
 | `lake.py` | `lake.pack` | The boathouse: its roof and gables, the arch over the water, rowing boats, reeds, lily pads |

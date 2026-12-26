@@ -38,7 +38,7 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   const gate = x0 + 1.6; // the corridor's own door to the lawn, at its south end
   const toStair: [number, number] = [T.x - T.half + T.wall + 0.05, T.x - T.half + T.wall + T.wide - 0.05];
   m.wallZ(x1 - 0.8, x1, z0, z1, 0, L3, WALL);
-  m.wallX(z1 - 0.8, z1, x0, x1 - 0.8, 0, L3, WALL, [[gate - 1.1, gate + 1.1, 0, 3]]);
+  m.wallX(z1 - 0.8, z1, x0, x1 - 0.8, 0, L3, WALL, [[gate - 1.1, gate + 1.1, 0, 3], [gate - 1.1, gate + 1.1, L1, L1 + 3]]); // (upstairs: to the covered bridge)
   m.wallX(z0, z0 + 0.8, x0, x1 - 0.8, 0, L3, WALL, floors.map((y): Rect => [...toStair, y, y + 2.8]));
   m.slab(0, 0.04, x0, x1, z0, z1, STONE);
   for (const y of [L1, L3]) m.box(x0, x1, y - FLOOR, y, z0, z1, STONE);
@@ -158,7 +158,8 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   for (const y of floors) {
     for (const z of windows.flat()) kit.put("window3", x1, y + 1.5, z, E);
     for (const x of [59.4, 62.9, 66.4]) kit.put("window3", x, y + 1.5, z1, S);
-    if (y) kit.put("window2", gate, y + 1.7, z1, S);
+    if (y > L1) kit.put("window2", gate, y + 1.7, z1, S);
+    else if (y) kit.put("doorway3", gate, y, z1 - 0.4, S, { stretch: [2.2 / 3, 3 / 3.4, 1.7], color: PLUM });
     for (const x of [63.2, 66.6]) kit.put("window3", x, y + 1.5, z0, N);
   }
   for (const y of [L1, L2, L3]) {

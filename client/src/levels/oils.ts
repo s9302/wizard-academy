@@ -160,6 +160,8 @@ export const SITTERS: Who[] = [
   { skin: "#d9a276", dress: "#4f6e3a", hair: "long", color: "#7a3e1c", hat: "straw", hatColor: "#d9b562", back: "garden", smile: 0.75, brow: -0.3, turn: 0.3, round: 1.08 },
   { skin: "#e6dcc4", dress: "#3a2438", bones: true, collar: "ruff", hat: "beret", hatColor: "#5a1f3a", back: "dark", turn: 0.15, smile: 1 },
   { skin: BROWN, dress: "#c08a2e", hair: "bun", color: "#8f8a86", collar: "shawl", back: "library", old: 0.7, smile: 0.35, brow: -0.05, turn: -0.35, eyes: "#5a3a1e" },
+  // (Only where he's asked for by number: Professor Lockhart, in his own office.)
+  { skin: "#f6d9c0", dress: "#5fb4d8", hair: "curls", color: "#e8bf5a", collar: "lace", back: "drape", smile: 1, brow: -0.35, turn: 0.2, round: 0.96, eyes: "#3a7ac8" },
 ];
 
 const NEARER = 1.22;

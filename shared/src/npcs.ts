@@ -250,11 +250,58 @@ export const NPCS: Record<string, Npc> = {
       "The big pumpkin's called Gerald. He's not fer eatin'.",
     ],
   },
+  slughorn: {
+    name: "Professor Slughorn",
+    look: L({ hat: "none", robe: "gold", skin: "rosy", hair: "short", hairColor: "blonde", face: "grin", features: ["mustache", "blush"], outfit: "scholar" }),
+    says: {
+      eat: "Come in, come in! There's always a chair for somebody who's going to be SOMEBODY. Are you?",
+      work: "Every one of these photographs sends me something at Christmas. That one sends season tickets.",
+      sleep: "*You could have sworn there was only an armchair here a moment ago.*",
+    },
+    lines: [
+      "The little gold cauldron? Felix Felicis, my dear. Liquid luck. Look all you like. Lick nothing.",
+      "I never forget a talented student. I do, now and then, forget the other kind.",
+      "Crystallized pineapple, if you're wondering what to bring. And no, the answer to whatever Tom Ri... whatever ANYBODY asked me about, is no.",
+    ],
+  },
+  lockhart: {
+    name: "Professor Lockhart",
+    look: L({ hat: "none", robe: "frost", skin: "light", hair: "wavy", hairColor: "blonde", face: "grin", features: ["blush"], outfit: "duelist" }),
+    says: {
+      teach: "Watch closely! I once held off nine trolls with just this wrist. The wand was elsewhere.",
+      work: "Fan mail. One reads every letter. Well, one reads the adjectives.",
+      rest: "Do you see how the light catches one, just here? It isn't an accident.",
+      eat: "I only eat on the left side. The right is my good side.",
+      sleep: "...no, no, make it out to... your sister... two L's...",
+    },
+    lines: [
+      "Order of Merlin, Third Class, and five times winner of Witch Weekly's Most-Charming-Smile Award. But I don't talk about that.",
+      "The portraits? All my own idea. They do my hair when I'm out. You'll find the curlers if you come early.",
+      "A dog with three heads? In MY corridor? I'd deal with it at once, of course, only I've a chapter to finish. Do tell me what it's like.",
+    ],
+  },
+  umbridge: {
+    name: "Professor Umbridge",
+    look: L({ hat: "none", robe: "crimson", skin: "rosy", hair: "curly", hairColor: "brown", face: "smile", features: ["blush"], acc: "earrings", outfit: "wrap" }),
+    size: 0.9,
+    says: {
+      patrol: "*Hem, hem.* And WHERE is your permission to be standing here?",
+      work: "Do sit. No, not on the pink one.",
+      eat: "Three sugars. One must be sweet, mustn't one?",
+      sleep: "*One of the kittens on the wall holds a paw to its lips.*",
+    },
+    lines: [
+      "Things at this school are so much better than you think they are. That's an order.",
+      "I'm told there is something behind the last door on this floor. I've written a decree about it. It hasn't helped.",
+      "The Headmaster's gargoyle will not let me up. I've told it who I am. It LAUGHED.",
+    ],
+  },
   filch: {
     name: "Mr. Filch, Caretaker",
     look: L({ hat: "none", robe: "storm", skin: "porcelain", hair: "long", hairColor: "silver", face: "fierce", features: ["stubble"], outfit: "traveler" }),
     says: {
       patrol: "Student out of bed! ...Oh. You're allowed, are you? We'll see about that.",
+      work: "Every one of 'em's in these drawers. Every muddy boot since 1973. The twins have got a cabinet of their own.",
       eat: "I'm watching the door. Somebody has to watch the door.",
       sleep: "Mrs. Norris... get 'em, my sweet...",
     },

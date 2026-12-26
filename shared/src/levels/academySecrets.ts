@@ -9,6 +9,7 @@ import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
 import { CHAMBER_ZONE } from "./academyBaths.ts";
 import { SHACK_ZONES } from "./academyShack.ts";
+import { STONE_ZONE } from "./ordeal.ts";
 import type { Furnisher } from "./furnish.ts";
 import type { Mason, Rect } from "./mason.ts";
 import type { Secret, Teleporter, Zone } from "./types.ts";
@@ -117,5 +118,11 @@ export const secrets: Secret[] = [
     name: "The Hollow",
     hint: "In the Forbidden Forest, all the spiders go the same way. Follow them, past the centaurs, and don't stop to be polite until you're talking to the big one.",
     zones: [HOLLOW_ZONE],
+  },
+  {
+    id: "stone",
+    name: "Through the Trapdoor",
+    hint: "The last door on the Cloister's upper floor is out of bounds, to everyone who does not wish to die a most painful death. What's behind it does like music.",
+    zones: [STONE_ZONE],
   },
 ];

@@ -3,7 +3,8 @@
 // else, and opens for the right answer; the wall that isn't there opens after
 // you've walked past it three times; and someone who arrives later hears
 // what's open. The stone serpent opens for whoever stands still for long enough,
-// starts again when they move, and is quicker with its own house.
+// starts again when they move, and is quicker with its own house. The gargoyle
+// wants the password.
 //
 // Creates test accounts, so run it against a test stack, never production.
 //
@@ -125,6 +126,14 @@ await Promise.all([
     check("a Vanishing Cabinet takes you to the other one", b.me.snaps === snaps + 1 && Math.hypot(b.me.pos[0] - out1[0], b.me.pos[1] - out1[1], b.me.pos[2] - out1[2]) < 0.6, b.me.pos.map((v) => v.toFixed(1)).join(", "));
     await b.fly(stand(door("pear").front));
     check("the pear is ticklish", (await b.use("pear", "door"))?.id === "pear");
+    // The Headmaster's gargoyle.
+    await b.fly(stand(door("gargoyle").front));
+    const wants = await b.use("gargoyle", "riddle");
+    check("the gargoyle wants a password", !!wants?.text && !wants.wrong, wants?.text);
+    const no = await b.use("gargoyle", "riddle", "open sesame");
+    check("a wrong one gets a hint", !!no?.wrong && !!no.hint, no?.hint);
+    check("sherbet lemon", (await b.use("gargoyle", "door", "Sherbet Lemons!"))?.id === "gargoyle");
+    check("from inside it just moves", (await b.fly(stand(door("gargoyle").back)), (await b.use("gargoyle", "door"))?.id) === "gargoyle");
   })(),
   (async () => {
     const d = door("serpent");
