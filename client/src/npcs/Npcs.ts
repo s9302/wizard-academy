@@ -95,6 +95,7 @@ export class Npcs {
         ...randomAppearance(studentNo * 131 + 17),
         robe: ROBES[1 + (studentNo % 9)],
       };
+      if (!def && look.body === "girl") look.body = "pupil";
       const name = def?.name ?? prop.name ?? "Student";
       const avatar = createAvatar(5000 + studentNo++, name, look, false, { nameTag: !student, tagColor: "#ffe58a" });
       const home = new THREE.Vector3(...prop.pos);

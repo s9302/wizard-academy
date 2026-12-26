@@ -3,7 +3,7 @@
 // same avatar as players; their lines are plain text, shown one at a time.
 // Where the castle's people are at what hour: client/src/npcs/castleLife.ts.
 
-import { SHAPES } from "./appearance.ts";
+import { SHAPES, UNIFORMS } from "./appearance.ts";
 import { HALL_STUDENTS } from "./hallStudents.ts";
 import type { Look } from "./unlocks.ts";
 
@@ -1256,13 +1256,16 @@ export const STUDENT_LINES = [
 
 // The rest of the school, at the tables in the Great Hall.
 const CLOTH = { liondor: "crimson", ravenhand: "frost", simpletonpuff: "gold", snakerins: "emerald" } as const;
-for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], { ...s.look, body: s.hers ? "girl" : undefined } as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
+for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], { ...s.look, body: s.hers ? "pupil" : undefined } as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
 
 // Whoever has a girl's or a woman's build.
 const HERS = `mcgonagall sprout sinistra trelawney vector babbling burbage hooch umbridge pince pomfrey molly greylady myrtle
   hermione ginny luna cho padma hannah susan pansy millicent
   rosalind imogen octavia tamsin clementine sabine phoebe odette isolde linnea maribel ottoline mara echo`;
-for (const id of HERS.split(/\s+/)) NPCS[id].look.body = "girl";
+for (const id of HERS.split(/\s+/)) {
+  const { look } = NPCS[id];
+  look.body = UNIFORMS.includes(look.outfit) || id === "myrtle" || id === "echo" ? "pupil" : "girl";
+}
 
 // No two faces quite alike: whoever has no shape of their own above gets one by
 // their place in the list.

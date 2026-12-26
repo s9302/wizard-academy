@@ -311,8 +311,8 @@ export const LOCKED_BROOMS: Partial<Record<Broom, string>> = {
 export const BODIES = ["boy", "girl"] as const;
 export type Body = (typeof BODIES)[number];
 export const BODY_NAMES: Record<Body, string> = { boy: "Boy", girl: "Girl" };
-// Nobody can choose to be a giant: that's Hagrid's.
-export type Build = Body | "giant";
+// Nobody can choose these: a giant is Hagrid, and a pupil one of the castle's schoolgirls.
+export type Build = Body | "giant" | "pupil";
 
 // What's left out is as it always was (so looks saved before there was a
 // choice stay the same). eyeL: the left eye, if it has a color of its own.
