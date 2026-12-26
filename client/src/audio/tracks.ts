@@ -6,22 +6,16 @@ export type MusicMood = "academy" | "trials" | "chase" | "arenaLobby" | "arenaBa
 
 const M = "/audio/music/";
 
-const CALM = [
-  M + "calm1.mp3",
-  M + "calm2.mp3",
-  M + "calm3.mp3",
-  M + "calm4.mp3",
-  M + "calm5.mp3",
-  M + "calm6.mp3",
-  M + "calm7.mp3",
-  M + "calm9.mp3",
-  M + "calm10.mp3",
-  M + "calm11.mp3",
-  M + "calm12.mp3",
-  M + "calm13.mp3",
-  M + "calm14.mp3",
-  M + "calm15.mp3",
-];
+// (22 tracks: castle1.mp3 .. castle22.mp3)
+const CALM = Array.from({ length: 22 }, (_, i) => `${M}castle${i + 1}.mp3`);
+
+// Recordings much quieter or louder than the rest: how much to turn them up or
+// down. (Measured: most calm tracks are around -22 dB.)
+export const TRACK_GAIN: Record<string, number> = {
+  [M + "castle6.mp3"]: 2.5, // -32 dB
+  [M + "castle16.mp3"]: 0.6, // -14 dB
+  [M + "castle22.mp3"]: 8, // -43 dB
+};
 
 const BATTLE = [
   M + "battle1.mp3",

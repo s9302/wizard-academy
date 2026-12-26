@@ -15,7 +15,7 @@
 // - Music is a pair of <audio> elements that crossfade, so tracks without a
 //   perfect loop point still flow into each other.
 
-import { MUSIC, type MusicMood } from "./tracks.ts";
+import { MUSIC, TRACK_GAIN, type MusicMood } from "./tracks.ts";
 import { synth, type SynthId } from "./synth.ts";
 
 export type SampleId =
@@ -76,6 +76,7 @@ class SoundSystem {
   // Music state.
   private mood: MusicMood | null = null;
   private players: HTMLAudioElement[] = [];
+  private trackGains: GainNode[] = []; // one per player
   private active = -1; // index into players
   private trackIndex = new Map<MusicMood, number>();
   private fadeTimer: number | undefined;
@@ -103,7 +104,9 @@ class SoundSystem {
         const a = new Audio();
         a.preload = "auto";
         a.crossOrigin = "anonymous";
-        this.ctx.createMediaElementSource(a).connect(this.musicBus);
+        const gain = this.ctx.createGain();
+        this.ctx.createMediaElementSource(a).connect(gain).connect(this.musicBus);
+        this.trackGains.push(gain);
         a.volume = 0;
         this.players.push(a);
       }
@@ -315,6 +318,7 @@ class SoundSystem {
       this.active = (this.active + 1) % this.players.length;
       next = this.players[this.active];
       next.src = src;
+      this.trackGains[this.active].gain.value = TRACK_GAIN[src] ?? 1;
       next.currentTime = 0;
       next.volume = 0;
       void next.play().catch(() => {});
