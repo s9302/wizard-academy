@@ -74,8 +74,8 @@ import { CtfView } from "./ctf/CtfView.ts";
 import { ServerClock } from "./ServerClock.ts";
 import { createAvatar, feelAvatar } from "./Avatar.ts";
 import type { Ground } from "./motion/avatarMotion.ts";
-import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, type CharmId, UPDRAFT } from "../../shared/src/charms.ts";
-import { EMOTE_GAP_MS } from "../../shared/src/emotes.ts";
+import { CHARM_GAP_MS, CHARM_INFO, CHARM_PACE, CHARM_RANGE, UPDRAFT } from "../../shared/src/charms.ts";
+import { EMOTE_GAP_MS, type EmoteId } from "../../shared/src/emotes.ts";
 import { type Charmable, Charms } from "./hub/Charms.ts";
 import { CharmList } from "./ui/charmList.ts";
 import type { Feeling } from "./motion/face.ts";
@@ -95,19 +95,31 @@ const SUN_DISTANCE = 45; // the shadow-casting light sits this far toward the su
 const MIRROR_EVERY = 20; // seconds between two looks at the sky for Ultra's reflections, where time passes
 const SUN_STEP = 3; // meters you walk before the shadow map is moved after you
 
-// The controls line at the bottom left, per mode.
-const MOVE_HELP = "WASD move \u00b7 Shift (or W W) run \u00b7 Space jump \u00b7 C crouch";
-const HELP: Record<string, string> = {
-  // (V third person is added to every mode in applyPerks)
-  hub: "E use",
-  parkour: "R restart run",
-  tag: "Click tag \u00b7 R respawn",
-  infection: "Click curse \u00b7 R respawn",
-  royale: "Click attack \u00b7 1/2 swap \u00b7 E/R abilities \u00b7 Right-click Fireball \u00b7 F powerup",
-  boss: "Click attack \u00b7 1/2 swap \u00b7 E/R abilities \u00b7 Right-click Fireball \u00b7 F powerup",
-  ctf: "Click attack \u00b7 1/2 swap \u00b7 E/R abilities \u00b7 F powerup \u00b7 grab the enemy flag",
-  ditchquid: "Look to steer \u00b7 Space up \u00b7 C down \u00b7 Click throw (or jinx without the ball)",
+// The keys, per mode: [key, what it does]. The line at the bottom left shows
+// only the few you'd want to be told about right now; the pause panel has all.
+type Keys = [key: string, does: string][];
+const WALK: Keys = [["WASD", "move"], ["Shift", "run"], ["Space", "jump"], ["C", "crouch"]];
+const FLY: Keys = [["WASD", "fly where you look"], ["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"]];
+const FIGHT: Keys = [["Click", "attack (hold to keep going)"], ["Scroll", "or 1/2: swap hands"], ["E, R", "abilities"], ["Right click", "Fireball"], ["F", "use powerup"]];
+const KEYS: Record<string, Keys> = {
+  hub: [["E", "talk, open, use"], ["Scroll", "or 1-9: choose a charm"], ["Click", "cast it"], ["Right click", "cast it on yourself"], ["B", "broom"]],
+  parkour: [["R", "restart run"]],
+  tag: [["Click", "tag"], ["R", "respawn"], ["F", "use powerup"]],
+  infection: [["Click", "curse"], ["R", "respawn"], ["F", "use powerup"]],
+  royale: FIGHT,
+  boss: FIGHT,
+  horde: FIGHT,
+  ctf: FIGHT,
+  ditchquid: [["Click", "throw (or jinx without the ball)"]],
 };
+const HINTS: Record<string, Keys> = {
+  hub: [["Shift", "run"], ["E", "use"], ["B", "broom"], ["G", "emotes"]],
+  parkour: [["Shift", "run"], ["R", "restart"]],
+  tag: [["Click", "tag"], ["R", "respawn"]],
+  infection: [["Click", "curse"], ["R", "respawn"]],
+  ditchquid: [["Look", "to steer"], ["Space", "up"], ["C", "down"], ["Click", "throw or jinx"]],
+};
+const BROOM_HINTS: Keys = [["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"], ["B", "get off"]];
 const STATION_REACH = 2.2; // meters, to use a hub station
 const FLINCHED = ["You flinched. The serpent has all night.", "It saw that.", "So close to a statue, and yet. Try again.", "The serpent sighs, as far as stone can."];
 // Gryffindor's test: you fell in, or stopped in front of a wall of flame.
@@ -862,27 +874,27 @@ export class Game {
     }
   }
 
-  // G: the list of things to do with your whole body; a number does one.
+  // G: the list of things to do with your whole body; a number does one. In
+  // the academy the mouse chooses from it too, and otherwise casts charms.
   private readonly emotes = new EmoteList();
   private emotedAt = 0;
-  private updateEmotes(now: number): void {
+  private updateEmotes(now: number, clicked: boolean, rightClicked: boolean): void {
     const { input, player } = this;
-    if (input.consumeEmotes()) {
-      this.emotes.toggle(now);
-      this.charmList.close();
+    const castle = this.charms !== null;
+    if (input.consumeEmotes()) this.emotes.toggle(now);
+    const n = input.consumeNumber();
+    const steps = input.consumeSteps();
+    let e: EmoteId | null = null;
+    if (this.emotes.open) {
+      if (castle) this.emotes.scroll(steps, now);
+      e = castle && clicked ? this.emotes.take() : this.emotes.picked(n);
+    } else if (castle) {
+      if (this.charmList.choose(n, steps, now)) sound.play("click", { volume: 0.25 });
+      if (clicked || rightClicked) this.castCharm(rightClicked && !clicked, now);
     }
-    if (input.consumeCharms() && this.charms) {
-      this.charmList.toggle(now);
-      this.emotes.close();
-    }
-    const n = input.consumeEmote();
-    const e = this.emotes.picked(n);
-    const target = this.charmList.open ? this.charmTarget() : null;
-    const c = this.charmList.picked(n, now);
-    if (c) this.castCharm(c, target, now);
-    const choosing = this.emotes.update(now, input.locked);
-    input.choosing = this.charmList.update(now, input.locked, target?.name ?? null) || choosing;
-    if (this.charms) this.crosshairEl.classList.toggle("target", target !== null);
+    const choosing = this.emotes.update(now, input.locked, castle);
+    input.choosing = choosing || castle;
+    if (castle) this.updateCharmBar(now);
     if (!e || now - this.emotedAt < EMOTE_GAP_MS + 50 || this.view.fallen) return;
     if (player.airborne || player.broom || player.ladder || player.flying || player.crouched) return;
     this.emotedAt = now;
@@ -891,10 +903,12 @@ export class Game {
     this.npcs?.emoted(e, player.position);
   }
 
-  // ---- Charms (T, in the academy; hub/Charms.ts) ----
+  // ---- Charms (in the academy; hub/Charms.ts, ui/charmList.ts) ----
 
   private readonly charmList = new CharmList();
   private charmedAt = 0;
+  private charmLookAt = 0;
+  private charmLook: string | null = null; // the name of whoever you're looking at
 
   // Whoever you're looking at, not through walls.
   private charmTarget(): { name: string; on?: number; npc?: string } | null {
@@ -906,13 +920,27 @@ export class Game {
     return player ? { name: this.remotes.who(player.id)?.name ?? "them", on: player.id } : null;
   }
 
-  private castCharm(c: CharmId, target: { on?: number; npc?: string } | null, now: number): void {
+  private updateCharmBar(now: number): void {
+    // (A few times a second is plenty for a name.)
+    if (now - this.charmLookAt > 80) {
+      this.charmLookAt = now;
+      this.charmLook = CHARM_INFO[this.charmList.chosen].on === "self" ? null : (this.charmTarget()?.name ?? null);
+    }
+    this.charmList.update(now, this.input.locked, this.charmLook);
+    this.crosshairEl.classList.toggle("charm", this.charmLook !== null);
+  }
+
+  // Casts the charm you've chosen, on whoever you're looking at or on yourself.
+  private castCharm(onMe: boolean, now: number): void {
     if (now - this.charmedAt < CHARM_GAP_MS + 50 || this.player.frozen) return;
-    const { on, name } = CHARM_INFO[c];
-    if (on === "others" && !target) return this.addFeed(`${name}: look at someone first.`);
+    const c = this.charmList.chosen;
+    const { on } = CHARM_INFO[c];
+    const target = on === "self" || onMe ? null : this.charmTarget();
+    if (on !== "self" && (onMe ? on === "others" : !target)) return this.charmList.refuse(now);
     this.charmedAt = now;
+    this.charmList.wake(now);
     this.view.swing();
-    this.net.send({ t: "charm", c, ...(on === "self" ? {} : { on: target?.on, npc: target?.npc }) });
+    this.net.send({ t: "charm", c, ...(target ? { on: target.on, npc: target.npc } : {}) });
   }
 
   // What happened to you, or didn't to them, in words.
@@ -1085,23 +1113,41 @@ export class Game {
     const unlocked = unlocksFor(this.profile);
     const allowed = this.room.mode !== "parkour";
     this.player.perks = { doubleJump: allowed && unlocked.has("perk:doubleJump"), dash: allowed && unlocked.has("perk:dash") };
-    const extra = [
-      HELP[this.room.mode],
-      this.brooms ? "B broom" : "",
-      this.brooms || this.room.mode === "ditchquid" ? "Q roll on broom" : "",
-      this.player.perks.dash ? "Q dash" : "",
-      this.profile.isAdmin ? "F fly" : "",
-    ].filter(Boolean);
-    const help = [this.room.mode === "ditchquid" ? "WASD fly \u00b7 Shift fast" : MOVE_HELP, ...extra, "V view", "G emotes", this.charms ? "T charms" : "", "Esc pause"].filter(Boolean).join(" \u00b7 ");
-    document.getElementById("help")!.textContent = help;
-    // (The pause panel has room for the rest.)
-    const more = this.royale ? "Hold click to keep attacking \u00b7 V third person: X other shoulder" : "V third person: X other shoulder, mouse wheel closer or farther";
-    document.getElementById("pause-help")!.textContent = `${help} \u00b7 ${more}`;
+    this.showKeys();
     if (this.perkEl) {
       const names = [this.player.perks.doubleJump ? "Double Jump" : "", this.player.perks.dash ? "Q Blink Dash" : ""].filter(Boolean);
       this.perkEl.textContent = names.join(" \u00b7 ");
       this.perkEl.hidden = names.length === 0;
     }
+  }
+
+  // The keys that matter now at the bottom left, all of them in the pause panel.
+  private keysFor = "";
+  private showKeys(): void {
+    const { mode } = this.room;
+    const { broom, perks } = this.player;
+    this.keysFor = `${broom}`;
+    const air = mode === "ditchquid" || broom;
+    const all: Keys = [
+      ...(air ? FLY : WALK),
+      ...(KEYS[mode] ?? []),
+      ...(perks.dash && !air ? ([["Q", "dash"]] as Keys) : []),
+      ["G", "emotes"],
+      ["V", "first or third person"],
+      ...(this.profile.isAdmin ? ([["F", "fly (admin)"]] as Keys) : []),
+      ...(this.royale || this.charms ? [] : ([["Scroll", "third person: closer or farther"]] as Keys)),
+    ];
+    const line = (keys: Keys) =>
+      keys.flatMap(([key, does]) => {
+        const item = document.createElement("span");
+        const b = document.createElement("b");
+        b.textContent = key;
+        item.append(b, ` ${does}`);
+        return [item, " "];
+      });
+    const hints = broom ? BROOM_HINTS : (HINTS[mode] ?? []);
+    document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
+    document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
 
   // Did the server welcome us into the room?
@@ -1339,7 +1385,8 @@ export class Game {
   // ---- What you see ----
 
   // V: first or third person. X: the other shoulder. The mouse wheel moves the
-  // third-person camera closer or farther (in the arena it swaps hands).
+  // third-person camera closer or farther (in the arena it swaps hands, in the
+  // academy it chooses a charm).
   private changeView(): void {
     if (this.input.consumeView()) {
       setControls({ third: !controls.third });
@@ -1347,7 +1394,7 @@ export class Game {
     }
     if (this.input.consumeShoulder() && controls.third) setControls({ shoulder: controls.shoulder === 1 ? -1 : 1 });
     const zoom = this.input.consumeZoom();
-    if (zoom && controls.third && !this.royale) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
+    if (zoom && controls.third && !this.royale && !this.charms) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
   }
 
   // The camera, and your own body in third person.
@@ -1473,7 +1520,7 @@ export class Game {
     if (this.input.consumeBroom() && this.brooms && !this.player.flying && !this.player.frozen) {
       this.player.setBroom(!this.player.broom);
       sound.fx("blink", { rate: this.player.broom ? 1.3 : 0.8, volume: 0.6 });
-      this.addFeed(this.player.broom ? "On your broom: look where you want to go, Space climbs, C dives, Shift for speed, Q rolls. B to get off." : "Off your broom.");
+      this.addFeed(this.player.broom ? "On your broom: look where you want to go." : "Off your broom.");
     }
     // F uses the powerup you're carrying. Admins with empty pockets: F
     // toggles flying (Space up, C down, passes through walls).
@@ -1580,7 +1627,8 @@ export class Game {
     const hand = this.input.consumeHand();
     if (hand && this.royale) this.royale.switchHand(hand);
     this.updateStations();
-    this.updateEmotes(now);
+    this.updateEmotes(now, clicked, rightClicked);
+    if (this.keysFor !== `${this.player.broom}`) this.showKeys(); // (you're thrown off a broom in many ways)
     if (this.perkEl) this.perkEl.classList.toggle("cooling", this.player.dashCooldown > 0);
     if (this.portals) {
       const p = this.player.position;

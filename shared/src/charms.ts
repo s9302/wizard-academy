@@ -1,4 +1,4 @@
-// Charms: harmless magic for the castle (T, then a number). They do nothing to
+// Charms: harmless magic for the castle (the bar at the bottom of the screen). They do nothing to
 // anyone's health and don't exist in any fight: only the academy's room knows
 // them (server/src/rooms/Charms.ts). You cast one at whoever you're looking
 // at, players and castle people alike, or at yourself if that's nobody.

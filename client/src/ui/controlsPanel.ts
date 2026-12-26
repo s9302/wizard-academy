@@ -39,7 +39,7 @@ export function setupControlsPanel(box: HTMLElement): void {
   box.append(sliders, toggles);
   const refresh = [
     slider(sliders, "Mouse speed", "How far the view turns when you move the mouse.", MOUSE_RANGE, 0.05, () => controls.mouse, (mouse) => setControls({ mouse }), (n) => `${n.toFixed(2)}x`),
-    slider(sliders, "Camera distance", "Third person: how far back the camera sits. Outside the arena the mouse wheel does this too.", DISTANCE_RANGE, 0.1, () => controls.distance, (distance) => setControls({ distance }), (n) => `${n.toFixed(1)} m`),
+    slider(sliders, "Camera distance", "Third person: how far back the camera sits. In the trials, tag and infection the mouse wheel does this too.", DISTANCE_RANGE, 0.1, () => controls.distance, (distance) => setControls({ distance }), (n) => `${n.toFixed(1)} m`),
     toggle(toggles, "First person looks through your eyes; third person over your shoulder. V switches while you play.", () => `View: ${controls.third ? "Third person" : "First person"}`, () => setControls({ third: !controls.third })),
     toggle(toggles, "Third person: which shoulder the camera looks over. X switches while you play.", () => `Shoulder: ${controls.shoulder === 1 ? "Right" : "Left"}`, () => setControls({ shoulder: controls.shoulder === 1 ? -1 : 1 })),
     toggle(toggles, "Inverted: moving the mouse up looks down, like a plane.", () => `Up and down: ${controls.invert ? "Inverted" : "Normal"}`, () => setControls({ invert: !controls.invert })),

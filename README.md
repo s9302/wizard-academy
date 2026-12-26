@@ -118,11 +118,16 @@ back can trip the limit too: restart the test server between batches.
 | **Space**, **C** (held) | jump, crouch |
 | **Left click** (hold it to keep attacking) | attack; a click up to 0.2 s early still counts |
 | **V** | first person or over your shoulder; remembered |
-| **X** | the camera looks over your other shoulder |
-| **G**, then **1** to **9** | wave, bow, cheer, laugh, dance and so on; moving ends it |
-| **Mouse wheel** | camera distance (in the arena it switches hands) |
+| **Mouse wheel**, or **1** to **9** (academy) | choose a charm from the bar at the bottom |
+| **Left click**, **right click** (academy) | cast it on whoever you're looking at, or on yourself |
+| **G**, then **1** to **9** (in the academy also wheel and click) | wave, bow, cheer, laugh, dance and so on; moving ends it |
+| **E**, **B** (academy) | talk, open or use; get on or off your broom |
+| **Mouse wheel** (elsewhere) | swaps hands in the arena; camera distance in the other modes |
+| **X** | the camera looks over your other shoulder (also in the pause panel) |
 | **Esc** | releases the mouse and opens the pause panel |
 
+The line at the bottom left names only the keys that matter right now (it changes
+on a broom); the pause panel lists them all (`KEYS` and `HINTS` in `Game.ts`).
 The pause panel also sets the mouse speed, the camera distance, inverted up
 and down, and **Camera motion** (the slight bob and lean in first person;
 off by default if your computer asks for reduced motion). Crouching makes you
@@ -1103,7 +1108,7 @@ an outfit, and hands that are open or closed around something.
   on, at most two a second, and not from someone who's hidden or out of the round
   (`server/scripts/emotes-check.ts`). The nearest castle person waves, bows,
   cheers or laughs back.
-- **Charms** (T in the academy, then 1 to 9; `shared/src/charms.ts`) shrink,
+- **Charms** (the bar in the academy; `shared/src/charms.ts`) shrink,
   grow, freeze, float, push, light, protect, undo, or make a toadstool of
   whoever you're looking at, or of yourself. They hurt nobody and exist in no
   fight. The server decides (`rooms/Charms.ts`): range, one at a time, a ward
