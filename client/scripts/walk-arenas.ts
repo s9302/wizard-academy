@@ -48,7 +48,7 @@ function world(level: Level): RAPIER.World {
 const DT = 1 / 60;
 
 for (const level of ARENAS) {
-  if (only && level.id !== only) continue;
+  if (only && !only.split(",").includes(level.id)) continue;
   const grid = new NavGrid(level);
   const w = world(level);
   const start = level.spawnPoints![0];

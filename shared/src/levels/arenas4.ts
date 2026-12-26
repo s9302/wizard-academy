@@ -43,6 +43,21 @@ const lamp = (k: ArenaKit, x: number, y: number, z: number, color: string, size 
   k.boxes.push({ pos: [x, y + size / 2, z], size: [size, size, size], color, glow: 2.2 });
 };
 
+// A beach: a ramp down into the water (from `low`, where it's `foot` high, up to
+// the shore at `high`), and the ground under it, in steps. along: which way it goes.
+function beach(k: ArenaKit, along: "x" | "z", low: number, high: number, across: number, wide: number, foot: number, color: string): void {
+  if (along === "x") k.rampX(low, high, across, wide, foot, 0, color);
+  else k.rampZ(low, high, across, wide, foot, 0, color);
+  const steps = 5;
+  for (let i = 0; i < steps; i++) {
+    const long = Math.abs(high - low) / steps;
+    const mid = low + ((high - low) * (i + 0.5)) / steps;
+    const top = foot - (foot * i) / steps - 0.45;
+    if (along === "x") k.block(mid, across, long, wide - 0.3, top, ROCK);
+    else k.block(across, mid, wide - 0.3, long, top, ROCK);
+  }
+}
+
 // ---------------- Small: The Sunken Baths (48 x 48 m) ----------------
 
 // A marble walk round a pool 6 m deep. In the middle an island on four thick
@@ -135,13 +150,13 @@ function drownedTemple(): Level {
   // The shores. North: a causeway. South: one with a gap to jump.
   for (const s of [1, -1]) {
     k.block(0, s * 29.5, 64, 5, 0, GRASS);
-    for (const e of [1, -1]) k.rampZ(s * 19, s * 27, e * 16, 8, -4.5, 0, SAND);
+    for (const e of [1, -1]) beach(k, "z", s * 19, s * 27, e * 16, 8, -4.5, SAND);
     k.slab(s * 27, s * 29.2, 6, 4.4, 0, 4.5, STONE);
     k.rampX(s * 16, s * 24, s * 30.2, 2.4, 0, 4.5, WOOD);
     k.pickup(s * 27, s * 29.2, 4.5);
     // The islets, with a beach toward the temple.
     k.block(s * 26, 0, 8, 10, 0, GRASS);
-    k.rampX(s * 14.5, s * 22, 0, 6, -4.2, 0, SAND);
+    beach(k, "x", s * 14.5, s * 22, 0, 6, -4.2, SAND);
     k.tree(s * 28, s * 3, 1.1);
     k.tree(s * -11.2, s * 30.4, 1);
     k.tree(s * -20, s * 29.8, 1.15);
@@ -199,8 +214,8 @@ function coralLagoon(): Level {
   for (const s of [1, -1]) {
     k.block(0, s * 8, 26, 10, 0, GRASS);
     k.slab(s * 7.5, 0, 11, 6, -7, 0, GRASS);
-    k.rampZ(s * 22, s * 13, 0, 10, -5, 0, SAND_PALE); // beaches
-    k.rampX(s * 21.5, s * 13, s * 8, 8, -5, 0, SAND_PALE);
+    beach(k, "z", s * 22, s * 13, 0, 10, -5, SAND_PALE); // beaches
+    beach(k, "x", s * 21.5, s * 13, s * 8, 8, -5, SAND_PALE);
     k.ladder(s * 2, 0, 2, s > 0 ? FACE["-x"] : FACE["+x"], -2); // out of the sinkhole
     lamp(k, s * 11, -12, s * 2.5, AMBER);
     lamp(k, s * 4, -12, s * -2.5, AMBER);
@@ -216,8 +231,8 @@ function coralLagoon(): Level {
   // The corner islands, a beach on each.
   for (const [sx, sz] of CORNERS) {
     k.block(sx * 33, sz * 33, 16, 16, 0, GRASS);
-    k.rampX(sx * 16.5, sx * 25, sz * 29.5, 7, -5, 0, SAND_PALE);
-    k.rampZ(sz * 16.5, sz * 25, sx * 34, 8, -5, 0, SAND_PALE);
+    beach(k, "x", sx * 16.5, sx * 25, sz * 29.5, 7, -5, SAND_PALE);
+    beach(k, "z", sz * 16.5, sz * 25, sx * 34, 8, -5, SAND_PALE);
     k.tree(sx * 38, sz * 36, 1.2).tree(sx * 29, sz * 38.4, 1);
     k.slab(sx * 37, sz * 29, 3.4, 3.4, 0, 1, ROCK);
     k.pickup(sx * 33, sz * 34);
@@ -228,7 +243,7 @@ function coralLagoon(): Level {
     for (const x of [-20, -10, 0, 10, 20]) for (const e of [1, -1]) k.block(x, s * 36 + e * 1.3, 0.5, 0.5, 0.9, WOOD_DARK);
     k.slab(0, s * 40, 9, 5, -0.35, 0, WOOD); // a landing, with crates on it
     k.wall(3, s * 41, 1.5, 1.5, 1.5, WOOD_DARK).wall(-3, s * 40.6, 1.3, 1.3, 1.3, WOOD_DARK);
-    k.slab(5, s * 34.75, 1.6, 0.5, -3, -0.35, WOOD_DARK); // (something behind it to lean on)
+    k.block(5, s * 34.75, 1.3, 0.5, -0.35, WOOD_DARK); // (something behind it to lean on)
     k.ladder(5, s * 34.5, 2, s > 0 ? FACE["-z"] : FACE["+z"], -2);
     k.pickup(0, s * 40);
   }
