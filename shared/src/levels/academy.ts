@@ -20,6 +20,7 @@ import { greatHall } from "./academyHall.ts";
 import { ANTE, COURT, HALL, L1, MAIN, STAIRS } from "./academyPlan.ts";
 import { LIBRARY_ARCHES, libraryHall } from "./academyLibrary.ts";
 import { lionTower } from "./academyLion.ts";
+import { MERE, mere } from "./academyMere.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
 import { schoolWing } from "./academySchool.ts";
@@ -320,14 +321,15 @@ const stairs = grandStairs(boxes, props);
 const school = schoolWing(boxes, props);
 const library = libraryHall(boxes, props);
 const below = cellars(boxes, props);
+const shore = mere(boxes, props);
 const vanishing = cabinets(mason, kit);
 for (const part of [houses, lion, raven, deep, hall, stairs, school, library, below]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
 for (const part of [lion, raven, deep, hall, stairs, school, below]) lights.push(...part.lights);
-labels.push(...court.labels, ...outside.labels);
-lights.push(...outside.lights);
+labels.push(...court.labels, ...outside.labels, ...shore.labels);
+lights.push(...outside.lights, ...shore.lights);
 
 // ---- Central plaza ----
 
@@ -478,7 +480,7 @@ export const academy: Level = {
   killY: FALL_RESPAWN_Y,
   sky: "#a9c8f5",
   skyStyle: "golden",
-  lightDetail: 3.6,
+  lightDetail: 4.4,
   shadowReach: 110,
   boxes,
   props,
@@ -487,11 +489,12 @@ export const academy: Level = {
   labels,
   lights,
   teleporters: [...houses.teleporters, ...lion.teleporters, ...vanishing],
-  ladders: [...below.ladders, ...outside.ladders],
+  ladders: [...below.ladders, ...outside.ladders, ...shore.ladders],
   movingStairs: stairs.movingStairs,
   doors: [...raven.doors, ...deep.doors, ...stairs.doors, ...below.doors],
   vigil: VIGIL,
   lake: LAKE,
+  mere: MERE,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   secrets,
   courage: lion.courage,

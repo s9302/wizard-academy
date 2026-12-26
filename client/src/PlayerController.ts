@@ -22,11 +22,14 @@
 // - Crouching shrinks the capsule from the top: the collider gets shorter
 //   and slides down inside the body, so the feet (and the body's position,
 //   which is what we send) stay put. Standing back up waits for headroom.
+// - Swimming: water holds you up and slows everything down. On the surface you
+//   float with your head out; look down (or press C) to dive, and Space brings
+//   you up. There's no drowning: out of breath, you're carried up.
 // - Perks (unlocked by leveling): a second jump in mid-air, and a short dash.
 //   The server's movement check already allows short bursts (it's built for
 //   lag spikes), so a dash fits inside it.
 
-import { CLIMB_SPEED, type JumpPad, type Ladder, onLadder, onPad, PAD_RADIUS } from "../../shared/src/levels/types.ts";
+import { AFLOAT, CLIMB_SPEED, depthAt, type JumpPad, type Ladder, type Mere, onLadder, onPad, PAD_RADIUS, WADING } from "../../shared/src/levels/types.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import {
@@ -45,6 +48,7 @@ import {
 } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver, type ManeuverKind } from "../../shared/src/protocol.ts";
 import type { Input } from "./Input.ts";
+import { clamp } from "./motion/ease.ts";
 
 const COYOTE_TIME = 0.12; // seconds
 const JUMP_BUFFER_TIME = 0.15; // seconds
@@ -64,6 +68,16 @@ const STEP_MAX = 0.6; // m
 const DASH_SPEED = 22; // m/s, for DASH_TIME: about 3.5 m
 const DASH_TIME = 0.16;
 export const DASH_COOLDOWN = 2; // seconds
+
+// In the water (m/s).
+const SWIM_SPEED = 3;
+const SWIM_FAST = 4.6;
+const DIP = 0.75; // m: less deep than this, you're at the surface
+const BREATH = 30; // seconds under water...
+const BREATHE = 3; // ...and to get it all back
+const CLIMB_OUT = 3.4; // pulling yourself up onto something...
+const LEDGE = 1.6; // ...at most this far above the water (m)
+const CURRENT = 6; // this close to the end of the lake, it carries you back (m)
 
 export type Perks = { doubleJump: boolean; dash: boolean };
 const FLY_SPEED = 10; // m/s (Shift doubles it)
@@ -126,7 +140,16 @@ export class PlayerController {
   private dashDir = { x: 0, z: 0 };
   dashCooldown = 0; // seconds until the dash is ready
   // What happened since the game last looked (for sounds): read, then reset.
-  events = { jumped: false, dashed: false, landed: 0, walked: 0, padded: false, climbing: false };
+  events = { jumped: false, dashed: false, landed: 0, walked: 0, padded: false, climbing: false, splash: 0, stroke: false };
+  // The lake (if this level has one), and you in it.
+  mere: Mere | undefined;
+  swimming = false;
+  depth = -Infinity; // how far under water the middle of you is (m; less than 0: above it)
+  breath = 1; // 1: lungs full .. 0
+  private swimVel = new THREE.Vector3();
+  private stroked = 0; // m, since the last stroke
+  private gasping = false; // out of breath: on the way up
+  private climbOut: { top: number; x: number; z: number; left: number } | null = null;
   // Ladders and jump pads in this level (Phase 16).
   ladders: Ladder[] = [];
   jumpPads: JumpPad[] = [];
@@ -177,7 +200,7 @@ export class PlayerController {
   // Off the ground long enough to look like it (not a bump in the floor), and
   // not riding, flying or climbing.
   get airborne(): boolean {
-    return !this.flying && !this.broom && !this.ladder && !this.grounded && this.timeSinceGrounded > 0.06;
+    return !this.flying && !this.broom && !this.ladder && !this.swimming && !this.climbOut && !this.grounded && this.timeSinceGrounded > 0.06;
   }
 
   // Fell off the level; Game asks the server where to respawn.
@@ -198,6 +221,7 @@ export class PlayerController {
     this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
     this.floor = null;
     this.ladder = null;
+    this.leaveWater();
   }
 
   // Something has hold of you and takes you there, through whatever is in the
@@ -218,6 +242,7 @@ export class PlayerController {
     this.floor = null;
     this.ladder = null;
     this.pose = null;
+    this.leaveWater();
   }
 
   // Something you stand on (or that runs into you) moves: you go with it, from
@@ -238,7 +263,7 @@ export class PlayerController {
   }
 
   maneuver(now: number): Maneuver | undefined {
-    if (!this.pose || this.flying || this.ladder) return;
+    if (!this.pose || this.flying || this.ladder || this.swimming) return;
     const { kind, start } = this.pose;
     const ms = Math.max(0, now - start);
     const compatible = kind === "dash" ? !this.broom : this.broom;
@@ -373,6 +398,12 @@ export class PlayerController {
     if (want.length() > top) want.setLength(top);
     this.broomVel.lerp(want, Math.min(1, dt * 3.5));
     const desired = { x: this.broomVel.x * dt, y: this.broomVel.y * dt, z: this.broomVel.z * dt };
+    // Brooms don't swim: your toes over the water, no lower.
+    const low = this.depth + 1.1;
+    if (low > 0) {
+      desired.y = Math.max(desired.y, Math.min(low, BROOM_CLIMB * dt));
+      this.broomVel.y = Math.max(0, this.broomVel.y);
+    }
     this.controller.computeColliderMovement(this.collider, desired);
     const moved = this.controller.computedMovement();
     this.grounded = this.controller.computedGrounded();
@@ -399,6 +430,153 @@ export class PlayerController {
     }
     this.velocityY = 0;
     this.ladder = null;
+  }
+
+  // ---- In the water ----
+
+  private leaveWater(): void {
+    this.climbOut = null;
+    this.gasping = false;
+    if (!this.swimming) return;
+    this.swimming = false;
+    this.controller.enableSnapToGround(0.3);
+  }
+
+  // Are you swimming? (Not where you can stand, or on a ladder going up.)
+  private afloat(input: Input): boolean {
+    const { depth } = this;
+    if (depth < (this.swimming ? WADING : AFLOAT - 0.03)) return false;
+    if (input.forward <= 0) return true;
+    const here: [number, number, number] = [this.current.x, this.current.y, this.current.z];
+    return !this.ladders.some((l) => onLadder(here, l));
+  }
+
+  private dive(): void {
+    this.swimming = true;
+    this.controller.disableSnapToGround();
+    // The water takes most of a fall, but you go under.
+    const fall = Math.max(-9, this.velocityY * 0.6);
+    this.swimVel.set(this.vel.x * 0.7, fall, this.vel.z * 0.7);
+    if (this.velocityY < -1.5) this.events.splash = Math.max(this.events.splash, -this.velocityY);
+    this.velocityY = this.dashLeft = 0;
+    this.stroked = 0;
+    this.pose = null;
+    this.grounded = false;
+    this.airJumpsUsed = 0;
+  }
+
+  private swim(dt: number, input: Input): void {
+    const { depth } = this;
+    const top = depth < DIP;
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
+    this.frozenLeft = Math.max(0, this.frozenLeft - dt);
+    this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+    this.setCrouch(false);
+    this.crouchBlend *= Math.max(0, 1 - dt * 14);
+    input.consumeManeuver();
+    const jump = input.consumeJump();
+    const frozen = this.frozenLeft > 0;
+    if (jump && top && !frozen && this.grabLedge(input)) return;
+    const speed = (input.running ? SWIM_FAST : SWIM_SPEED) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1) * (frozen ? 0 : 1);
+
+    // Where you look is where you go; but on the surface you stay on it,
+    // unless you look well down.
+    const down = input.pitch < -0.5;
+    const pitch = top && !down ? 0 : input.pitch;
+    const [sin, cos] = [Math.sin(input.yaw), Math.cos(input.yaw)];
+    const flat = Math.cos(pitch) * input.forward;
+    const want = this.tmp.set(-sin * flat + cos * input.strafe, Math.sin(pitch) * input.forward, -cos * flat - sin * input.strafe);
+    if (want.lengthSq() > 1) want.normalize();
+    want.multiplyScalar(speed);
+    if (!frozen) want.y += ((input.ascend ? 1 : 0) - (input.descend ? 1 : 0)) * speed * 0.85;
+    // Water carries you: slowly up, and to where your head's out.
+    if (want.y > -0.2) want.y = Math.max(want.y, depth > DIP + 0.4 ? 0.3 : clamp((depth - AFLOAT) * 2.6, -1.5, 1.5));
+
+    // Your breath.
+    if (depth > AFLOAT + 0.4) this.breath = Math.max(0, this.breath - dt / BREATH);
+    else this.breath = Math.min(1, this.breath + dt / BREATHE);
+    if (this.breath === 0) this.gasping = true;
+    if (top) this.gasping = false;
+    if (this.gasping) want.y = 3.2;
+
+    // The end of the lake.
+    const v = this.swimVel;
+    const { area } = this.mere!;
+    const push = (room: number): number => 9 * Math.max(0, 1 - room / CURRENT);
+    want.x -= push(area[1] - this.current.x);
+    want.z += push(this.current.z - area[2]) - push(area[3] - this.current.z);
+
+    // (Thrown by something: you get what's left of that.)
+    v.y += this.velocityY * 0.5;
+    this.velocityY = 0;
+    v.lerp(want, 1 - Math.exp(-dt * 3.4));
+    const desired = { x: v.x * dt, y: v.y * dt, z: v.z * dt };
+    // Not out of the water by swimming up.
+    if (desired.y > 0) desired.y = Math.min(desired.y, Math.max(0, depth - AFLOAT * 0.9));
+    this.controller.computeColliderMovement(this.collider, desired);
+    const moved = this.controller.computedMovement();
+    if (Math.abs(moved.x) < Math.abs(desired.x) * 0.5) v.x *= 0.5;
+    if (Math.abs(moved.y) < Math.abs(desired.y) * 0.5) v.y *= 0.5;
+    if (Math.abs(moved.z) < Math.abs(desired.z) * 0.5) v.z *= 0.5;
+    this.put(moved, dt);
+    this.stroked += Math.hypot(moved.x, moved.y, moved.z);
+    if (this.stroked > (input.running ? 1.7 : 1.5) && want.lengthSq() > 1) {
+      this.stroked = 0;
+      this.events.stroke = true;
+    }
+    // Your feet find the ground at the speed you had.
+    this.vel = { x: v.x, z: v.z };
+  }
+
+  // Something to pull yourself up on, right in front of you.
+  private grabLedge(input: Input): boolean {
+    const water = this.current.y + this.depth;
+    const [x, z] = [-Math.sin(input.yaw), -Math.cos(input.yaw)];
+    for (const far of [0.55, 0.8, 1.1]) {
+      const from = { x: this.current.x + x * far, y: water + LEDGE + 0.05, z: this.current.z + z * far };
+      const hit = this.world.castRayAndGetNormal(new RAPIER.Ray(from, { x: 0, y: -1, z: 0 }), LEDGE + 0.2, false, undefined, undefined, this.collider);
+      if (!hit || hit.timeOfImpact === 0 || hit.normal.y < 0.7) continue;
+      const top = from.y - hit.timeOfImpact;
+      // (Room to stand on it.)
+      const at = { x: from.x + x * 0.15, y: top + PLAYER_HALF_HEIGHT + PLAYER_RADIUS + 0.06, z: from.z + z * 0.15 };
+      if (this.world.intersectionWithShape(at, { x: 0, y: 0, z: 0, w: 1 }, this.standingShape, undefined, undefined, this.collider)) continue;
+      this.leaveWater();
+      this.climbOut = { top, x, z, left: 1.3 };
+      this.events.stroke = true;
+      return true;
+    }
+    return false;
+  }
+
+  // Up, and then onto it.
+  private climb(dt: number): void {
+    const c = this.climbOut!;
+    c.left -= dt;
+    const feet = this.current.y - PLAYER_HALF_HEIGHT - PLAYER_RADIUS;
+    const over = feet > c.top + 0.03;
+    this.vel = { x: c.x * (over ? 3 : 0.6), z: c.z * (over ? 3 : 0.6) };
+    const lift = over ? 0 : Math.min(CLIMB_OUT, (c.top + 0.06 - feet) / dt);
+    this.controller.computeColliderMovement(this.collider, { x: this.vel.x * dt, y: lift * dt, z: this.vel.z * dt });
+    this.put(this.controller.computedMovement(), dt);
+    if (over) c.left = Math.min(c.left, 0.22);
+    if (c.left <= 0) {
+      this.climbOut = null;
+      this.timeSinceGrounded = 0;
+    }
+  }
+
+  private put(moved: { x: number; y: number; z: number }, dt: number): void {
+    const t = this.body.translation();
+    this.current.set(t.x + moved.x, t.y + moved.y, t.z + moved.z);
+    this.velocity.set(moved.x / dt, moved.y / dt, moved.z / dt);
+    this.velocityY = 0;
+    this.grounded = false;
+    this.timeSinceGrounded = this.timeSinceJumpPressed = Infinity;
+    this.floor = null;
+    this.ladder = null;
+    this.stepOffset = this.stepSpeed = this.stepBefore = this.snug = this.blocked = 0;
+    this.body.setNextKinematicTranslation(this.current);
+    this.world.step();
   }
 
   // Bring your speed over the ground toward (x, z), the speed the keys ask for.
@@ -484,12 +662,21 @@ export class PlayerController {
   step(dt: number, input: Input): void {
     this.previous.copy(this.current);
     this.goAlong();
+    this.depth = depthAt(this.mere, [this.current.x, this.current.y, this.current.z]) ?? -Infinity;
+    if (this.flying || this.broom) this.leaveWater();
     if (this.flying) {
       input.consumeManeuver();
       this.pose = null;
       return this.fly(dt, input);
     }
     if (this.broom) return this.ride(dt, input);
+    if (this.climbOut) return this.climb(dt);
+    if (this.afloat(input)) {
+      if (!this.swimming) this.dive();
+      return this.swim(dt, input);
+    }
+    this.leaveWater();
+    this.breath = Math.min(1, this.breath + dt / BREATHE);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     this.glideLeft = Math.max(0, this.glideLeft - dt);
     this.soarLeft = Math.max(0, this.soarLeft - dt);
@@ -501,7 +688,8 @@ export class PlayerController {
     this.dashCooldown = Math.max(0, this.dashCooldown - dt);
 
     // Horizontal movement relative to where the camera faces.
-    const speed = (this.crouched ? WALK_SPEED * CROUCH_SPEED : input.running ? RUN_SPEED : WALK_SPEED) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1) * (this.glideLeft > 0 ? this.glideSpeed : 1) * (this.soarLeft > 0 ? this.soarSpeed : 1);
+    const wade = 1 - 0.5 * clamp((this.depth + 0.65) / 1, 0, 1); // (up to your knees in water .. your chest)
+    const speed = wade * (this.crouched ? WALK_SPEED * CROUCH_SPEED : input.running ? RUN_SPEED : WALK_SPEED) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1) * (this.glideLeft > 0 ? this.glideSpeed : 1) * (this.soarLeft > 0 ? this.soarSpeed : 1);
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
     let dx = frozen ? 0 : -sin * input.forward + cos * input.strafe;
@@ -543,6 +731,13 @@ export class PlayerController {
       this.keepUp = false;
       this.vel = { x: dx * speed, z: dz * speed };
     } else this.steer(dx * speed, dz * speed, speed, dt);
+    // (Nor can you walk on past the end of the lake's shores: that's scenery.)
+    if (this.mere && this.current.x > 85) {
+      const { area } = this.mere;
+      if (this.current.x > area[1] - 2) this.vel.x = Math.min(this.vel.x, 0);
+      if (this.current.z < area[2] + 2) this.vel.z = Math.max(this.vel.z, 0);
+      if (this.current.z > area[3] - 2) this.vel.z = Math.min(this.vel.z, 0);
+    }
     let hx = this.vel.x;
     let hz = this.vel.z;
     if (this.dashLeft > 0) {

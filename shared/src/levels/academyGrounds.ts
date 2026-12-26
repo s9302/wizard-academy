@@ -7,6 +7,7 @@
 
 import type { Vec3 } from "../protocol.ts";
 import { cornerTower, gardenWall } from "./academyCastle.ts";
+import { LAKE_GATE } from "./academyMere.ts";
 import { COURT, COURT_GATE, GROUNDS, STAIRS } from "./academyPlan.ts";
 import { Furnisher } from "./furnish.ts";
 import { Mason, type Rect } from "./mason.ts";
@@ -72,7 +73,8 @@ export function grounds(boxes: Box[], props: Prop[], open: Rect[], under: Rect[]
   low("x", G.z1, G.x0, -COURT);
   low("x", G.z1, COURT, G.x1);
   low("z", G.x0, G.z0, G.z1);
-  low("z", G.x1, G.z0, G.z1);
+  low("z", G.x1, G.z0, LAKE_GATE[0]); // (a gate: the stair down to the lake)
+  low("z", G.x1, LAKE_GATE[1], G.z1);
   for (const x of [G.x0, G.x1]) for (const z of [G.z0, G.z1]) cornerTower(boxes, props, x, z);
 
   return { labels };

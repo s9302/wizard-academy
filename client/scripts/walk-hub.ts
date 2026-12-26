@@ -14,6 +14,7 @@ import { inPortal, type Portal, portalPoint } from "../../shared/src/levels/type
 import type { Vec3 } from "../../shared/src/protocol.ts";
 import { PlayerController } from "../src/PlayerController.ts";
 import type { Input } from "../src/Input.ts";
+import { addBed } from "../src/levels/landforms.ts";
 
 await RAPIER.init();
 const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
@@ -33,6 +34,7 @@ function makeWorld(open: boolean | ((gate: string) => boolean)): RAPIER.World {
         .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
     );
   }
+  addBed(world, academy);
   world.step();
   return world;
 }

@@ -4,6 +4,7 @@
 
 import type { Vec3 } from "../protocol.ts";
 import { CIDER, KITCHEN, LIBRARY_SHAFT, TAPESTRY_SHAFT, TUNNEL, WILLOW } from "./academyCellars.ts";
+import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
 import { HOLLOW_ZONE } from "./academySnake.ts";
 import type { Furnisher } from "./furnish.ts";
@@ -96,5 +97,11 @@ export const secrets: Secret[] = [
     name: "The Hollow",
     hint: "In the Slytherin common room a row of stone snakes looks out from the wall. One of them likes to be scratched under the chin.",
     zones: [HOLLOW_ZONE],
+  },
+  {
+    id: "drowned",
+    name: "The Drowned Circle",
+    hint: "The Listening Stones in the wood have sisters. They stand where it's quieter still: north-east of the boathouse, a long breath down.",
+    zones: [DROWNED_ZONE],
   },
 ];

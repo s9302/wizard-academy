@@ -34,6 +34,9 @@ type One = {
   pitch?: number; // looking up (radians)
   ladder?: boolean;
   glance?: number;
+  swim?: number; // this far under water (m)...
+  up?: number; // ...going up this fast (m/s)
+  after?: number; // this long into it (ms)
   feel?: [Feeling, number]; // this, for so long already (ms)
   emote?: [EmoteId, number]; // so far into it (ms)
   say?: [string, number]; // this far into saying it (ms)
@@ -124,11 +127,11 @@ async function people(o: Sheet): Promise<string> {
         body.rotation.y = turn;
         body.position.x -= Math.sin(turn) * speed * 0.016;
         body.position.z -= Math.cos(turn) * speed * 0.016;
-        animateAvatar(body, clock, { vx: -Math.sin(turn) * speed, vz: -Math.cos(turn) * speed, vy: 0, crouch: one.crouch, air: one.air, pitch: one.pitch, ladder: one.ladder, glance: one.glance, floor: () => body.position.y - 0.9 });
+        animateAvatar(body, clock, { vx: -Math.sin(turn) * speed, vz: -Math.cos(turn) * speed, vy: one.up ?? 0, swim: one.swim, crouch: one.crouch, air: one.air, pitch: one.pitch, ladder: one.ladder, glance: one.glance, floor: () => body.position.y - 0.9 });
       }
     };
     // (The walk's rhythm starts anywhere: give it a while, and always the same one.)
-    go(1500);
+    go(one.after ?? 1500);
     if (one.ms !== undefined) {
       swingAvatar(body);
       go(one.ms);

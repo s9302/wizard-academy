@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { VIEW_DELAY_MS } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type ManeuverKind, type PlayerInfo, type Vec3 } from "../../shared/src/protocol.ts";
 import { segmentHitsPlayer } from "../../shared/src/levels/geometry.ts";
-import { type Ladder, onLadder } from "../../shared/src/levels/types.ts";
+import { AFLOAT, depthAt, type Ladder, type Mere, onLadder } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import {
@@ -37,6 +37,7 @@ import {
 import type { Ground } from "./motion/avatarMotion.ts";
 import type { EmoteId } from "../../shared/src/emotes.ts";
 import type { Feeling } from "./motion/face.ts";
+import { splash, stroke } from "./levels/waterFx.ts";
 import { Track } from "./motion/Track.ts";
 import type { ServerClock } from "./ServerClock.ts";
 import { clamp, wrap } from "./motion/ease.ts";
@@ -53,6 +54,8 @@ type Remote = {
   avatar: THREE.Group;
   track: Track<Doing>;
   turn: number; // on a ladder the body faces the wall: how far that is from where they look
+  depth: number; // in the lake: how far under water (less than 0: above it)
+  swum: number; // m, since the last stroke
 };
 
 // From this far (m) you can't see whether feet are on the stairs or in them,
@@ -85,7 +88,7 @@ export class RemotePlayers {
     this.remove(info.id);
     const avatar = createAvatar(info.id, info.name, info.look, info.admin);
     this.scene.add(avatar);
-    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track(), turn: 0 };
+    const remote: Remote = { name: info.name, info, scale: 1, scaleUntil: 0, avatar, track: new Track(), turn: 0, depth: -Infinity, swum: 0 };
     this.remotes.set(info.id, remote);
     setAvatarStatus(avatar, this.statuses.get(info.id) ?? "runner");
     this.push(info.id, info.p, info.ry, serverTime);
@@ -283,7 +286,7 @@ export class RemotePlayers {
   private frame = 0;
 
   // eye: where you're looking from. ground: the floor's height, for their feet.
-  update(eye: THREE.Vector3, ground: Ground, ladders: Ladder[]): void {
+  update(eye: THREE.Vector3, ground: Ground, ladders: Ladder[], mere?: Mere): void {
     const now = performance.now();
     const dt = clamp((now - this.lastUpdate) / 1000, 0, 0.1);
     this.lastUpdate = now;
@@ -307,6 +310,18 @@ export class RemotePlayers {
       a.scale.setScalar(s);
       a.position.y += (s - 1) * 0.9;
       setAvatarBroom(a, doing.broom);
+      // Swimming: anyone out of their depth in the lake is.
+      const depth = depthAt(mere, [pose.x, pose.y, pose.z]) ?? -Infinity;
+      const swims = depth > AFLOAT - 0.04 && !doing.broom && !ladder;
+      if (swims) {
+        if (remote.depth < AFLOAT - 0.04 && pose.vy < -2.5) splash(pose.x, mere!.y, pose.z, -pose.vy);
+        remote.swum += Math.hypot(pose.vx, pose.vy, pose.vz) * dt;
+        if (remote.swum > 1.6) {
+          remote.swum = 0;
+          if (a.position.distanceTo(eye) < FAR) stroke([pose.x, pose.y, pose.z], depth);
+        }
+      }
+      remote.depth = depth;
       const dead = isDead(a);
       const far = a.position.distanceTo(eye);
       const every = dead || far < FAR ? 1 : far < VERY_FAR ? 2 : 4;
@@ -314,7 +329,7 @@ export class RemotePlayers {
       const { maneuver } = doing;
       const ms = maneuver ? time - maneuver.start : 0;
       const poseAction = maneuver && ms >= 0 && ms < MANEUVER_MS[maneuver.kind] ? { kind: maneuver.kind, ms } : undefined;
-      animateAvatar(a, now, { ...doing, maneuver: poseAction, vx: pose.vx, vy: pose.vy, vz: pose.vz, glance: Math.max(-1.1, Math.min(1.1, -remote.turn)), floor: dead || far < FEET_RANGE ? ground : undefined });
+      animateAvatar(a, now, { ...doing, air: doing.air && !swims, swim: swims ? depth : undefined, maneuver: poseAction, vx: pose.vx, vy: pose.vy, vz: pose.vz, glance: Math.max(-1.1, Math.min(1.1, -remote.turn)), floor: dead || far < FEET_RANGE ? ground : undefined });
     }
   }
 }

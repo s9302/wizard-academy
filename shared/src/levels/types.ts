@@ -174,6 +174,29 @@ export function atDoor(p: Vec3, d: Door, reach = DOOR_REACH): "front" | "back" |
 // x to, z from, z to) in it. floor: where its light plays over a room's floor.
 export type Lake = { x0: number; x1: number; z0: number; z1: number; y0: number; y1: number; room: [number, number, number, number]; floor: [[number, number, number, number], number] };
 
+// Open water you can swim in, below the castle's cliffs. area (x from, x to, z
+// from, z to): where its shores and its bed are worked out in detail
+// (client/src/levels/landforms.ts); past that it's only scenery. y: its surface.
+// isles: land that rises out of it; dug: where the ground is no higher than that
+// (under what's been built). house: water with a roof over it.
+export type Mere = {
+  area: [number, number, number, number];
+  y: number;
+  isles: { x: number; z: number; r: number; top: number }[];
+  dug: [number, number, number, number, number][];
+  house: [number, number, number, number];
+  boats: { pos: Vec3; yaw: number }[]; // (they bob: Mere.ts draws them)
+};
+
+// How far under water a spot is (less than 0: above it), or null: no water there.
+export function depthAt(m: Mere | undefined, p: Vec3): number | null {
+  if (!m || p[0] < m.area[0] || p[0] > m.area[1] || p[2] < m.area[2] || p[2] > m.area[3]) return null;
+  return m.y - p[1];
+}
+// Swimming, rather than wading: how deep the middle of you is.
+export const AFLOAT = 0.45; // m, with your head out
+export const WADING = 0.36; // less than this, and your feet are on the ground
+
 // One of the castle's secrets, for the Prowler's Map: you've found it once you've
 // been in one of its zones. hint: what the map says until then.
 export type Secret = { id: string; name: string; hint: string; zones: Zone[] };
@@ -278,6 +301,7 @@ export type Level = {
   doors?: Door[];
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;
+  mere?: Mere;
   secrets?: Secret[];
   courage?: Courage; // Gryffindor's test (courage.ts)
   // Battle royale arenas: size class, and the storm's starting radius and

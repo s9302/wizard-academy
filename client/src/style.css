@@ -485,6 +485,29 @@ body.spectating #royale-bottom { opacity: 0.4; }
 #perk-hud[hidden] { display: none; }
 #perk-hud.cooling { opacity: 0.5; }
 
+/* Your breath, under water. */
+#breath {
+  position: absolute;
+  left: 50%;
+  bottom: 74px;
+  width: 190px;
+  height: 7px;
+  margin-left: -95px;
+  border-radius: 4px;
+  background: rgba(4, 22, 28, 0.55);
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+#breath.on { opacity: 1; }
+#breath i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: #8fe3ee;
+}
+#breath.low i { background: #ff9d6b; }
+
 /* ---- Phase 10: classes ---- */
 
 .class-badge { white-space: nowrap; font-size: 14px; font-weight: 800; letter-spacing: 0.04em; text-shadow: 0 1px 3px #000; }

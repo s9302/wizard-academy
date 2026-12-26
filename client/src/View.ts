@@ -17,6 +17,7 @@ import { GIANT } from "../../shared/src/abilities.ts";
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { CROUCH_DROP, EYE_HEIGHT } from "../../shared/src/constants.ts";
 import { MANEUVER_MS, type Maneuver } from "../../shared/src/protocol.ts";
+import type { Mere } from "../../shared/src/levels/types.ts";
 import type { Look } from "../../shared/src/unlocks.ts";
 import { animateAvatar, avatarSteps, type AvatarStatus, chillAvatar, dieAvatar, disguiseAvatar, disposeAvatar, emoteAvatar, fadeAvatar, feelAvatar, flashAvatar, glowAvatar, isEmoting, reviveAvatar, setAvatarBroom, setAvatarLook, setAvatarStatus, setAvatarWeapon, swingAvatar } from "./Avatar.ts";
 import { controls } from "./controls.ts";
@@ -49,6 +50,13 @@ export type Situation = {
   giant: boolean; // Giant Form
   ground: Ground;
 };
+
+// The camera is either over the water or under it: right at the surface you'd
+// see half of each, and neither well.
+function clearOfSurface(y: number, eye: number, m: Mere): number {
+  const under = eye < m.y;
+  return under ? Math.min(y, m.y - 0.14) : Math.max(y, m.y + 0.2);
+}
 
 // How what's in your hands moves in first person: aside, up, toward you (m)
 // and tilted (radians).
@@ -281,6 +289,9 @@ export class View {
       focus.copy(this.eye).y -= this.down * 0.8;
       const behind = this.cam.update(dt, { world: s.world, eye: focus, yaw: input.yaw, pitch, airborne: player.airborne, fighting: s.fighting || player.broom, broom: this.broom, big: this.lift / GIANT_LIFT + this.bulk + 0.6 * this.down });
       camera.position.lerp(behind, out);
+      const m = player.mere;
+      const c = camera.position;
+      if (m && player.depth > -1.2 && c.x > m.area[0] && c.x < m.area[1] && c.z > m.area[2] && c.z < m.area[3]) c.y = clearOfSurface(c.y, this.eye.y, m);
     } else this.cam.reset();
 
     // Speed widens the view a little.
@@ -306,7 +317,7 @@ export class View {
   // Your steps, landings, and leaning.
   private rhythm(dt: number, s: Situation, speed: number): void {
     const { player, input } = s;
-    const onFoot = !player.airborne && !player.ladder && !player.broom && !player.flying;
+    const onFoot = !player.airborne && !player.ladder && !player.broom && !player.flying && !player.swimming;
     const walking = onFoot && speed > 0.5;
     this.stepped = false;
     if (walking) {
@@ -395,6 +406,7 @@ export class View {
       crouch: player.crouched,
       air: player.airborne,
       ladder: player.ladder !== null,
+      swim: player.swimming ? player.depth : undefined,
       broom: player.broom,
       maneuver,
       floor: s.ground,
