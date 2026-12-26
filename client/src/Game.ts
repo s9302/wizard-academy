@@ -18,6 +18,8 @@ import { levelInfo } from "../../shared/src/progression.ts";
 import type { CharmedMsg, MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
 import { ChaseHud } from "./ChaseHud.ts";
+import { type Dot, Minimap } from "./Minimap.ts";
+import { roomSwitch } from "./ui/PausePages.ts";
 import { Ditchquid } from "./ditchquid/Ditchquid.ts";
 import { Pickups } from "./royale/Pickups.ts";
 import { POWERUPS, type PowerupKind } from "../../shared/src/combat.ts";
@@ -326,7 +328,7 @@ export class Game {
         onUnstuck: () => this.net.send({ t: "unstuck" }),
         onGrapple: (on) => this.net.send({ t: "chaseSetting", grapple: on }),
         onPowerups: (on) => this.net.send({ t: "chaseSetting", powerups: on }),
-        brooms: this.broomsButton,
+        switches: this.switches,
       });
       this.chasePickups = new Pickups(this.scene);
     } else if (room.mode === "ditchquid") {
@@ -345,7 +347,7 @@ export class Game {
         send,
         myId: () => this.myId,
         horde: room.mode === "horde",
-        brooms: room.mode === "royale" ? this.broomsButton : undefined,
+        switches: room.mode === "royale" ? this.switches : undefined,
         onSlowed: (ms) => this.player.slow(ms / 1000, slowFactor),
         onSpeed: (m) => (this.player.speedMul = m),
         feed: (text) => this.addFeed(text),
@@ -374,6 +376,7 @@ export class Game {
         },
       });
     }
+    if (BROOM_MODES.includes(room.mode)) this.minimap = new Minimap(hud);
     // Capture the flag: the arena's combat, plus the flags.
     if (room.mode === "ctf" && level.ctf) {
       this.ctfView = new CtfView(this.scene, hud, level.ctf.flags, {
@@ -897,6 +900,10 @@ export class Game {
         this.chase?.setGrapple(msg.grapple);
         this.chase?.setPowerups(msg.powerups);
         break;
+      case "minimap":
+        this.minimapSwitch.set(msg.on);
+        this.minimap?.show(msg.on);
+        break;
       case "brooms":
         this.setBrooms(msg.on);
         break;
@@ -920,6 +927,7 @@ export class Game {
         if (msg.ids.includes(this.myId) && !this.chase?.isChaser) sound.fx("sting");
         this.remotes.setChasers(msg.ids, this.room.mode === "tag" ? "it" : "cursed");
         this.view.setStatus(!msg.ids.includes(this.myId) ? "runner" : this.room.mode === "tag" ? "it" : "cursed");
+        this.chaserIds = msg.ids;
         this.chase?.chasers(msg.ids, this.myId, this.remotes.count + 1);
         break;
       case "tagged": {
@@ -1278,22 +1286,27 @@ export class Game {
     return this.room.mode === "hub" || this.broomsOn;
   }
 
-  // The pause panel's button for that: a room setting, on or off for everyone.
-  private readonly broomsButton = this.makeBroomsButton();
-  private makeBroomsButton(): HTMLButtonElement {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.id = "brooms-button";
-    b.className = "secondary";
-    b.textContent = "Brooms (B to fly): off";
-    b.onclick = () => this.net.send({ t: "brooms", on: !this.broomsOn });
-    return b;
+  // The pause panel's switches for that and the minimap: settings of the room, for everyone.
+  private readonly broomsSwitch = roomSwitch("brooms-button", "Brooms", "B to get on one and fly", (on) => this.net.send({ t: "brooms", on }));
+  private readonly minimapSwitch = roomSwitch("minimap-button", "Minimap", "Shows where everyone is", (on) => this.net.send({ t: "minimap", on }));
+  private get switches(): HTMLElement[] {
+    return [this.minimapSwitch.button, this.broomsSwitch.button];
   }
+  private minimap: Minimap | null = null;
+
+  // Everyone else, for the minimap: whoever is after you in tag and infection stands out.
+  private dots = (): Dot[] => {
+    if (this.royale) return this.royale.dots();
+    const out: Dot[] = [];
+    const it = this.room.mode === "tag" ? "#ff4a3d" : "#8dff4a";
+    this.remotes.forEachSeen((id, at) => out.push({ x: at.x, y: at.y, z: at.z, color: this.chaserIds.includes(id) ? it : "#ffffff" }));
+    return out;
+  };
+  private chaserIds: number[] = [];
 
   private setBrooms(on: boolean): void {
     this.broomsOn = on;
-    this.broomsButton.textContent = `Brooms (B to fly): ${on ? "ON" : "off"}`;
-    this.broomsButton.classList.toggle("on", on);
+    this.broomsSwitch.set(on);
     if (!on) this.offBroom();
     this.showKeys();
   }
@@ -2009,6 +2022,7 @@ export class Game {
     }
     this.parkour?.update();
     this.chase?.update();
+    this.minimap?.update(this.level, this.player.position, this.camera.rotation.y, this.dots, this.royale?.stormCircle(this.clock.now()) ?? null);
 
     this.statusTimer -= dt;
     if (this.statusTimer <= 0) {

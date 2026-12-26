@@ -12,6 +12,7 @@ import { MAX_HEALTH, PICKUPS, type PowerupKind, SPELLS } from "../../../shared/s
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import { type MonsterKind, MONSTER_KINDS, MONSTERS } from "../../../shared/src/monsters.ts";
 import { type HordeMsg, type LineupEntry, MAP_SETS, type MapSet, type RoundState, type RoyaleMode } from "../../../shared/src/protocol.ts";
+import { PausePages, pageTitle } from "../ui/PausePages.ts";
 import { BotControls } from "../BotControls.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import type { Storm } from "./Storm.ts";
@@ -64,6 +65,8 @@ export class RoyaleHud {
   private respawnEl!: HTMLElement;
   private respawnAt = 0; // performance.now(): knocked out, back then (capture the flag)
   private actions: { onMode: (mode: RoyaleMode) => void; onMapSet: (set: MapSet) => void; onPickTeam: (team: 0 | 1 | null) => void; onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void };
+  private pages: PausePages | null = null; // the battle royale's: the menu, settings, the map
+  private mapNote: HTMLElement | null = null;
   private match: HTMLElement; // left column: ready, mode, teams, arena vote, monsters
   private modeBox: HTMLElement;
   private teamBox: HTMLElement;
@@ -124,7 +127,7 @@ export class RoyaleHud {
       onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void;
       onReady: () => void;
       onMap: (map: string) => void;
-      brooms?: HTMLElement; // the button that lets everyone fly, or not (the battle royale)
+      switches?: HTMLElement[]; // the room's settings that are on or off (the battle royale)
     },
     variant: "royale" | "boss" | "ctf" | "horde" = "royale", // a boss fight (other words; no monsters, no teams), capture the flag (always teams), or Horde (like a boss fight, in waves)
   ) {
@@ -209,8 +212,24 @@ export class RoyaleHud {
     this.modeBox.id = "mode-box";
     this.teamBox = document.createElement("div");
     this.teamBox.id = "team-box";
-    this.match.append(this.readyButton, this.modeBox, this.teamBox, ...(actions.brooms ? [actions.brooms] : []), this.setBox, this.votePanel, this.mapBox, document.getElementById("monster-controls")!, this.monsterKinds);
-    pausePanel.appendChild(this.match);
+    const monsters = document.getElementById("monster-controls")!;
+    if (variant === "royale") {
+      // On pages of their own: the menu keeps your class and abilities.
+      const pages = (this.pages = new PausePages());
+      pages.top.appendChild(this.readyButton);
+      const switches = document.createElement("div");
+      switches.className = "switch-grid";
+      switches.append(...(actions.switches ?? []));
+      botsTitle.className = "page-title";
+      pages.settings.append(this.modeBox, this.teamBox, pageTitle("This room"), switches, botsTitle, document.getElementById("bot-controls")!, this.botList, pageTitle("Monsters"), monsters, this.monsterKinds);
+      this.mapNote = document.createElement("p");
+      this.mapNote.className = "hint";
+      pages.map.append(this.setBox, this.votePanel, this.mapNote);
+      pages.addBack();
+    } else {
+      this.match.append(this.readyButton, this.modeBox, this.teamBox, this.setBox, this.votePanel, this.mapBox, monsters, this.monsterKinds);
+      pausePanel.appendChild(this.match);
+    }
     if (this.boss) {
       document.getElementById("monster-controls")!.hidden = true;
       this.monsterKinds.hidden = true;
@@ -430,6 +449,7 @@ export class RoyaleHud {
     this.votePanel.replaceChildren();
     this.voteCard.replaceChildren();
     this.votePanel.hidden = this.voteCard.hidden = options.length === 0;
+    if (this.mapNote) this.mapNote.textContent = options.length ? "The map with the most votes is played next." : "The vote for the next map opens when this round is over.";
     if (!options.length) return;
     const title = document.createElement("div");
     title.className = "picker-title";
@@ -826,12 +846,14 @@ export class RoyaleHud {
   dispose(): void {
     // The bot buttons belong to the panel (tag and infection use them too).
     const panel = document.querySelector("#overlay .panel")!;
-    panel.appendChild(document.getElementById("bot-controls")!);
+    const bots = document.getElementById("bot-controls")!;
+    panel.appendChild(bots);
     const monsters = document.getElementById("monster-controls")!;
     monsters.hidden = true;
     panel.appendChild(monsters);
     this.side.remove();
     this.match.remove();
+    this.pages?.dispose();
     window.clearTimeout(this.calloutTimer);
     window.clearTimeout(this.bannerTimer);
     window.clearTimeout(this.hitTimer);

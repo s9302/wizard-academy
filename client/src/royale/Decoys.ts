@@ -69,6 +69,10 @@ export class Decoys {
     return best === null ? null : best * range;
   }
 
+  forEach(fn: (owner: number, at: THREE.Vector3) => void): void {
+    for (const v of this.views.values()) fn(v.owner, v.avatar.position);
+  }
+
   update(): void {
     const now = performance.now();
     const time = this.clock.now() - CREATURE_DELAY_MS;

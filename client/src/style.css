@@ -566,8 +566,45 @@ body.spectating #royale-bottom { opacity: 0.4; }
 
 /* Tag and infection: Respawn and the map picker, in the pause panel. */
 #chase-extras { display: grid; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid #3d3263; }
-#chase-maps { display: grid; gap: 6px; }
-#chase-extras button.on, #brooms-button.on { border-color: #7dffb0; box-shadow: 0 0 0 1px #7dffb0 inset; }
+#chase-maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 6px; }
+#chase-maps .page-title { grid-column: 1 / -1; }
+
+/* The Esc panel's pages in tag, infection and the battle royale (ui/PausePages.ts). */
+.panel.paged { width: min(720px, calc(100vw - 32px)); }
+.panel.paged:not([data-page="menu"]) > :not(.pause-page) { display: none !important; }
+.pause-page[hidden] { display: none; }
+#pause-top { margin-bottom: 16px; }
+#pause-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-bottom: 12px; border-bottom: 1px solid #3d3263; }
+#pause-tabs button { background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+#pause-tabs button.on { background: var(--accent); color: #1c1630; }
+#pause-top #ready-button { margin: 12px 0 0; }
+.page-title { margin: 16px 0 8px; font-weight: 700; text-align: left; }
+#pause-top + .page-title, .pause-page > .page-title:first-child, #chase-maps > .page-title:first-child { margin-top: 0; }
+#page-settings, #page-map { text-align: left; }
+.switch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 8px; }
+.room-switch { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; background: rgba(255, 255, 255, 0.06); color: var(--ink); text-align: left; }
+.room-switch strong, .room-switch small { display: block; }
+.room-switch small { font-weight: 400; opacity: 0.75; }
+.room-switch .switch-state { font-weight: 800; opacity: 0.6; }
+.room-switch.on { border-color: #7dffb0; box-shadow: 0 0 0 1px #7dffb0 inset; }
+.room-switch.on .switch-state { color: #7dffb0; opacity: 1; }
+#page-settings #bot-controls, #page-settings #monster-controls { margin: 0; padding: 0; border: none; justify-content: flex-start; }
+#page-map #map-set { padding-top: 0; border-top: none; }
+#page-map #arena-vote { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+#page-map #arena-vote .picker-title { grid-column: 1 / -1; }
+.pause-page .picker-title { margin: 0 0 2px; text-align: left; }
+.pause-page .mode-row button:not(.on) { background: rgba(255, 255, 255, 0.06); color: var(--ink); }
+#page-settings #bot-controls > span:first-child, #page-settings #monster-controls > span:first-child { display: none; } /* (the title says it) */
+#page-settings #monster-kinds { justify-content: flex-start; }
+#page-settings #bot-count, #page-settings #monster-count { text-align: center; }
+#page-settings .bot-row { max-width: 420px; }
+#page-map .hint { margin: 10px 0 0; }
+.pause-back { width: 100%; margin-top: 18px; }
+
+/* The minimap (Minimap.ts). */
+#minimap { position: absolute; top: 12px; right: 12px; width: 180px; height: 180px; pointer-events: none; }
+#minimap[hidden] { display: none; }
+@media (max-width: 700px) { #minimap { width: 110px; height: 110px; } }
 #chase-maps button { background: rgba(255, 255, 255, 0.06); color: var(--ink); font-weight: 400; }
 #chase-maps button.on { border-color: #7dffb0; box-shadow: 0 0 0 1px #7dffb0 inset; font-weight: 700; }
 
@@ -597,7 +634,6 @@ body.spectating #royale-bottom { opacity: 0.4; }
 #arena-match #arena-vote { margin-top: 0; }
 .section-title { margin: 4px 0 2px; }
 #arena-side .section-title { margin-top: 14px; padding-top: 12px; border-top: 1px solid #3d3263; }
-#arena-match #brooms-button { width: 100%; margin-top: 6px; font-size: 14px; }
 #mode-box .mode-row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #mode-box .mode-row button.on { border-color: #7dffb0; box-shadow: 0 0 0 1px #7dffb0 inset; }
 #team-box[hidden], #mode-box[hidden] { display: none; }

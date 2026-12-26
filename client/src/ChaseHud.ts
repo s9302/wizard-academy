@@ -6,6 +6,7 @@ import { PICKUPS, type PowerupKind } from "../../shared/src/combat.ts";
 import type { RoundState } from "../../shared/src/protocol.ts";
 import type { RoomMode } from "../../shared/src/rooms.ts";
 import { BotControls } from "./BotControls.ts";
+import { PausePages, pageTitle, roomSwitch } from "./ui/PausePages.ts";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { ServerClock } from "./ServerClock.ts";
 
@@ -36,13 +37,13 @@ export class ChaseHud {
   private chaserCount = 0;
   private total = 0;
   private bannerTimer: number | undefined;
-  private extras: HTMLElement; // in the pause panel: Respawn, and the map picker
+  private extras: HTMLElement; // in the pause panel: Respawn
   private mapBox: HTMLElement;
   private onMap: (map: string) => void;
-  private grappleButton: HTMLButtonElement;
+  private pages = new PausePages();
   private grapple = false;
-  private powerupsButton: HTMLButtonElement;
-  private powerupsOn = true;
+  private showGrapple: (on: boolean) => void;
+  private showPowerups: (on: boolean) => void;
   private pocketEl: HTMLElement;
 
   // onBots: ask the server to add or remove a bot.
@@ -53,7 +54,7 @@ export class ChaseHud {
     mode: RoomMode,
     roomName: string,
     onBots: (action: "add" | "remove") => void,
-    extra: { onMap: (map: string) => void; onUnstuck: () => void; onGrapple: (on: boolean) => void; onPowerups: (on: boolean) => void; brooms: HTMLElement },
+    extra: { onMap: (map: string) => void; onUnstuck: () => void; onGrapple: (on: boolean) => void; onPowerups: (on: boolean) => void; switches: HTMLElement[] },
   ) {
     this.clock = clock;
     this.mode = mode;
@@ -68,19 +69,19 @@ export class ChaseHud {
     respawn.onclick = () => extra.onUnstuck();
     this.mapBox = document.createElement("div");
     this.mapBox.id = "chase-maps";
-    // The Knight's grapple: a room setting, on or off for everyone.
-    this.grappleButton = document.createElement("button");
-    this.grappleButton.type = "button";
-    this.grappleButton.className = "secondary";
-    this.grappleButton.onclick = () => extra.onGrapple(!this.grapple);
-    this.setGrapple(false);
-    // Powerups lying about the map: also a room setting.
-    this.powerupsButton = document.createElement("button");
-    this.powerupsButton.type = "button";
-    this.powerupsButton.className = "secondary";
-    this.powerupsButton.onclick = () => extra.onPowerups(!this.powerupsOn);
+    // Settings of the room, on or off for everyone.
+    const grapple = roomSwitch("grapple-button", "Knight's grapple", "E pulls someone to you", extra.onGrapple);
+    const powerups = roomSwitch("powerups-button", "Powerups", "Walk into one, F to use it", extra.onPowerups);
+    this.showGrapple = grapple.set;
+    this.showPowerups = powerups.set;
     this.setPowerups(true);
-    this.extras.append(respawn, this.grappleButton, this.powerupsButton, extra.brooms, this.mapBox);
+    const switches = document.createElement("div");
+    switches.className = "switch-grid";
+    switches.append(...extra.switches, powerups.button, grapple.button);
+    this.pages.settings.append(pageTitle("This room"), switches, pageTitle("Bots"), document.getElementById("bot-controls")!);
+    this.pages.map.append(this.mapBox);
+    this.pages.addBack();
+    this.extras.append(respawn);
     document.querySelector("#overlay .panel")!.appendChild(this.extras);
 
     // Bot controls live in the pause panel (press Esc), where the mouse is free.
@@ -98,9 +99,7 @@ export class ChaseHud {
   }
 
   setPowerups(on: boolean): void {
-    this.powerupsOn = on;
-    this.powerupsButton.textContent = `Powerups (walk into one, F to use it): ${on ? "ON" : "off"}`;
-    this.powerupsButton.classList.toggle("on", on);
+    this.showPowerups(on);
   }
 
   // The powerup in your pocket, if any.
@@ -129,12 +128,12 @@ export class ChaseHud {
     if (here) this.nameEl.textContent = `${this.mode === "tag" ? "Tag" : "Infection"}: ${here}`;
     this.mapBox.replaceChildren();
     const title = document.createElement("div");
-    title.className = "picker-title";
+    title.className = "page-title";
     title.textContent = next === current ? "Map" : `Map (next round: ${LEVELS[next]?.name ?? next})`;
     this.mapBox.appendChild(title);
     // The Call of Duty maps (the ones in a file of their own) under a title of their own.
     const cod = document.createElement("div");
-    cod.className = "picker-title";
+    cod.className = "page-title";
     cod.textContent = "Call of Duty maps";
     for (const id of [...list].sort((a, b) => Number(!!LEVELS[a]?.pack) - Number(!!LEVELS[b]?.pack))) {
       if (LEVELS[id]?.pack && !cod.parentElement) this.mapBox.appendChild(cod);
@@ -150,8 +149,7 @@ export class ChaseHud {
 
   setGrapple(on: boolean): void {
     this.grapple = on;
-    this.grappleButton.textContent = `Knight's grapple (E to pull someone to you): ${on ? "ON" : "off"}`;
-    this.grappleButton.classList.toggle("on", on);
+    this.showGrapple(on);
   }
 
   get grappleOn(): boolean {
@@ -159,6 +157,10 @@ export class ChaseHud {
   }
 
   dispose(): void {
+    // (The bot buttons belong to the panel: the battle royale uses them too.)
+    const bots = document.getElementById("bot-controls")!;
+    document.querySelector("#overlay .panel")!.appendChild(bots);
+    this.pages.dispose();
     this.extras.remove();
     this.cloaked(false);
   }
