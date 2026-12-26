@@ -237,6 +237,7 @@ export const SCULPTS = {
   mouthWide: ["Mouth width", "Narrow", "Wide"],
   mouthHigh: ["Mouth height", "Low", "High"],
   lips: ["Lips", "Thin", "Full"],
+  buff: ["Buffness", "Skinny", "Buff"], // (the one that's for the body: graphics/bodyShape.ts)
 } as const satisfies Record<string, readonly [string, string, string]>;
 export type SculptId = keyof typeof SCULPTS;
 export const SCULPT_IDS = Object.keys(SCULPTS) as SculptId[];

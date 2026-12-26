@@ -825,7 +825,8 @@ A chapter is complete once you have a time on its trial. The text is in
   panel): everything about how you look, with a picture of every choice.
   A boy's or a girl's body (`client/src/graphics/bodyShape.ts` bends the one
   body all clothes are made for, so everything fits both; it doesn't change how
-  tall or fast you are, or how easy to hit).
+  tall or fast you are, or how easy to hit), and a Buffness slider from skinny
+  to buff.
   Clothes, hair, beards, makeup and marks, eye colors, 20 sliders for the face
   (`SCULPTS` in `shared/src/appearance.ts`, bent by
   `client/src/graphics/faceShape.ts`), and eight brooms (`models/brooms.py`;

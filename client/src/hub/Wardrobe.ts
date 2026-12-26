@@ -58,7 +58,8 @@ const SECTIONS: { id: string; name: string; view: Framing; build: (w: Wardrobe) 
     view: "body",
     build: (w) => {
       w.cards("Body type", "body", BODIES.map((v) => ({ name: BODY_NAMES[v], change: () => ({ body: v === "boy" ? undefined : v }), on: (l) => (l.body ?? "boy") === v })));
-      w.note("All clothes, hair and faces go with both. It only changes how you look.");
+      w.sliders("Build", ["buff"]);
+      w.note("All clothes, hair and faces go with every body. It only changes how you look: big muscles don't hit any harder.");
     },
   },
   {

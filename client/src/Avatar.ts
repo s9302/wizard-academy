@@ -258,7 +258,7 @@ export function setAvatarLook(group: THREE.Group, id: number, rawLook: Look): vo
   group.remove(parts.rig.body);
   discard(parts.rig.body);
   group.userData.weapon = undefined;
-  const shape = bodyShape(look.body);
+  const shape = bodyShape(look.body, look.sculpt?.buff);
   const rig = makeJoints(shape?.shoulders);
   parts.rig = rig;
   rig.body.visible = !hidden; // (still a rock, or a dragon)
