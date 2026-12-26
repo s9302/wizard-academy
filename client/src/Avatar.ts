@@ -15,6 +15,7 @@ import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts
 import type { WeaponId } from "../../shared/src/classes.ts";
 import { type Hair, HAIR_COLOR_VALUES, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
+import { bendFace } from "./graphics/faceShape.ts";
 import { Figure, type FigurePart, type Slot, SLOTS } from "./graphics/figure.ts";
 import { hasModel, model } from "./graphics/models.ts";
 import { discard } from "./graphics/screen.ts";
@@ -80,8 +81,8 @@ const HAT_COLORS: Record<Hat, string> = {
 };
 
 // Outfits with something round the neck: long hair goes inside it.
-const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true, winter: true, traveler: true, duelist: true, ranger: true, gravecaller: true };
-const LONG: Partial<Record<Hair, true>> = { long: true, wavy: true, halfup: true, locs: true };
+const COLLARS: Partial<Record<Outfit, true>> = { cloak: true, rogue: true, druid: true, archmage: true, winter: true, traveler: true, duelist: true, ranger: true, gravecaller: true, mantle: true, frock: true };
+const LONG: Partial<Record<Hair, true>> = { long: true, wavy: true, halfup: true, locs: true, ringlets: true };
 // Robes and gowns: the trousers under them are of the same cloth.
 const ROBED: Partial<Record<Outfit, true>> = { robe: true, archmage: true, monk: true, druid: true, gown: true, wrap: true, gravecaller: true, stargazer: true };
 const TUCKED = -0.17; // from there down (from the middle of the head)
@@ -108,8 +109,9 @@ const overArmor = (v: THREE.Vector3): void => {
 function partsOf(look: Look): FigurePart[] {
   const outfit = `outfit_${look.outfit}`;
   const features = look.features ?? [];
+  const bend = bendFace(look.shape);
   const parts: FigurePart[] = [
-    { model: `head_${look.face}`, at: HEAD },
+    { model: `head_${look.face}`, at: HEAD, press: bend },
     { model: "eyes", on: "head", at: HEAD },
     { model: "lidR", on: "lidR", at: HEAD },
     { model: "lidL", on: "lidL", at: HEAD },
@@ -124,7 +126,7 @@ function partsOf(look: Look): FigurePart[] {
     const tucked = !hood && LONG[look.hair] && COLLARS[look.outfit];
     parts.push({ model: `hair_${look.hair}`, on: hood ? "head" : undefined, at: HEAD, press: hat?.extra.press ? pressed(hat.extra.press as number[]) : undefined, cut: tucked ? (v) => v.y < TUCKED : undefined });
   }
-  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD });
+  for (const f of ["beard", "mustache"] as const) if (features.includes(f)) parts.push({ model: `hair_${f}`, at: HEAD, press: bend });
   if (look.acc && look.acc !== "none") parts.push({ model: `acc_${look.acc}`, on: "head", at: HEAD });
   // A house crest, sewn on the chest.
   const spot = model(outfit).extra.crest as number[];

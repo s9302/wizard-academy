@@ -54,7 +54,7 @@ export const SKIN_COLORS: Record<Skin, string> = {
   ember: "#d98a6a",
 };
 
-export const HAIRS = ["short", "long", "ponytail", "bun", "spiky", "curly", "braids", "mohawk", "buzz", "slick", "undercut", "topknot", "bob", "wavy", "halfup", "pigtails", "sidebraid", "locs", "afro", "bald"] as const;
+export const HAIRS = ["short", "long", "ponytail", "bun", "spiky", "curly", "braids", "mohawk", "buzz", "slick", "undercut", "topknot", "bob", "wavy", "halfup", "pigtails", "sidebraid", "locs", "afro", "tousled", "curtains", "pixie", "crownbraid", "ringlets", "bald"] as const;
 export type Hair = (typeof HAIRS)[number];
 export const HAIR_NAMES: Record<Hair, string> = {
   short: "Short",
@@ -76,6 +76,11 @@ export const HAIR_NAMES: Record<Hair, string> = {
   sidebraid: "Side braid",
   locs: "Locs",
   afro: "Afro",
+  tousled: "Tousled",
+  curtains: "Middle part",
+  pixie: "Pixie cut",
+  crownbraid: "Crown braid",
+  ringlets: "Ringlets",
   bald: "Bald",
 };
 
@@ -116,6 +121,20 @@ export const FACE_NAMES: Record<Face, string> = {
   sleepy: "Sleepy",
 };
 
+// The shape of the face (client/src/graphics/faceShape.ts bends it).
+export const SHAPES = ["classic", "round", "long", "square", "heart", "narrow", "button", "strong"] as const;
+export type Shape = (typeof SHAPES)[number];
+export const SHAPE_NAMES: Record<Shape, string> = {
+  classic: "Classic",
+  round: "Round",
+  long: "Long",
+  square: "Square jaw",
+  heart: "Heart-shaped",
+  narrow: "Narrow",
+  button: "Button nose",
+  strong: "Strong nose",
+};
+
 // Features (any number at once).
 export const FEATURES = ["beard", "mustache", "stubble", "freckles", "blush", "scar", "mole"] as const;
 export type Feature = (typeof FEATURES)[number];
@@ -143,7 +162,7 @@ export const ACCESSORY_NAMES: Record<Accessory, string> = {
   earrings: "Earrings",
 };
 
-export const OUTFITS = ["robe", "tunic", "cloak", "scholar", "rogue", "druid", "monk", "battlemage", "archmage", "uniform", "gown", "wrap", "winter", "traveler", "duelist", "ranger", "gravecaller", "stargazer"] as const;
+export const OUTFITS = ["robe", "tunic", "cloak", "scholar", "rogue", "druid", "monk", "battlemage", "archmage", "uniform", "gown", "wrap", "winter", "traveler", "duelist", "ranger", "gravecaller", "stargazer", "blazer", "mantle", "knit", "frock"] as const;
 export type Outfit = (typeof OUTFITS)[number];
 export const OUTFIT_NAMES: Record<Outfit, string> = {
   robe: "Wizard's robe",
@@ -164,7 +183,13 @@ export const OUTFIT_NAMES: Record<Outfit, string> = {
   ranger: "Ranger's cowl",
   gravecaller: "Gravecaller's rags",
   stargazer: "Stargazer's regalia",
+  blazer: "Brass-button blazer",
+  mantle: "Star mantle",
+  knit: "Diamond slipover",
+  frock: "High-collar frock coat",
 };
+// What students wear: the plain uniform, and each house's own.
+export const UNIFORMS: readonly Outfit[] = ["uniform", "blazer", "mantle", "knit", "frock"];
 // Outfits that must be unlocked first (ids in unlocks.ts).
 export const LOCKED_OUTFITS: Partial<Record<Outfit, string>> = {
   rogue: "outfit:rogue",
@@ -178,8 +203,8 @@ export const LOCKED_OUTFITS: Partial<Record<Outfit, string>> = {
   stargazer: "outfit:stargazer",
 };
 
-export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit };
-export const DEFAULT_APPEARANCE: Appearance = { skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe" };
+export type Appearance = { skin: Skin; hair: Hair; hairColor: HairColor; face: Face; features: Feature[]; acc: Accessory; outfit: Outfit; shape: Shape };
+export const DEFAULT_APPEARANCE: Appearance = { skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", shape: "classic" };
 
 // A random look (bots, academy students), from a seed so it stays the same.
 export function randomAppearance(seed: number): Appearance {
@@ -193,7 +218,8 @@ export function randomAppearance(seed: number): Appearance {
     face: pick(FACES),
     features: FEATURES.filter(() => r() < 0.15),
     acc: r() < 0.25 ? pick(ACCESSORIES.slice(1)) : "none",
-    outfit: pick(["robe", "robe", "tunic", "cloak", "scholar", "uniform", "uniform", "gown", "wrap", "winter", "traveler"] as const),
+    outfit: pick(["robe", "robe", "tunic", "cloak", "scholar", "uniform", "uniform", "gown", "wrap", "winter", "traveler", ...UNIFORMS.slice(1)] as const),
+    shape: pick(SHAPES),
   };
 }
 
@@ -220,5 +246,6 @@ export function sanitizeAppearance(raw: Record<string, unknown>, unlocked: Set<s
     features,
     acc,
     outfit,
+    shape: one(raw.shape, SHAPES, DEFAULT_APPEARANCE.shape),
   };
 }

@@ -5,6 +5,7 @@
 // aside for each other.
 
 import * as THREE from "three";
+import { UNIFORMS } from "../../../shared/src/appearance.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { type Npc, NPCS } from "../../../shared/src/npcs.ts";
 import { animateAvatar, createAvatar, disposeAvatar, fadeAvatar, hauntAvatar, setAvatarBroom } from "../Avatar.ts";
@@ -88,7 +89,7 @@ export class Residents {
     for (const id of Object.keys(TIMETABLES)) {
       const who = NPCS[id];
       const routine = routines.get(id)!;
-      const pupil = who.look.outfit === "uniform";
+      const pupil = UNIFORMS.includes(who.look.outfit);
       const avatar = createAvatar(6000 + n, who.name, who.look, false, { tagColor: pupil ? "#ffffff" : "#ffe58a" });
       const size = who.size ?? 1;
       avatar.scale.setScalar(size);

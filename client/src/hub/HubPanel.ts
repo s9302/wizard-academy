@@ -20,6 +20,8 @@ import {
   SKIN_COLORS,
   SKINS,
   ACCESSORIES,
+  SHAPES,
+  SHAPE_NAMES,
   ACCESSORY_NAMES,
   FEATURES,
   FEATURE_NAMES,
@@ -271,7 +273,8 @@ export class HubPanel {
       ["hair", "Hair"],
       ["hairColor", "Hair color"],
       ["skin", "Skin"],
-      ["face", "Face"],
+      ["shape", "Face shape"],
+      ["face", "Expression"],
       ["features", "Features"],
       ["acc", "Accessory"],
     ];
@@ -317,6 +320,9 @@ export class HubPanel {
         break;
       case "skin":
         for (const sk of SKINS) chip(sk[0].toUpperCase() + sk.slice(1), look.skin === sk, () => this.save({ ...look, skin: sk }), SKIN_COLORS[sk]);
+        break;
+      case "shape":
+        for (const s of SHAPES) chip(SHAPE_NAMES[s], (look.shape ?? "classic") === s, () => this.save({ ...look, shape: s }));
         break;
       case "face":
         for (const f of FACES) chip(FACE_NAMES[f], look.face === f, () => this.save({ ...look, face: f }));

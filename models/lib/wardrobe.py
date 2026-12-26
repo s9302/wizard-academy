@@ -7,8 +7,8 @@ from mathutils import Matrix, Vector, noise
 
 from .body import HIP, SHOULDER, SHIN, SOLE, THIGH, WAIST, along_arm, along_leg, bend_spine, crease, curve, cut, grid, limb, trunk, weigh
 from .clothes import (BOOTS, BRASS, DARK, GOLD, LEATHER, MAIN, PANTS, SHADE, SKIN, STEEL, STRAP, TRIM, Surface, away, belt, boot, bracer, button, crest_spot, facing, fix_cape,
-                      fix_out, forearm, hood_down, inward, lapels, neck_hole, on_line, outfit, over_shoulder, pouch, ribbon, round_waist, sash_tails, shirt_collar, skirt, skirt_at,
-                      sleeve, smoothed, stud, top, trousers, tuck, vee)
+                      fix_out, folds_top, forearm, hood_down, hoop, inward, lapels, lifted, neck_hole, on_line, outfit, over_shoulder, pouch, ribbon, round_waist, sash_tails, shirt_collar, skirt, skirt_at,
+                      sleeve, smoothed, split, stud, top, trousers, tuck, vee)
 from .shapes import *
 
 WHITE, CREAM = "#ece6d8:cloth", "#e9e1cf:cloth"
@@ -599,4 +599,171 @@ def stargazer():
     return p
 
 
-OUTFITS = [uniform, gown, wrap, winter, traveler, duelist, ranger, gravecaller, stargazer]
+# ---- The houses' own uniforms: one cut for each, in the house's color ----
+
+
+def stand_collar(p, high, mat, lining, trim, open_=22):
+    """A stiff collar standing round the neck, a gap in front."""
+
+    def at(u, v):
+        a = lerp(-1, 1, u) * math.radians(180 - open_)
+        r = lerp(0.090, 0.106, v)
+        return Vector((math.sin(a) * r * 1.06, 0.512 + high * v * (0.80 + 0.20 * math.cos(a)), math.cos(a) * r * 0.97 + 0.005))
+
+    sew(p, fix_cape(grid(26, 4, at, closed=False)), mat, at=1)
+    sew(p, fix_cape(grid(26, 4, lambda u, v: at(u, v) + inward(at, u, v, 0.007), closed=False), True), lining, at=1)
+    edge = [tuple(at(0, v / 3)) for v in range(4)] + [tuple(at(u / 20, 1)) for u in range(1, 20)] + [tuple(at(1, v / 3)) for v in range(3, -1, -1)]
+    sew(p, tube(edge, 0.0045, 5), trim, at=1)
+
+
+def blazer():
+    """A short jacket with two rows of buttons, edged, over a waistcoat."""
+    p = outfit("blazer", 6000)
+    bm = top(0.021, seed=21.0, loose=0.55)
+    s = Surface(bm)
+    chest, cloth, _ = cut(bm, vee(0.255, 0.078))
+    lapels(p, s, 0.255, DARK, wide=0.046, thick=0.007, under=(chest, cloth))
+    under = Surface(chest)
+    p.add(chest, CREAM)
+    p.add(cloth, MAIN)
+    neck_hole(p, mat=WHITE)
+    shirt_collar(p, s, WHITE)
+    # A bow at the neck.
+    q, n = under.on(0, 0.490, False, 0.014)
+    for sx in (1, -1):
+        loop = [(q + Vector((sx * x, y, -z)), Vector((0, 0.1, -1)).normalized()) for x, y, z in ((0.004, 0, 0.004), (0.022, 0.003, 0.010), (0.046, 0.004, 0.004))]
+        sew(p, ribbon(loop, 0.034, 0.010, lambda t: 0.45 + 0.55 * t, flat=True), TRIM, at=1)
+        end = [(q + Vector((sx * (0.004 + 0.016 * t), -0.075 * t, -0.002)), Vector((0, 0.1, -1)).normalized()) for t in (0, 0.33, 0.66, 1)]
+        sew(p, ribbon(end, 0.020, 0.005, flat=True), TRIM, at=1)
+    sew(p, transform(ball(0.011, 0.012, 0.010, 8, 6), Matrix.Translation(q + Vector((0, 0, -0.007)))), DARK, at=1)
+    for i in range(3):
+        for x in (0.046, -0.046):
+            button(p, s, x, 0.205 - i * 0.062, 0.0115, GOLD)
+    skirt(p, MAIN, 0.185, 0.045, 0.010, 21.0, hem=TRIM, hem_wide=0.014, rows=5, n=56, panel=(0.020, 0.010, DARK, TRIM))
+    belt(p, DARK, y=0.020, wide=0.026, thick=0.006, out=0.030)
+    for side in (1, -1):
+        sleeve(p, MAIN, side, [(0, 0.067), (0.10, 0.064), (0.24, 0.059), (0.40, 0.054), (0.525, 0.049)], 21.0, 0.8, cuff=DARK, cuff_wide=0.052)
+        chain = f"arm{'R' if side > 0 else 'L'}"
+        band = limb(side, SHOULDER, [(0.466, 0.052), (0.467, 0.061), (0.476, 0.061), (0.477, 0.052)], 18, 3)
+        sew(p, fix_out(band), TRIM, chain, along_arm)
+        sew(p, fix_out(limb(side, SHOULDER, [(0.515, 0.037), (0.545, 0.038), (0.547, 0.033)], 14, 3)), WHITE, chain, along_arm)
+        boot(p, BOOTS, side, 0.12)
+    trousers(p, PANTS, 0.006, down=0.80)
+    crest_spot(p, s, 0.108, 0.335)
+    return p
+
+
+def mantle():
+    """A scalloped cape to the elbows over a long belted tunic."""
+    p = outfit("mantle", 6200)
+    bm = top(0.014, seed=22.0, loose=0.7)
+    s0 = Surface(bm)
+    sew(p, bm, DARK)
+    skirt(p, DARK, 0.42, 0.090, 0.030, 22.0, hem=TRIM, hem_wide=0.024, rows=9)
+    belt(p, LEATHER, wide=0.040, buckle=BRASS, out=0.026)
+    for side in (1, -1):
+        sleeve(p, DARK, side, [(0, 0.061), (0.10, 0.060), (0.24, 0.056), (0.40, 0.051), (0.535, 0.042)], 22.0, 0.9, cuff=TRIM, cuff_wide=0.022)
+        boot(p, BOOTS, side, 0.26, r=0.059)
+    trousers(p, PANTS, -0.004, down=0.62)
+    slices = curve([(0.0, 0.094, 0.086, 0.540), (0.14, 0.150, 0.112, 0.526), (0.32, 0.240, 0.136, 0.494), (0.48, 0.286, 0.152, 0.440), (0.72, 0.306, 0.168, 0.350), (1.0, 0.322, 0.184, 0.262)])
+
+    def cape(u, v, off=0.0):
+        a = u * TAU
+        sn, co = math.sin(a), math.cos(a)
+        rx, rz, y = slices(v)
+        y -= 0.022 * abs(math.sin(a * 7)) ** 0.7 * smooth((v - 0.7) / 0.3)
+        out = 0.011 * smooth((v - 0.35) / 0.5) * math.cos(a * 14) + off
+        return Vector((sn * (rx + out), y, co * (rz + out)))
+
+    whole = fix_out(grid(84, 20, cape))
+    s = Surface(whole)
+    whole.free()
+    for a, b, mat, up in ((0.0, 0.86, MAIN, 0.0), (0.86, 0.91, TRIM, 0.002), (0.91, 0.96, MAIN, 0.0), (0.96, 1.0, TRIM, 0.002)):
+        sew(p, fix_out(grid(84, max(1, round((b - a) * 20)), lambda u, v, a=a, b=b, up=up: cape(u, lerp(a, b, v), up))), mat, at=1)
+    sew(p, fix_out(grid(42, 5, lambda u, v: cape(u, lerp(0.40, 0.99, v), -0.007)), inward=True), SHADE, at=1)
+    stand_collar(p, 0.052, MAIN, TRIM, TRIM)
+    # Fastened with a moon and two stars.
+    for x, y, r in ((0.0, 0.468, 0.019), (0.0, 0.415, 0.011), (0.0, 0.372, 0.011)):
+        q, n = s.on(x, y, False, 0.004)
+        rays = [(math.sin(TAU * k / 10) * r * (1 if k % 2 == 0 else 0.48), math.cos(TAU * k / 10) * r * (1 if k % 2 == 0 else 0.48)) for k in range(10)][::-1]
+        sew(p, transform(prism(rays, 0, 0.006, bevel=0.0015, back=False), facing(q, n)), "#cfd6e4:metal", at=1)
+    crest_spot(p, s, 0.108, 0.395)
+    return p
+
+
+def knit():
+    """A knitted slipover with a band of diamonds, sleeves rolled up."""
+    p = outfit("knit", 6000)
+    shirt = WHITE
+    under = top(0.010, seed=23.0, loose=0.8)
+    s0 = Surface(under)
+    sew(p, split(under, lambda c: c.y > 0.18)[0], shirt)
+    neck_hole(p, mat=shirt)
+    shirt_collar(p, s0, shirt)
+
+    def body(u, v):
+        y = lerp(0.545, -0.050, v)
+        return trunk(u, y, 0.023 + 0.40 * folds_top(u, y, 23.0))
+
+    whole = fix_out(grid(64, 40, body))
+
+    def sewn(c):
+        arm = math.hypot((c.z - 0.002) / 0.080, (c.y - 0.398) / 0.112) - 1
+        open_ = abs(c.x) - 0.070 * min(1.0, max(0.0, (c.y - 0.360) / 0.160)) if c.z < 0 and c.y > 0.360 else 0.2
+        return min(arm * 0.1, open_, 0.531 - c.y)
+
+    vest, rest, edges = cut(whole, sewn)
+    rest.free()
+    s = Surface(vest)
+    s.trees += s0.trees
+    sew(p, vest, MAIN)
+    for line in edges[:3]:
+        sew(p, ribbon(lifted(smoothed(line, 3), 0.001), 0.020, 0.006), TRIM)
+    # Diamonds round the chest, between two stripes.
+    for y in (0.268, 0.172):
+        sew(p, hoop(lambda k, y=y: s.round(k * TAU, y, 0.001), 40, 0.010, 0.004), TRIM)
+    for i in range(16):
+        q, n = s.round((i + 0.5) / 16 * TAU, 0.220, 0.001)
+        sew(p, transform(prism([(0, 0.032), (-0.022, 0), (0, -0.032), (0.022, 0)], 0, 0.0035, bevel=0.001, back=False), facing(q, n)), (TRIM, DARK)[i % 2])
+    belt(p, TRIM, y=-0.030, wide=0.044, thick=0.007, out=0.030)
+    # A soft tie, tucked in.
+    q, n = s0.on(0, 0.500, False, 0.010)
+    sew(p, transform(ball(0.018, 0.015, 0.012, 8, 6), Matrix.Translation(q)), DARK, at=1)
+    sew(p, ribbon(on_line(s0, [(0, 0.490), (0, 0.440), (0, 0.375)], 0.007, 6), 0.036, 0.006, lambda t: 0.75 + 0.25 * t, flat=True), DARK)
+    for side in (1, -1):
+        sleeve(p, shirt, side, [(0, 0.061), (0.08, 0.065), (0.18, 0.066), (0.26, 0.063), (0.315, 0.056)], 23.0, 1.1, cuff=shirt, cuff_wide=0.050, n=20, rows=26)
+        forearm(p, side, start=0.28, muscle=0.6)
+        boot(p, BOOTS, side, 0.12)
+    trousers(p, PANTS, 0.010, down=0.80)
+    crest_spot(p, s, 0.082, 0.335)
+    return p
+
+
+def frock():
+    """A narrow coat to the knee, a high collar, buttoned aslant."""
+    p = outfit("frock", 6000)
+    bm = top(0.017, seed=24.0, loose=0.45)
+    s = Surface(bm)
+    line = on_line(s, [(0.030, 0.525), (0.098, 0.440), (0.086, 0.300), (0.040, 0.140), (0.020, 0.030)], 0.002, 22)
+    tuck(bm, line, 0.022, 0.003)
+    sew(p, bm, MAIN)
+    sew(p, ribbon(line, 0.020, 0.006, flat=True), TRIM)
+    for x, y in ((0.070, 0.440), (0.074, 0.370), (0.063, 0.300), (0.044, 0.230), (0.022, 0.160), (0.004, 0.090)):
+        button(p, s, x, y, 0.0095, "#c3c8d2:metal")
+    stand_collar(p, 0.082, MAIN, DARK, TRIM, 16)
+    sew(p, fix_out(grid(24, 3, lambda u, v: trunk(u, lerp(0.572, 0.520, v), 0.006))), WHITE, at=1)
+    skirt(p, MAIN, 0.50, 0.090, 0.026, 24.0, hem=DARK, hem_wide=0.030, rows=10, panel=(0.030, 0.010, DARK, TRIM))
+    belt(p, DARK, y=0.016, wide=0.050, thick=0.009, buckle="#c3c8d2:metal", out=0.027)
+    for side in (1, -1):
+        sleeve(p, MAIN, side, [(0, 0.064), (0.10, 0.060), (0.24, 0.054), (0.40, 0.049), (0.530, 0.046)], 24.0, 0.7, cuff=DARK, cuff_wide=0.090)
+        chain = f"arm{'R' if side > 0 else 'L'}"
+        for i in range(3):
+            a = Vector((side * (SHOULDER.x + 0.054), SHOULDER.y - 0.460 - i * 0.024, 0.0))
+            sew(p, transform(stud([(0, 0.004), (0.0055, 0.004), (0.007, 0)], 8), Matrix.Translation(a) @ rot("Z", -90 * side)), "#c3c8d2:metal", chain, along_arm)
+        boot(p, "#1f1b24:grain", side, 0.26, r=0.058)
+    trousers(p, PANTS, -0.006, down=0.62)
+    crest_spot(p, s, -0.090, 0.345)
+    return p
+
+
+OUTFITS = [uniform, gown, wrap, winter, traveler, duelist, ranger, gravecaller, stargazer, blazer, mantle, knit, frock]

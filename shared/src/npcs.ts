@@ -3,6 +3,7 @@
 // same avatar as players; their lines are plain text, shown one at a time.
 // Where the castle's people are at what hour: client/src/npcs/castleLife.ts.
 
+import { SHAPES } from "./appearance.ts";
 import type { Look } from "./unlocks.ts";
 
 // What somebody's busy with.
@@ -13,9 +14,15 @@ export type Doing = "eat" | "learn" | "teach" | "read" | "work" | "sleep" | "fly
 // at: the same, but for a place (the start of a spot's name in castleLife.ts); it goes before says.
 export type Npc = { name: string; look: Look; lines: string[]; ghost?: boolean; size?: number; says?: Partial<Record<Doing, string>>; at?: Record<string, string> };
 
-const L = (l: Partial<Look>): Look => ({ hat: "classic", robe: "midnight", skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", ...l });
-// A student, in the uniform and their house's color.
-const S = (robe: Look["robe"], l: Partial<Look>): Look => L({ hat: "none", robe, outfit: "uniform", ...l });
+const L = (l: Partial<Look>): Look => ({ hat: "classic", robe: "midnight", skin: "light", hair: "short", hairColor: "brown", face: "smile", features: [], acc: "none", outfit: "robe", shape: "classic", ...l });
+// A student: the uniform of their house, in its color, with its crest.
+const WEAR = {
+  crimson: { outfit: "blazer", house: "liondor" },
+  frost: { outfit: "mantle", house: "ravenhand" },
+  gold: { outfit: "knit", house: "simpletonpuff" },
+  emerald: { outfit: "frock", house: "snakerins" },
+} as const;
+const S = (robe: keyof typeof WEAR, l: Partial<Look>): Look => L({ hat: "none", robe, ...WEAR[robe], ...l });
 
 export const NPCS: Record<string, Npc> = {
   // ---- The teachers, and everyone who keeps the castle running ----
@@ -802,6 +809,152 @@ export const NPCS: Record<string, Npc> = {
     ],
   },
 
+  // ---- Always in the Great Hall ----
+  rosalind: {
+    name: "Rosalind Thackeray",
+    look: S("crimson", { hair: "ringlets", hairColor: "copper", skin: "fair", face: "grin", features: ["freckles"], shape: "heart" }),
+    says: {
+      eat: "I'm not greedy. I'm thorough. That's my fourth pie.",
+    },
+    lines: [
+      "I haven't left this table since Tuesday. Nobody has noticed.",
+      "The ceiling's better than any window. Look up some time.",
+      "If the gravy boat moves, let it. It knows where it's going.",
+    ],
+  },
+  barnaby: {
+    name: "Barnaby Quill",
+    look: S("crimson", { hair: "tousled", hairColor: "brown", skin: "dark", face: "smile", shape: "square" }),
+    says: {
+      eat: "Pass the potatoes? No, the other potatoes. The good ones.",
+    },
+    lines: [
+      "I'm guarding these seats. From whom? I haven't decided.",
+      "I tried counting the candles. They swap places when you blink.",
+      "Rosalind says one more pudding. Rosalind always says that.",
+    ],
+  },
+  imogen: {
+    name: "Imogen Farrow",
+    look: S("crimson", { hair: "pixie", hairColor: "black", skin: "olive", face: "smirk", acc: "earrings", shape: "narrow" }),
+    says: {
+      eat: "I only came in for toast. That was breakfast. Yesterday.",
+    },
+    lines: [
+      "I write down everyone who trips on that step. You're not in it yet.",
+      "You can hear the whole castle from here, if you chew quietly.",
+      "Barnaby thinks he's guarding the table. It's adorable.",
+    ],
+  },
+  octavia: {
+    name: "Octavia Wren",
+    look: S("frost", { hair: "crownbraid", hairColor: "chestnut", skin: "honey", face: "calm", acc: "round", shape: "long" }),
+    says: {
+      eat: "I can eat and revise at once. It's all in the elbows.",
+    },
+    lines: [
+      "The library closes. This table doesn't.",
+      "I've read this page nine times. It's a good page.",
+      "Ask me anything. Except what day it is.",
+    ],
+  },
+  lucian: {
+    name: "Lucian Ashby",
+    look: S("frost", { hair: "curtains", hairColor: "black", skin: "ivory", face: "sleepy", shape: "narrow" }),
+    says: {
+      eat: "Mm? Yes. Soup. Thank you.",
+    },
+    lines: [
+      "I'm working out how many spoons this hall has. It's never the same twice.",
+      "I had a theory about the benches. Then I sat on it.",
+      "Wake me if anything interesting catches fire.",
+    ],
+  },
+  tamsin: {
+    name: "Tamsin Okoro",
+    look: S("frost", { hair: "locs", hairColor: "black", skin: "deep", face: "grin", features: ["mole"], shape: "button" }),
+    says: {
+      eat: "Riddle for you: what's round, golden and gone? My bun. Who took it?",
+    },
+    lines: [
+      "I collect riddles. The door upstairs is sick of me.",
+      "Octavia hums when she reads. Don't tell her.",
+      "The owls know which table drops the most crumbs.",
+    ],
+  },
+  wilfred: {
+    name: "Wilfred Muddle",
+    look: S("gold", { hair: "curly", hairColor: "sandy", skin: "rosy", face: "grin", features: ["blush", "freckles"], shape: "round" }),
+    says: {
+      eat: "Sit, sit! There's plenty. There's always plenty.",
+    },
+    lines: [
+      "If you're ever hungry, sit by us. If you're ever sad, same.",
+      "I knitted half of this jumper. You can tell which half.",
+      "I've saved you a roll. I save everyone a roll.",
+    ],
+  },
+  clementine: {
+    name: "Clementine Marsh",
+    look: S("gold", { hair: "crownbraid", hairColor: "blonde", skin: "peach", face: "smile", shape: "heart" }),
+    says: {
+      eat: "Try the jam. I had a word with the strawberries myself.",
+    },
+    lines: [
+      "The flowers in my hair are real. They like the candlelight.",
+      "Somebody has to keep the bench warm for the others.",
+      "Wilfred gives away his rolls and then eats mine.",
+    ],
+  },
+  jasper: {
+    name: "Jasper Nettle",
+    look: S("gold", { hair: "tousled", hairColor: "auburn", skin: "tan", face: "surprised", acc: "spectacles", shape: "long" }),
+    says: {
+      eat: "Was that fork always there? It was looking at me.",
+    },
+    lines: [
+      "I went to my dormitory once. It was very quiet. I came back.",
+      "Fourteen kinds of cheese! Fourteen! And nobody told me!",
+      "Don't sit too near the end. That's where the draft lives.",
+    ],
+  },
+  evander: {
+    name: "Evander Blackwood",
+    look: S("emerald", { hair: "curtains", hairColor: "platinum", skin: "bronze", face: "smirk", shape: "strong" }),
+    says: {
+      eat: "The trick is to arrive before the food and leave after the gossip.",
+    },
+    lines: [
+      "Everything worth knowing gets said at dinner. So I stay.",
+      "I have three secrets for sale. One of them's yours.",
+      "Our table is the quietest. That should worry you.",
+    ],
+  },
+  sabine: {
+    name: "Sabine Thornbury",
+    look: S("emerald", { hair: "ringlets", hairColor: "black", skin: "porcelain", face: "calm", features: ["mole"], shape: "heart" }),
+    says: {
+      eat: "One does not gobble. One dines.",
+    },
+    lines: [
+      "I'm waiting for someone to say something clever. It's been hours.",
+      "Stand up straight. The tapestries are watching.",
+      "Evander sells secrets. I give away the wrong ones.",
+    ],
+  },
+  magnus: {
+    name: "Magnus Vole",
+    look: S("emerald", { hair: "pixie", hairColor: "auburn", skin: "caramel", face: "fierce", features: ["scar"], shape: "square" }),
+    says: {
+      eat: "That's my chop. That one, too.",
+    },
+    lines: [
+      "The scar? A pudding. A very hot pudding. I won.",
+      "I'm in training. For what? For dessert.",
+      "You can sit there. Not there. There.",
+    ],
+  },
+
   // ---- The trials ----
   pip: {
     name: "Pip",
@@ -878,3 +1031,7 @@ export const STUDENT_LINES = [
   "They say the Snakerins common room is under the lake, and something swims past the windows.",
   "Somebody told me there's a whole room on the second floor that isn't there.",
 ];
+
+// No two faces quite alike: whoever has no shape of their own above gets one by
+// their place in the list.
+for (const [i, npc] of Object.values(NPCS).entries()) if (npc.look.shape === "classic") npc.look.shape = SHAPES[(i * 3) % SHAPES.length];

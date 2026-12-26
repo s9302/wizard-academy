@@ -876,7 +876,8 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-50 people live in the castle, all by names you may know, and each has a day of
+62 people live in the castle. Twelve students, three to a house table, never
+leave the Great Hall; the other 50 go by names you may know, and each has a day of
 their own: breakfast in the Great Hall, Potions with Professor Snape or Defence
 with Professor Lupin, choir practice, practice on the broom pitch, the library, dinner, an
 evening by the fire in their common room, and bed. The teachers have their
@@ -885,6 +886,10 @@ rounds, and two Weasleys do theirs. A day takes 24 minutes (see [Day and
 night](#day-and-night)), so an hour of it is a minute. Walk up and press **E**:
 what they say depends on what they're doing.
 
+- **What they wear**: each house has a uniform of its own cut (blazer, mantle,
+  slipover, frock coat; `WEAR` in `shared/src/npcs.ts`), and everyone a face
+  shape (`client/src/graphics/faceShape.ts`). You can pick all of it in the
+  Wardrobe too.
 - **The timetables** are in `client/src/npcs/castleLife.ts`: "from 8.6, to
   this seat in Potions, to learn". Names, looks and lines are in
   `shared/src/npcs.ts` (`at`: what they say in a certain place).
