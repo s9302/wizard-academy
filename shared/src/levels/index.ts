@@ -3,6 +3,7 @@
 import { academy } from "./academy.ts";
 import { arena } from "./arena.ts";
 import { ARENAS } from "./arenas.ts";
+import { COD_ARENAS } from "./codMaps.ts";
 import { courtyard } from "./courtyard.ts";
 import { canopy, clocktower, graveyard, harbor } from "./chaseMaps.ts";
 import { skyrun } from "./parkour.ts";
@@ -23,7 +24,7 @@ import { vault } from "./vault.ts";
 import type { Level } from "./types.ts";
 
 export const LEVELS: Record<string, Level> = {
-  ...Object.fromEntries(ARENAS.map((a) => [a.id, a])),
+  ...Object.fromEntries([...ARENAS, ...COD_ARENAS].map((a) => [a.id, a])),
   [academy.id]: academy,
   [arena.id]: arena,
   [trial1.id]: trial1,

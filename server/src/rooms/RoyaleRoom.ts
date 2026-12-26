@@ -112,7 +112,7 @@ import { abilitiesFor, abilityAllowed, CLASS_LOOK } from "../../../shared/src/un
 import { boxTouchesPlayer, floorBelow, groundTarget, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import { aMonster, isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
 import { Monsters } from "../monsters/Monsters.ts";
-import type { CastMsg, ClientMsg, DecoyState, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
+import type { CastMsg, ClientMsg, DecoyState, MapSet, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
 import { RoyaleBot } from "../bots/RoyaleBot.ts";
@@ -122,6 +122,7 @@ import { Trail } from "../Trail.ts";
 import { XP } from "../xp.ts";
 import type { Player } from "./Room.ts";
 import { ARENAS, arenasOfSize } from "../../../shared/src/levels/arenas.ts";
+import { COD_ARENAS } from "../../../shared/src/levels/codMaps.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import { AFLOAT, type Box, depthAt, inPit, type Level, type Pit, submerged } from "../../../shared/src/levels/types.ts";
 import { navGridFor, navGridIfBuilt, RoundRoom, SCALE } from "./RoundRoom.ts";
@@ -247,6 +248,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   private conjured = new Map<number, { box: Box; until: number }>();
   private boxCache: Box[] | null = null;
   private voteOptions: string[] = [];
+  private mapSet: MapSet = "original"; // which arenas the vote offers
   private votes = new Map<number, string>();
   // Monsters (Phase 16), and players just thrown by a jump pad (no fall damage).
   protected monsters: Monsters;
@@ -568,6 +570,13 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // Offer one arena of each size.
   private openVote(): void {
     if (FIXED_ARENA || !this.voting) return;
+    // The Call of Duty maps: all of them, so you can pick the one you want.
+    if (this.mapSet === "cod") {
+      this.voteOptions = COD_ARENAS.map((a) => a.id);
+      this.votes.clear();
+      this.broadcastVote();
+      return;
+    }
     const pick = (size: "small" | "medium" | "large") => {
       const list = arenasOfSize(size);
       return list[Math.floor(Math.random() * list.length)].id;
@@ -587,7 +596,16 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const votes: Record<string, number> = {};
     for (const id of this.voteOptions) votes[id] = 0;
     for (const v of this.votes.values()) votes[v] = (votes[v] ?? 0) + 1;
-    this.broadcast({ t: "arenaVote", options: this.voteOptions, votes });
+    this.broadcast({ t: "arenaVote", options: this.voteOptions, votes, set: this.voting ? this.mapSet : undefined });
+  }
+
+  // The other set of maps, from the next vote on (or this one, if it's open).
+  private setMaps(player: Player, set: MapSet): void {
+    if (player.conn.isBot || !this.voting || FIXED_ARENA || set === this.mapSet) return;
+    this.mapSet = set;
+    this.broadcast({ t: "announce", text: `${player.conn.name} switched to the ${set === "cod" ? "Call of Duty maps" : "original arenas"}. ${this.voteOptions.length ? "Vote for one in the Esc menu." : "They're up for the next vote."}` });
+    if (this.voteOptions.length) this.openVote();
+    else this.broadcastVote();
   }
 
   // ---- Mode, teams and bots (the Esc panel) ----
@@ -866,6 +884,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     else if (msg.t === "class") this.setClass(player, msg.cls);
     else if (msg.t === "vote") this.vote(player, msg.arena);
     else if (msg.t === "mode") this.setMode(player, msg.mode);
+    else if (msg.t === "mapSet") this.setMaps(player, msg.set);
     else if (msg.t === "pickTeam") this.pickTeam(player, msg.team);
     else if (msg.t === "botSet") this.setBot(player, msg);
     else if (msg.t === "ability") this.ability(player, msg.slot, msg.d, msg.at);

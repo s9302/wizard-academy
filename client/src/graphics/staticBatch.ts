@@ -18,6 +18,7 @@
 
 import * as THREE from "three";
 import type { Box } from "../../../shared/src/levels/types.ts";
+import type { SolidMap } from "../../../shared/src/levels/solidMap.ts";
 import { quality } from "../quality.ts";
 import { BoxGrid } from "./boxGrid.ts";
 import type { Model } from "./models.ts";
@@ -307,6 +308,44 @@ export class StaticBatch {
       if (at[c] < 0) at[c] = put(c, p);
       if (flip) to.tri(at[a], at[c], at[b]);
       else to.tri(at[a], at[b], at[c]);
+    }
+  }
+
+  // ---- A whole map of triangles (solidMap.ts) ----
+
+  map(m: SolidMap): void {
+    const { pos, nor, tone, mat, index } = m.drawn!;
+    const paint = m.head.palette.map(([color, pattern]) => {
+      this.c.set(color);
+      return { r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(pattern as PatternId, color), grain: pattern === Pattern.Wood || pattern === Pattern.Grain || pattern === Pattern.Bark };
+    });
+    // Corners already in a chunk, per direction the pattern is laid on from.
+    const put = new Map<Chunk, Map<number, number>>();
+    const corner = (to: Chunk, i: number, side: number): number => {
+      let seen = put.get(to);
+      if (!seen) put.set(to, (seen = new Map()));
+      const old = seen.get(i * 3 + side);
+      if (old !== undefined) return old;
+      const [x, y, z] = [pos[i * 3] / 200, pos[i * 3 + 1] / 200, pos[i * 3 + 2] / 200];
+      const p = paint[mat[i]];
+      const k = tone[i] / 200;
+      const across = side === 0 ? z : x;
+      const along = side === 1 ? z : y;
+      const id = to.vertex(x, y, z, nor[i * 3] / 127, nor[i * 3 + 1] / 127, nor[i * 3 + 2] / 127, p.r * k, p.g * k, p.b * k, p.grain ? along : across, p.grain ? across : along, p.m);
+      seen.set(i * 3 + side, id);
+      return id;
+    };
+    for (let t = 0; t < index.length; t += 3) {
+      const at = [index[t] * 3, index[t + 1] * 3, index[t + 2] * 3];
+      const lo = [0, 1, 2].map((k) => Math.min(pos[at[0] + k], pos[at[1] + k], pos[at[2] + k]) / 200);
+      const hi = [0, 1, 2].map((k) => Math.max(pos[at[0] + k], pos[at[1] + k], pos[at[2] + k]) / 200);
+      const size = Math.max(hi[0] - lo[0], hi[2] - lo[2]);
+      const { near, far } = size > CELL ? this.wide() : this.cell((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2, 0);
+      const e = (a: number, k: number): number => (pos[at[a] + k] - pos[at[0] + k]) / 200;
+      const n = [e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), e(1, 2) * e(2, 0) - e(1, 0) * e(2, 2), e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0)].map(Math.abs);
+      const side = n[1] > n[0] && n[1] > n[2] ? 1 : n[0] > n[2] ? 0 : 2;
+      near.tri(corner(near, index[t], side), corner(near, index[t + 1], side), corner(near, index[t + 2], side));
+      if (Math.max(size, hi[1] - lo[1]) > 0.3 && Math.hypot(...n) > 0.05) far.tri(corner(far, index[t], side), corner(far, index[t + 1], side), corner(far, index[t + 2], side));
     }
   }
 

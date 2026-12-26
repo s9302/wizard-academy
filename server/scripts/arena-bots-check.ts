@@ -6,6 +6,7 @@
 //   ROYALE_ARENA=fortress ROUND_TIME_SCALE=0.25 ... node server/src/index.ts
 //   GAME_PIN=... node server/scripts/arena-bots-check.ts http://localhost:3000 fortress
 
+import "../src/mapFiles.ts";
 import WebSocket from "ws";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { ServerMsg, Vec3 } from "../../shared/src/protocol.ts";

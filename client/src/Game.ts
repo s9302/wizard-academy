@@ -22,6 +22,8 @@ import { Ditchquid } from "./ditchquid/Ditchquid.ts";
 import { Pickups } from "./royale/Pickups.ts";
 import { POWERUPS, type PowerupKind } from "../../shared/src/combat.ts";
 import type { Input } from "./Input.ts";
+import { fetchLevel, levelHere } from "./levels/mapFiles.ts";
+import { forgetMapsBut } from "../../shared/src/levels/solidMap.ts";
 import { buildLevel, type CheckpointMarkers } from "./levels/buildLevel.ts";
 import { SPELLS } from "../../shared/src/combat.ts";
 import { chapterForTrial } from "../../shared/src/story.ts";
@@ -361,7 +363,12 @@ export class Game {
         unlocked: () => unlocksFor(this.profile),
         onArena: (id) => {
           const next = LEVELS[id];
-          if (next && next !== this.level) this.loadLevel(next);
+          if (next) void this.goTo(next);
+        },
+        // Fetch the map that's winning the vote, so it's here when the round starts.
+        onLikely: (options, votes) => {
+          const top = [...options].sort((a, b) => (votes[b] ?? 0) - (votes[a] ?? 0))[0];
+          if (top && votes[top]) fetchLevel(LEVELS[top]).catch(() => {}); // (goTo tries again)
         },
       });
     }
@@ -451,6 +458,33 @@ export class Game {
       () => this.net.send({ t: "hello", room: room.id, from: options.from }),
       () => {}, // onClose already reports the failure
     );
+  }
+
+  // Switch to another map. Some come in a file of their own: until that's here
+  // you stand still, out of the world, wherever the server has put you.
+  private awaited: Level | null = null;
+  private async goTo(next: Level): Promise<void> {
+    this.awaited = null;
+    if (next === this.level) return;
+    if (!levelHere(next)) {
+      this.awaited = next;
+      this.addFeed(`Loading ${next.name}...`);
+      for (let tries = 1; ; tries++) {
+        try {
+          await fetchLevel(next);
+          break;
+        } catch (e) {
+          console.warn(e);
+          if (tries === 5) this.addFeed("That map won't load. Check your connection.");
+          await new Promise((done) => setTimeout(done, Math.min(8000, 1000 * tries)));
+        }
+        if (this.disposed || this.awaited !== next) return;
+      }
+      if (this.disposed || this.awaited !== next) return;
+      this.awaited = null;
+    }
+    this.loadLevel(next);
+    forgetMapsBut(next.pack);
   }
 
   // Build (or rebuild, for a new arena) the level: blocks and colliders,
@@ -833,7 +867,7 @@ export class Game {
         // Tag and infection switch maps between rounds (the arena's own
         // switches go through Royale).
         const next = LEVELS[msg.levelId];
-        if (next && next !== this.level) this.loadLevel(next);
+        if (next) void this.goTo(next);
         break;
       }
       case "chaseMaps":
@@ -1869,7 +1903,7 @@ export class Game {
         if (this.courage?.step(FIXED_DT, this.player)) {
           this.input.consumeJump(); // (the fire has you: no jumping, no dashing)
           this.input.consumeManeuver();
-        } else this.player.step(FIXED_DT, this.input);
+        } else if (!this.awaited) this.player.step(FIXED_DT, this.input);
         this.accumulator -= FIXED_DT;
       }
     }

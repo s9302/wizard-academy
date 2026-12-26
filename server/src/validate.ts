@@ -157,6 +157,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     case "mode":
       if (msg.mode !== "ffa" && msg.mode !== "teams") return null;
       return { t: "mode", mode: msg.mode };
+    case "mapSet":
+      if (msg.set !== "original" && msg.set !== "cod") return null;
+      return { t: "mapSet", set: msg.set };
     case "pickTeam":
       if (msg.team !== 0 && msg.team !== 1 && msg.team !== null) return null;
       return { t: "pickTeam", team: msg.team };

@@ -34,6 +34,10 @@ export type BakeJob = SunLight & {
   // Per box: center xyz, half size xyz, rotation quaternion xyzw, palette index.
   boxes: Float32Array;
   palette: Float32Array; // r g b (linear) per color
+  // A map of other shapes (solidMap.ts). Its convex solids: where each one's planes
+  // start, those planes, the box around it, how thin it is, its color. And its
+  // land: triangles (nine numbers each), and their colors.
+  solid?: { at: Uint32Array; planes: Float32Array; bounds: Float32Array; thin: Float32Array; kind: Uint8Array; land: Float32Array; landKind: Uint8Array };
   // Per light: position xyz, color x intensity rgb, reach in meters.
   lights: Float32Array;
   min: [number, number, number];
@@ -446,6 +450,43 @@ function fillSolid(job: BakeJob, s: number) {
             if (!inside) continue;
           }
           kind[row + i] = color;
+        }
+      }
+    }
+  }
+  if (job.solid) fillMap(job.solid);
+  function fillMap(m: NonNullable<BakeJob["solid"]>): void {
+    const n = [nx, ny, nz];
+    // The land first, and the earth under it.
+    for (let t = 0; t < m.landKind.length; t++) {
+      const v = m.land.subarray(t * 9, t * 9 + 9);
+      const side = (a: number, b: number): number => Math.hypot(v[a * 3] - v[b * 3], v[a * 3 + 1] - v[b * 3 + 1], v[a * 3 + 2] - v[b * 3 + 2]);
+      const steps = Math.min(400, Math.ceil(Math.max(side(0, 1), side(1, 2), side(2, 0)) / (s * 0.7)) + 1);
+      for (let i = 0; i <= steps; i++) {
+        for (let k = 0; i + k <= steps; k++) {
+          const [p, q] = [i / steps, k / steps];
+          const c = [0, 1, 2].map((a) => Math.floor((v[a] * (1 - p - q) + v[3 + a] * p + v[6 + a] * q - job.min[a]) / s));
+          if (c.some((x, a) => x < 0 || x >= n[a])) continue;
+          for (let d = 0; d < 3 && c[1] - d >= 0; d++) kind[c[0] + nx * (c[1] - d + ny * c[2])] = m.landKind[t] + 1;
+        }
+      }
+    }
+    for (let h = 0; h < m.kind.length; h++) {
+      const b = m.bounds.subarray(h * 6, h * 6 + 6);
+      if (Math.max(b[3] - b[0], b[4] - b[1], b[5] - b[2]) < 0.7) continue;
+      const grow = Math.max(0, (s * 1.05 - m.thin[h]) / 2);
+      const lo = [0, 1, 2].map((a) => Math.max(0, Math.ceil((b[a] - grow - job.min[a]) / s - 0.5)));
+      const hi = [0, 1, 2].map((a) => Math.min(n[a] - 1, Math.floor((b[a + 3] + grow - job.min[a]) / s - 0.5)));
+      for (let k = lo[2]; k <= hi[2]; k++) {
+        const z = (k + 0.5) * s + job.min[2];
+        for (let j = lo[1]; j <= hi[1]; j++) {
+          const y = (j + 0.5) * s + job.min[1];
+          for (let i = lo[0]; i <= hi[0]; i++) {
+            const x = (i + 0.5) * s + job.min[0];
+            let inside = true;
+            for (let p = m.at[h] * 4; inside && p < m.at[h + 1] * 4; p += 4) inside = m.planes[p] * x + m.planes[p + 1] * y + m.planes[p + 2] * z - m.planes[p + 3] <= grow;
+            if (inside) kind[i + nx * (j + ny * k)] = m.kind[h] + 1;
+          }
         }
       }
     }

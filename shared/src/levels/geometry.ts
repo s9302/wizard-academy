@@ -23,6 +23,7 @@ function unrotate(v: Vec3, rot: Vec3): Vec3 {
 // `pad` meters on every side; null if it misses. The "slab" method: clip the
 // segment against each pair of parallel faces in turn.
 export function segmentHitsBox(from: Vec3, to: Vec3, box: Box, pad = 0): number | null {
+  if (box.solid) return box.solid.hit(from, to, pad);
   const rel = (p: Vec3): Vec3 => [p[0] - box.pos[0], p[1] - box.pos[1], p[2] - box.pos[2]];
   const a = box.rot ? unrotate(rel(from), box.rot) : rel(from);
   const b = box.rot ? unrotate(rel(to), box.rot) : rel(to);
@@ -132,7 +133,7 @@ export const lerp3 = (a: Vec3, b: Vec3, t: number): Vec3 => [a[0] + (b[0] - a[0]
 export function floorBelow(x: number, z: number, maxY: number, boxes: Box[]): number | null {
   let best: number | null = null;
   for (const box of boxes) {
-    const top = topOf(box, x, z);
+    const top = box.solid ? box.solid.floor(x, z, maxY + 0.05) : topOf(box, x, z);
     if (top !== null && top <= maxY + 0.05 && (best === null || top > best)) best = top;
   }
   return best;

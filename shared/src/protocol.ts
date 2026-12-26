@@ -93,6 +93,11 @@ export type GrappleMsg = { t: "grapple"; d: Vec3 };
 export type BroomsMsg = { t: "brooms"; on: boolean };
 // Vote for the next arena (a level id from the options offered).
 export type VoteMsg = { t: "vote"; arena: string };
+// Which arenas the battle royale's vote offers: the academy's own, or the Call
+// of Duty maps. Anyone can switch it; it stays for the room.
+export type MapSet = "original" | "cod";
+export const MAP_SETS: Record<MapSet, string> = { original: "Original", cod: "Call of Duty" };
+export type MapSetMsg = { t: "mapSet"; set: MapSet };
 // Battle royale: add or remove a monster.
 // kind: which monster to let in (the arena's Esc panel), or a mix.
 export type MonstersCtlMsg = { t: "monsters"; action: "add" | "remove"; kind?: MonsterKind | "mixed" };
@@ -115,7 +120,7 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | VaultDoMsg | QuestDoMsg;
+export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | VaultDoMsg | QuestDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
@@ -199,7 +204,7 @@ export type ChargesMsg = { t: "charges"; fireball: number };
 export type ArenaMsg = { t: "arena"; levelId: string };
 // The arenas you can vote for next, and the votes so far. Empty: no vote open.
 // modes: the mode vote's tally (next to the arena vote).
-export type ArenaVoteMsg = { t: "arenaVote"; options: string[]; votes: Record<string, number>; modes?: Record<RoyaleMode, number> };
+export type ArenaVoteMsg = { t: "arenaVote"; options: string[]; votes: Record<string, number>; set?: MapSet; modes?: Record<RoyaleMode, number> };
 // A wizard conjured a wall or pillar (ms: how long it has left), and when
 // it's gone.
 export type ConjureMsg = { t: "conjure"; id: number; box: Box; ms: number };

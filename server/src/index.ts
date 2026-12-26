@@ -6,6 +6,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import type { Duplex } from "node:stream";
 import { WebSocketServer } from "ws";
 import { MAX_MESSAGE_BYTES } from "../../shared/src/constants.ts";
+import "./mapFiles.ts";
 import { accountFromRequest } from "./accounts.ts";
 import { handleApi } from "./api.ts";
 import { FAVICON_SVG } from "../../shared/src/favicon.ts";

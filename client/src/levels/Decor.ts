@@ -101,7 +101,7 @@ export type Decor = { update(time: number, camera: THREE.Camera, feet: THREE.Vec
 
 export function addDecor(parent: THREE.Object3D, level: Level): Decor {
   const tops = level.boxes.map((b) => topOf(b, level.mere?.built ? level.mere.y : -Infinity)).filter((t) => t !== null);
-  const grid = new BoxGrid(level.boxes.filter((b) => !b.gate));
+  const grid = new BoxGrid(level.boxes.filter((b) => !b.gate && !b.solid));
   const range = ultra() ? 28 : 19; // how far off grass is drawn
   const SQUARE = tops.some((t) => t.lawn) ? 9 : 18; // meters (where little grows, a few big ones do)
   const perMeter = ultra() ? 9 : 5; // tufts per square meter

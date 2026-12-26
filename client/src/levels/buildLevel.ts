@@ -17,6 +17,7 @@ import { worldLight } from "../graphics/worldLight.ts";
 import { dress } from "./dress.ts";
 import { isFire } from "./Features.ts";
 import { addBed } from "./landforms.ts";
+import { addMap } from "./mapSolid.ts";
 import type { LevelParts } from "./parts.ts";
 import { plant } from "./plants.ts";
 
@@ -108,7 +109,15 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   addBed(world, level);
   const solid: Box[] = [];
   const here = level.boxes.filter((b) => !(b.gate && unlocked.has(b.gate))); // opened barriers aren't there at all
+  const map = here.find((b) => b.solid)?.solid;
+  if (map) {
+    addMap(world, map);
+    parts.still.map(map);
+    for (const [kind, x, y, z, scale] of map.head.plants) plant(parts, kind, x, y - 0.05, z, scale, kind === "bush" ? undefined : "#3f7a3c");
+    for (const [x, y, z, color, intensity, distance] of map.head.lights) worldLight.add({ pos: [x, y, z], color, intensity, distance });
+  }
   for (const box of here) {
+    if (box.solid) continue;
     addCollider(world, box);
     if (box.invisible || box.clear) continue;
     if (box.gate) addBarrier(parent, box);
@@ -124,7 +133,8 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   }
   // The academy was built in detail, block by block; everywhere else, plain
   // blocks are dressed up by a set of rules.
-  if (level.id === "academy") parts.still.boxes(solid, here.filter((b) => !b.clear));
+  if (map) parts.still.boxes(solid, solid);
+  else if (level.id === "academy") parts.still.boxes(solid, here.filter((b) => !b.clear));
   else {
     const { plain, solid: filled } = dress(level, solid, here, parts);
     parts.still.boxes(plain, filled);

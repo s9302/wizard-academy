@@ -28,6 +28,7 @@ import { Vault } from "../src/levels/Vault.ts";
 import type { VaultState } from "../../shared/src/levels/vaultRules.ts";
 import { StoneLooks } from "../src/levels/stoneLooks.ts";
 import { CourageLooks } from "../src/levels/courageLooks.ts";
+import { fetchLevel } from "../src/levels/mapFiles.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
 import { addOutskirts } from "../src/levels/outskirts.ts";
 import { levelParts, type LevelParts } from "../src/levels/parts.ts";
@@ -168,6 +169,7 @@ async function view(o: View): Promise<string> {
     initTextures();
     await Promise.all([loadModels(), o.level === "vault" ? loadArenas() : null]);
     await loadLettering();
+    await fetchLevel(LEVELS[o.level ?? "academy"]);
     build(o);
     while (!worldLight.ready) {
       worldLight.update(1);

@@ -50,6 +50,7 @@ export const WHERE: Record<string, Land> = {
   drowned: FOREST,
   citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
   trial8: SNOW,
+  kalach: { ...SNOW, lies: "beside", drop: 0 }, toujane: DESERT, crossfire: DESERT, hill493: FOREST, pipeline: FOREST,
   trial1: VALLEY, trial2: VALLEY, trial3: VALLEY, trial4: VALLEY, trial5: VALLEY, trial6: VALLEY,
 };
 
@@ -108,6 +109,8 @@ export function landHeight(land: Land, r: Rect, x: number, z: number, shift: num
 
 // The map's outline and floor. floats: all of it, not just its ground.
 export function extent(boxes: Box[], floats: boolean): Rect & { floor: number } {
+  const map = boxes.find((b) => b.solid); // (its street level is at height 0)
+  if (map) return { x: map.pos[0], z: map.pos[2], hx: map.size[0] / 2, hz: map.size[2] / 2, floor: 0 };
   const real = boxes.filter((b) => !b.invisible && !b.part);
   const big = floats ? real : [real.reduce((a, b) => (!b.rot && b.size[0] * b.size[2] > a.size[0] * a.size[2] ? b : a))];
   // (Ground made of several pieces, like the academy's.)

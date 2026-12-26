@@ -12,6 +12,7 @@
 // lights instead: see lightPool.ts.
 
 import * as THREE from "three";
+import { SMALL_THING, type SolidMap, STOPS_SPELLS } from "../../../shared/src/levels/solidMap.ts";
 import type { Box, Level } from "../../../shared/src/levels/types.ts";
 import { quality } from "../quality.ts";
 import { type BakeJob, type BakeResult, BOX_STRIDE, LIGHT_STRIDE, type SunJob } from "./bakeLight.ts";
@@ -235,13 +236,14 @@ class WorldLight {
   // where it is (see follow).
   bake(level: Level, sky: SkyLight, gone: (box: Box) => boolean, moves = false): void {
     this.air(sky);
-    const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves" && !b.clear);
+    const boxes = level.boxes.filter((b) => !b.gate && !gone(b) && b.part !== "leaves" && !b.clear && !b.solid);
+    const map = level.boxes.find((b) => b.solid);
     const key = `${level.id}:${quality()}:${boxes.length}:${this.lights.length}`;
     const ready = this.done.get(key);
     // (With a moving sun, what we have is of another hour: good for a start.)
     if (ready) this.show(ready);
     if (ready && !moves) return;
-    const job = this.job(level, boxes, sky);
+    const job = this.job(level, boxes, sky, map);
     job.keep = moves;
     if (moves) this.kept = job.id;
     this.sunIn = sunEvery();
@@ -292,7 +294,7 @@ class WorldLight {
     return worker;
   }
 
-  private job(level: Level, boxes: Box[], sky: SkyLight): BakeJob {
+  private job(level: Level, boxes: Box[], sky: SkyLight, map?: Box): BakeJob {
     const min: [number, number, number] = [Infinity, Infinity, Infinity];
     const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
     const palette: number[] = [];
@@ -300,16 +302,26 @@ class WorldLight {
     const data = new Float32Array(boxes.length * BOX_STRIDE);
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
-    boxes.forEach((b, i) => {
-      let color = known.get(b.color);
+    const colorOf = (hex: string): number => {
+      let color = known.get(hex);
       if (color === undefined) {
         color = Math.min(253, known.size);
-        known.set(b.color, color);
-        const c = new THREE.Color(b.color);
+        known.set(hex, color);
+        const c = new THREE.Color(hex);
         palette[color * 3] = c.r;
         palette[color * 3 + 1] = c.g;
         palette[color * 3 + 2] = c.b;
       }
+      return color;
+    };
+    if (map) {
+      for (let a = 0; a < 3; a++) {
+        min[a] = map.pos[a] - map.size[a] / 2;
+        max[a] = map.pos[a] + map.size[a] / 2;
+      }
+    }
+    boxes.forEach((b, i) => {
+      const color = colorOf(b.color);
       q.setFromEuler(e.set(...(b.rot ?? [0, 0, 0])));
       data.set([...b.pos, b.size[0] / 2, b.size[1] / 2, b.size[2] / 2, q.x, q.y, q.z, q.w, color], i * BOX_STRIDE);
       const r = b.rot ? Math.hypot(...b.size) / 2 : 0;
@@ -327,6 +339,7 @@ class WorldLight {
       lights.set([p[0], p[1], p[2], c.r, c.g, c.b, l.distance], i * LIGHT_STRIDE);
     });
     return {
+      ...(map ? { solid: solidJob(map.solid!, colorOf) } : {}),
       id: this.next++,
       boxes: data,
       palette: new Float32Array(palette),
@@ -400,3 +413,32 @@ class WorldLight {
 }
 
 export const worldLight = new WorldLight();
+
+// What of a map of other shapes stops light: the solids you can see, and the land.
+function solidJob(map: SolidMap, colorOf: (hex: string) => number): NonNullable<BakeJob["solid"]> {
+  const colors = map.head.palette.map(([hex]) => colorOf(hex));
+  const [at, planes, bounds, grow, kind]: [number[], number[], number[], number[], number[]] = [[0], [], [], [], []];
+  for (let h = 0; h < map.hulls; h++) {
+    if (map.hullColor[h] === 255 || !(map.flags[h] & STOPS_SPELLS)) continue;
+    // How thin it is: from each side, how far to the corner farthest from it.
+    let thin = Infinity;
+    for (let p = map.planeAt[h] * 4; p < map.planeAt[h + 1] * 4; p += 4) {
+      const [a, b, c, d] = map.planes.subarray(p, p + 4);
+      planes.push(a, b, c, d);
+      let deep = 0;
+      for (let i = map.cornerAt[h] * 3; i < map.cornerAt[h + 1] * 3; i += 3) deep = Math.max(deep, d - (a * map.corners[i] + b * map.corners[i + 1] + c * map.corners[i + 2]) / 200);
+      thin = Math.min(thin, deep);
+    }
+    at.push(planes.length / 4);
+    bounds.push(...map.bounds.subarray(h * 6, h * 6 + 6));
+    grow.push(thin);
+    kind.push(colors[map.hullColor[h]]);
+  }
+  const [land, landKind]: [number[], number[]] = [[], []];
+  for (let t = 0; t < map.triFlags.length; t++) {
+    if (map.triColor[t] === 255 || map.triFlags[t] & SMALL_THING || !(map.triFlags[t] & STOPS_SPELLS)) continue;
+    for (let k = 0; k < 3; k++) for (let a = 0; a < 3; a++) land.push(map.points[map.tris[t * 3 + k] * 3 + a] / 200);
+    landKind.push(colors[map.triColor[t]]);
+  }
+  return { at: new Uint32Array(at), planes: new Float32Array(planes), bounds: new Float32Array(bounds), thin: new Float32Array(grow), kind: new Uint8Array(kind), land: new Float32Array(land), landKind: new Uint8Array(landKind) };
+}

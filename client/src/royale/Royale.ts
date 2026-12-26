@@ -68,6 +68,7 @@ export type RoyaleHooks = {
   onSpeed: (multiplier: number) => void; // class and hand set how fast you move
   feed: (text: string) => void; // a line in the message feed
   onArena: (levelId: string) => void; // the server switched arenas
+  onLikely: (options: string[], votes: Record<string, number>) => void; // the vote for the next one so far
   onConjure: (id: number, box: Box) => void; // a wizard's wall or pillar appeared
   onUnconjure: (id: number) => void;
   onCharge: (dir: THREE.Vector3, speed: number, seconds: number) => void; // rush forward (Knight)
@@ -160,6 +161,7 @@ export class Royale {
       onClass: (c) => this.pickClass(c),
       onVote: (arena) => hooks.send({ t: "vote", arena }),
       onMode: (mode) => hooks.send({ t: "mode", mode }),
+      onMapSet: (set) => hooks.send({ t: "mapSet", set }),
       onPickTeam: (team) => hooks.send({ t: "pickTeam", team }),
       onBotSet: (id, change) => hooks.send({ t: "botSet", id, ...change }),
       onReady: () => hooks.send({ t: "ready" }),
@@ -358,7 +360,8 @@ export class Royale {
         this.applyLoadout();
         return true;
       case "arenaVote":
-        this.hud.vote(msg.options, msg.votes);
+        this.hud.vote(msg.options, msg.votes, msg.set);
+        this.hooks.onLikely(msg.options, msg.votes);
         return true;
       case "chaseMaps": // Horde's map picker
         this.hud.maps(msg.maps, msg.current, msg.next);

@@ -13,6 +13,7 @@
 // ramp) or by a ladder. How far down they can dive there is `bedAt`.
 
 import { segmentHitsBox } from "../../../shared/src/levels/geometry.ts";
+import { NOWHERE } from "../../../shared/src/levels/solidMap.ts";
 import { type Box, type Ladder, type Level, SWIM_FLOOR } from "../../../shared/src/levels/types.ts";
 
 const CELL = 0.5; // meters
@@ -85,8 +86,23 @@ export class NavGrid {
   private closed: Uint8Array;
   private obstacles = new Map<number, number[]>();
   private links = new Map<number, Link[]>();
+  // A map that brings its own floors (solidMap.ts) also says which cells around
+  // one you can step to: some walls are thinner than a cell.
+  private ways: Uint16Array | null = null;
 
   constructor(level: Level) {
+    const solid = level.boxes.find((b) => b.solid)?.solid;
+    if (solid) {
+      const { cols, rows, x, z } = solid.head.nav;
+      [this.minX, this.minZ, this.cols, this.rows] = [x, z, cols, rows];
+      this.surface = -Infinity;
+      this.floor = Float32Array.from(solid.navFloor, (h) => (h === NOWHERE ? NaN : h / 200));
+      this.ways = solid.navWays;
+      this.walkable = new Uint8Array(cols * rows);
+      this.closed = new Uint8Array(cols * rows);
+      this.join(level, new Uint8Array(cols * rows));
+      return;
+    }
     let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
     for (const b of level.boxes) {
       const r = Math.hypot(b.size[0], b.size[2]) / 2;
@@ -164,6 +180,10 @@ export class NavGrid {
       }
     }
 
+    this.join(level, nearWall);
+  }
+
+  private join(level: Level, nearWall: Uint8Array): void {
     this.buildLinks(level, nearWall);
 
     // Walkable = reachable from the spawn (flood fill: on foot, or by a
@@ -291,10 +311,19 @@ export class NavGrid {
   }
 
   private canStep(from: number, to: number): boolean {
+    if (!this.passes(from, to)) return false;
     const a = this.floor[from];
     const b = this.floor[to];
     if (Number.isNaN(a) || Number.isNaN(b)) return false;
     return b - a <= CLIMB && a - b <= DROP;
+  }
+
+  // Nothing thin between two cells next to each other? (True of all maps of blocks.)
+  private passes(from: number, to: number): boolean {
+    if (!this.ways || from === to) return true;
+    const dr = Math.floor(to / this.cols) - Math.floor(from / this.cols);
+    const dc = (to % this.cols) - (from % this.cols);
+    return (this.ways[from] & (1 << ((dr + 1) * 3 + dc + 1))) !== 0;
   }
 
   // Close the cells a box stands on (with a body's width around it).
@@ -534,7 +563,7 @@ export class NavGrid {
     for (let s = 1; s <= steps; s++) {
       const j = this.cellAt(a[0] + ((b[0] - a[0]) * s) / steps, a[1] + ((b[1] - a[1]) * s) / steps);
       if (j === i) continue;
-      if (j < 0 || !this.open(j) || Math.abs(this.floor[j] - this.floor[i]) > 0.4) return false;
+      if (j < 0 || !this.open(j) || Math.abs(this.floor[j] - this.floor[i]) > 0.4 || !this.passes(i, j)) return false;
       i = j;
     }
     return true;
@@ -545,9 +574,11 @@ export class NavGrid {
     const [bx, bz] = this.center(b);
     const steps = Math.ceil(Math.hypot(bx - ax, bz - az) / (CELL / 4)); // fine enough not to skip a cell's corner
     const base = this.floor[a];
+    let was = a;
     for (let s = 1; s <= steps; s++) {
       const i = this.cellAt(ax + ((bx - ax) * s) / steps, az + ((bz - az) * s) / steps);
-      if (i < 0 || !this.open(i) || Math.abs(this.floor[i] - base) > 0.3) return false;
+      if (i < 0 || !this.open(i) || Math.abs(this.floor[i] - base) > 0.3 || !this.passes(was, i)) return false;
+      was = i;
     }
     return true;
   }

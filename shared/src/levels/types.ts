@@ -11,6 +11,7 @@ import type { Vigil } from "./vigil.ts";
 import type { Courage } from "./courage.ts";
 import type { Willow } from "./willow.ts";
 import type { Ordeal } from "./ordeal.ts";
+import type { SolidMap } from "./solidMap.ts";
 
 export type Box = {
   pos: Vec3; // center
@@ -35,6 +36,9 @@ export type Box = {
   // Part of an arena's tree (ArenaKit.tree). What you bump into and hide
   // behind is these blocks; what you see is a tree model on the trunk.
   part?: "trunk" | "leaves";
+  // Not a block at all but a whole map of other shapes; pos and size are what
+  // it all fits in. (Never drawn or bumped into as a block.)
+  readonly solid?: SolidMap;
 };
 
 // Decoration the client draws; the server never looks at it. Anything solid
@@ -322,6 +326,7 @@ export type Level = {
   shadowReach?: number;
   clearAir?: number; // how many times farther than usual you see through its haze
   boxes: Box[];
+  pack?: string; // its shapes come in a file of this name (solidMap.ts): fetch it before building the level
   course?: Course; // parkour levels only
   portals?: Portal[]; // the hub only
   pickupSpots?: Vec3[]; // battle royale: where pickups appear

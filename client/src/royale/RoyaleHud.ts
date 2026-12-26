@@ -11,7 +11,7 @@ import { CLASS_IDS, CLASSES, type ClassId, type Hand, SWAP_MS, WEAPONS, weaponOf
 import { MAX_HEALTH, PICKUPS, type PowerupKind, SPELLS } from "../../../shared/src/combat.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import { type MonsterKind, MONSTER_KINDS, MONSTERS } from "../../../shared/src/monsters.ts";
-import type { HordeMsg, LineupEntry, RoundState, RoyaleMode } from "../../../shared/src/protocol.ts";
+import { type HordeMsg, type LineupEntry, MAP_SETS, type MapSet, type RoundState, type RoyaleMode } from "../../../shared/src/protocol.ts";
 import { BotControls } from "../BotControls.ts";
 import type { ServerClock } from "../ServerClock.ts";
 import type { Storm } from "./Storm.ts";
@@ -63,7 +63,7 @@ export class RoyaleHud {
   private hordeInfo: HordeMsg = { t: "horde", wave: 0, left: 0, nextAt: null, best: 0 };
   private respawnEl!: HTMLElement;
   private respawnAt = 0; // performance.now(): knocked out, back then (capture the flag)
-  private actions: { onMode: (mode: RoyaleMode) => void; onPickTeam: (team: 0 | 1 | null) => void; onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void };
+  private actions: { onMode: (mode: RoyaleMode) => void; onMapSet: (set: MapSet) => void; onPickTeam: (team: 0 | 1 | null) => void; onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void };
   private match: HTMLElement; // left column: ready, mode, teams, arena vote, monsters
   private modeBox: HTMLElement;
   private teamBox: HTMLElement;
@@ -81,6 +81,7 @@ export class RoyaleHud {
   private votePanel: HTMLElement; // in the pause panel: buttons
   private voteCard: HTMLElement; // on screen: the tally
   private myVote: string | null = null;
+  private setBox: HTMLElement;
   private mapBox: HTMLElement; // Horde: pick the map
   private onMap: (map: string) => void;
   private onVote: (arena: string) => void;
@@ -118,6 +119,7 @@ export class RoyaleHud {
       onVote: (arena: string) => void;
       onAbilities: (e: AbilityId, r: AbilityId) => void;
       onMode: (mode: RoyaleMode) => void;
+      onMapSet: (set: MapSet) => void;
       onPickTeam: (team: 0 | 1 | null) => void;
       onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void;
       onReady: () => void;
@@ -162,6 +164,9 @@ export class RoyaleHud {
     this.votePanel.id = "arena-vote";
     this.votePanel.hidden = true;
     this.votePanel.onclick = (e) => e.stopPropagation();
+    this.setBox = document.createElement("div");
+    this.setBox.id = "map-set";
+    this.setBox.hidden = true;
     this.mapBox = document.createElement("div");
     this.mapBox.id = "horde-maps";
     this.mapBox.hidden = true;
@@ -204,7 +209,7 @@ export class RoyaleHud {
     this.modeBox.id = "mode-box";
     this.teamBox = document.createElement("div");
     this.teamBox.id = "team-box";
-    this.match.append(this.readyButton, this.modeBox, this.teamBox, ...(actions.brooms ? [actions.brooms] : []), this.votePanel, this.mapBox, document.getElementById("monster-controls")!, this.monsterKinds);
+    this.match.append(this.readyButton, this.modeBox, this.teamBox, ...(actions.brooms ? [actions.brooms] : []), this.setBox, this.votePanel, this.mapBox, document.getElementById("monster-controls")!, this.monsterKinds);
     pausePanel.appendChild(this.match);
     if (this.boss) {
       document.getElementById("monster-controls")!.hidden = true;
@@ -398,7 +403,27 @@ export class RoyaleHud {
   }
 
   // The arena vote: options (level ids) and votes so far. Empty: closed.
-  vote(options: string[], votes: Record<string, number>): void {
+  // set: which maps they come from (left out where there's no choice).
+  vote(options: string[], votes: Record<string, number>, set?: MapSet): void {
+    this.setBox.hidden = !set;
+    this.setBox.replaceChildren();
+    if (set) {
+      const heading = document.createElement("div");
+      heading.className = "picker-title";
+      heading.textContent = "Maps";
+      const row = document.createElement("div");
+      row.className = "mode-row";
+      for (const [id, name] of Object.entries(MAP_SETS) as [MapSet, string][]) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.dataset.set = id;
+        b.className = id === set ? "on" : "";
+        b.textContent = name;
+        b.onclick = () => id !== set && this.actions.onMapSet(id);
+        row.appendChild(b);
+      }
+      this.setBox.append(heading, row);
+    }
     if (!options.includes(this.myVote ?? "")) this.myVote = null;
     this.votePanel.replaceChildren();
     this.voteCard.replaceChildren();
