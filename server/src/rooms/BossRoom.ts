@@ -53,6 +53,7 @@ export class BossRoom extends RoyaleRoom {
         const target = this.players.get(id);
         return target && !target.conn.isBot ? target.ry : null;
       },
+      shielded: (p) => this.shielded(p),
       pipes: fight.pipes,
       defeated: (ids) => this.victory(ids),
       broadcast: (msg) => this.broadcast(msg),

@@ -1207,7 +1207,8 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // Splash: everyone else near the blast, unless a wall is in the way. The
   // check starts a little back toward the caster so the wall it hit doesn't
-  // block its own blast. Monsters get caught in it too.
+  // block its own blast. Monsters get caught in it too; whoever is in a Null
+  // Zone doesn't.
   private splash(spell: Projectile, at: Vec3, hit: Player | null): void {
     const def = SPELLS[spell.spell];
     if (!def.splashRadius) return;
@@ -1215,14 +1216,14 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const from = lerp3(at, [at[0] - spell.d[0], at[1] - spell.d[1], at[2] - spell.d[2]], 0.3);
     for (const m of this.bodies()) {
       const d = dist3(at, m.p);
-      if (d > def.splashRadius + m.radius || !lineOfSight(from, m.p, this.allBoxes())) continue;
+      if (d > def.splashRadius + m.radius || !lineOfSight(from, m.p, this.allBoxes()) || this.shielded(m.p)) continue;
       this.hitMonster(m.id, Math.round(def.splashMax! - (def.splashMax! - def.splashMin!) * Math.min(1, d / def.splashRadius)), attacker);
     }
     if (this.state !== "playing") return;
     for (const target of [...this.players.values()]) {
       if (target === hit || target.conn.id === spell.caster || !this.alive.has(target.conn.id)) continue;
       const d = dist3(at, target.p);
-      if (d > def.splashRadius || !lineOfSight(from, target.p, this.allBoxes())) continue;
+      if (d > def.splashRadius || !lineOfSight(from, target.p, this.allBoxes()) || this.shielded(target.p)) continue;
       const amount = def.splashMax! - (def.splashMax! - def.splashMin!) * (d / def.splashRadius);
       this.damage(target, Math.round(amount), attacker, at);
     }
@@ -2120,7 +2121,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // distance, and within the bubble's height.)
   // Magic (any ability but a Knight's or a Monk's) doesn't reach whoever is
   // inside a Null Zone: no damage, no healing, no curses, no pulls.
-  private shielded(p: Vec3, now = Date.now()): boolean {
+  protected shielded(p: Vec3, now = Date.now()): boolean {
     return this.inNullZone(p, now);
   }
 

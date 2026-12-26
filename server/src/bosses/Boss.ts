@@ -56,6 +56,7 @@ export type BossHost = {
   hurt(id: number, by: string, amount: number): void;
   // Which way they're facing (nothing for bots, who know better than to look).
   facing?(id: number): number | null;
+  shielded?(p: Vec3): boolean; // inside a Knight's Null Zone: nothing it throws or calls down gets there
   crowd?(): number | undefined; // how many it's up against (left out: those there as it wakes)
   pipes?: Pipe[]; // the Basilisk's ways in and out
   defeated(ids: number[]): void; // these were there when it fell
@@ -963,6 +964,11 @@ export class Boss {
       const t = (now - s.time) / 1000;
       const prev = bossShotAt(s, Math.max(0, t - 0.06));
       const p = bossShotAt(s, t);
+      if (this.host.shielded?.(p)) {
+        this.shots.delete(s.id);
+        this.host.broadcast({ t: "bossShotEnd", id: s.id, p });
+        continue;
+      }
       const wall = segmentHitsLevel(prev, p, this.host.boxes(), 0.05);
       let hit: BossFighter | null = null;
       for (const f of fighters) if (segmentHitsPlayer(prev, p, f.p, s.radius) !== null) hit = f;
@@ -998,6 +1004,8 @@ export class Boss {
       for (const f of fighters) {
         // A fighter on something high (a platform) is safe from the Tyrant's landing.
         if (s.kind === "leap" && f.p[1] - s.p[1] > 2.5) continue;
+        // A Null Zone keeps out what it calls down, but not the boss itself, landing on you.
+        if (s.kind !== "leap" && this.host.shielded?.(f.p)) continue;
         if (Math.hypot(f.p[0] - s.p[0], f.p[2] - s.p[2]) < s.r) this.hurt(f.id, by, TYRANT.damage[s.kind]);
       }
       return false;

@@ -255,6 +255,8 @@ export const fieldCenter = (f: FieldInfo, now: number): Vec3 => {
 // Is a point (a player's center) inside a field right now?
 export function inField(f: FieldInfo, p: Vec3, now: number): boolean {
   const c = fieldCenter(f, now);
+  // A Null Zone is the bubble you see: it covers you in the air too.
+  if (f.kind === "nullzone" && Math.hypot(p[0] - c[0], p[1] - c[1], p[2] - c[2]) <= f.r) return true;
   // How far above or below the center still counts: the pit to hell reaches
   // up and down slopes, steps and rubble (it works on any ground).
   const reach = f.kind === "hellpit" || f.kind === "blackhole" ? 5 : f.kind === "tornado" ? 5 : f.kind === "smoke" ? 4 : 2.2;
