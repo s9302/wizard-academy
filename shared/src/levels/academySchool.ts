@@ -20,6 +20,7 @@ import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
 const WALL = "#857f99";
 const STONE = "#8d8aa6";
 const PLUM = "#4a2a9e";
+const TIMBER = "#5a3626";
 const [S, N, E, W] = [0, Math.PI, Math.PI / 2, -Math.PI / 2];
 
 const FLOOR = 0.5; // how thick the floors are
@@ -75,25 +76,72 @@ export function schoolWing(boxes: Box[], props: Prop[]): { stations: Station[]; 
   kit.row("coping", 2.5, x1 - 0.25, V.z - V.half, x1 - 0.25, z0, rail, [0.6, 0.6]);
   kit.row("coping", 2.5, x1, z0 + 0.25, b, z0 + 0.25, rail, [0.6, 0.6]);
   kit.row("coping", 2.5, x0, z1 - 0.25, V.x - V.half, z1 - 0.25, rail, [0.6, 0.6]);
-  // The Divination tower.
+  // The Divination tower. (Its rooms are in academySchoolRooms.ts.)
   {
     const [p, q, r, s] = [V.x - V.half, V.x + V.half, V.z - V.half, V.z + V.half];
     m.wallX(r, r + V.wall, p, q, L3, V.top, WALL, [[V.door - 1.1, V.door + 1.1, L3, L3 + 3]]);
     m.wallX(s - V.wall, s, p, q, L3, V.top, WALL);
     m.wallZ(p, p + V.wall, r + V.wall, s - V.wall, L3, V.top, WALL);
     m.wallZ(q - V.wall, q, r + V.wall, s - V.wall, L3, V.top, WALL);
-    m.box(p, q, V.top - 0.4, V.top, r, s, WALL);
-    kit.put("seerTop", V.x, V.top, V.z);
-    for (const [y, h, w] of [[1, 2, 11.6], [3.4, 2.8, 9], [6.4, 3.2, 6], [9.8, 3.6, 3]]) kit.solid([V.x, V.top + y, V.z], [w, h, w]);
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) kit.solid([V.x + sx * (V.half - 0.05), V.top + 2, V.z + sz * (V.half - 0.05)], [2, 8, 2]);
-    for (const dx of [-2.8, 2.8]) kit.put("window2", V.x + dx, L3 + 0.9, s, S);
-    for (const dz of [-2.8, 2.8]) {
-      kit.put("window2", q, L3 + 0.9, V.z + dz, E);
-      kit.put("window2", p, L3 + 0.9, V.z + dz, W);
+    // It's wider than the wing it stands on: what sticks out rests on brackets.
+    m.box(x1, q, L3 - 0.5, L3, r, s, STONE);
+    m.box(p, x1, L3 - 0.5, L3, z1, s, STONE);
+    for (let i = 0; i < 8; i++) {
+      const t = r + 0.6 + (i * (2 * V.half - 1.8)) / 7;
+      for (const [k, out] of [[0, q - x1], [1, (q - x1) * 0.55]]) m.box(x1, x1 + out, L3 - 0.9 - k * 0.4, L3 - 0.5 - k * 0.4, t, t + 0.4, STONE);
+      const u = p + 0.6 + (i * (2 * V.half - 2.6)) / 7;
+      for (const [k, out] of [[0, s - z1], [1, (s - z1) * 0.55]]) m.box(u, u + 0.4, L3 - 0.9 - k * 0.4, L3 - 0.5 - k * 0.4, z1, z1 + out, STONE);
     }
-    kit.put("window2", V.x + 2.6, L3 + 0.9, r, N);
+    // The floors, open over the stairs, and the two flights up.
+    const T = V.stair;
+    const [t0, t1] = [T.x - T.wide / 2, T.x + T.wide / 2];
+    for (const y of [V.over, V.top]) {
+      m.slab(y - 0.4, y, p + V.wall, q - V.wall, r + V.wall, s - V.wall, STONE, [[t0 - 0.1, t1, ...T.open]]);
+      const from = y - (V.top - V.over);
+      m.steps(T.x, T.z0, 0, 1, T.z1 - T.z0, T.wide, from, y, 19, TIMBER, 0.42);
+      // A banister on the open side, and a railing round the hole in the floor.
+      const [run, rise] = [T.z1 - T.z0, y - from];
+      const lean = -Math.atan2(rise, run);
+      const long = Math.hypot(run, rise);
+      boxes.push({ pos: [t1 - 0.06, from + rise / 2 + 1.1, (T.z0 + T.z1) / 2], size: [0.1, 0.1, long], color: TIMBER, rot: [lean, 0, 0] });
+      for (let i = 0; i < 10; i++) {
+        const z = T.z0 + ((i + 0.5) * run) / 10;
+        const foot = from + ((i + 0.5) * rise) / 10;
+        m.box(t1 - 0.1, t1 - 0.02, foot, foot + 1.12, z - 0.04, z + 0.04, TIMBER);
+      }
+      kit.rail(t1 + 0.14, T.open[0], t1 + 0.14, T.open[1], y);
+      kit.rail(t0, T.open[0] - 0.14, t1 + 0.14, T.open[0] - 0.14, y);
+    }
+    // The way up to the Observatory opens with Chapter II.
+    boxes.push({ pos: [T.x, V.top - 0.2, (T.open[0] + T.open[1]) / 2], size: [T.wide, 0.3, T.open[1] - T.open[0]], color: "#b48cff", gate: "area:observatory" });
+    // Its top: battlements, corner turrets, and the dome.
+    kit.put("seerDome", V.x, V.top, V.z);
+    for (const e of [-1, 1]) {
+      kit.solid([V.x + e * (V.half + 0.1), V.top + 0.75, V.z], [0.44, 1.5, 2 * V.half]);
+      kit.solid([V.x, V.top + 0.75, V.z + e * (V.half + 0.1)], [2 * V.half, 1.5, 0.44]);
+      for (const f of [-1, 1]) kit.solid([V.x + e * (V.half + 0.32), V.top + 1.5, V.z + f * (V.half + 0.32)], [2, 8, 2]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const a = ((i + 0.5) * Math.PI) / 4;
+      kit.solid([V.x + Math.sin(a) * 5.5, V.top + 1.75, V.z + Math.cos(a) * 5.5], [0.62, 3.5, 0.62], a);
+    }
+    // Windows.
+    for (const dx of [-4, 0, 4]) {
+      kit.put("window2", V.x + dx, L3 + 0.9, s, S);
+      kit.put("window3", V.x + dx, V.over + 0.9, s, S);
+      kit.put("window3", V.x + dx, V.over + 0.9, r, N);
+    }
+    for (const dz of [-4.4, 0, 4.4]) {
+      if (dz) kit.put("window2", q, L3 + 0.9, V.z + dz, E); // (the chimney's in the middle)
+      kit.put("window3", q, V.over + 0.9, V.z + dz, E);
+      kit.put("window2", p, V.over + 0.9, V.z + dz, W);
+    }
+    for (const dx of [1.6, 4.8]) kit.put("window2", V.x + dx, L3 + 0.9, r, N);
     kit.put("doorway3", V.door, L3, r + V.wall / 2, N, { stretch: [2.2 / 3, 3 / 3.4, 1.3], color: "#8c2a6c" });
-    kit.row("plinth", 4, p, s, q, s, L3, [0.5, 0.6]);
+    kit.row("string", 4, p, s, q, s, V.over - 0.3);
+    kit.row("string", 4, q, s, q, r, V.over - 0.3);
+    kit.row("string", 4, q, r, p, r, V.over - 0.3);
+    kit.row("string", 4, p, r, p, s, V.over - 0.3);
   }
 
   // ---- Its outside ----

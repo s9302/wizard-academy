@@ -243,7 +243,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // paintings above them.
   const plumes = ["#c8323c", "#3a62c8", "#e8c547", "#3a9e5a"];
   [-27, -23, -13.5, -10, -4.5, 4.5, 10, 14, 24, 27.5].forEach((x, i) => armor(x, CORR + 0.7, 0, plumes[i % plumes.length]));
-  for (const [x, subject] of [[-25, "landscape|The Spell Garden"], [-11.8, "castle|The First Academy"], [12, "stars|The Long Night"], [25.8, "landscape|The Northern Peaks"]] as const) {
+  for (const [x, subject] of [[-25, "landscape|The Castle Grounds"], [-11.8, "castle|The First Academy"], [12, "stars|The Long Night"], [25.8, "landscape|The Northern Peaks"]] as const) {
     painting(x, F + 4.6, CORR + 0.08, 0, 2.6, 1.7, subject);
   }
   for (const x of [-22, -9, 9, 22]) sconce(x, F + 2.6, zMidS - 0.35, Math.PI);

@@ -23,8 +23,8 @@ const ROWS = [4.7, 7, 9.3];
 // Where the astronomers' telescopes stand on the roof.
 export const TELESCOPES: [number, number][] = [[66.4, -62.4], [66.4, -57.6], [66.4, -52.8], [66.4, -48], [56.6, -61], [56.6, -46.4]];
 export const SPHERE: [number, number] = [61.4, -54.6];
-// Divination: three little tables, and the cushions round each.
-export const SEER_TABLES: [number, number][] = [[59.6, -31.6], [65.4, -34.6], [62.6, -29.6]];
+// Divination: five little tables, and the cushions round each.
+export const SEER_TABLES: [number, number][] = [[60.3, -33.6], [64.6, -34], [62.5, -30.1], [59.3, -29.2], [66.3, -29.5]];
 
 type Room = { y: number; i: number; flip?: boolean };
 
@@ -377,7 +377,7 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
   {
     const V = SEER;
     const [a, b, c, d] = [V.x - V.half + V.wall, V.x + V.half - V.wall, V.z - V.half + V.wall, V.z + V.half - V.wall];
-    const top = V.top - 0.4;
+    const top = V.over - 0.4;
     const f = L3 + 0.008;
     const paint = "#7a2f4a";
     kit.planks(a, b, c, d, L3, "#5a3626");
@@ -385,10 +385,10 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     kit.wall(b, c, b, d, f, top, paint, 1.1);
     kit.wall(b, d, a, d, f, top, paint, 1.1);
     kit.wall(a, d, a, c, f, top, paint, 1.1);
-    kit.rug(V.x, f, V.z + 0.6, 8.4, 6.4, "#8c2a4a");
+    kit.rug(V.x + 0.3, f, V.z + 1.5, 9.6, 7.6, "#8c2a4a");
     kit.fireplace(b, f, V.z, W, 0.72);
     SEER_TABLES.forEach(([x, z], k) => {
-      kit.in("seerTable", x, f, z, k, { color: ["#5a2a7a", "#2a5a5a", "#7a2a4a"][k] });
+      kit.in("seerTable", x, f, z, k, { color: ["#5a2a7a", "#2a5a5a", "#7a2a4a", "#2a3a7a", "#7a5a2a"][k] });
       kit.solid([x, f + 0.27, z], [0.95, 0.54, 0.95]);
       if (k % 2) kit.in("teaSet", x, f + 0.56, z, k, { color: "#8a4ab0" });
       else kit.in("crystalBall", x, f + 0.56, z, k);
@@ -405,14 +405,67 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
     kit.in("crystalBall", 65.2, f + 0.72, c + 0.9, 0, { scale: 1.25 });
     tablet("crystal", 64.6, f, c + 1.9, "The crystal ball");
     lights.push({ pos: [65.2, f + 1.6, c + 1.1], color: "#c9a6ff", intensity: 6, distance: 5 });
-    kit.in("dresser", a + 0.32, f, V.z + 2.6, E);
-    kit.solid([a + 0.35, f + 1.6, V.z + 2.6], [0.7, 3.2, 2.4]);
-    kit.books(a + 0.3, V.z - 1.2, 2, E, f, 3.6, 0.55, { inside: true });
-    for (const x of [V.x - 3.6, V.x + 3.6]) props.push({ kind: "banner", pos: [x, f + 4.9, d - 0.12], yaw: N, size: [1.7, 3.6], color: "#8a2f5a" });
-    for (const x of [V.x - 1.3, V.x + 1.3]) kit.glass(x, f + 1.5, d, N, 1.8);
-    props.push({ kind: "floatingCandles", pos: [V.x, f + 3.5, V.z], size: [7, 7], scale: 1 });
+    // (Under the stairs, where they're high enough.)
+    kit.in("dresser", a + 0.32, f, -29.6, E);
+    kit.solid([a + 0.35, f + 1.6, -29.6], [0.7, 3.2, 2.4]);
+    for (const x of [V.x - 2, V.x + 2]) props.push({ kind: "banner", pos: [x, f + 4.9, d - 0.12], yaw: N, size: [1.7, 3.6], color: "#8a2f5a" });
+    for (const x of [V.x - 4, V.x, V.x + 4]) kit.glass(x, f + 1.5, d, N, 1.8);
+    for (const z of [V.z - 4.4, V.z + 4.4]) kit.glass(b, f + 1.5, z, W, 1.8);
+    props.push({ kind: "floatingCandles", pos: [V.x + 0.8, f + 3.5, V.z + 1], size: [8, 8], scale: 1 });
     lights.push({ pos: [V.x, f + 3.6, V.z], color: "#ff9a7a", intensity: 26, distance: 14 });
     labels.push({ pos: [V.door, f + 3.7, V.z - V.half - 0.5], title: "Divination", subtitle: "You were always going to come up here", color: "#e08fd0", near: 16 });
+
+    // ---- Over it: the Prophecy Room ----
+    // Shelf after shelf of small glass balls, every one of them somebody's
+    // future, and Professor Trelawney's own corner.
+    const g = V.over + 0.008;
+    const ceiling = V.top - 0.4;
+    const night = "#2f3566";
+    kit.planks(a + 1.6, b, c, d, V.over, "#4a3040");
+    kit.wall(a, c, b, c, g, ceiling, night, 1.1);
+    kit.wall(b, c, b, d, g, ceiling, night, 1.1);
+    kit.wall(b, d, a, d, g, ceiling, night, 1.1);
+    kit.wall(a, d, a, c, g, ceiling, night, 1.1);
+    for (const x of [V.x - 4, V.x, V.x + 4]) for (const [z, yaw] of [[c, S], [d, N]]) kit.glass(x, g + 1.5, z, yaw, 2.1);
+    for (const dz of [-4.4, 0, 4.4]) kit.glass(b, g + 1.5, V.z + dz, W, 2.1);
+    const shelves = (x: number, z: number) => {
+      const [w, deep] = [0.5, 3.6];
+      for (const h of [0.35, 1.05, 1.75, 2.45]) {
+        boxes.push({ pos: [x, g + h, z], size: [w, 0.06, deep], color: "#3a2430" });
+        for (let i = 0; i < 5; i++) kit.in("crystalBall", x + ((i * 7 + h * 10) % 3 - 1) * 0.05, g + h + 0.03, z - deep / 2 + 0.4 + i * 0.7, i * 2 + h * 5, { scale: 0.95 + ((i * 5 + Math.round(h * 3)) % 4) * 0.07 });
+      }
+      for (const e of [-1, 1]) boxes.push({ pos: [x, g + 1.4, z + e * (deep / 2)], size: [w + 0.04, 2.8, 0.08], color: "#3a2430" });
+      kit.solid([x, g + 1.4, z], [w, 2.8, deep]);
+    };
+    for (const x of [60.2, 62.9, 65.6]) shelves(x, -36.6);
+    for (const x of [60.2, 62.9]) shelves(x, -30.2);
+    kit.in("starCarpet", 66.2, g, -30.2, 0, { scale: 0.7 });
+    kit.armchair(67.4, g, -28.6, -2.4, "#5a2a6a");
+    kit.armchair(65, g, -28.6, 2.4, "#2a5a5a");
+    kit.table(66.2, g, -30.4, 0.8, 0.8, 0.6);
+    kit.in("teaSet", 66.2, g + 0.6, -30.4, 1, { color: "#8a4ab0" });
+    kit.in("lectern", 64.4, g, -33.4, W, { color: "#5a2a6a", scale: 0.9 });
+    kit.solid([64.4, g + 0.6, -33.4], [0.7, 1.2, 0.8]);
+    tablet("prophecy", 63.2, g, -33.4, "A register of prophecies");
+    lights.push({ pos: [62.9, g + 3.6, -36.4], color: "#a9b8ff", intensity: 20, distance: 12 });
+    lights.push({ pos: [65, g + 3.2, -29.8], color: "#ffb98a", intensity: 14, distance: 10 });
+    labels.push({ pos: [V.stair.x + 1.2, g + 3.6, -28], title: "The Prophecy Room", subtitle: "Look, don't touch. You know who you are.", color: "#a9b8ff", near: 9 });
+
+    // ---- On top: the Observatory, where Headmaster Vale read the stars ----
+    const o = V.top;
+    kit.put("starCarpet", V.x + 1, o + 0.012, V.z, 0, { scale: 1 });
+    kit.put("telescope", V.x + 1, o, V.z, 2.3, { scale: 1.9 });
+    kit.solid([V.x + 1, o + 1.4, V.z], [1, 2.8, 1]);
+    for (const [x, z] of [[V.x + 5.8, V.z - 0.2], [V.x + 0.4, V.z + 5.9]] as const) {
+      kit.put("bench", x, o, z, x > V.x + 3 ? W : N);
+      kit.solid([x, o + 0.25, z], x > V.x + 3 ? [0.7, 0.5, 2] : [2, 0.5, 0.7]);
+    }
+    kit.put("lectern", 61.4, o, -37.6, S, { color: "#26306b", scale: 0.9 }); // his star chart
+    kit.solid([61.4, o + 0.6, -37.6], [0.8, 1.2, 0.7]);
+    tablet("observatory", 61.4, o, -36.4, "Star chart");
+    for (const [x, z] of [[V.x + 5.9, V.z - 5.9], [V.x + 5.9, V.z + 5.9], [V.x - 5.7, V.z - 5.9]]) props.push({ kind: "lamp", pos: [x, o, z] });
+    lights.push({ pos: [V.x + 1, o + 3, V.z], color: "#ffe2a0", intensity: 16, distance: 13 });
+    labels.push({ pos: [V.x, V.over + 4.6, V.stair.z0 + 0.3], title: "The Observatory", color: "#ffe066", unlock: "area:observatory", near: 14 });
   }
 
   // ---- Astronomy, on the roof ----
@@ -428,12 +481,12 @@ export function schoolRooms(boxes: Box[], props: Prop[]): { stations: Station[];
       kit.put("telescope", tx, y, tz, tx > 60 ? E : W);
       kit.solid([tx, y + 0.8, tz], [0.6, 1.6, 0.6]);
     }
-    for (const [bx, bz, yaw] of [[61.4, -64.9, S], [61.6, -40.1, N]] as [number, number, number][]) {
+    for (const [bx, bz, yaw] of [[61.4, -64.9, S], [61.6, -41.5, N]] as [number, number, number][]) {
       kit.put("bench", bx + (yaw === N ? 3 : 0), y, bz, yaw);
       kit.solid([bx + (yaw === N ? 3 : 0), y + 0.25, bz], [2, 0.5, 0.7]);
     }
-    for (const [lx, lz] of [[67.4, -64.6], [67.4, -41], [57.6, -40.6]]) props.push({ kind: "lamp", pos: [lx, y, lz] });
-    for (const [px, pz] of [[55.2, -49.6], [67.6, -45], [55.2, -29], [64.4, -64.8]]) kit.potted(px, y, pz, 0.9);
+    for (const [lx, lz] of [[67.4, -64.6], [67.8, -41.6], [57.6, -41.4]]) props.push({ kind: "lamp", pos: [lx, y, lz] });
+    for (const [px, pz] of [[55.2, -49.6], [67.6, -45], [55, -41.4], [64.4, -64.8]]) kit.potted(px, y, pz, 0.9);
     kit.put("lectern", 59, y, -57.4, Math.atan2(x - 59, z + 57.4) + Math.PI, { color: "#26306b", scale: 0.9 });
     kit.solid([59, y + 0.6, -57.4], [0.8, 1.2, 0.7]);
     labels.push({ pos: [x, y + 4.3, z], title: "The Astronomers' Roof", subtitle: "Lessons after dark, weather permitting", color: "#9ab8ff", near: 20 });

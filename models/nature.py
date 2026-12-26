@@ -430,6 +430,8 @@ def build():
         out.append((pine(f"pine{i + 1}", 31 + i * 5, h, wide), 1.0, 14))
     out += [(bush(f"bush{i + 1}", 51 + i * 3), 0.6, 16) for i in range(2)]
     out += [(hedge("hedge", 61), 0.5, 14), (hedge("hedgeTall", 67, 2.0, 2.6, 0.8, 80, 0.165), 0.6, 12)]
+    # (The Triwizard Maze: a lot of it, so fewer and bigger leaves.)
+    out += [(hedge("mazeHedge", 73, 2.5, 4.4, 0.7, 44, 0.23), 0.8, 12)]
     out += [(rock(f"rock{i + 1}", 71 + i * 9), 0.7, 24) for i in range(3)]
     out += [(flowers(f"flowers{i + 1}", 91 + i * 5), 0.3, 14) for i in range(2)]
     out += [(fern("fern", 101), 0.3, 14), (toadstool("toadstool", 107), 0.25, 24)]

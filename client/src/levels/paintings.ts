@@ -274,7 +274,7 @@ export function painting(subject: string, caption: string, accent: string | unde
       mountains(H * 0.72, H * 0.15, "#4f7d55");
       g.fillStyle = "#6fae5c";
       g.fillRect(0, H * 0.8, W, H * 0.2);
-      if (caption.includes("Academy") || caption.includes("Garden")) castle(W * 0.7, H * 0.8, 0.6, "#5a5672", false);
+      if (caption.includes("Academy") || caption.includes("Castle")) castle(W * 0.7, H * 0.8, 0.6, "#5a5672", false);
       for (let i = 0; i < 14; i++) {
         g.fillStyle = ["#ff8fb8", "#ffd25a", "#ffffff", "#c58fff"][i % 4];
         g.fillRect(rand() * W, H * 0.84 + rand() * H * 0.14, 3, 3);

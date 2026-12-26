@@ -1,5 +1,5 @@
 // The grounds outside the court's walls: the Thumping Willow, the
-// groundskeeper's hut and his pumpkins, the greenhouse, the Hushed Wood with
+// groundskeeper's hut and his pumpkins (the maze next to them is academyMaze.ts), the greenhouse, the Hushed Wood with
 // its ring of stones, the broom pitch behind the castle, and the orchard.
 
 import { HOUSES, type HouseId } from "../houses.ts";
@@ -62,6 +62,8 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   const gate = -COURT;
   steps([[gate - 12, COURT_GATE], [-58, -15], [-70, -12.5], [-81, -7], [-86.5, 3], [-87, 14], [-85.6, 20]]);
   steps([[-70, -12.5], [-69, -6], [-70, 0.4]]);
+  // And the way to the Triwizard Maze.
+  steps([[-49.6, -14.6], [-50.6, -5], [-51.6, 4], [-52.35, 13.4]]);
 
   // ---- The groundskeeper's hut, and what he grows ----
   {
@@ -219,9 +221,9 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   }
 
   // ---- Trees and bushes everywhere else ----
-  for (const [x, z, k] of [[-46, 6, 1.2], [-44.6, 22, 1.3], [-55.6, 29, 1.4], [-60, 16, 1.1], [-99, 8, 1.3], [-98, -20, 1.4], [-91, -30, 1.1], [-46.6, -5.6, 1]]) tree(boxes, props, x, z, k);
-  for (const [x, z, k] of [[-101, -33, 1.6], [-101.6, -7, 1.5], [-100, 32, 1.7], [-94, 35.6, 1.4], [-52, 35.4, 1.5], [-42, 33.6, 1.4], [27.6, -84.6, 1.3], [-39.4, -108, 1.6], [-37, -84.4, 1.2], [23.8, -110, 1.6]]) tree(boxes, props, x, z, k, "pine");
-  for (const [x, z, k] of [[-40.6, -11.4, 1.1], [-40.6, -20.6, 1.2], [-54, -9, 1.1], [-66, -17.6, 1.2], [-93, 15, 1.3], [-95.6, 27, 1.1], [-62, 24, 1.2], [-44, 14.4, 1.1], [-48.6, -33.6, 1], [2.4, -79.4, 1.1], [14, -79.2, 1.2]]) bush(x, z, k);
+  for (const [x, z, k] of [[-46, 6, 1.2], [-99, 8, 1.3], [-98, -20, 1.4], [-91, -30, 1.1], [-46.6, -5.6, 1]]) tree(boxes, props, x, z, k);
+  for (const [x, z, k] of [[-101, -33, 1.6], [-101.6, -7, 1.5], [-100, 32, 1.7], [-94, 35.6, 1.4], [27.6, -84.6, 1.3], [-39.4, -108, 1.6], [-37, -84.4, 1.2], [23.8, -110, 1.6]]) tree(boxes, props, x, z, k, "pine");
+  for (const [x, z, k] of [[-40.6, -11.4, 1.1], [-40.6, -20.6, 1.2], [-54, -9, 1.1], [-66, -17.6, 1.2], [-93, 15, 1.3], [-95.6, 27, 1.1], [-60.6, 13.2, 1.2], [-44, 12.8, 1.1], [-48.6, -33.6, 1], [2.4, -79.4, 1.1], [14, -79.2, 1.2]]) bush(x, z, k);
   bench(-39.8, -4, W);
   rand(); // (as above)
   rand(); // (as above)

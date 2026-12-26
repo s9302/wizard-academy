@@ -747,10 +747,11 @@ A chapter is complete once you have a time on its trial. The text is in
 - **Wardrobe** (right of the path): hat and robe. Everyone in the hub sees
   the change right away.
 - **The Chronicle** (board on the far side of the plaza): the chapters so far.
-- **Hidden areas** behind magic barriers, opened by chapters: the **Spell
-  Garden** (southwest corner), the **Observatory** (southeast, with a tower),
-  and the **Headmaster's Sanctum** (its doors, at the back of the Hall of
-  Trials, open). Each has a lore tablet.
+- **Hidden areas** behind magic barriers, opened by chapters: the **Triwizard
+  Maze** (out of the court's west gate, next to the pumpkin patch), the
+  **Observatory** (on top of the Divination tower), and the **Headmaster's
+  Sanctum** (its doors, at the back of the Hall of Trials, open). Each has a
+  lore tablet.
 - **The academy** (see below). Inside its great doors, the **Hall of Trials**
   has Trials I to III on its inner wall; through the Sanctum's doors (Chapter
   III) are Trials IV to VI on the back wall, VII and VIII on the side walls
@@ -779,7 +780,7 @@ looks.
 | Gold robe | Level 10 |
 | Stargazer's regalia (outfit) | Level 12 |
 | Each class's extra E/R abilities, one at a time (pick them in the arena's Esc panel) | Levels 3, 5, 7, 9, 11 |
-| **Frost Shard**, the Spell Garden | Chapter I (clear Trial I) |
+| **Frost Shard**, the Triwizard Maze | Chapter I (clear Trial I) |
 | **Spark Volley**, the Observatory, Starry hat | Chapter II |
 | The Sanctum (and Trial IV), Headmaster's crown, Ivory robe | Chapter III |
 | Trial V, Storm robe | Chapter IV |
@@ -825,6 +826,9 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   swing round to another landing every so often, and walls full of portraits
   that watch you go by. Where a flight stands follows from the server's clock,
   so everybody sees the same (`shared/src/levels/movingStairs.ts`).
+- **The Triwizard Maze** (`academyMaze.ts`): hedges 4.4 m high, 9 x 9 cells, worked
+  out from one number (`SEED`), so it's the same for everybody. The Triwizard
+  Cup in the middle is a Portkey: touch it and you're outside again.
 - **The Bath Wing**, on the staircase's south side: a washroom on the ground
   floor, and over it the **Prefects' bathroom**, with a pool full of foam.
 - **The Chamber of Secrets**: one of the taps in Myrtle's bathroom has a snake
@@ -843,7 +847,9 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   Transfiguration. First: History of Magic, Music and Ancient Runes. Second:
   Arithmancy, Muggle Studies, and **Moaning Myrtle's bathroom**: out of order, with
   its ghost, and a mirror in the corner. On
-  the roof: Divination, in a tower of its own, and the astronomers' telescopes.
+  the roof: the astronomers' telescopes, and the **Divination tower**, three floors
+  of it: the classroom, the **Prophecy Room** with its shelves of glass balls,
+  and at the top the **Observatory**, under a dome of brass ribs (Chapter II).
   Come in from the Grand Staircase (any landing), the East Range or the lawn.
   The stair at its north end goes all the way up and, unlike the others, stays
   where it is.

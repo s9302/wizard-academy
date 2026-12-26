@@ -144,8 +144,8 @@ export function castleSpots(level: Level): Record<string, Spot> {
   sofa("staff.sofa", 62.2, 0, -46.5);
   stand("staff.letters", 65.6, 0, -51.4, 0);
   // Up on the roof: Divination, and the telescopes.
-  stand("divination.front", 62.4, L3, -33.5, Math.PI);
-  seat("divination.chair", 66.6, L3, -37.4);
+  stand("divination.front", 62.4, L3, -36.9, Math.PI);
+  seat("divination.chair", 66.6, L3, -38.6);
   SEER_TABLES.forEach(([x, z], k) => {
     for (let i = 0; i < 4; i++) {
       const t = (i * Math.PI) / 2 + Math.PI / 4;
