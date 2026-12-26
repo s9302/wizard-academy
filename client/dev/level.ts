@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import { LightPool, lights } from "../src/graphics/lightPool.ts";
-import { loadModels } from "../src/graphics/models.ts";
+import { loadArenas, loadModels } from "../src/graphics/models.ts";
 import { Particles, particles } from "../src/graphics/Particles.ts";
 import { PostFX } from "../src/graphics/PostFX.ts";
 import { installSoftShadows, softenShadow } from "../src/graphics/softShadows.ts";
@@ -24,6 +24,8 @@ import { Serpent } from "../src/levels/Serpent.ts";
 import { addFeatures } from "../src/levels/Features.ts";
 import { Courage } from "../src/levels/Courage.ts";
 import { Stone } from "../src/levels/Stone.ts";
+import { Vault } from "../src/levels/Vault.ts";
+import type { VaultState } from "../../shared/src/levels/vaultRules.ts";
 import { StoneLooks } from "../src/levels/stoneLooks.ts";
 import { CourageLooks } from "../src/levels/courageLooks.ts";
 import { buildLevel } from "../src/levels/buildLevel.ts";
@@ -51,6 +53,7 @@ export type View = {
   vigil?: { p: [number, number, number]; s: number; of?: number }; // the stone serpent looks at someone at p, for s seconds now (of: 13)
   test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Gryffindor's test: as it looks at that moment (rides, roars: for how many seconds so far)
   stone?: { asleep?: boolean; open?: boolean; lit?: boolean; time?: number }; // under the trapdoor: the dog asleep, the plant and the doors open, purple fire behind you
+  vault?: VaultState; // the Warden's Vault: how far you are
   hour?: number; // the time of day (0 to 24)
   now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
@@ -79,6 +82,7 @@ let courage: Courage | null = null;
 let looks: CourageLooks | null = null;
 let stone: Stone | null = null;
 let stoneLooks: StoneLooks | null = null;
+let vault: Vault | null = null;
 
 function build(o: View): void {
   const level = LEVELS[o.level ?? "academy"];
@@ -141,6 +145,7 @@ function build(o: View): void {
     stone = new Stone({ createCollider: () => still } as never, level.ordeal, {} as never);
     stoneLooks = new StoneLooks(root, stone, moving.piece);
   }
+  if (level.vault) vault = new Vault(root, { createCollider: () => ({ setEnabled: () => {} }) } as never, document.body, moving.piece, () => {});
   if (level.mere) mere = new Mere(root, level, country, sky.daylight, moving.boat);
   if (level.lake) root.add((lake = new Lake(level.lake, sky.daylight)).root, lake.light);
   if (level.vigil) root.add((serpent = new Serpent(level.vigil, moving.serpent)).root);
@@ -161,7 +166,7 @@ async function view(o: View): Promise<string> {
     made = key;
     setQuality(o.quality ?? "high");
     initTextures();
-    await loadModels();
+    await Promise.all([loadModels(), o.level === "vault" ? loadArenas() : null]);
     await loadLettering();
     build(o);
     while (!worldLight.ready) {
@@ -214,6 +219,13 @@ async function view(o: View): Promise<string> {
     const t = o.stone ?? {};
     Object.assign(stone, { time: t.time ?? 5, asleep: t.asleep ? 1 : 0, grip: t.open ? 0 : 1, opened: t.open ? 1 : 0, gate: t.open ? 1 : 0, lit: !!t.lit });
     for (let i = 0; i < 40; i++) stoneLooks.update(0.05, camera.position, [x, y + 0.9, z]);
+  }
+  if (vault) {
+    vault.hear(o.vault ?? { stage: 0, left: 3, wave: 0, vials: ["jade", "amber", "violet", "silver", "rose"], clues: [] });
+    for (let i = 0; i < 80; i++) {
+      vault.update(1000 + (o.time ?? 0) + i * 0.03, 0.03, camera.position);
+      system.update(0.03);
+    }
   }
   if (courage && looks) {
     const t = o.test ?? {};

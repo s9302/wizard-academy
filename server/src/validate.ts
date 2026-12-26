@@ -7,6 +7,7 @@ import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.t
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
 import { type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, type Vec3 } from "../../shared/src/protocol.ts";
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
+import { BIRDS } from "../../shared/src/levels/vaultRules.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
 import { CHARM_SIZE, isCharm } from "../../shared/src/charms.ts";
@@ -124,6 +125,9 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "usePowerup":
       return { t: "usePowerup" };
+    case "vaultDo":
+      if ((msg.do !== "catch" && msg.do !== "drink") || !Number.isSafeInteger(msg.i) || (msg.i as number) < 0 || (msg.i as number) >= BIRDS.count) return null;
+      return { t: "vaultDo", do: msg.do, i: msg.i as number };
     case "unstuck":
       return { t: "unstuck" };
     case "chaseSetting":

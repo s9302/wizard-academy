@@ -8,10 +8,10 @@
 import * as THREE from "three";
 import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
-import { type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../../../shared/src/monsters.ts";
+import { CHESSMEN, type Chessman as ChessKind, type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../../../shared/src/monsters.ts";
 import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
-import { knockedOut, redden, stomp } from "../graphics/creatureFx.ts";
+import { knockedOut, redden, shatter, stomp } from "../graphics/creatureFx.ts";
 import { blink, flames } from "../graphics/effects.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
@@ -22,6 +22,7 @@ import { clamp, smooth } from "../motion/ease.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
 import { Imp, Witch, youngDragon } from "../motion/fliers.ts";
 import { type Frame, golem } from "../motion/giants.ts";
+import { Briar, Chessman } from "../motion/statues.ts";
 import { Track } from "../motion/Track.ts";
 import { buildMonster } from "./monsterModels.ts";
 
@@ -43,9 +44,11 @@ type Dying = { v: View; at: number; y: number; floor: number }; // floor: from i
 const GROW_MS = 380; // out of nowhere, to its full size
 const FRIEND_TINT = "#4ab8ff"; // a beast on your side
 const FOE_TINT = "#ff4a4a"; // another Druid's
-const ATTACK: Record<MonsterKind, string> = { slime: "jump", wolf: "bite", skeleton: "slash", zombie: "grab", imp: "throw", witch: "throw", golem: "slam", dragon: "breath" };
+const ATTACK: Record<MonsterKind, string> = { slime: "jump", wolf: "bite", skeleton: "slash", zombie: "grab", imp: "throw", witch: "throw", golem: "slam", dragon: "breath", pawn: "bash", knight: "bash", bishop: "throw", rook: "bash", queen: "bash", king: "bash", briar: "throw" };
 // Knocked out and lying down: how high its middle is.
-const THICK: Record<MonsterKind, number> = { slime: 0.1, wolf: 0.24, skeleton: 0.15, zombie: 0.15, imp: 0.25, witch: 0.25, golem: 0.6, dragon: 0.5 };
+const THICK: Record<MonsterKind, number> = { slime: 0.1, wolf: 0.24, skeleton: 0.15, zombie: 0.15, imp: 0.25, witch: 0.25, golem: 0.6, dragon: 0.5, pawn: 0.5, knight: 0.5, bishop: 0.5, rook: 0.5, queen: 0.5, king: 0.5, briar: 0.4 };
+
+const HEAVY: Record<ChessKind, number> = { pawn: 0, knight: 0.3, bishop: 0.3, rook: 0.8, queen: 0.6, king: 1 };
 
 export function moverFor(kind: MonsterKind, joints: Joints, thud: Frame["thud"]): Creature {
   switch (kind) {
@@ -62,6 +65,15 @@ export function moverFor(kind: MonsterKind, joints: Joints, thud: Frame["thud"])
       return new Witch(joints);
     case "dragon":
       return youngDragon(joints);
+    case "briar":
+      return new Briar(joints);
+    case "pawn":
+    case "knight":
+    case "bishop":
+    case "rook":
+    case "queen":
+    case "king":
+      return new Chessman(joints, HEAVY[kind], rideHeight(MONSTERS[kind]));
     case "golem":
       return golem(joints, 1, 1, thud);
   }
@@ -159,7 +171,10 @@ export class MonsterViews {
 
   private growl(v: View): void {
     const at: [number, number, number] = [v.root.position.x, v.root.position.y, v.root.position.z];
-    if (v.kind === "golem") sound.play(["mining0", "mining1"], { at, rate: 0.6 });
+    if (v.kind === "bishop") sound.fx("charge", { at, volume: 0.5, rate: 1.1 });
+    else if (v.kind === "briar") sound.fx("hiss", { at, volume: 0.5, rate: 1.5 });
+    else if (v.kind in HEAVY) sound.play(["mining0", "mining1"], { at, rate: 1.1 - 0.35 * HEAVY[v.kind as ChessKind], volume: 0.8 });
+    else if (v.kind === "golem") sound.play(["mining0", "mining1"], { at, rate: 0.6 });
     else if (v.kind === "wolf") sound.fx("sting", { at, volume: 0.5, rate: 1.6 });
     else if (v.kind === "imp" || v.kind === "witch") sound.fx("charge", { at, volume: 0.5, rate: v.kind === "witch" ? 1.3 : 1.8 }); // winding up a throw
     else if (v.kind === "dragon") sound.fx("rumble", { at, volume: 0.8, rate: 1.3 });
@@ -178,6 +193,7 @@ export class MonsterViews {
     if (!v) return;
     const { x, y, z } = v.root.position;
     knockedOut(v.kind, [x, y, z], MONSTERS[v.kind].height);
+    if ((CHESSMEN as MonsterKind[]).includes(v.kind)) shatter([x, y, z], MONSTERS[v.kind].height);
     sound.play(v.kind === "golem" ? "metalHeavy0" : "punchHeavy1", { at: [x, y, z] });
     this.views.delete(id);
     v.bar.visible = false;

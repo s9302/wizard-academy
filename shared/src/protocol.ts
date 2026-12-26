@@ -11,6 +11,7 @@ import type { Box } from "./levels/types.ts";
 import type { Hat, Look, PrimarySpell, Robe } from "./unlocks.ts";
 import type { Appearance } from "./appearance.ts";
 import type { MonsterKind, MonsterState } from "./monsters.ts";
+import type { VaultState } from "./levels/vaultRules.ts";
 import type { BossAct, BossKind, BossShot, StrikeKind } from "./bosses.ts";
 import type { AbilityId, FieldInfo } from "./abilities.ts";
 
@@ -112,7 +113,10 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg;
+export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | VaultDoMsg;
+
+// The Warden's Vault: "I've got hold of bird i", "I'm drinking from vial i".
+export type VaultDoMsg = { t: "vaultDo"; do: "catch" | "drink"; i: number };
 
 // ---- Server -> Client ----
 
@@ -254,6 +258,7 @@ export type MonsterDiedMsg = { t: "monsterDied"; id: number; kind: MonsterKind; 
 export type MonsterCountMsg = { t: "monsterCount"; count: number; max: number };
 // A trial's boss: where it is, its health, and what it's doing.
 export type BossMsg = { t: "boss"; kind: BossKind; p: Vec3; ry: number; hp: number; max: number; state: "sleep" | "fight" | "dead"; windup: boolean; act?: BossAct; ms?: number; time: number }; // winding up: for what, and how much longer
+export type VaultMsg = { t: "vault" } & VaultState;
 export type BossShotMsg = { t: "bossShot"; shot: BossShot };
 export type BossShotEndMsg = { t: "bossShotEnd"; id: number; p: Vec3 };
 export type BossWaveMsg = { t: "bossWave"; o: Vec3; time: number };
@@ -376,6 +381,7 @@ export type ServerMsg =
   | MonsterDiedMsg
   | MonsterCountMsg
   | BossMsg
+  | VaultMsg
   | BossShotMsg
   | BossShotEndMsg
   | BossWaveMsg

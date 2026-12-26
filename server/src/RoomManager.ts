@@ -5,6 +5,7 @@
 import { DitchquidRoom } from "./rooms/DitchquidRoom.ts";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import { ROOMS, type RoomInfo } from "../../shared/src/rooms.ts";
+import { requirementText, UNLOCKS } from "../../shared/src/unlocks.ts";
 import type { Level } from "../../shared/src/levels/types.ts";
 import type { Connection } from "./Connection.ts";
 import { BossRoom } from "./rooms/BossRoom.ts";
@@ -17,6 +18,7 @@ import { PlaygroundRoom } from "./rooms/PlaygroundRoom.ts";
 import { RoyaleRoom } from "./rooms/RoyaleRoom.ts";
 import type { Room } from "./rooms/Room.ts";
 import { TagRoom } from "./rooms/TagRoom.ts";
+import { VaultRoom } from "./rooms/VaultRoom.ts";
 
 function createRoom(info: RoomInfo, level: Level, manager: RoomManager): Room {
   switch (info.mode) {
@@ -31,7 +33,7 @@ function createRoom(info: RoomInfo, level: Level, manager: RoomManager): Room {
     case "royale":
       return new RoyaleRoom(info, level);
     case "boss":
-      return new BossRoom(info, level);
+      return level.vault ? new VaultRoom(info, level) : new BossRoom(info, level);
     case "ctf":
       return new CtfRoom(info, level);
     case "horde":
@@ -67,6 +69,11 @@ export class RoomManager {
     const room = this.rooms.get(roomName);
     if (!room) {
       conn.kick("That room doesn't exist.");
+      return;
+    }
+    const { requires } = room.info;
+    if (requires && !conn.isAdmin && !conn.account.unlocked.has(requires)) {
+      conn.kick(`${room.info.name} is sealed. ${requirementText(UNLOCKS.find((u) => u.id === requires)!.requires)} first.`);
       return;
     }
     if (room.isFull) {

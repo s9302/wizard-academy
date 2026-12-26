@@ -28,6 +28,8 @@ export function stomp(root: THREE.Object3D, height: number, x: number, z: number
   sound.play("softHeavy", { at, rate: 0.62, volume: 0.1 + 0.45 * hard * hard });
 }
 
+const IVORY: [string, string] = ["#efe6cf", "#a89a7c"];
+
 // A monster's knocked out: a cloud of whatever it was made of.
 const MADE_OF: Record<MonsterKind, [light: string, dark: string]> = {
   slime: ["#8fe89a", "#2f9a4a"],
@@ -38,6 +40,13 @@ const MADE_OF: Record<MonsterKind, [light: string, dark: string]> = {
   zombie: ["#8fa77c", "#4d5a44"],
   witch: ["#5a3a78", "#1e1430"],
   dragon: ["#8a3a2a", "#2a1512"],
+  pawn: IVORY,
+  knight: IVORY,
+  bishop: IVORY,
+  rook: IVORY,
+  queen: IVORY,
+  king: IVORY,
+  briar: ["#6f8f4a", "#2c4a26"],
 };
 export function knockedOut(kind: MonsterKind, at: Vec3, height: number): void {
   const [light, dark] = MADE_OF[kind];
@@ -48,4 +57,10 @@ export function knockedOut(kind: MonsterKind, at: Vec3, height: number): void {
     flames(at, "#ffcc62", "#ff4a10", { count: 10 * big, spread: 0.7 * big, speed: 1.6 * big, size: 0.45 * big });
     sparks(at, "#fff0b8", "#ff5a14", { count: 18 * big, speed: 4.5 * big });
   } else if (kind === "witch") particles.emit({ at, kind: "wisp", count: 14, color: "#e2ccff", color2: "#8a3fe0", spread: 0.8, speed: 1, up: 1.2, swirl: 3, drag: 1.2, size: 0.55, grow: 1.4, spin: 2, life: 1.1 });
+}
+
+// A chessman breaks: big splinters of ivory, and its dust.
+export function shatter(at: Vec3, height: number): void {
+  debris(at, "#f4ecd6", "#b9ab8a", { count: 26, spread: height * 0.8, speed: 4, up: 3.6, size: 0.17 });
+  smoke(at, "#efe6cf", "#a89a7c", { count: 10, spread: height, speed: 1.6, size: 0.7, grow: 2.4, life: 1.3, alpha: 0.5 });
 }

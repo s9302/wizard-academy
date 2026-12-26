@@ -110,7 +110,7 @@ import {
 import { CREATURE_DELAY_MS, EYE_HEIGHT, GRAVITY, PLAYER_RADIUS, VIEW_DELAY_MS } from "../../../shared/src/constants.ts";
 import { abilitiesFor, abilityAllowed, CLASS_LOOK } from "../../../shared/src/unlocks.ts";
 import { boxTouchesPlayer, floorBelow, groundTarget, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
-import { isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
+import { aMonster, isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
 import { Monsters } from "../monsters/Monsters.ts";
 import type { CastMsg, ClientMsg, DecoyState, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
@@ -290,7 +290,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         if (this.decoys.has(id)) return this.breakDecoy(id);
         const target = this.players.get(id);
         const druid = owner !== undefined ? (this.players.get(owner) ?? null) : null;
-        if (target) this.damage(target, amount, druid, from, `was mauled by a ${MONSTERS[kind].name}`);
+        if (target) this.damage(target, amount, druid, from, `was mauled by ${aMonster(kind)}`);
       },
       // A Druid's beasts leave the Druid's side alone.
       friendly: (owner, playerId) => {
@@ -1023,7 +1023,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       f.hp = Math.min(f.maxHp, f.hp + MONSTERS[kind].heal);
       this.broadcast({ t: "health", id: by.conn.id, hp: f.hp, max: f.maxHp, shield: f.shield });
     }
-    by.conn.send({ t: "announce", text: `You slew a ${MONSTERS[kind].name}!${this.state === "playing" ? ` +${MONSTERS[kind].heal} health` : ""}` });
+    by.conn.send({ t: "announce", text: `You slew ${aMonster(kind)}!${this.state === "playing" ? ` +${MONSTERS[kind].heal} health` : ""}` });
     this.payMonsterXp(by, kind);
   }
 
@@ -1039,7 +1039,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     }
     recent.push(now);
     this.monsterPay.set(account.id, recent);
-    this.giveXp(by, XP.perMonster[kind] ?? 5, `Slew a ${MONSTERS[kind].name}`);
+    this.giveXp(by, XP.perMonster[kind] ?? 5, `Slew ${aMonster(kind)}`);
   }
 
   // A spell: a Wizard's Spellbook spell (spell in hand), or a Fireball
@@ -1359,7 +1359,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // ---- Abilities (Phase 12) ----
 
-  private allBoxes(): Box[] {
+  protected allBoxes(): Box[] {
     return (this.boxCache ??= [...this.level.boxes, ...[...this.conjured.values()].map((c) => c.box)]);
   }
 
@@ -2048,7 +2048,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // Heal a fighter (only during a round, and only while they're still in it).
-  private heal(target: Player, amount: number, show = true): void {
+  protected heal(target: Player, amount: number, show = true): void {
     const f = this.fighters.get(target.conn.id);
     if (!f || this.state !== "playing" || !this.alive.has(target.conn.id) || f.hp >= f.maxHp) return;
     f.hp = Math.min(f.maxHp, f.hp + Math.round(amount));

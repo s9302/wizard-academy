@@ -1,4 +1,4 @@
-// Trials VII to IX and the Chamber of Secrets: a boss fight played with the battle royale's classes. Everything
+// Trials VII to IX, the Chamber of Secrets and (with more to it: VaultRoom.ts) the Warden's Vault: a boss fight played with the battle royale's classes. Everything
 // about fighting (classes, weapons, abilities, health, pickups, falls, the
 // wolves it summons) is RoyaleRoom's; this room turns off what doesn't
 // belong (players hurting each other, the storm, the arena vote) and adds
@@ -27,9 +27,9 @@ const FIGHT_MS = 8 * 60_000 * SCALE; // time's up: the Tyrant wins
 const RESULTS_MS = 9_000 * SCALE;
 
 export class BossRoom extends RoyaleRoom {
-  private boss: Boss;
+  protected boss: Boss;
   private fightStarted = 0;
-  private won = false;
+  protected won = false;
   private lastHit: { by: Player | null; id: number; now: number } | null = null;
   private lastBossStep = Date.now();
   private board: { name: string; time: number }[] = [];
@@ -40,11 +40,11 @@ export class BossRoom extends RoyaleRoom {
     this.voting = false;
     const fight = level.bossFight;
     if (!fight) throw new Error(`${level.id} has no boss`);
-    const arena = { min: [-1000, -50, -1000] as [number, number, number], max: [1000, 200, 1000] as [number, number, number] };
+    const arena = fight.arena ?? { min: [-1000, -50, -1000] as [number, number, number], max: [1000, 200, 1000] as [number, number, number] };
     this.boss = new Boss(fight.boss, arena, fight.home, {
       // Only during the fight, and only those still in it (admins too: they
       // can't be hurt, but can watch it fight).
-      fighters: () => (this.state !== "playing" ? [] : [...this.players.values()].filter((p) => this.alive.has(p.conn.id)).map((p) => ({ id: p.conn.id, p: p.p }))),
+      fighters: () => (this.state !== "playing" ? [] : [...this.players.values()].filter((p) => this.mayFight(p)).map((p) => ({ id: p.conn.id, p: p.p }))),
       hurt: (id, by, amount) => {
         const target = this.players.get(id);
         if (target) this.damage(target, amount, null, this.boss.target(BOSS_BODY_ID)?.p, `was struck down by ${by}`);
@@ -56,19 +56,30 @@ export class BossRoom extends RoyaleRoom {
       pipes: fight.pipes,
       defeated: (ids) => this.victory(ids),
       broadcast: (msg) => this.broadcast(msg),
+      crowd: () => this.crowd(),
       boxes: () => this.level.boxes,
       grid: () => navGridFor(this.level),
       summon: (kind, near, n) => {
         this.monsters.summon(kind, near, n);
         this.broadcast({ t: "monsters", list: this.monsters.list(), time: Date.now() });
       },
-      summoned: () => this.monsters.countOf("wolf"),
+      summoned: () => this.monsters.wildCount,
     });
     this.refreshLeaderboard().catch((err) => console.error("[%s] leaderboard load failed:", this.name, err));
   }
 
   private async refreshLeaderboard(): Promise<void> {
     this.board = await leaderboard(this.name, 10);
+  }
+
+  // May they hurt the boss, and it them?
+  protected mayFight(player: Player): boolean {
+    return this.alive.has(player.conn.id);
+  }
+
+  // How many it's up against (left out: whoever is there as it wakes).
+  protected crowd(): number | undefined {
+    return undefined;
   }
 
   // Everyone here is on the same side, against the Tyrant.
@@ -158,7 +169,7 @@ export class BossRoom extends RoyaleRoom {
     const last = this.lastHit;
     this.lastHit = { by, id, now };
     if (last && last.by === by && last.id !== id && now - last.now < 3) return true;
-    if (this.state === "playing" && (!by || this.alive.has(by.conn.id))) this.boss.hit(amount);
+    if (this.state === "playing" && (!by || this.mayFight(by))) this.boss.hit(amount);
     return true;
   }
 
@@ -183,7 +194,7 @@ export class BossRoom extends RoyaleRoom {
 
   // Everyone still standing clears the trial, like finishing a course: a
   // time, XP for the first clear (less after), and the chapter.
-  private victory(ids: number[]): void {
+  protected victory(ids: number[]): void {
     this.won = true;
     const time = Date.now() - this.fightStarted;
     for (const id of ids) {

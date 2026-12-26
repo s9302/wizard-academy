@@ -78,7 +78,10 @@ export class Dresser {
   private snakes: boolean; // the Chamber of Secrets: its banners are all one house's
   private woods: boolean; // a village in the trees: its tall posts are trunks
 
+  private buried: boolean;
+
   constructor(level: Level, all: Box[], parts: LevelParts) {
+    this.buried = !!level.vault;
     this.still = parts.still;
     this.props = parts.props;
     this.wet = level.mere?.built ? level.mere.y : -Infinity;
@@ -674,6 +677,7 @@ export class Dresser {
 
   // Lit windows where a wall is tall and clear enough for one.
   private windows(b: Box): void {
+    if (this.buried) return; // (nothing but rock behind those walls)
     const h = b.size[1];
     if (h < 4.4) return;
     const rand = chance(b.pos[2], b.pos[0], h);

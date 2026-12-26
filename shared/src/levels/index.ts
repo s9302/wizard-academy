@@ -19,6 +19,7 @@ import { trial7 } from "./trial7.ts";
 import { trial8 } from "./trial8.ts";
 import { trial9 } from "./trial9.ts";
 import { chamber } from "./chamber.ts";
+import { vault } from "./vault.ts";
 import type { Level } from "./types.ts";
 
 export const LEVELS: Record<string, Level> = {
@@ -35,6 +36,7 @@ export const LEVELS: Record<string, Level> = {
   [trial8.id]: trial8,
   [trial9.id]: trial9,
   [chamber.id]: chamber,
+  [vault.id]: vault,
   [courtyard.id]: courtyard,
   [clocktower.id]: clocktower,
   [graveyard.id]: graveyard,

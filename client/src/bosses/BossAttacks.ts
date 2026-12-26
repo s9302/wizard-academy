@@ -40,10 +40,10 @@ const STONES: [string, string] = ["#a8a3b5", "#6b6577"];
 const UP: Vec3 = [0, 1, 0];
 
 // The spell its orbs are like.
-const ORB: Record<BossKind, SpellId> = { golem: "bolt", wraith: "bolt", tyrant: "spark", wyrm: "frost", lich: "hex", basilisk: "thorn" };
-const STUFF: Partial<Record<SpellId, StuffName>> = { bolt: "arcane", spark: "lightning", frost: "frost", hex: "hex", thorn: "arcane" };
+const ORB: Record<BossKind, SpellId> = { golem: "bolt", wraith: "bolt", tyrant: "spark", wyrm: "frost", lich: "hex", basilisk: "thorn", magister: "ember" };
+const STUFF: Partial<Record<SpellId, StuffName>> = { bolt: "arcane", spark: "lightning", frost: "frost", hex: "hex", thorn: "arcane", ember: "fire", flame: "fire" };
 
-const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff", basilisk: "#9fe07a" };
+const WAVE_COLOR: Record<BossKind, string> = { wraith: "#8fe3ff", tyrant: "#ffcf5a", golem: "#ffb347", wyrm: "#bff4ff", lich: "#9a7bff", basilisk: "#9fe07a", magister: "#ff9a4a" };
 const WAVE_TALL = 0.95; // (you clear it with your feet at 0.6 m: only wisps go higher)
 
 const STRIKE_COLOR: Record<StrikeKind, string> = { lightning: "#ff4a3d", leap: "#ff8a2a", meteor: "#ff7a2a", ice: "#7fdcff", venom: "#8fe03a" };
@@ -85,7 +85,7 @@ export class BossAttacks {
   shoot(shot: BossShot): void {
     const { o, d, kind, radius } = shot;
     const going = new THREE.Vector3(...d).multiplyScalar(shot.speed);
-    const spell = kind === "frost" ? "frost" : ORB[this.kind];
+    const spell = kind === "frost" ? "frost" : kind === "lance" ? "flame" : ORB[this.kind];
     const s: Shot = { shot, spell, rock: null, axis: new THREE.Vector3(d[2], Math.random() - 0.5, -d[0]).normalize(), comet: null, glow: null, shed: 0, n: 0 };
     if (kind === "rock") {
       s.rock = thing("boulder", STONE);
@@ -101,7 +101,7 @@ export class BossAttacks {
         going,
         gravity: 0,
         radius: radius * 0.95,
-        tail: 0.2,
+        tail: kind === "lance" ? 0.14 : 0.2,
         age: 0,
         core: new THREE.Color(core),
         edge: new THREE.Color(edge),

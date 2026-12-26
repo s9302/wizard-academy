@@ -352,7 +352,8 @@ export type Level = {
   // A boss room (Trial VII): where the boss starts. pipes: ways through the
   // walls for the Basilisk. exit: where the portal home opens once it has
   // fallen, if not where it started.
-  bossFight?: { boss: BossKind; home: Vec3; pipes?: Pipe[]; exit?: Vec3 };
+  bossFight?: { boss: BossKind; home: Vec3; pipes?: Pipe[]; exit?: Vec3; arena?: Zone }; // arena: as far as it goes (left out: anywhere)
+  vault?: true; // five rooms with a door between each (vaultRules.ts)
   // Capture the flag: each team's flag stand (red, blue) and where it spawns.
   ctf?: { flags: [Vec3, Vec3]; spawns: [Vec3[], Vec3[]] };
   // Ditchquid: the hoops, each team's spawns, where the ball starts, and
