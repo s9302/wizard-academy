@@ -217,6 +217,8 @@ def _key(piece, mesh, distance, rays):
         for a in _joints(mesh):
             h.update(a.tobytes())
     h.update(getattr(piece, "stamp", "").encode())
+    if piece.moves:
+        h.update(repr((piece.moves.stamp, piece.moves.shapes)).encode())
     h.update(repr([(mat, [tuple(round(c, 3) for c in aim(Vector(p))) for p in ((0, 1, 0), (1, 2, 0), (-1, 3, 1), (0.3, 5, -1))]) for mat, aim in piece.round.items()]).encode())
     for bm in piece.block:
         h.update(repr([tuple(round(c, 4) for c in v.co) for v in bm.verts]).encode())
@@ -335,6 +337,14 @@ def arrays(piece, distance=0.8, rays=40, most=None):
     if piece.skin:
         out["bones"], out["weights"] = piece.skin(piece, out["pos"], chain[first], along[first])
         keys += ["bones", "weights"]
+    if piece.moves:
+        # How a face moves: for each corner and each shape, how far it goes and
+        # how much it turns (the game mixes them: graphics/faceMoves.ts).
+        places, by = piece.moves(out["pos"], [piece.mats[k] for k in out["part"]])
+        out["pos"] = np.array([tuple(p) for p in places], np.float32)
+        out["moves"] = np.array([[(*moved, *turned) for moved, turned in shapes] for shapes in by], np.float32)
+        out["shapes"] = piece.moves.shapes
+        keys.append("moves")
     # A better order for the graphics card: vertices as the triangles use them.
     order = np.argsort(out["part"][out["idx"][:, 0]], kind="stable")
     out["idx"] = out["idx"][order]
@@ -415,7 +425,7 @@ def _ordered(m):
     back = np.empty(n, np.int64)
     back[rank] = np.arange(len(rank))
     out = dict(m, idx=back[idx])
-    for k in ("pos", "nor", "uv", "ao", "tone", "part", "bones", "weights"):
+    for k in ("pos", "nor", "uv", "ao", "tone", "part", "bones", "weights", "moves"):
         if k in m:
             out[k] = m[k][rank]
     return out
@@ -441,6 +451,15 @@ def _corners(idx):
     flat = idx.reshape(-1).astype(np.int64)
     top = np.maximum.accumulate(np.concatenate([[-1], flat]))[:-1] + 1
     return _bytes(top - flat, 2)
+
+
+def _moves(m, put):
+    """A face's shapes: a byte for each number, against the furthest any goes."""
+    if "moves" not in m:
+        return {}
+    k = float(np.abs(m["moves"][:, :, :3]).max())
+    both = np.concatenate([m["moves"][:, :, :3] / k, np.clip(m["moves"][:, :, 3:] / 2, -1, 1)], axis=2)
+    return {"shapes": m["shapes"], "far": round(k, 6), "moves": put(_diff(np.round(both * 127), 1))}
 
 
 def write(path, models, extra=None):
@@ -476,6 +495,7 @@ def write(path, models, extra=None):
             "tex": put(_diff(np.round(m["uv"] / k * 32767), 2)),
             "sur": put(_diff(np.stack([np.round(np.clip(m["ao"], 0, 1) * 255), np.round(np.clip(m["tone"], 0, 2) * 127.5), m["part"]], axis=1), 1)),
             "idx": put(_corners(m["idx"])),
+            **_moves(m, put),
             **({"skin": put(_diff(np.concatenate([m["bones"], m["weights"]], axis=1), 1))} if "bones" in m else {}),
         }
     js = json.dumps(head, separators=(",", ":")).encode()

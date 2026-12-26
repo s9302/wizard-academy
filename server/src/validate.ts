@@ -8,6 +8,7 @@ import { type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, type Vec3
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
 import { allUnlocks, type Hat, HATS, type PrimarySpell, PRIMARY_SPELLS, type Robe, ROBES } from "../../shared/src/unlocks.ts";
+import { isEmote } from "../../shared/src/emotes.ts";
 import { sanitizeAppearance } from "../../shared/src/appearance.ts";
 
 // The world is small; anything outside this box is garbage or an attack.
@@ -69,6 +70,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       }
       return move;
     }
+    case "emote":
+      return isEmote(msg.e) ? { t: "emote", e: msg.e } : null;
     case "respawn":
       return { t: "respawn" };
     case "restart":

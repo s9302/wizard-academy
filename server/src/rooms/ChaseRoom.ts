@@ -196,6 +196,10 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
     if (player) super.relayMove(player); // show where they are now
   }
 
+  protected override canEmote(player: Player): boolean {
+    return !this.isCloaked(player.conn.id);
+  }
+
   // While someone is cloaked, nobody else's game hears where they are.
   protected override relayMove(player: Player): void {
     if (this.isCloaked(player.conn.id, Date.now())) return;
