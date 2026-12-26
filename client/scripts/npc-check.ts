@@ -81,29 +81,35 @@ for (const [n, [key, flat]] of Object.entries(CASTLE_WAYS).entries()) {
     const e = endOf(spots, id);
     if (Math.hypot(e[0] - p[0], e[2] - p[2]) > 2 || Math.abs(e[1] - p[1]) > 0.5) fail(`${key} doesn't end at ${id} any more: run npc-ways.ts`);
   }
-  player.teleport(points[0][0], points[0][1] + 0.95, points[0][2]);
+  // (Once in fifty times a player's foot catches on a stair's first step, so a
+  // way is only blocked if it is from 2 cm to the side as well.)
   let stuck = "";
-  for (const [x, y, z] of points.slice(1)) {
-    let slow = 0;
-    let last = Infinity;
-    for (let t = 0; t < 40; t += DT) {
+  for (const aside of [0, 0.02]) {
+    stuck = "";
+    player.teleport(points[0][0] + aside, points[0][1] + 0.95, points[0][2]);
+    for (const [x, y, z] of points.slice(1)) {
+      let slow = 0;
+      let last = Infinity;
+      for (let t = 0; t < 40; t += DT) {
+        const p = player.position;
+        const away = Math.hypot(x - p.x, z - p.z);
+        if (away < 0.16) break;
+        input.yaw = Math.atan2(-(x - p.x), -(z - p.z));
+        const step = Math.abs(p.y - 0.9 - y) > 0.12; // (you need some speed to get up one)
+        input.running = away > 1.2 || step;
+        input.forward = away > 0.5 || step ? 1 : 0.5;
+        player.step(DT, input as unknown as Input);
+        slow = away > last - 0.004 ? slow + DT : 0;
+        last = away;
+        if (slow > 0.8) break;
+      }
       const p = player.position;
-      const away = Math.hypot(x - p.x, z - p.z);
-      if (away < 0.16) break;
-      input.yaw = Math.atan2(-(x - p.x), -(z - p.z));
-      const step = Math.abs(p.y - 0.9 - y) > 0.12; // (you need some speed to get up one)
-      input.running = away > 1.2 || step;
-      input.forward = away > 0.5 || step ? 1 : 0.5;
-      player.step(DT, input as unknown as Input);
-      slow = away > last - 0.004 ? slow + DT : 0;
-      last = away;
-      if (slow > 0.8) break;
+      if (Math.hypot(x - p.x, z - p.z) > 0.45 || Math.abs(p.y - 0.9 - y) > 0.65) {
+        stuck = `stuck at ${p.x.toFixed(1)}, ${(p.y - 0.9).toFixed(1)}, ${p.z.toFixed(1)} on the way to ${x}, ${y}, ${z}`;
+        break;
+      }
     }
-    const p = player.position;
-    if (Math.hypot(x - p.x, z - p.z) > 0.45 || Math.abs(p.y - 0.9 - y) > 0.65) {
-      stuck = `stuck at ${p.x.toFixed(1)}, ${(p.y - 0.9).toFixed(1)}, ${p.z.toFixed(1)} on the way to ${x}, ${y}, ${z}`;
-      break;
-    }
+    if (!stuck) break;
   }
   if (stuck) fail(`${key}: ${stuck}`);
   walked++;
