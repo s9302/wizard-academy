@@ -358,10 +358,10 @@ export function houseTowers(boxes: Box[], props: Prop[]): { stations: Station[];
       wall(UP.hole + 0.1, W, UP.hole + 0.1, UP.wall, F3, top);
       wall(UP.hole, wb, UP.hole, W, F3, top);
       sign("girls", 0.87, F3);
-      for (const [i, w] of [0.9, 3.0, 5.1].entries()) bed(1.15, w, F3, -1, i % 2 ? brown : H.color);
-      for (const [i, w] of [0.9, 3.0, 5.1, 7.2].entries()) bed(U - 1.15, w, F3, 1, i % 2 ? H.color : brown);
-      for (const w of [1.95, 4.05]) night(0.35, w, F3);
-      for (const w of [1.95, 4.05, 6.15]) night(U - 0.35, w, F3);
+      for (const [i, w] of [0.9, 3.1, 5.3].entries()) bed(1.15, w, F3, -1, i % 2 ? brown : H.color);
+      for (const [i, w] of [0.9, 3.1, 5.3, 7.5].entries()) bed(U - 1.15, w, F3, 1, i % 2 ? H.color : brown);
+      for (const w of [2, 4.2]) night(0.35, w, F3);
+      for (const w of [2, 4.2, 6.4]) night(U - 0.35, w, F3);
       desk(5, 0.55, F3, 1.4);
       wardrobe(3.4, UP.wall - 0.43, F3, toFront);
       {
