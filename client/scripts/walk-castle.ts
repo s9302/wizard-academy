@@ -15,6 +15,7 @@ import { RAVEN_DORMS } from "../../shared/src/levels/academyRaven.ts";
 import { COMMON, DEEP, DOOR_Z, DORMS, VIGIL_RING } from "../../shared/src/levels/academySnake.ts";
 import { FLIGHT, stairMoving, stairYaw } from "../../shared/src/levels/movingStairs.ts";
 import { atDoor, onPad } from "../../shared/src/levels/types.ts";
+import { FLIGHT as SHACK_FLIGHT, HILL, SHACK, UNDERCROFT } from "../../shared/src/levels/academyShack.ts";
 import { ROOM } from "../../shared/src/levels/vigil.ts";
 import type { Input } from "../src/Input.ts";
 import { Doors } from "../src/levels/Doors.ts";
@@ -172,6 +173,34 @@ go("out of the tunnel through the barrel", [-37.6, F, -38], [[-37.6, CIDER[3] + 
   const down: Spot[] = [];
   for (let i = 10; i >= 3; i--) down.push(corner(i));
   go("behind the tapestry, down to the kitchens", [-88.5, HALL.daisHigh, -60.5], [[-92, -60.5, HALL.daisHigh], [c[0] + m, -60.5, HALL.daisHigh], ...down, [c[0] + m, -60.5, F], [-86, -60.5, F], [-78, -58, F]]);
+}
+{
+  // From the foot of the willow's ladder to the Shrieking Shack, and all over it.
+  const { ground: G, upper: U } = SHACK;
+  const [sx, tx] = [(UNDERCROFT.stair[0] + UNDERCROFT.stair[1]) / 2, SHACK.x];
+  const fx = (SHACK_FLIGHT[0] + SHACK_FLIGHT[1]) / 2;
+  const tunnel: Spot[] = [[-74, 1.8, F], [-78.4, 1.8], [-78.4, 20.7, F], [-72, 20.7, F], [-72, 57, F], [-72, 75, UNDERCROFT.floor], [-72, 78]];
+  const up: Spot[] = [[-71.2, 79.4], [sx, 79.4, UNDERCROFT.floor], [sx, 86.1, G]];
+  go("from the willow to the Shrieking Shack", [WILLOW.x, F, 1.8], [...tunnel, [tx, 80, UNDERCROFT.floor], ...up]);
+  go("through the shack's rooms", [sx, G, 86.1], [[-71.5, 86.9], [-73, 86.9], [-75.6, 86.9, G], [-76, 79.4], [fx, 79.4], [fx, 85.8, U], [-76, 86.9], [-73, 86.9, U], [-71, 83], [-70.8, 78.4, U]]);
+  go("round the shack's parlour", [sx, G, 86.1], [[-67.6, 85.2], [-68, 81.4, G], [-68.2, 80.7], [-71.4, 80.9], [-71.6, 86.5, G]]);
+  go("out by the shack's back door, and round it", [-75.6, G, 86.9], [[-76.5, 88.8], [-76.5, 91.2, HILL], [-79.8, 89.9], [-80.4, 78], [-77, 75.4, HILL], [-67, 75.6], [-65.8, 76.2], [-62.2, 77.6], [-61.6, 82.4], [-63.4, 88], [-67.5, 91.2], [-72, 91.4, HILL]]);
+  if ("out of the shack's yard".includes(only)) {
+    // The fence holds, whichever way you run at it; and the boards hold too.
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const c = [tx + Math.cos(a) * 10.4, SHACK.z + Math.sin(a) * 10.4];
+      start([c[0], HILL, c[1]]);
+      walk([[tx + Math.cos(a) * 20, SHACK.z + Math.sin(a) * 20]], 3);
+      const d = Math.hypot(player.position.x - tx, player.position.z - SHACK.z);
+      check(d < 12.4 && feet() > HILL - 0.6, `out of the shack's yard at ${i * 15} degrees (${d.toFixed(1)} m out, y ${feet().toFixed(1)})`);
+    }
+    for (const [x, y, z, to] of [[-76.5, G, 78, [-76.5, 70]], [-70.5, U, 78.2, [-70.6, 70]], [-67, G, 78.6, [-67, 70]], [-78, G, 79.3, [-90, 79]], [-70, G, 88, [-70, 99]]] as [number, number, number, [number, number]][]) {
+      start([x, y, z]);
+      walk([to], 3);
+      check(Math.abs(player.position.x - tx) < SHACK.a && Math.abs(player.position.z - SHACK.z) < SHACK.b, `out through the shack's boards at ${x}, ${z}`);
+    }
+  }
 }
 if ("up the willow".includes(only)) {
   // Up the ladder, into the hollow tree, and out onto the lawn.

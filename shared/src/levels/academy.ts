@@ -24,6 +24,7 @@ import { lionTower } from "./academyLion.ts";
 import { maze } from "./academyMaze.ts";
 import { FOREST, forest } from "./academyForest.ts";
 import { MERE, mere } from "./academyMere.ts";
+import { KNOLL, shack, SHACK, SHACK_WAY, SHACK_ZONES } from "./academyShack.ts";
 import { staffQuarters } from "./academyQuarters.ts";
 import { ravenTower } from "./academyRaven.ts";
 import { dungeons, LAKE, VIGIL } from "./academySnake.ts";
@@ -54,7 +55,7 @@ const kit = new Furnisher(boxes, props);
 const mason = new Mason(boxes);
 
 // The ground, the walls round the court, the wards outside them.
-const court = grounds(boxes, props, OPEN, UNDER);
+const court = grounds(boxes, props, OPEN, [...UNDER, ...SHACK_WAY.map(([a, b, c, d]): Rect => [a - 0.405, b + 0.405, c - 0.405, d + 0.405])]);
 const outside = wards(boxes, props);
 
 // ---- The academy building (north) ----
@@ -270,14 +271,15 @@ const below = cellars(boxes, props);
 const shore = mere(boxes, props);
 const contest = maze(boxes, props);
 const dark = forest(boxes, props);
+const haunt = shack(boxes, props);
 const vanishing = cabinets(mason, kit);
 for (const part of [houses, lion, raven, deep, hall, stairs, school, quarters, baths, library, below, contest]) {
   stations.push(...part.stations);
   labels.push(...part.labels);
 }
 for (const part of [lion, raven, deep, hall, stairs, school, quarters, baths, below, contest]) lights.push(...part.lights);
-labels.push(...court.labels, ...outside.labels, ...shore.labels, ...dark.labels);
-lights.push(...outside.lights, ...shore.lights, ...dark.lights);
+labels.push(...court.labels, ...outside.labels, ...shore.labels, ...dark.labels, ...haunt.labels);
+lights.push(...outside.lights, ...shore.lights, ...dark.lights, ...haunt.lights);
 
 // ---- Central plaza ----
 
@@ -435,7 +437,7 @@ export const academy: Level = {
   killY: FALL_RESPAWN_Y,
   sky: "#a9c8f5",
   skyStyle: "golden",
-  lightDetail: 4.4,
+  lightDetail: 5.6,
   shadowReach: 110,
   boxes,
   props,
@@ -450,6 +452,8 @@ export const academy: Level = {
   vigil: VIGIL,
   lake: LAKE,
   mere: MERE,
+  knoll: KNOLL,
+  haunted: { house: SHACK_ZONES[0], calls: [SHACK.x, SHACK.upper + 1, SHACK.z] },
   wood: FOREST,
   willow: { pos: [WILLOW.x, 0, WILLOW.z], limbs: [0.55, 1.75, 3.05, 4.4, 5.65], door: "willow" },
   secrets,

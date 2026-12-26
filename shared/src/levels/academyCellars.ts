@@ -1,5 +1,6 @@
 // What's right under the castle (the dungeons are deeper: academySnake.ts): the larder corridor and the kitchens, the
-// cider cellar, hidden stairs, and the tunnel out to the Thumping Willow.
+// cider cellar, hidden stairs, and the tunnel out to the Thumping Willow
+// (where another one begins, to the Shrieking Shack: academyShack.ts).
 //
 // Rooms down here are holes in the earth (academyGrounds.ts cuts them) with
 // stone walls inside. What's in them is in academyCellarRooms.ts.
@@ -8,6 +9,7 @@ import { cellarRooms } from "./academyCellarRooms.ts";
 import { CELLAR, HALL, L1, MAIN } from "./academyPlan.ts";
 import { ANTE_STAIR } from "./academyHall.ts";
 import { DEEP_STAIR } from "./academySnake.ts";
+import { BRANCH } from "./academyShack.ts";
 import { Mason, type Rect } from "./mason.ts";
 import type { Box, Door, Label, Ladder, PointLightDef, Prop, Station } from "./types.ts";
 
@@ -135,7 +137,7 @@ export function cellars(boxes: Box[], props: Prop[]): { stations: Station[]; lab
   // (Its near end is the cider cellar's own wall.)
   room({ at: [t1[0], t1[1], t1[2] + L, t1[3]], top: F + TUNNEL_TOP, doors: [["n", t1[0] - L, t1[1] + L, TUNNEL_TOP], ["w", -20.3, -17.7, TUNNEL_TOP]] }, ROCK, ROCK);
   room({ at: [t2[0], t2[1] - 2.6 - L * 2, t2[2], t2[3]], top: F + TUNNEL_TOP, doors: [["e", -20.3, -17.7, TUNNEL_TOP], ["s", -71.3, -68.7, TUNNEL_TOP]] }, ROCK, ROCK);
-  room({ at: [t3[0], t3[1], t2[3] + L * 2, t3[3]], top: F + TUNNEL_TOP, doors: [["n", -71.3, -68.7, TUNNEL_TOP], ["s", WILLOW_SHAFT[0], WILLOW_SHAFT[1], TUNNEL_TOP]] }, ROCK, ROCK);
+  room({ at: [t3[0], t3[1], t2[3] + L * 2, t3[3]], top: F + TUNNEL_TOP, doors: [["n", -71.3, -68.7, TUNNEL_TOP], ["w", BRANCH[0], BRANCH[1], TUNNEL_TOP], ["s", WILLOW_SHAFT[0], WILLOW_SHAFT[1], TUNNEL_TOP]] }, ROCK, ROCK);
 
   // ---- Up into the Thumping Willow ----
   // A ladder up the shaft, and you're standing in a hollow tree.

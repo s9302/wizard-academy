@@ -10,7 +10,7 @@ export type SynthId =
   | "bolt" | "frost" | "spark" | "fireball" | "explosion" | "fizzle" | "arrow" | "swing" | "heavySwing"
   | "blink" | "stealth" | "fortify" | "charge" | "rumble" | "jump" | "levelUp" | "victory" | "defeat"
   | "beep" | "go" | "checkpoint" | "finish" | "sting" | "portal" | "thunder" | "ward" | "hiss" | "snap" | "slither"
-  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke";
+  | "branch" | "thump" | "roar" | "flare" | "mumble" | "shout" | "splash" | "stroke" | "shriek" | "creak";
 
 const noiseBuffers = new WeakMap<BaseAudioContext, AudioBuffer>();
 
@@ -207,6 +207,21 @@ export function synth(ctx: BaseAudioContext, id: SynthId, out: AudioNode, rate =
       hiss(ctx, out, "bandpass", 420, 170, 1.6, t, 1.8, 1.0, 0.2);
       hiss(ctx, out, "lowpass", 1500, 220, 0.8, t + 0.1, 1.5, 0.35, 0.25);
       return 2.2;
+    case "shriek": // somebody, or something, in an old house at night
+      for (const [k, peak] of [[1, 0.2], [1.5, 0.08], [2.01, 0.07]]) {
+        tone(ctx, out, "sawtooth", 210 * k * r, 540 * k * r, t, 0.7, peak * 0.6, 0.3);
+        tone(ctx, out, "triangle", 560 * k * r, 330 * k * r, t + 0.55, 1.7, peak, 0.25);
+      }
+      hiss(ctx, out, "bandpass", 700 * r, 1500 * r, 5, t, 0.9, 0.35, 0.35);
+      hiss(ctx, out, "bandpass", 1500 * r, 620 * r, 4, t + 0.7, 1.6, 0.4, 0.25);
+      return 2.6;
+    case "creak": // old boards
+      for (let i = 0; i < 9; i++) {
+        const f = (74 + 9 * i + 26 * Math.sin(i * 1.9)) * r;
+        tone(ctx, out, "sawtooth", f, f * 1.12, t + i * (0.075 - i * 0.003), 0.06, 0.12, 0.008);
+        hiss(ctx, out, "bandpass", f * 7, f * 9, 9, t + i * (0.075 - i * 0.003), 0.06, 0.4, 0.008);
+      }
+      return 0.9;
     case "mumble": // an old hat, thinking aloud
       for (let i = 0; i < 6; i++) {
         const f = (92 + 34 * Math.abs(Math.sin(i * 2.3 + r * 9))) * r;

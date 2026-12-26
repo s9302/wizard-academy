@@ -8,6 +8,7 @@ import { HOLLOW_ZONE } from "./academyForest.ts";
 import { DROWNED_ZONE } from "./academyMere.ts";
 import { CELLAR, HALL, L1, L2, L3, RANGE } from "./academyPlan.ts";
 import { CHAMBER_ZONE } from "./academyBaths.ts";
+import { SHACK_ZONES } from "./academyShack.ts";
 import type { Furnisher } from "./furnish.ts";
 import type { Mason, Rect } from "./mason.ts";
 import type { Secret, Teleporter, Zone } from "./types.ts";
@@ -80,6 +81,12 @@ export const secrets: Secret[] = [
     name: "The Hollow Willow",
     hint: "The Thumping Willow on the west lawn isn't as solid as it looks. Mind the branches, press the knot.",
     zones: [{ min: [W.x - 1.4, -1.5, W.z - 1.4], max: [W.x + 1.4, 4, W.z + 1.4] }],
+  },
+  {
+    id: "shack",
+    name: "The Shrieking Shack",
+    hint: "The house on the hill has no door that opens. But the willow was planted for a reason: from the foot of its ladder, take the other tunnel.",
+    zones: SHACK_ZONES,
   },
   {
     id: "nowhere",
