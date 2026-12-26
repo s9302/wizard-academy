@@ -14,13 +14,14 @@ import { CLASS_IDS, CLASSES, type ClassId } from "./classes.ts";
 const CLASS_NAMES = Object.fromEntries(CLASS_IDS.map((c) => [c, CLASSES[c].name])) as Record<ClassId, string>;
 import { levelInfo } from "./progression.ts";
 import { findRoom } from "./rooms.ts";
+import { doneQuests, findQuest, QUEST_IDS, type QuestId, type QuestLog } from "./quests.ts";
 import { type ChapterId, chaptersDone } from "./story.ts";
 
-export type Requirement = { level: number } | { chapter: ChapterId } | { clear: string }; // clear: a room (rooms.ts)
+export type Requirement = { level: number } | { chapter: ChapterId } | { clear: string } | { quest: QuestId | "all" }; // clear: a room (rooms.ts), quest: an errand (quests.ts)
 
 export type PrimarySpell = "bolt" | "frost" | "spark";
 export type Hat = "none" | "classic" | "tall" | "starry" | "crown" | "storm" | "tyrant" | "tophat" | "beret" | "hood" | "feathered" | "horned";
-export type Robe = "auto" | "crimson" | "emerald" | "midnight" | "ivory" | "gold" | "storm" | "ember" | "frost" | "sovereign";
+export type Robe = "auto" | "crimson" | "emerald" | "midnight" | "ivory" | "gold" | "storm" | "ember" | "frost" | "sovereign" | "moss" | "petal" | "starlight" | "parchment" | "dawn" | "lagoon" | "swift" | "patchwork" | "hearth";
 
 export type Unlock = {
   id: string;
@@ -77,6 +78,16 @@ export const UNLOCKS: Unlock[] = [
   { id: "area:trial8", name: "Trial VIII", kind: "area", requires: { chapter: 7 }, description: "The portal to the Frozen Summit." },
   { id: "area:trial9", name: "Trial IX", kind: "area", requires: { chapter: 8 }, description: "The portal to the Hollow Throne." },
   { id: "area:chamber", name: "The Chamber of Secrets", kind: "area", requires: { clear: "vault" }, description: "The serpents' door, at the end of the pipes, opens." },
+  // What the castle's people give you for running their errands.
+  { id: "robe:moss", name: "Lanternmoss robe", kind: "robe", requires: { quest: "lanternmoss" }, description: "Hagrid dyed it himself." },
+  { id: "robe:petal", name: "Popbulb robe", kind: "robe", requires: { quest: "popbulbs" }, description: "Smells of spring, and slightly of compost." },
+  { id: "robe:starlight", name: "Starlight robe", kind: "robe", requires: { quest: "chime" }, description: "Pale silver, from the astronomers' roof." },
+  { id: "robe:parchment", name: "Parchment robe", kind: "robe", requires: { quest: "overdue" }, description: "The color of good paper. Do not write on it." },
+  { id: "robe:dawn", name: "Dawn robe", kind: "robe", requires: { quest: "braid" }, description: "The sky, the way Firenze first saw it over the castle." },
+  { id: "robe:lagoon", name: "Lagoon robe", kind: "robe", requires: { quest: "shell" }, description: "From the best tailor by the sea." },
+  { id: "robe:swift", name: "Flier's robe", kind: "robe", requires: { quest: "whistle" }, description: "Madam Hooch's old team wore this blue." },
+  { id: "robe:patchwork", name: "Waistcoat robe", kind: "robe", requires: { quest: "buttons" }, description: "Dobby's leftover cloth, and both sleeves." },
+  { id: "robe:hearth", name: "Friend of the Castle robe", kind: "robe", requires: { quest: "all" }, description: "For whoever has helped everybody who asked." },
 ];
 
 // Always available.
@@ -84,6 +95,7 @@ const DEFAULTS = ["spell:bolt", "hat:classic", "robe:auto", "hat:none", "hat:top
 
 export function requirementText(r: Requirement): string {
   if ("clear" in r) return `Beat ${findRoom(r.clear)?.name ?? r.clear}`;
+  if ("quest" in r) return r.quest === "all" ? "Run every errand in the castle" : `Errand: ${findQuest(r.quest)!.name}`;
   return "level" in r ? `Reach level ${r.level}` : `Complete Chapter ${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][r.chapter - 1]}`;
 }
 
@@ -93,17 +105,18 @@ export function allUnlocks(): Set<string> {
 }
 
 // What a profile has unlocked (the client's view; the server checks again).
-export function unlocksFor(p: { xp: number; bestTimes: Record<string, number>; isAdmin?: boolean }): Set<string> {
-  return p.isAdmin ? allUnlocks() : unlockedSet(p.xp, p.bestTimes);
+export function unlocksFor(p: { xp: number; bestTimes: Record<string, number>; quests?: QuestLog; isAdmin?: boolean }): Set<string> {
+  return p.isAdmin ? allUnlocks() : unlockedSet(p.xp, p.bestTimes, p.quests);
 }
 
-export function unlockedSet(xp: number, bestTimes: Record<string, number>): Set<string> {
+export function unlockedSet(xp: number, bestTimes: Record<string, number>, quests: QuestLog = {}): Set<string> {
   const level = levelInfo(xp).level;
   const chapters = chaptersDone(bestTimes);
+  const errands = doneQuests(quests);
   const set = new Set(DEFAULTS);
   for (const u of UNLOCKS) {
     const r = u.requires;
-    if ("level" in r ? level >= r.level : "clear" in r ? r.clear in bestTimes : chapters.includes(r.chapter)) set.add(u.id);
+    if ("level" in r ? level >= r.level : "clear" in r ? r.clear in bestTimes : "quest" in r ? (r.quest === "all" ? errands.length === QUEST_IDS.length : errands.includes(r.quest)) : chapters.includes(r.chapter)) set.add(u.id);
   }
   return set;
 }
@@ -127,7 +140,7 @@ export const DEFAULT_LOADOUT: Loadout = { primary: "bolt", hat: "classic", robe:
 
 export const PRIMARY_SPELLS: PrimarySpell[] = ["bolt", "frost", "spark"];
 export const HATS: Hat[] = ["none", "classic", "tophat", "beret", "hood", "feathered", "horned", "tall", "starry", "crown", "storm", "tyrant"];
-export const ROBES: Robe[] = ["auto", "crimson", "emerald", "midnight", "ivory", "gold", "storm", "ember", "frost", "sovereign"];
+export const ROBES: Robe[] = ["auto", "crimson", "emerald", "midnight", "ivory", "gold", "storm", "ember", "frost", "sovereign", "moss", "petal", "starlight", "parchment", "dawn", "lagoon", "swift", "patchwork", "hearth"];
 export const ROBE_COLORS: Record<Exclude<Robe, "auto">, string> = {
   crimson: "#a8283a",
   emerald: "#2f9e5a",
@@ -138,6 +151,15 @@ export const ROBE_COLORS: Record<Exclude<Robe, "auto">, string> = {
   ember: "#b8502a",
   frost: "#8ccbe8",
   sovereign: "#4a2a6e",
+  moss: "#5f7a3a",
+  petal: "#d8709a",
+  starlight: "#b4bcd0",
+  parchment: "#c9ab78",
+  dawn: "#e59a78",
+  lagoon: "#1f8f94",
+  swift: "#3f78c8",
+  patchwork: "#8a5a34",
+  hearth: "#c23f2a",
 };
 export const HAT_NAMES: Record<Hat, string> = {
   none: "No hat",
@@ -164,6 +186,15 @@ export const ROBE_NAMES: Record<Robe, string> = {
   ember: "Ember",
   frost: "Wyrmfrost",
   sovereign: "Sovereign",
+  moss: "Lanternmoss",
+  petal: "Popbulb",
+  starlight: "Starlight",
+  parchment: "Parchment",
+  dawn: "Dawn",
+  lagoon: "Lagoon",
+  swift: "Flier's blue",
+  patchwork: "Waistcoat",
+  hearth: "Friend of the Castle",
 };
 
 // Keep only valid, unlocked choices; anything else falls back to the default.

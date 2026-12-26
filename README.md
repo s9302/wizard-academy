@@ -856,6 +856,7 @@ looks.
 | Tyrant's crown, Trial VIII | Chapter VII |
 | Wyrmfrost robe, Trial IX | Chapter VIII |
 | Sovereign robe | Chapter IX |
+| Nine more robes | [Errands](#talking-to-them-and-their-errands) for the castle's people |
 
 **Perks are off in the trials**, so trial times stay comparable.
 
@@ -1093,6 +1094,41 @@ After changing a timetable, or anything solid in the castle:
 ```sh
 node client/scripts/npc-ways.ts        # find the ways again (10 s)
 node client/scripts/npc-check.ts       # everyone's day adds up, and a physics bot walks every way
+```
+
+### Talking to them, and their errands
+
+After their first line you choose what to say: a number, or the wheel and **E**
+(or a click). Everyone can be asked to tell you something; about twenty of them
+have questions of their own (`shared/src/talk.ts`). While you choose, the
+numbers and the wheel don't touch your charms.
+
+Eight of them have an **errand** (`shared/src/quests.ts`): a golden **!** over
+their head. Say yes, and it's on the list at the top left with how far off the
+next thing is; things to find sparkle, and **E** picks them up. A green **?** is
+over whoever is waiting for what you have. The Chronicle on the plaza lists all
+of them. Each pays once:
+
+| Errand | From | What to do | XP | Robe |
+|---|---|---|---|---|
+| Supper for a Bramblepup | Hagrid | three clumps of lanternmoss from the forest | 150 | Lanternmoss |
+| The Great Bulb Escape | Professor Sprout | four popbulbs on the west lawns | 100 | Popbulb |
+| In Tune with the Stars | Professor Flitwick | a chime for Professor Sinistra | 100 | Starlight |
+| Three Books Overdue | Madam Pince | three library books | 100 | Parchment |
+| A Present for the Herd | Luna | a grass braid for Firenze | 150 | Dawn |
+| The Whispering Shell | Professor Slughorn | a shell from the isle in the lake | 150 | Lagoon |
+| Blown Away | Madam Hooch | a whistle on top of the great roof | 120 | Flier's blue |
+| Three Odd Buttons | Dobby | three buttons | 100 | Waistcoat |
+| all eight | | | | Friend of the Castle |
+
+The server keeps the score (`server/src/rooms/Quests.ts`, table `quests`): it
+checks that you were where a thing lies, and pays once. It doesn't know where the
+castle's people are, so it can't check that you handed something over in person.
+`client/src/hub/Quests.ts` draws the things, the marks and the list.
+
+```sh
+node client/scripts/quest-spots.ts    # everything lies where you can get at it
+GAME_PIN=... node server/scripts/quests-check.ts http://localhost:3000
 ```
 
 ### Names carved in stone

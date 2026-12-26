@@ -67,6 +67,8 @@ import { Serpent } from "./levels/Serpent.ts";
 import { HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
+import { Quests } from "./hub/Quests.ts";
+import { UNLOCKS } from "../../shared/src/unlocks.ts";
 import { SecretsFound } from "./hub/secrets.ts";
 import { Wilds } from "./hub/Wilds.ts";
 import { Forest } from "./levels/Forest.ts";
@@ -211,6 +213,7 @@ export class Game {
   private ctfView: CtfView | null = null; // capture the flag
   private myTeam: 0 | 1 | null = null;
   private npcs: Npcs | null = null;
+  private quests: Quests | null = null; // errands for them
   private talkHint: HTMLElement | null = null;
   private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
@@ -383,6 +386,15 @@ export class Game {
     if (this.forest && room.mode === "hub") {
       this.wilds = new Wilds(this.scene, this.world, this.forest);
       if (this.npcs) this.npcs.others = this.wilds.speakers;
+    }
+    if (room.mode === "hub" && this.npcs) {
+      const { npcs } = this;
+      this.quests = new Quests(this.scene, hud, {
+        send: (msg) => this.net.send(msg),
+        who: (id) => npcs.residents?.people.find((p) => p.id === id) ?? npcs.others.find((p) => p.voice === id) ?? null,
+        feed: (text) => this.addFeed(text),
+      });
+      npcs.errands = (who, asleep) => this.quests?.choices(who, asleep) ?? [];
     }
     if (room.mode === "hub") this.charms = new Charms(this.scene, (on) => this.charmable(on));
     if (level.stations) {
@@ -905,6 +917,20 @@ export class Game {
         if (mine) this.hubPanel?.sorted(msg.house);
         break;
       }
+      case "quests": {
+        const before = unlocksFor(this.profile);
+        this.profile.quests = msg.log;
+        this.onProfile(this.profile);
+        this.quests?.hear(msg.log);
+        if (msg.news) this.quests?.news(msg.news.id, msg.news.did);
+        if (msg.news?.did === "finish") {
+          this.view.feel("joy", 2500);
+          const now = unlocksFor(this.profile);
+          for (const u of UNLOCKS) if (now.has(u.id) && !before.has(u.id)) this.addFeed(`Unlocked: ${u.name}! It's in the Wardrobe.`);
+        }
+        this.hubPanel?.update(this.profile);
+        break;
+      }
       case "leap":
         // (You hear it from inside, all round you.)
         this.courageLooks?.roar();
@@ -955,6 +981,13 @@ export class Game {
   private updateEmotes(now: number, clicked: boolean, rightClicked: boolean): void {
     const { input, player } = this;
     const castle = this.charms !== null;
+    // Choosing what to say: numbers, the wheel and a click are for that.
+    if (this.npcs?.choosing) {
+      input.consumeEmotes();
+      this.npcs.choose(input.consumeNumber(), input.consumeSteps(), clicked);
+      input.choosing = true;
+      return;
+    }
     if (input.consumeEmotes()) this.emotes.toggle(now);
     const n = input.consumeNumber();
     const steps = input.consumeSteps();
@@ -1295,6 +1328,14 @@ export class Game {
       this.talkHint.classList.toggle("show", !!deed);
       return;
     }
+    // Something you were asked to find.
+    const find = this.hubPanel?.isOpen || this.npcs?.isTalking ? null : this.quests?.prompt(this.player.position.toArray());
+    if (find && this.stationHint) {
+      this.stationHint.textContent = `E \u00b7 ${find.label}`;
+      this.stationHint.classList.add("show");
+      if (this.input.consumeInteract()) find.act();
+      return;
+    }
     // People to talk to come first (in the hub, and in the trials).
     if (this.npcs) {
       const who = this.npcs.nearest(this.player.position);
@@ -1529,6 +1570,7 @@ export class Game {
     this.bossView?.dispose();
     this.ctfView?.dispose();
     this.npcs?.dispose();
+    this.quests?.dispose();
     this.story?.dispose();
     this.postfx?.dispose();
     this.reflection?.dispose();
@@ -1911,6 +1953,7 @@ export class Game {
     this.npcs?.update(now / 1000, dt, this.player.position, this.worldTime(), this.ground, this.player.size);
     this.wilds?.update(this.clock.now(), this.player.position, this.camera.position);
     this.charms?.update(dt);
+    this.quests?.update(now, this.player.position);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);

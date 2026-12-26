@@ -14,6 +14,8 @@ import type { Level } from "../../../shared/src/levels/types.ts";
 import { NPCS, STUDENT_LINES } from "../../../shared/src/npcs.ts";
 import { DEFAULT_LOOK, type Look, ROBES } from "../../../shared/src/unlocks.ts";
 import { animateAvatar, createAvatar, disposeAvatar, emoteAvatar, fadeAvatar, hauntAvatar, isSpeaking, sayAvatar } from "../Avatar.ts";
+import { YOU } from "../../../shared/src/voices.ts";
+import { BYE, MORE, TOPICS } from "../../../shared/src/talk.ts";
 import { sound, type Vec3 } from "../audio/Sound.ts";
 import { type Heard, voices } from "../audio/voice.ts";
 import { isHidden } from "../graphics/occlusion.ts";
@@ -34,6 +36,20 @@ const NOTICE = 5; // how close you come before they look at you
 // (reach: from how near, if not the usual. say: how one who isn't built like a
 // person shows that they're talking. voice: whose, in scripts/voiceCast.ts.)
 export type Speaker = { name: string; voice: string; avatar: THREE.Group; lines: string[]; reach?: number; say?: (line: string | null, heard: Heard | null) => void };
+
+// Something you can say to them, and what comes of it: they answer (lines), and
+// after that there's more to choose from (then), or everything there was before.
+export type Choice = { text: string; lines?: string[]; act?: () => void; then?: Choice[]; mark?: "!" | "?" };
+type Talk = {
+  person: Speaker;
+  lines: string[];
+  line: number;
+  next: Choice[] | null; // to choose from after these lines (null: the usual)
+  menu: Choice[] | null; // choosing now
+  chosen: number;
+  asleep: boolean;
+  more: string[]; // the rest of what they'd tell anybody
+};
 type Person = Speaker & {
   home: THREE.Vector3; // feet height is home.y
   student: boolean;
@@ -59,7 +75,9 @@ export class Npcs {
   private box: HTMLElement;
   private nameEl: HTMLElement;
   private lineEl: HTMLElement;
-  private talking: { person: Speaker; lines: string[]; line: number } | null = null;
+  private choicesEl: HTMLElement;
+  private talking: Talk | null = null;
+  errands: ((who: string, asleep: boolean) => Choice[]) | null = null; // what there is to say about those (hub/Quests.ts)
   readonly residents: Residents | null; // the castle's
   private now = 0; // the clock everyone's moved by, ms
   others: Speaker[] = []; // who else there is to talk to: in the forest (hub/Wilds.ts)
@@ -75,7 +93,7 @@ export class Npcs {
       const look: Look = def?.look ?? {
         ...DEFAULT_LOOK,
         ...randomAppearance(studentNo * 131 + 17),
-        robe: ROBES[1 + (studentNo % (ROBES.length - 1))],
+        robe: ROBES[1 + (studentNo % 9)],
       };
       const name = def?.name ?? prop.name ?? "Student";
       const avatar = createAvatar(5000 + studentNo++, name, look, false, { nameTag: !student, tagColor: "#ffe58a" });
@@ -109,6 +127,7 @@ export class Npcs {
     this.box = document.getElementById("dialogue")!;
     this.nameEl = document.getElementById("dialogue-name")!;
     this.lineEl = document.getElementById("dialogue-line")!;
+    this.choicesEl = document.getElementById("dialogue-choices")!;
   }
 
   get count(): number {
@@ -141,20 +160,98 @@ export class Npcs {
   // E: start talking to whoever is nearest, or show the next line.
   // Returns true if E was used up here.
   interact(p: THREE.Vector3): boolean {
-    if (this.talking) {
-      this.talking.line++;
-      if (this.talking.line >= this.talking.lines.length) this.stop();
-      else this.show();
+    const t = this.talking;
+    if (t?.menu) {
+      this.pick(t.chosen);
+      return true;
+    }
+    if (t) {
+      if (t.line + 1 < t.lines.length) {
+        t.line++;
+        this.show();
+      } else this.offer(t.next);
       sound.play("select", { volume: 0.4 });
       return true;
     }
     const person = this.closest(p);
     if (!person) return false;
-    this.talking = { person, lines: this.residents?.says(person) ?? person.lines, line: 0 };
+    const all = this.residents?.says(person) ?? person.lines;
+    const asleep = this.residents?.asleep(person) ?? false;
+    this.talking = { person, lines: all, line: 0, next: null, menu: null, chosen: 0, asleep, more: all.slice(1) };
+    // (Whoever there's nothing to ask just says what they have to say.)
+    if (this.usual(this.talking).length > 1) this.talking.lines = all.slice(0, 1);
     if ("target" in person) person.target = null; // stop wandering to talk
     sound.play("bookOpen", { volume: 0.5 });
     this.show();
     return true;
+  }
+
+  // ---- What you can say ----
+
+  get choosing(): boolean {
+    return !!this.talking?.menu;
+  }
+
+  private usual(t: Talk): Choice[] {
+    const all = this.errands?.(t.person.voice, t.asleep) ?? [];
+    if (!t.asleep) {
+      for (const { ask, answer } of TOPICS[t.person.voice] ?? []) all.push({ text: ask, lines: answer });
+      if (t.more.length) all.push({ text: MORE, lines: t.more });
+    }
+    return [...all, { text: BYE }];
+  }
+
+  private offer(choices: Choice[] | null): void {
+    const t = this.talking!;
+    const menu = choices ?? this.usual(t);
+    if (menu.length < 2) return this.stop();
+    t.menu = menu;
+    t.chosen = 0;
+    this.choicesEl.replaceChildren(
+      ...menu.map((c, i) => {
+        const row = document.createElement("div");
+        const key = document.createElement("b");
+        key.textContent = String(i + 1);
+        row.append(key, c.text);
+        if (c.mark) row.dataset.mark = c.mark;
+        return row;
+      }),
+    );
+    this.choicesEl.hidden = false;
+    this.box.dataset.more = "Number, or scroll and E";
+    this.highlight();
+  }
+
+  private highlight(): void {
+    for (const [i, row] of [...this.choicesEl.children].entries()) row.classList.toggle("on", i === this.talking!.chosen);
+  }
+
+  // number: the key you pressed; steps: how far the wheel turned; clicked: the
+  // one that's lit up, please.
+  choose(number: number | null, steps: number, clicked: boolean): void {
+    const t = this.talking;
+    if (!t?.menu) return;
+    if (number !== null) return this.pick(number - 1);
+    if (clicked) return this.pick(t.chosen);
+    if (!steps) return;
+    t.chosen = (((t.chosen + steps) % t.menu.length) + t.menu.length) % t.menu.length;
+    this.highlight();
+    sound.play("click", { volume: 0.25 });
+  }
+
+  private pick(i: number): void {
+    const t = this.talking!;
+    const c = t.menu?.[i];
+    if (!c) return;
+    t.menu = null;
+    this.choicesEl.hidden = true;
+    sound.play("select", { volume: 0.4 });
+    c.act?.();
+    if (!c.lines) return this.stop();
+    t.lines = c.lines;
+    t.line = 0;
+    t.next = c.then ?? null;
+    this.show(c.text);
   }
 
   // You waved, bowed, cheered: whoever is nearest does the same back.
@@ -166,17 +263,18 @@ export class Npcs {
     if (person) this.answer = { person, e, at: this.now + 650 };
   }
 
-  private show(): void {
+  // said: what you've just picked to say to them.
+  private show(said?: string): void {
     const t = this.talking!;
     this.nameEl.textContent = t.person.name; // textContent: plain text only
     this.lineEl.textContent = t.lines[t.line];
     const { person } = t;
     const line = t.lines[t.line];
     this.speak(person, null); // (until the recording is here)
-    voices.tell([{ who: person.voice, line, at: mouth(person), starts: (heard) => this.speak(person, line, heard) }]);
+    voices.tell([...(said ? [{ who: YOU, line: said }] : []), { who: person.voice, line, at: mouth(person), starts: (heard) => this.speak(person, line, heard) }]);
     if (t.line + 1 < t.lines.length) voices.prepare(person.voice, t.lines[t.line + 1]);
     const last = t.line === t.lines.length - 1;
-    this.box.dataset.more = last ? "E to close" : "E for more";
+    this.box.dataset.more = last && !t.next && this.usual(t).length < 2 ? "E to close" : last ? "E to answer" : "E for more";
     this.box.hidden = false;
   }
 
@@ -191,6 +289,7 @@ export class Npcs {
       voices.hush();
     }
     this.talking = null;
+    this.choicesEl.hidden = true;
     this.box.hidden = true;
   }
 

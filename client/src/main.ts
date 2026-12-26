@@ -5,6 +5,7 @@ import { LEVELS } from "../../shared/src/levels/index.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
 import { findRoom, HUB_ROOM, ROOMS, type RoomInfo } from "../../shared/src/rooms.ts";
 import { CHAPTERS, chaptersDone } from "../../shared/src/story.ts";
+import type { QuestLog } from "../../shared/src/quests.ts";
 import { type Loadout, UNLOCKS, unlocksFor } from "../../shared/src/unlocks.ts";
 import { Game } from "./Game.ts";
 import { graphicsCard, softwareDrawn } from "./graphics/Governor.ts";
@@ -18,7 +19,7 @@ import { sound } from "./audio/Sound.ts";
 import { setupControlsPanel } from "./ui/controlsPanel.ts";
 import "./style.css";
 
-type Profile = { username: string; xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean };
+type Profile = { username: string; xp: number; bestTimes: Record<string, number>; loadout: Loadout; isAdmin: boolean; quests: QuestLog };
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const container = $("game");
@@ -208,12 +209,12 @@ function startGame(room: RoomInfo, from?: string): Game | null {
   wardrobeButton.hidden = room.id !== HUB_ROOM;
   game = new Game(container, input, {
     name: profile.username,
-    profile: { xp: profile.xp, bestTimes: profile.bestTimes, loadout: profile.loadout, isAdmin: profile.isAdmin },
+    profile: { xp: profile.xp, bestTimes: profile.bestTimes, loadout: profile.loadout, isAdmin: profile.isAdmin, quests: profile.quests },
     room,
     level,
     from,
     onProfile: (p) => {
-      if (profile) profile = { ...profile, xp: p.xp, bestTimes: { ...p.bestTimes }, loadout: p.loadout };
+      if (profile) profile = { ...profile, xp: p.xp, bestTimes: { ...p.bestTimes }, loadout: p.loadout, quests: p.quests };
     },
     onDisconnect: (reason, kicked) => onDrop(reason, kicked),
     onPortal: (roomId) => switchRoom(roomId),

@@ -807,6 +807,21 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 #pause-help span { display: inline-block; margin: 0 6px; white-space: nowrap; }
 #dialogue[hidden] { display: none; }
 #dialogue-name { color: #ffe58a; font-weight: 800; margin-bottom: 4px; }
+#dialogue-choices { margin-top: 10px; display: grid; gap: 4px; }
+#dialogue-choices[hidden] { display: none; }
+#dialogue-choices div { padding: 5px 10px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); line-height: 1.35; }
+#dialogue-choices div.on { background: rgba(232, 197, 71, 0.24); outline: 1px solid rgba(232, 197, 71, 0.7); }
+#dialogue-choices b { display: inline-block; min-width: 18px; color: #ffe58a; }
+#dialogue-choices [data-mark]::after { content: attr(data-mark); float: right; font-weight: 900; color: #ffd23a; }
+#dialogue-choices [data-mark="?"]::after { color: #8dffb0; }
+#errands {
+  position: absolute; left: 12px; top: 84px; width: min(270px, calc(100vw - 24px)); box-sizing: border-box;
+  padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.45); font-size: 13px; line-height: 1.4;
+}
+#errands[hidden] { display: none; }
+#errands .errand { display: flex; justify-content: space-between; gap: 8px; color: #ffe58a; }
+#errands p { margin: 0 0 6px; opacity: 0.9; }
+#errands p:last-child { margin-bottom: 0; }
 #dialogue::after { content: attr(data-more); position: absolute; right: 16px; bottom: 8px; font-size: 12px; opacity: 0.7; }
 #trial-tasks {
   position: absolute;

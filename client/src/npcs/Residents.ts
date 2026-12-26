@@ -124,6 +124,10 @@ export class Residents {
     return p.lines;
   }
 
+  asleep(someone: Speaker): boolean {
+    return this.people.find((r) => r === someone)?.is.doing === "sleep";
+  }
+
   // Has their hands free, and is standing about awake? (Anyone else: yes.)
   free(someone: Speaker): boolean {
     const p = this.people.find((r) => r === someone);
