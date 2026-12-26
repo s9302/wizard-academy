@@ -1,4 +1,4 @@
-// The stone serpent over Snakerins' door. It slides out of the wall when
+// The stone serpent over Slytherin's door. It slides out of the wall when
 // someone stands still in front of it, comes down to look them in the eye,
 // sways, lunges to see if they'll jump, and when it's satisfied bows its head
 // and lets them in. (Who it looks at, and for how long: the server,

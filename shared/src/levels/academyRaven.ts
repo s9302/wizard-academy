@@ -1,4 +1,4 @@
-// Ravenhand Tower: the tallest of them all, on its own rock at the back of
+// Ravenclaw Tower: the tallest of them all, on its own rock at the back of
 // the castle. You reach it over the high bridge, climb the winding stair in
 // the turret at its side, and come to a door with no handle and no keyhole,
 // only a bronze knocker in the shape of an eagle. It asks you a riddle.
@@ -170,13 +170,13 @@ export function ravenTower(boxes: Box[], props: Prop[]): { stations: Station[]; 
   );
   props.push({ kind: "model", name: "gateArch", pos: [lawn[0], 0, lawn[2]], yaw: 0, color: "#1f4f9e" });
   for (const s of [-1, 1]) kit.solid([lawn[0] + s * 1.82, 2.2, lawn[2]], [0.84, 4.4, 0.8]);
-  labels.push({ pos: [lawn[0], 7.2, lawn[2]], title: "To Ravenhand Tower", subtitle: "The pad takes you to the bridge. The door is up to you.", color: "#1f4f9e" });
+  labels.push({ pos: [lawn[0], 7.2, lawn[2]], title: "To Ravenclaw Tower", subtitle: "The pad takes you to the bridge. The door is up to you.", color: "#1f4f9e" });
 
   lights.push({ pos: [R.x, F + 3.4, R.z], color: "#cfe0ff", intensity: 34, distance: 18 }, { pos: [R.x, R.gallery + 4, R.z], color: "#ffd7a0", intensity: 34, distance: 18 });
   for (const y of [L3 + 3, L3 + 8, L3 + 14, F + 3]) lights.push({ pos: [T.x + 1.5, y, R.z + 1], color: "#ffb36a", intensity: 14, distance: 9 });
   // The winding stair's angle at a height, for what hangs along it.
   labels.push(...ravenRooms(boxes, props, (y) => from + (turn * (y - L3)) / (F - L3)).labels);
   const house: HouseId = "ravenhand";
-  stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenhand house roll", house });
+  stations.push({ id: `house:${house}`, kind: "house", pos: [R.x - 4, F, R.z], label: "Ravenclaw house roll", house });
   return { stations, labels, lights, teleporters, doors };
 }

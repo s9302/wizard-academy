@@ -1,4 +1,4 @@
-// Liondor Tower: a keep on the castle's south-west corner with a great golden
+// Gryffindor Tower: a keep on the castle's south-west corner with a great golden
 // lion's head on its front, roaring over the plaza. Its open mouth is the
 // common room's balcony.
 //
@@ -70,7 +70,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   kit.put("lionGate", L.x, 0, Z(L.foot.z));
   for (const u of [-5, 5]) props.push({ kind: "banner", pos: [X(u), 32, front + 0.3], yaw: 0, size: [1.9, 7], color: RED, name: "lion" });
   for (const w of [-4.4, 4.4]) props.push({ kind: "banner", pos: [X(-L.half) - 0.3, 24, Z(w)], yaw: -Math.PI / 2, size: [1.5, 5], color: RED, name: "lion" });
-  labels.push({ pos: [L.x, T + 5.6, front + 1.5], title: "Liondor", subtitle: HOUSES.liondor.motto, color: RED });
+  labels.push({ pos: [L.x, T + 5.6, front + 1.5], title: "Gryffindor", subtitle: HOUSES.liondor.motto, color: RED });
 
   // Its foot: solid, but for the lion's throat and, beside it, a niche with a
   // shorter way for those it knows.
@@ -89,7 +89,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
     kit.solid([X(s * 1.8), 1.2, -20.6], [1.36, 2.4, 1.8]);
     props.push({ kind: "sconce", pos: [X(s * 2.9), 2.9, Z(L.foot.z) + 0.5], yaw: 0, light: s > 0 });
   }
-  labels.push({ pos: [L.x, 7.6, Z(L.foot.z) + 2.4], title: "Liondor Tower", subtitle: "Walk in. It hardly ever bites.", color: RED });
+  labels.push({ pos: [L.x, 7.6, Z(L.foot.z) + 2.4], title: "Gryffindor Tower", subtitle: "Walk in. It hardly ever bites.", color: RED });
   labels.push({ pos: [X(-1.7), 2.55, Z(3)], title: "For friends of the lion", subtitle: "Straight up, once you've made the leap", color: GOLD, near: 5, width: 1.7 });
 
   // ---- The keep ----
@@ -272,7 +272,7 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   }
   kit.potted(X(-I + 0.5), G, Z(-3.3), 0.7);
   kit.rug(X(4.4), G + 0.01, Z(-4.6), 2.2, 1.7, RED);
-  labels.push({ pos: [X(0), G + 3.1, Z(-4.2)], title: "Liondor Dormitory", color: RED, near: 9 });
+  labels.push({ pos: [X(0), G + 3.1, Z(-4.2)], title: "Gryffindor Dormitory", color: RED, near: 9 });
   for (let w = -4.4; w < I; w += 2.2) box(-I, I, T - 0.75, T - 0.4, w - 0.13, w + 0.13, OAK);
 
   // ---- Up and down ----
@@ -316,6 +316,6 @@ export function lionTower(boxes: Box[], props: Prop[]): { stations: Station[]; l
   };
 
   const house: HouseId = "liondor";
-  const stations: Station[] = [{ id: `house:${house}`, kind: "house", pos: [X(4.9), F, Z(-3.55)], label: "Liondor house roll", house }];
+  const stations: Station[] = [{ id: `house:${house}`, kind: "house", pos: [X(4.9), F, Z(-3.55)], label: "Gryffindor house roll", house }];
   return { stations, labels, lights, teleporters, courage };
 }
