@@ -12,6 +12,7 @@ import { CROUCH_DROP, EYE_HEIGHT, GRAVITY, NET_INTERVAL_MS, TAG_RANGE } from "..
 import { controls, setControls } from "./controls.ts";
 import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
+import { inZone } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
 import type { CharmedMsg, MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
@@ -182,6 +183,7 @@ export class Game {
   private stairs: MovingStairs | null = null;
   private hat: SortingHat | null = null;
   private willow: Willow | null = null;
+  private haunted: Level["haunted"] | null = null;
   private forest: Forest | null = null;
   private wilds: Wilds | null = null; // its animals
   private courage: Courage | null = null; // Gryffindor's test
@@ -455,6 +457,7 @@ export class Game {
     this.willow = level.willow ? this.plantWillow(new Willow(level.willow, moving.whips)) : null;
     this.courage = level.courage ? new Courage(this.world, level.courage, this.testEvents) : null;
     this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
+    this.haunted = level.haunted ?? null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
     // Everything's been added: turn it into meshes, and work out its light.
@@ -1306,6 +1309,27 @@ export class Game {
     if (have === all) this.addFeed("You know every secret this castle has. Probably.");
   }
 
+  // The Shrieking Shack: it creaks while you're in it. And at night, or from
+  // close by, you sometimes hear why it's called that.
+  private hauntIn = 6; // seconds until the next noise
+  private haunt(dt: number): void {
+    const h = this.haunted;
+    if (!h || (this.hauntIn -= dt) > 0) return;
+    this.hauntIn = 7 + Math.random() * 13;
+    const p = this.player.position;
+    const away = Math.hypot(p.x - h.calls[0], p.y - h.calls[1], p.z - h.calls[2]);
+    if (inZone(p.toArray(), h.house)) {
+      const at: Vec3 = [p.x + (Math.random() - 0.5) * 9, p.y + 2.5 * (Math.random() > 0.5 ? 1 : -1), p.z + (Math.random() - 0.5) * 9];
+      if (Math.random() < 0.18) sound.fx("shriek", { at: h.calls, volume: 0.5, rate: 0.8 + Math.random() * 0.3 });
+      else sound.fx("creak", { at, volume: 0.8, rate: 0.7 + Math.random() * 0.6 });
+    } else if (away < 115 && Math.random() < 0.4 && (away < 40 || this.sky.daylight.value < 0.75)) {
+      // (Too far off for the sound's own reach: it comes from that way, and faintly.)
+      const k = Math.min(1, 14 / away);
+      const at: Vec3 = [p.x + (h.calls[0] - p.x) * k, p.y + (h.calls[1] - p.y) * k, p.z + (h.calls[2] - p.z) * k];
+      sound.fx("shriek", { at, volume: 0.45 * (1 - away / 130), rate: 0.8 + Math.random() * 0.3 });
+    }
+  }
+
   private makeHint(): HTMLElement {
     const el = document.createElement("div");
     el.id = "station-hint";
@@ -1732,6 +1756,7 @@ export class Game {
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false, this.player.size);
     this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
+    this.haunt(dt);
     this.particleSystem.update(dt);
     this.camera.updateMatrixWorld();
     this.crowd.update(this.sky.sunDirection);

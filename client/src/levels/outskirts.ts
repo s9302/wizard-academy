@@ -14,7 +14,7 @@ import { noiseTexture } from "../graphics/noiseTexture.ts";
 import { chance } from "../graphics/solid.ts";
 import { quality } from "../quality.ts";
 import type { Sky } from "../Sky.ts";
-import { bedIndex, bedOf, bumps, floorOf, lieOf, ramp, rolling } from "./landforms.ts";
+import { type Bed, bedIndex, bedOf, bumps, floorOf, hillOf, lieOf, ramp, rolling } from "./landforms.ts";
 import { underWater, waterTime } from "./water.ts";
 
 // ---- Drawing ----
@@ -65,6 +65,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     uNoise: { value: noiseTexture() },
     uHole: { value: new THREE.Vector4(...(mere?.area ?? [0, 0, 0, 0])) },
     uWood: { value: new THREE.Vector4(...(level.wood?.area ?? [0, 0, 0, 0])) },
+    uHill: { value: new THREE.Vector4(...(level.knoll?.area ?? [0, 0, 0, 0])) },
     time: waterTime,
     uUnder: underWater,
   };
@@ -176,12 +177,15 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
         varying vec3 vNormal;
         #endif
         #ifdef HOLE
-        uniform vec4 uHole, uWood;
+        uniform vec4 uHole, uWood, uHill;
         bool within(vec4 r) { return vPos.x > r.x && vPos.x < r.y && vPos.z > r.z && vPos.z < r.w; }
         #endif
         void main() {
           #ifdef HOLE
           if (within(uHole) || within(uWood)) discard;
+          #ifndef FLAT
+          if (within(uHill)) discard; // (the lake goes on round its foot)
+          #endif
           #endif
           vec3 to = vPos - cameraPosition;
           vec4 broad = texture2D(uNoise, vPos.xz * 0.0093);
@@ -267,7 +271,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
   const { WATER: _, ...dry } = defines;
   const ground = new THREE.Mesh(
     g,
-    material(mere || level.wood ? { ...(mere ? dry : defines), HOLE: "" } : defines),
+    material(mere || level.wood || level.knoll ? { ...(mere ? dry : defines), HOLE: "" } : defines),
   );
   ground.name = "outskirts";
   if (sky.moves) ground.onBeforeRender = relight;
@@ -330,21 +334,8 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     parent.add(seam);
   };
 
-  if (mere) {
-    // The rest of the lake lies level, and the land rises out of it.
-    const flat = new THREE.BufferGeometry();
-    flat.setAttribute("position", new THREE.BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? waterLine : v)), 3));
-    for (const name of ["aColor", "aMore"]) flat.setAttribute(name, g.getAttribute(name));
-    flat.setAttribute("normal", new THREE.BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-    flat.setIndex(index.filter((_, i) => { const t = i - (i % 3); return Math.min(deep[index[t]], deep[index[t + 1]], deep[index[t + 2]]) < 0; }));
-    const lake = new THREE.Mesh(flat, material({ ...defines, HOLE: "" }));
-    lake.name = "lake";
-    lake.matrixAutoUpdate = false;
-    lake.renderOrder = 79;
-    parent.add(lake);
-
-    // The lake's shores and bed.
-    const bed = bedOf(level, beside);
+  // A piece of land you can get to, as fine as you'll see it from up close.
+  const fine = (bed: Bed, name: string): void => {
     const at = new Float32Array(bed.h.length * 3);
     for (let i = 0; i < bed.h.length; i++) at.set([bed.x0 + (i % bed.nx) * bed.step, bed.h[i], bed.z0 + Math.floor(i / bed.nx) * bed.step], i * 3);
     const shore = new THREE.BufferGeometry();
@@ -353,13 +344,34 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     shore.computeVertexNormals();
     paint(shore, at, bed.h.map((h) => h - waterLine));
     const mesh = new THREE.Mesh(shore, material({ ...dry, FINE: "" }));
-    mesh.name = "shore";
+    mesh.name = name;
     mesh.matrixAutoUpdate = false;
     mesh.renderOrder = 78;
     parent.add(mesh);
+  };
 
+  if (mere) {
+    // The rest of the lake lies level, and the land rises out of it.
+    const flat = new THREE.BufferGeometry();
+    flat.setAttribute("position", new THREE.BufferAttribute(pos.map((v, i) => (i % 3 === 1 ? waterLine : v)), 3));
+    for (const name of ["aColor", "aMore"]) flat.setAttribute(name, g.getAttribute(name));
+    flat.setAttribute("normal", new THREE.BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+    flat.setIndex(index.filter((_, i) => { const t = i - (i % 3); return Math.min(deep[index[t]], deep[index[t + 1]], deep[index[t + 2]]) < 0; }));
+    const lake = new THREE.Mesh(flat, material({ ...defines, HOLE: "", FLAT: "" }));
+    lake.name = "lake";
+    lake.matrixAutoUpdate = false;
+    lake.renderOrder = 79;
+    parent.add(lake);
+
+    // The lake's shores and bed.
+    fine(bedOf(level, beside), "shore");
     const [x0, x1, z0, z1] = mere.area;
     curtain([[x0, z0], [x1, z0], [x1, z1], [x0, z1]]);
+  }
+  if (level.knoll) {
+    fine(hillOf(level, beside), "knoll");
+    const [x0, x1, z0, z1] = level.knoll.area;
+    curtain([[x0, z0], [x0, z1], [x1, z1], [x1, z0]]);
   }
   if (level.wood) {
     floorOf(level, beside); // (Forest.ts draws it)
@@ -380,7 +392,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
     const d = edge + 5 + rand() ** 1.6 * 175;
     const [x, z] = [r.x + cos * d, r.z + sin * d];
     if (rand() > 0.12 * land.wood + wooded(x, z)) continue;
-    if ([mere, level.wood].some((it) => it && x > it.area[0] - 1 && x < it.area[1] + 1 && z > it.area[2] - 1 && z < it.area[3] + 1)) continue;
+    if ([mere, level.wood, level.knoll].some((it) => it && x > it.area[0] - 1 && x < it.area[1] + 1 && z > it.area[2] - 1 && z < it.area[3] + 1)) continue;
     const y = heights(x, z);
     if (y < waterLine + 0.8 || y - floorY > 52) continue;
     if (Math.abs(heights(x + 1.5, z) - y) > 1.6 || Math.abs(heights(x, z + 1.5) - y) > 1.6) continue; // too steep

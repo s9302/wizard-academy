@@ -926,7 +926,7 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   on the sides of their towers, off the gallery over the common room
   (`levels/academyDorms.ts`, `models/dorms.py`). Hufflepuff's tower has a floor
   for each, one over the other. Slytherin's are off a passage under the lake.
-- **Nine secrets.** The Prowler's Map, on a stand by the fountain, has a
+- **Eleven secrets.** The Prowler's Map, on a stand by the fountain, has a
   hint for each and remembers the ones you've found (in your browser).
 - **The grounds**: a groundskeeper's hut, a greenhouse, a wood with a ring of
   standing stones, a broom pitch, and on the west lawn the **Thumping Willow**.
@@ -934,6 +934,11 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
   about a second later where you're heading, and throws you off its lawn (or
   off your broom). Keep changing direction, or run for the knot on its trunk:
   press that, and it holds still for eight seconds.
+- **The Shrieking Shack** stands on a hill of its own beyond the cliffs, boarded
+  up. The only way in is from the foot of the ladder inside the willow: a second
+  tunnel, under the pumpkins and out along a ridge, up into its cellar. It
+  creaks, and at night you can hear it from the lawn
+  (`levels/academyShack.ts`, `models/shack.py`).
 - **The Black Lake**: through the gate in the orchard's wall and down the
   cliff's stair, to a quay, a pier and **the boathouse**. You can swim: look
   down and press W to dive, C sinks, Space comes up and climbs out at an edge,
@@ -970,6 +975,8 @@ How it works:
   the boats and the fish. Swimming is `PlayerController.ts`, and what it looks
   like `motion/avatarMotion.ts`. Nothing about it is sent: anyone out of their
   depth in the lake is swimming (`depthAt` in `levels/types.ts`).
+- **The shack's hill** (`Knoll` in `levels/types.ts`) is a piece of land like the
+  lake's shores, with a hole in it where the cellar's stairs come up.
 - **The willow's blows** come from the server (`rooms/Willow.ts`): which
   branch, where and when, so everyone sees the same one. The branches move in
   each player's own game (`levels/Willow.ts`), which also decides if you were

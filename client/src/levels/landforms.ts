@@ -128,13 +128,14 @@ export function lieOf(level: Level): Lie {
   // (An arena full of water: its floor is the bottom of that, and the land around
   // is level with its shores.)
   const base = level.mere?.built ? 0 : r.floor;
-  const { wood } = level;
+  const { wood, knoll } = level;
   return {
     land, r, base, shift,
     waterLine: land.water ? base - (land.lies === "beside" ? 0 : land.drop) + (land.waterAt ?? 0) : -Infinity,
     height: (x, z) => {
       const y = base - (land.lies === "beside" ? 0.12 : 0) + landHeight(land, r, x, z, shift);
-      return wood ? shoulder(wood, x, z, y) : y;
+      const h = wood ? shoulder(wood, x, z, y) : y;
+      return knoll ? knoll.height(x, z, h) : h;
     },
   };
 }
@@ -151,7 +152,7 @@ function shoulder({ area, height }: Wood, x: number, z: number, y: number): numb
 // ---- The lake you can swim in ----
 
 // Its shores and its bed: heights on an even grid, [across + along * nx].
-export type Bed = { x0: number; z0: number; step: number; nx: number; nz: number; h: Float32Array };
+export type Bed = { x0: number; z0: number; step: number; nx: number; nz: number; h: Float32Array; gone?: readonly [number, number, number, number] }; // (gone: there's none of it there)
 const STEP = 1.5; // m
 const EDGE = 9; // m: over the last bit, it turns into the coarser land around it
 const DEEPEST = -24.5; // (any lower and the server takes you for someone falling out of the world)
@@ -171,6 +172,18 @@ function gridOf([x0, x1, z0, z1]: Wood["area"], height: (x: number, z: number) =
     }
   }
   return { x0, z0, step: STEP, nx, nz, h };
+}
+
+// The hill beside the map. around: see bedOf.
+const hills = new Map<string, Bed>();
+export function hillOf(level: Level, around?: (x: number, z: number) => number): Bed {
+  const old = hills.get(level.id);
+  if (old && !around) return old;
+  const { area, gone } = level.knoll!;
+  const [x0, x1, , z1] = area;
+  const grid = { ...gridOf(area, lieOf(level).height, DEEPEST, around, (x, z) => Math.min(x - x0, x1 - x, z1 - z)), gone };
+  hills.set(level.id, grid);
+  return grid;
 }
 
 // The forest's floor. around: see bedOf.
@@ -263,6 +276,8 @@ export function bedIndex(b: Bed): Uint32Array {
   for (let k = 0; k + 1 < b.nz; k++) {
     for (let i = 0; i + 1 < b.nx; i++) {
       const a = k * b.nx + i;
+      const [x, z] = [b.x0 + (i + 0.5) * b.step, b.z0 + (k + 0.5) * b.step];
+      if (b.gone && x > b.gone[0] && x < b.gone[1] && z > b.gone[2] && z < b.gone[3]) continue;
       out.push(a, a + b.nx, a + 1, a + 1, a + b.nx, a + b.nx + 1);
     }
   }
@@ -272,6 +287,7 @@ export function bedIndex(b: Bed): Uint32Array {
 // Something to stand on: the lake's bed, and the forest's floor with its trees.
 export function addBed(world: RAPIER.World, level: Level): void {
   if (level.mere && !level.mere.built) addLand(world, bedOf(level));
+  if (level.knoll) addLand(world, hillOf(level));
   const { wood } = level;
   if (!wood) return;
   addLand(world, floorOf(level));

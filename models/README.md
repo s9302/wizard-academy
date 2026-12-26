@@ -13,6 +13,7 @@ change a number, run the script, and the whole castle is rebuilt.
 | `furniture.py` | `furniture.pack` | Tables, chairs, bookcases, beds, lamps, armor, cauldrons |
 | `nature.py` | `nature.pack` | Trees, pines, bushes, hedges, ivy, rocks |
 | `forest.py` | `forest.pack` | The Forbidden Forest: old trees, ferns, the gate, webs, and its animals (centaurs, unicorns, deer, thestrals, Buckbeak, spiders, Grawp) |
+| `shack.py` | `shack.pack` | The Shrieking Shack: its crooked outside and roof, the fence, the ruined furniture |
 | `arena.py` | `arena.pack` | What stands around in the arenas: crates, barrels, casks, sacks |
 | `weapons.py` | `weapons.pack` | Weapons, and the hands and sleeves you see holding yours |
 | `people.py` | `people.pack` | Heads, hair, hats, glasses, outfits, hands, the broom |

@@ -205,6 +205,12 @@ export function submerged(m: Mere | undefined, p: Vec3): boolean {
   return (depthAt(m, p) ?? -1) > 0;
 }
 
+// A hill of its own next to the map, joined to it (the academy: the Shrieking
+// Shack's), solid like the lake's shores. area: x from, x to, z from, z to. gone: where there's a cellar
+// instead (whole steps of 1.5 m from the area's corner). height: from the
+// height the country has at a spot, the hill's.
+export type Knoll = { area: [number, number, number, number]; gone: [number, number, number, number]; height: (x: number, z: number, y: number) => number };
+
 // How far under water a spot is (less than 0: above it), or null: no water there.
 export function depthAt(m: Mere | undefined, p: Vec3): number | null {
   if (!m || p[0] < m.area[0] || p[0] > m.area[1] || p[2] < m.area[2] || p[2] > m.area[3]) return null;
@@ -328,6 +334,8 @@ export type Level = {
   vigil?: Vigil; // the stone serpent over one of them
   lake?: Lake;
   mere?: Mere;
+  knoll?: Knoll;
+  haunted?: { house: Zone; calls: Vec3 }; // it creaks in there, and now and then you hear it from outside
   wood?: Wood; // a forest you can walk into (the academy)
   secrets?: Secret[];
   sorting?: Sorting; // the hat that picks your house (sorting.ts)
