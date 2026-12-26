@@ -176,7 +176,7 @@ function keyShape(): THREE.BufferGeometry {
   const parts = [new THREE.TorusGeometry(0.07, 0.022, 5, 10).rotateY(Math.PI / 2).translate(0, 0, 0.12), new THREE.CylinderGeometry(0.017, 0.017, 0.26, 6).rotateX(Math.PI / 2).translate(0, 0, -0.07), new THREE.BoxGeometry(0.018, 0.08, 0.03).translate(0, -0.045, -0.17), new THREE.BoxGeometry(0.018, 0.06, 0.03).translate(0, -0.035, -0.11)];
   return merge(parts);
 }
-function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
+export function merge(parts: THREE.BufferGeometry[]): THREE.BufferGeometry {
   const [pos, nor, idx]: number[][] = [[], [], []];
   for (const g of parts) {
     const start = pos.length / 3;

@@ -527,3 +527,27 @@ export const LICH: Pick<Robe, "rest" | "attacks"> = {
     },
   },
 };
+
+// Hands folded over nothing; then they do the talking.
+export const MAGISTER: Pick<Robe, "rest" | "attacks"> = {
+  rest: { rx: 0.62, ry: 0.35, rz: 0.12, re: 1.25, lx: 0.62, ly: 0.35, lz: 0.12, le: 1.25, cx: -0.04 },
+  attacks: {
+    // The ember lance: drawn back like a spear, long enough to see it coming.
+    lance: {
+      up: { rx: 2.05, ry: -0.55, rz: 0.75, re: 1.55, lx: 1.55, ly: 0.1, lz: 0.05, le: 0.05, cx: 0.22, cy: -0.75, sink: -0.25 },
+      hit: { rx: 1.6, ry: 0.25, rz: 0, re: 0, lx: -0.5, lz: 0.6, le: 0.5, cx: -0.4, cy: 0.6, go: 0.6 },
+    },
+    cast: {
+      up: { rx: 1.1, ry: 0.4, re: 2.0, lx: 1.1, ly: 0.4, le: 2.0, cx: 0.16, sink: -0.15 },
+      hit: { rx: 1.5, rz: 0.55, re: 0.05, lx: 1.5, lz: 0.55, le: 0.05, cx: -0.18, go: 0.3 },
+    },
+    call: {
+      up: { rx: 2.3, rz: 0.5, re: 0.6, lx: 2.3, lz: 0.5, le: 0.6, cx: 0.25, sink: -0.4 },
+      hit: { rx: 2.8, rz: 0.75, re: 0.05, lx: 2.8, lz: 0.75, le: 0.05, cx: 0.32, sink: -0.55 },
+    },
+    slam: {
+      up: { rx: 2.75, rz: 0.2, re: 0.4, lx: 2.75, lz: 0.2, le: 0.4, cx: 0.25, sink: -0.45 },
+      hit: { rx: 0.7, rz: 0.2, re: 0.05, lx: 0.7, lz: 0.2, le: 0.05, cx: -0.5, sink: 0.4, go: 0.2 },
+    },
+  },
+};

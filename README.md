@@ -705,9 +705,10 @@ Each also gives a robe (Wyrmfrost, Sovereign).
 
 ## The Chamber of Secrets: the Basilisk
 
-A boss fight that isn't a trial: no portal in the Sanctum leads to it and
-nothing unlocks it. You find the way in (a bathroom; see
-[The castle](#the-castle)), and it's open to everyone from the start. Same
+A boss fight that isn't a trial: no portal in the Sanctum leads to it. You find
+the way in (a bathroom; see [The castle](#the-castle)), and its door stays
+sealed until you've beaten [the Warden's Vault](#the-wardens-vault) next to it
+(`requires` in `rooms.ts`; the server refuses too, admins excepted). Same
 rules as Trial VII otherwise (`chamber.ts`, 2800 health, 900 XP the first
 time).
 
@@ -723,6 +724,33 @@ time).
 
 `node server/scripts/basilisk-sim.ts` plays the fight in a second or two,
 without a server, and checks that it keeps moving and stays out of the walls.
+
+## The Warden's Vault
+
+Five rooms, one after the other, alone or together; its door is beside the
+Chamber's. Beating it opens the Chamber of Secrets for you (700 XP the first
+time). `vaultRules.ts` (rooms, doors, waves), `vault.ts` (the level),
+`VaultRoom.ts` (the server runs all of it), `client/src/levels/Vault.ts`.
+
+1. **The Briar Hall**: cut out the plant's three glowing hearts.
+2. **The Clockwork Aviary**: one bird in the flock carries the key (copper, slow,
+   a green glow). Get close and press E; a wrong one pecks.
+3. **The Ivory Board**: four waves of ivory chessmen, down to the king.
+4. **The Five Vials**: read the clues and drink the right one (E). The riddle is
+   new every time and always has exactly one answer (`vials.ts`); venom hurts,
+   and a new riddle is set.
+5. **The Hollow Magister** (3000 health): a brass sun mask with only fire behind
+   it. Hide from his ember lance behind a pillar; he slips away when cornered,
+   calls ivory knights below 66%, and brings the ceiling down below 33%.
+
+Fall in rooms 1 to 4 and you're back in a moment; fall to him, and you're back
+at his door if everybody is down (he heals).
+
+```bash
+node client/scripts/walk-vault.ts      # every room can be walked, doors hold, the key can be caught, riddles have one answer
+node server/scripts/magister-sim.ts    # his fight, without a server
+BOSS_HP_SCALE=0.1 ...                  # then server/scripts/vault-check.ts <url>: a whole run, and the Chamber opening
+```
 
 ## Monsters
 
@@ -880,7 +908,8 @@ and a cellar. Nothing in it is needed to play; it's there to get lost in.
 - **The Chamber of Secrets**: one of the taps in Myrtle's bathroom has a snake
   on it. Whisper to it, and the ring of sinks slides apart for 16 seconds. Jump
   into the pipe, and you land in the tunnels under the dungeons; past the shed
-  skin, a door of iron serpents leads to the Basilisk. (Fawkes, by his perch,
+  skin, a door of iron serpents leads to the Basilisk, once you've been through the
+  Warden's Vault beside it. (Fawkes, by his perch,
   takes you back up.)
 - **The East Range**: the infirmary, Charms, and a floor with nothing on it.
 - **The Library**, upstairs behind the Portrait Gallery. Three arches at its far

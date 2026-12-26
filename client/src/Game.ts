@@ -56,6 +56,8 @@ import { CourageLooks } from "./levels/courageLooks.ts";
 import { Doors } from "./levels/Doors.ts";
 import { Stone, type StoneEvents } from "./levels/Stone.ts";
 import { StoneLooks } from "./levels/stoneLooks.ts";
+import { Vault } from "./levels/Vault.ts";
+import { LAST_STAGE, VAULT_ROOMS } from "../../shared/src/levels/vaultRules.ts";
 import { MovingParts } from "./levels/doorLooks.ts";
 import { MovingStairs } from "./levels/MovingStairs.ts";
 import { Lake } from "./levels/Lake.ts";
@@ -197,6 +199,7 @@ export class Game {
   private courageLooks: CourageLooks | null = null;
   private stone: Stone | null = null; // what's under the trapdoor
   private stoneLooks: StoneLooks | null = null;
+  private vault: Vault | null = null; // the Warden's Vault: doors, birds, vials
   private tries = { fell: 0, blown: 0, bitten: 0, held: 0 };
   private doors: Doors | null = null;
   private serpent: Serpent | null = null; // the one over Slytherin's door,
@@ -479,6 +482,7 @@ export class Game {
     this.courageLooks = this.courage ? new CourageLooks(this.levelRoot, level.id, this.courage) : null;
     this.stone = level.ordeal ? new Stone(this.world, level.ordeal, this.stoneEvents) : null;
     this.stoneLooks = this.stone ? new StoneLooks(this.levelRoot, this.stone, moving.piece) : null;
+    this.vault = level.vault ? new Vault(this.levelRoot, this.world, document.getElementById("hud")!, moving.piece, (msg) => this.net.send(msg)) : null;
     this.haunted = level.haunted ?? null;
     this.secrets = level.secrets ? new SecretsFound(level.secrets) : null;
     this.portals = level.portals ? new Portals(this.levelRoot, level.portals, this.profile.bestTimes, parts.still) : null;
@@ -702,6 +706,15 @@ export class Game {
   private onServerMessage(msg: ServerMsg): void {
     if (this.disposed) return; // still in flight when we left
     if (this.bossView?.onMessage(msg)) return;
+    if (msg.t === "vault") {
+      this.vault?.hear(msg);
+      if (this.royale) {
+        this.royale.hud.bossHint = VAULT_ROOMS[msg.stage] && msg.stage < LAST_STAGE ? VAULT_ROOMS[msg.stage].name : (BOSSES.magister.hint ?? "");
+        this.royale.hud.startText = "Into the vault!";
+        this.royale.hud.downText = msg.stage < LAST_STAGE ? "You're down! Back in a moment" : "You're down! Back if everybody falls";
+      }
+      return;
+    }
     if (this.ctfView?.onMessage(msg)) return;
     if (this.dq?.onMessage(msg)) return;
     if (msg.t === "teams") this.myTeam = msg.teams ? (msg.teams[0].includes(this.myId) ? 0 : msg.teams[1].includes(this.myId) ? 1 : null) : null;
@@ -1269,7 +1282,19 @@ export class Game {
   }
 
   // Hub stations: show "E: Spellbook" when close enough, open on E.
+  private vaultDeed(): { label: string; act: () => void } | null {
+    if (!this.vault || !this.royale?.hud.canAct) return null;
+    return this.vault.prompt(this.player.position.toArray(), this.clock.now() / 1000);
+  }
+
   private updateStations(): void {
+    if (this.vault) {
+      const deed = this.vaultDeed();
+      this.talkHint ??= this.makeHint();
+      if (deed) this.talkHint.textContent = `E \u00b7 ${deed.label}`;
+      this.talkHint.classList.toggle("show", !!deed);
+      return;
+    }
     // People to talk to come first (in the hub, and in the trials).
     if (this.npcs) {
       const who = this.npcs.nearest(this.player.position);
@@ -1728,7 +1753,10 @@ export class Game {
     }
     if (this.royale) {
       const e = this.input.consumeInteract();
-      if (e || r) {
+      // (The vault's birds and vials come before what else E does.)
+      const deed = this.vaultDeed();
+      if (e && deed) deed.act();
+      else if (e || r) {
         const { origin, dir, at } = this.aim();
         this.royale.ability(e ? 0 : 1, origin, dir, at);
       }
@@ -1892,6 +1920,7 @@ export class Game {
     this.lake?.update(this.clock.now());
     this.willow?.update(this.clock.now(), dt, this.player.flying ? null : this.player.position.toArray(), this.doors?.isCalled(this.willow.tree.door, this.clock.now()) ?? false, this.player.size);
     this.courageLooks?.update(now / 1000, dt, this.camera.position, pos.toArray());
+    this.vault?.update(this.clock.now() / 1000, dt, this.camera.position);
     this.stoneLooks?.update(dt, this.camera.position, pos.toArray());
     this.lookForSecrets();
     this.haunt(dt);

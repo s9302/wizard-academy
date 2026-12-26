@@ -13,9 +13,10 @@ import { CLASS_IDS, CLASSES, type ClassId } from "./classes.ts";
 
 const CLASS_NAMES = Object.fromEntries(CLASS_IDS.map((c) => [c, CLASSES[c].name])) as Record<ClassId, string>;
 import { levelInfo } from "./progression.ts";
+import { findRoom } from "./rooms.ts";
 import { type ChapterId, chaptersDone } from "./story.ts";
 
-export type Requirement = { level: number } | { chapter: ChapterId };
+export type Requirement = { level: number } | { chapter: ChapterId } | { clear: string }; // clear: a room (rooms.ts)
 
 export type PrimarySpell = "bolt" | "frost" | "spark";
 export type Hat = "none" | "classic" | "tall" | "starry" | "crown" | "storm" | "tyrant" | "tophat" | "beret" | "hood" | "feathered" | "horned";
@@ -75,12 +76,14 @@ export const UNLOCKS: Unlock[] = [
   { id: "robe:sovereign", name: "Sovereign robe", kind: "robe", requires: { chapter: 9 }, description: "The Lich's own colors, taken from his throne." },
   { id: "area:trial8", name: "Trial VIII", kind: "area", requires: { chapter: 7 }, description: "The portal to the Frozen Summit." },
   { id: "area:trial9", name: "Trial IX", kind: "area", requires: { chapter: 8 }, description: "The portal to the Hollow Throne." },
+  { id: "area:chamber", name: "The Chamber of Secrets", kind: "area", requires: { clear: "vault" }, description: "The serpents' door, at the end of the pipes, opens." },
 ];
 
 // Always available.
 const DEFAULTS = ["spell:bolt", "hat:classic", "robe:auto", "hat:none", "hat:tophat", "hat:beret", "hat:hood", "hat:feathered", "hat:horned"];
 
 export function requirementText(r: Requirement): string {
+  if ("clear" in r) return `Beat ${findRoom(r.clear)?.name ?? r.clear}`;
   return "level" in r ? `Reach level ${r.level}` : `Complete Chapter ${["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"][r.chapter - 1]}`;
 }
 
@@ -100,7 +103,7 @@ export function unlockedSet(xp: number, bestTimes: Record<string, number>): Set<
   const set = new Set(DEFAULTS);
   for (const u of UNLOCKS) {
     const r = u.requires;
-    if ("level" in r ? level >= r.level : chapters.includes(r.chapter)) set.add(u.id);
+    if ("level" in r ? level >= r.level : "clear" in r ? r.clear in bestTimes : chapters.includes(r.chapter)) set.add(u.id);
   }
   return set;
 }

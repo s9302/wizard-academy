@@ -5,13 +5,13 @@
 
 import type { Vec3 } from "./protocol.ts";
 
-export type BossKind = "golem" | "wraith" | "tyrant" | "wyrm" | "lich" | "basilisk";
+export type BossKind = "golem" | "wraith" | "tyrant" | "wyrm" | "lich" | "basilisk" | "magister";
 
 // What it's drawing back for (the client shows each differently): a blow on
 // the ground, a leap, something thrown out around it, something called down
 // from the sky (or up from the ground), a blast of breath,
 // or its eyes, about to open.
-export type BossAct = "slam" | "leap" | "cast" | "call" | "breath" | "gaze";
+export type BossAct = "slam" | "leap" | "cast" | "call" | "breath" | "gaze" | "lance";
 
 export type BossDef = {
   name: string;
@@ -39,13 +39,15 @@ export const BOSSES: Record<BossKind, BossDef> = {
   lich: { name: "The Lich Sovereign", title: "King of the Hollow Dead", hp: 3400, radius: 1.3, height: 2.8, speed: 0, color: "#9a7bff", hint: "the dead shield it: kill them first", tip: "While its raised dead live, the Lich takes far less damage, so kill the wolves first. It blinks around, so don't stay put; jump its death rings and get out of the circles." },
   // The Chamber of Secrets: not a trial. Its numbers are in BASILISK below.
   basilisk: { name: "The Basilisk", title: "The Monster of the Chamber", hp: 2800, radius: 1.1, height: 1.7, speed: 5.2, color: "#8fe05a", rises: "slides out of the stone mouth", hint: "never look it in the eye; pillars hide you", tip: "When its eyes start to glow, look away or get behind a pillar. Get out of the circles before it bites, and hit its long body whenever its head is busy." },
+  // The Warden's Vault, after its four trials. Its numbers are in MAGISTER below.
+  magister: { name: "The Hollow Magister", title: "Nobody Behind the Sun", hp: 3000, radius: 1.2, height: 2.9, speed: 3, color: "#ff8a3a", rises: "opens his mask", hint: "hide from the ember lance behind a pillar", tip: "When he raises his arm and the mask flares, an ember lance is coming: put a pillar between you. Get out of the circles, jump the shockwaves, and get up close whenever he's winding up: he stands still for it." },
 };
 
 // The Storm Tyrant (Trial VII). It walks after the nearest fighter and gets
 // meaner as it's hurt: phase 2 below 66% health, phase 3 below 33%.
 export const TYRANT = {
   // Damage to a fighter (before class defense, shields and Fortify).
-  damage: { slam: 28, rock: 20, leap: 38, orb: 14, frost: 14, lightning: 24, meteor: 30, ice: 26, venom: 18 },
+  damage: { slam: 28, rock: 20, leap: 38, orb: 14, frost: 14, lightning: 24, meteor: 30, ice: 26, venom: 18, lance: 46 },
   phase2: 0.66,
   phase3: 0.33,
   leapRadius: 4.5, // the marked circle it lands in
@@ -73,6 +75,11 @@ export const BASILISK = {
   eyes: 1.2, // above its middle
 };
 
+// The Hollow Magister (the Warden's Vault). He drifts about his throne room,
+// slips away in a cloud of embers, and now and then throws the lance: fast,
+// straight, and it hurts. From phase 2 he calls ivory knights.
+export const MAGISTER = { lanceMs: 1300, lanceSpeed: 27, keep: 9, knights: 2, summonMs: 22_000 };
+
 // Where a boss is k (0..1) of the way through a leap that goes this high (the
 // Tyrant jumps; the Wyrm swoops).
 export const LEAP_HIGH: Partial<Record<BossKind, number>> = { tyrant: 9, wyrm: 3, basilisk: 1.1 };
@@ -87,7 +94,7 @@ export const PLAYER_BOLT_DAMAGE = 18;
 export const PLAYER_BOLT_COOLDOWN_MS = 420;
 
 // Projectiles the boss throws: they fly straight at `speed` from o along d.
-export type BossShot = { id: number; o: Vec3; d: Vec3; speed: number; radius: number; kind: "rock" | "orb" | "frost" | "venom"; time: number };
+export type BossShot = { id: number; o: Vec3; d: Vec3; speed: number; radius: number; kind: "rock" | "orb" | "frost" | "venom" | "lance"; time: number };
 export const bossShotAt = (s: BossShot, t: number): Vec3 => [s.o[0] + s.d[0] * s.speed * t, s.o[1] + s.d[1] * s.speed * t, s.o[2] + s.d[2] * s.speed * t];
 export const SHOT_RANGE = 45;
 

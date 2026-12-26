@@ -92,12 +92,12 @@ const inSanctum = (p: Portal) => p.pos[2] < -50.5 || p.room === "trial9";
 for (const portal of portals.filter(mine)) {
   // From the spawn to the south edge of the plaza, around it (the pedestal
   // is in the middle) to the portal's path, and in.
-  // (The Chamber's: from where the pipe drops you.)
-  const deep = portal.room === "chamber";
+  // (The Chamber's and the Vault's: from where the pipe drops you.)
+  const deep = portal.room === "chamber" || portal.room === "vault";
   const { x0, x1, floor, mid, pipe } = PIPES;
   player.teleport(...(deep ? [x1 + 4.2, floor + 1, pipe] as Vec3 : academy.spawn));
   const route: [number, number][] = deep
-    ? [[x1 - 1.5, pipe], [x1 - 4, mid], [-61, mid + 1.6], [x0 + 5, mid], xz(portalPoint(portal, 0, 0, -1))]
+    ? [[x1 - 1.5, pipe], [x1 - 4, mid], [-61, mid + 1.6], [x0 + 5, mid], ...(portal.room === "vault" ? [[portal.pos[0], portal.pos[2] - 4] as [number, number]] : []), xz(portalPoint(portal, 0, 0, -1))]
     : inSanctum(portal)
     ? [...toSanctum, xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]
     : inAcademy(portal)
@@ -140,6 +140,19 @@ function aroundPlaza(portal: Portal): [number, number][] {
 function outOf(portal: Portal): number {
   const p = player.position;
   return -Math.sin(portal.yaw) * (p.x - portal.pos[0]) - Math.cos(portal.yaw) * (p.z - portal.pos[2]);
+}
+
+// The Chamber is sealed until you've been through the Warden's Vault.
+if (part === 1) {
+  const all = player;
+  const chamber = portals.find((p) => p.room === "chamber")!;
+  for (const [open, want] of [[false, null], [true, "chamber"]] as const) {
+    player = new PlayerController(makeWorld((gate) => gate !== "area:chamber" || open), academy.killY);
+    player.teleport(...portalPoint(chamber, 0, 1.2, 3.5));
+    const entered = walk([xz(portalPoint(chamber, 0, 0, -1))], 4);
+    check(entered === want, `the Chamber's door is ${open ? "open after" : "sealed before"} the Vault (entered: ${entered})`);
+  }
+  player = all;
 }
 
 // The spawn itself must not be inside a portal.

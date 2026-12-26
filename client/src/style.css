@@ -871,3 +871,13 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 #graphics-card { margin: 8px 0 0; font-size: 12px; }
 #graphics-card:empty { display: none; }
 #graphics-card.warning { opacity: 1; color: #ffd25a; }
+
+/* The Warden's Vault: what this room wants from you (levels/Vault.ts) */
+#vault-card { position: absolute; left: 12px; top: 84px; width: min(330px, 38vw); padding: 10px 14px; border-radius: 10px; background: rgba(24, 14, 12, 0.78); border-left: 3px solid #ff9a4a; line-height: 1.4; font-size: 14px; }
+#vault-card[hidden] { display: none; }
+#vault-card small { opacity: 0.7; }
+#vault-card h3 { margin: 0 0 4px; color: #ffcf8a; font-size: 17px; }
+#vault-card p { margin: 0 0 4px; }
+#vault-card b { color: #ffe2b0; }
+#vault-card ul { margin: 6px 0 8px; padding-left: 18px; color: #ffe9c8; }
+#vault-card li { margin-bottom: 4px; }

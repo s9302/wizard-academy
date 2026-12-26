@@ -4,7 +4,10 @@
 
 import type { SpellId } from "./combat.ts";
 
-export type MonsterKind = "slime" | "wolf" | "golem" | "imp" | "skeleton" | "zombie" | "witch" | "dragon";
+export type MonsterKind = "slime" | "wolf" | "golem" | "imp" | "skeleton" | "zombie" | "witch" | "dragon" | Chessman | "briar";
+// Only in the Warden's Vault (nobody lets these in from the Esc panel).
+export type Chessman = "pawn" | "knight" | "bishop" | "rook" | "queen" | "king";
+export const CHESSMEN: Chessman[] = ["pawn", "knight", "bishop", "rook", "queen", "king"];
 export const MONSTER_KINDS: MonsterKind[] = ["slime", "wolf", "skeleton", "zombie", "imp", "witch", "golem", "dragon"];
 
 export type MonsterDef = {
@@ -22,6 +25,7 @@ export type MonsterDef = {
   // A ranged attacker: it throws `spell` at you from up to `range` (needs a
   // clear line), and backs off if you get closer than `keep`.
   ranged?: { spell: SpellId; range: number; keep: number };
+  rooted?: true; // it never leaves its spot, whatever hits it
   fly?: number; // flies this many meters above the floor (still steering by the walking map)
 };
 
@@ -39,6 +43,15 @@ export const MONSTERS: Record<MonsterKind, MonsterDef> = {
   // A young dragon: big and tough, it breathes balls of fire from mid range.
   dragon: { name: "Dragon", hp: 320, speed: 3.2, damage: 18, reach: 20, cooldownMs: 2400, windupMs: 800, radius: 1.5, height: 1.4, sight: 32, heal: 60, ranged: { spell: "flame", range: 22, keep: 6 }, fly: 3.4 },
   golem: { name: "Stone Golem", hp: 180, speed: 2.5, damage: 22, reach: 2.5, cooldownMs: 2200, windupMs: 700, radius: 1.1, height: 1.4, sight: 24, heal: 40 },
+  // The Ivory Board's army.
+  pawn: { name: "Ivory Pawn", hp: 60, speed: 3.5, damage: 9, reach: 1.9, cooldownMs: 1300, windupMs: 480, radius: 0.55, height: 1, sight: 45, heal: 12 },
+  knight: { name: "Ivory Knight", hp: 100, speed: 5.8, damage: 14, reach: 2.1, cooldownMs: 1600, windupMs: 450, radius: 0.6, height: 1.1, sight: 45, heal: 18 },
+  bishop: { name: "Ivory Bishop", hp: 80, speed: 3.4, damage: 10, reach: 24, cooldownMs: 2200, windupMs: 700, radius: 0.55, height: 1.3, sight: 45, heal: 18, ranged: { spell: "hex", range: 24, keep: 8 } },
+  rook: { name: "Ivory Rook", hp: 180, speed: 2.8, damage: 20, reach: 2.4, cooldownMs: 2000, windupMs: 700, radius: 0.7, height: 1.2, sight: 45, heal: 30 },
+  queen: { name: "Ivory Queen", hp: 230, speed: 5, damage: 17, reach: 2.4, cooldownMs: 1500, windupMs: 520, radius: 0.65, height: 1.35, sight: 45, heal: 40 },
+  king: { name: "Ivory King", hp: 320, speed: 2.5, damage: 25, reach: 2.6, cooldownMs: 2000, windupMs: 750, radius: 0.7, height: 1.45, sight: 45, heal: 50 },
+  // The Briar Hall: a heart of the plant.
+  briar: { name: "Briar Heart", hp: 120, speed: 0, damage: 9, reach: 26, cooldownMs: 2300, windupMs: 750, radius: 0.85, height: 1.05, sight: 26, heal: 20, ranged: { spell: "thorn", range: 26, keep: 0 }, rooted: true },
 };
 
 export const MAX_MONSTERS = 10;
@@ -57,3 +70,6 @@ export type MonsterState = {
   owner?: number; // a Druid's beast: whose (it fights for them)
   max?: number; // its full health, when it's tougher than usual (Horde)
 };
+
+// "a Slime", "an Ivory Pawn".
+export const aMonster = (kind: MonsterKind): string => `${/^[AEIOU]/.test(MONSTERS[kind].name) ? "an" : "a"} ${MONSTERS[kind].name}`;

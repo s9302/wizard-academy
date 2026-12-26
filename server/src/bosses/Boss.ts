@@ -22,6 +22,7 @@ import {
   bossShotAt,
   BOSSES,
   LEAP_HIGH,
+  MAGISTER,
   leapPoint,
   PLAYER_BOLT_COOLDOWN_MS,
   PLAYER_BOLT_DAMAGE,
@@ -52,6 +53,7 @@ export type BossHost = {
   hurt(id: number, by: string, amount: number): void;
   // Which way they're facing (nothing for bots, who know better than to look).
   facing?(id: number): number | null;
+  crowd?(): number | undefined; // how many it's up against (left out: those there as it wakes)
   pipes?: Pipe[]; // the Basilisk's ways in and out
   defeated(ids: number[]): void; // these were there when it fell
   broadcast(msg: ServerMsg): void;
@@ -71,7 +73,7 @@ const HP_SCALE = Math.min(1, Math.max(0.01, Number(process.env.BOSS_HP_SCALE || 
 const RESPAWN_MS = 12_000;
 const STATE_MS = 100;
 // How fast each can turn to face you (radians/s).
-const TURN: Record<BossKind, number> = { golem: 2, wraith: 3, tyrant: 2.4, wyrm: 2.2, lich: 4, basilisk: 2.6 };
+const TURN: Record<BossKind, number> = { golem: 2, wraith: 3, tyrant: 2.4, wyrm: 2.2, lich: 4, basilisk: 2.6, magister: 4 };
 
 type Bolt = { id: number; caster: number; o: Vec3; d: Vec3; t: number; p: Vec3 };
 type Wave = { o: Vec3; start: number; hit: Set<number> };
@@ -227,7 +229,7 @@ export class Boss {
     // (Out of the founder's mouth.)
     const [mouth] = this.host.pipes ?? [];
     if (this.kind === "basilisk" && mouth) this.crawl = { stage: "out", from: mouth, into: mouth, until: now + 7000 };
-    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * (1 + 0.6 * (count - 1)));
+    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * (1 + 0.6 * ((this.host.crowd?.() ?? count) - 1)));
     this.state = "fight";
     this.phase = 1;
     this.nextAttack = now + 1800;
@@ -239,6 +241,7 @@ export class Boss {
     if (this.kind === "tyrant") return this.thinkTyrant(fighters, now, dt);
     if (this.kind === "wyrm") return this.thinkWyrm(fighters, now, dt);
     if (this.kind === "lich") return this.thinkLich(fighters, now, dt);
+    if (this.kind === "magister") return this.thinkMagister(fighters, now, dt);
     if (this.kind === "basilisk") return this.thinkBasilisk(fighters, now, dt);
     const def = BOSSES[this.kind];
     // Face (and, for the golem, lumber toward) the nearest wizard.
@@ -547,6 +550,89 @@ export class Boss {
     this.pick(options);
   }
 
+  // ---- The Hollow Magister (the Warden's Vault) ----
+  // Drifts about his throne room, never quite within reach, and slips away in
+  // a cloud of embers when you corner him. His lance is fast, and you can see
+  // it coming: get a pillar between you. From phase 2 he calls ivory knights,
+  // in phase 3 the ceiling comes down as well.
+  private thinkMagister(fighters: BossFighter[], now: number, dt: number): void {
+    const def = BOSSES.magister;
+    const phase = this.phaseCheck(now, ["His mask cracks. There's fire behind it, and nobody in the fire!", "The mask falls away: only the fire is left!"]);
+    let near = fighters[0];
+    for (const f of fighters) if (dist(f.p, this.p) < dist(near.p, this.p)) near = f;
+    const away = dist(near.p, this.p);
+    const grid = this.host.grid?.();
+    this.face(near.p, dt);
+    if (grid) {
+      if (now >= this.roamUntil) {
+        this.roamUntil = now + 2400 + Math.random() * 1200;
+        const to = this.spotNear(fighters, MAGISTER.keep * 0.7, MAGISTER.keep * 1.7);
+        this.path = (to && grid.findPath([this.p[0], this.p[2]], to, false)) || [];
+      }
+      this.p = stride(grid, this.p, this.windupUntil ? [] : this.path, this.body, { speed: def.speed * (phase === 3 ? 1.4 : 1), accel: 7, stop: 0.5, height: def.height, fly: true }, dt);
+    }
+    if (this.windingUp(now)) return;
+    // Cornered, or just because: gone, and somewhere else.
+    if (now >= this.nextBlink || (away < 3.2 && now >= this.nextBlink - 3000)) {
+      this.nextBlink = now + [0, 8000, 6500, 5000][phase] + Math.random() * 1500;
+      const to = this.spotNear(fighters, 8, 24);
+      if (to && grid) {
+        this.p = [to[0], grid.floorAt(to[0], to[1]) + def.height, to[1]];
+        this.body = newBody(yawOf(near.p[0] - to[0], near.p[2] - to[1]));
+        this.path = [];
+        this.roamUntil = now + 1500;
+        this.nextAttack = Math.max(this.nextAttack, now + 500); // (time to find him again)
+      }
+    }
+    if (now < this.nextAttack) return;
+    this.nextAttack = now + [0, 2500, 2000, 1600][phase];
+    if (phase >= 2 && now >= this.nextSummon && (this.host.summoned?.() ?? 0) < MAGISTER.knights) {
+      this.nextSummon = now + MAGISTER.summonMs;
+      this.windup(800, "call", () => {
+        this.host.summon?.("knight", this.p, MAGISTER.knights);
+        this.host.broadcast({ t: "announce", text: "The Magister calls his ivory knights!" });
+      });
+      return;
+    }
+    const lance = MAGISTER.lanceMs - (phase - 1) * 150;
+    const mark = fighters[Math.floor(Math.random() * fighters.length)];
+    this.pick([
+      [3, () => this.windup(lance, "lance", () => this.lance(mark.id))],
+      [2.5, () => this.orbs(near, now, phase === 1 ? 3 : 5)],
+      [phase === 1 ? 1 : 2, () => this.windup(700, "cast", () => this.orbRing(now + 700, phase === 1 ? 1 : 2))],
+      [away < 7 ? 3 : 0.5, () => this.windup(900, "slam", () => this.slam(now + 900))],
+      [phase === 1 ? 0 : 2, () => this.lightning(fighters, now, phase)],
+      [phase === 3 ? 2 : 0, () => this.windup(800, "call", () => this.meteors(fighters, now + 800))],
+    ]);
+  }
+
+  // At where they are as it leaves his hand.
+  private lance(id: number): void {
+    const f = this.host.fighters().find((x) => x.id === id) ?? this.host.fighters()[0];
+    if (f) this.shoot([this.p[0], this.p[1] + 0.4, this.p[2]], f.p, MAGISTER.lanceSpeed, 0.35, "lance", Date.now());
+  }
+
+  // Somewhere on the floor of its arena.
+  private somewhere(): Vec2 | null {
+    const grid = this.host.grid?.();
+    for (let i = 0; grid && i < 40; i++) {
+      const [x, z] = grid.randomSpot();
+      if (inZone([x, grid.floorAt(x, z) + 1, z], this.arena)) return [x, z];
+    }
+    return null;
+  }
+
+  // ...this far from whoever is nearest to it.
+  private spotNear(fighters: BossFighter[], from: number, to: number): Vec2 | null {
+    for (let i = 0; i < 14; i++) {
+      const at = this.somewhere();
+      if (!at) return null;
+      const d = Math.min(...fighters.map((f) => Math.hypot(f.p[0] - at[0], f.p[2] - at[1])));
+      if (d >= from && d <= to) return at;
+    }
+    return null;
+  }
+
   // ---- The Basilisk (the Chamber of Secrets) ----
   // It slithers up to someone, then past them and round again, rather than
   // standing there. Its gaze, its bite (a marked lunge), venom, its tail; and
@@ -795,8 +881,8 @@ export class Boss {
     const grid = this.host.grid?.();
     const spots: Vec3[] = fighters.map((f) => [f.p[0], f.p[1] - 0.9, f.p[2]]);
     for (let i = 0; i < 8 && grid; i++) {
-      const [x, z] = grid.randomSpot();
-      spots.push([x, grid.floorAt(x, z), z]);
+      const at = this.somewhere();
+      if (at) spots.push([at[0], grid.floorAt(...at), at[1]]);
     }
     spots.forEach((p, i) => this.strike(p, now + TYRANT.meteorDelayMs + i * 120, TYRANT.meteorRadius, "meteor"));
     this.host.broadcast({ t: "announce", text: "Meteors! Get out of the circles!" });
@@ -834,7 +920,7 @@ export class Boss {
   }
 
   private slam(now: number): void {
-    const big = this.kind === "tyrant" || this.kind === "wyrm" || this.kind === "lich" || this.kind === "basilisk";
+    const big = this.kind === "tyrant" || this.kind === "wyrm" || this.kind === "lich" || this.kind === "basilisk" || this.kind === "magister";
     const o: Vec3 = [this.p[0], big ? this.groundBelow(this.p) : this.arena.min[1], this.p[2]];
     this.waves.push({ o, start: now, hit: new Set() });
     this.host.broadcast({ t: "bossWave", o, time: now });
@@ -861,7 +947,7 @@ export class Boss {
       const wall = segmentHitsLevel(prev, p, this.host.boxes(), 0.05);
       let hit: BossFighter | null = null;
       for (const f of fighters) if (segmentHitsPlayer(prev, p, f.p, s.radius) !== null) hit = f;
-      if (hit) this.host.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom" }[s.kind], TYRANT.damage[s.kind]);
+      if (hit) this.host.hurt(hit.id, { rock: "a boulder", orb: "a storm orb", frost: "the Wyrm's frost breath", venom: "the Basilisk's venom", lance: "the Magister's ember lance" }[s.kind], TYRANT.damage[s.kind]);
       if (hit || wall !== null || t * s.speed > SHOT_RANGE) {
         this.shots.delete(s.id);
         this.host.broadcast({ t: "bossShotEnd", id: s.id, p });

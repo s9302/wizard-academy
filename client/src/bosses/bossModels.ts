@@ -6,7 +6,7 @@ import type { BossKind } from "../../../shared/src/bosses.ts";
 import { type Beast, beast } from "../graphics/beast.ts";
 import { model } from "../graphics/models.ts";
 import { type Creature, Veil, type VeilShape } from "../motion/creature.ts";
-import { Floater, LICH, type Robe, WRAITH, wyrm } from "../motion/fliers.ts";
+import { Floater, LICH, MAGISTER, type Robe, WRAITH, wyrm } from "../motion/fliers.ts";
 import type { Pipe } from "../../../shared/src/levels/types.ts";
 import { Serpent } from "../motion/basilisk.ts";
 import { type Frame, golem, tyrant } from "../motion/giants.ts";
@@ -25,6 +25,7 @@ function robed(name: string, how: Pick<Robe, "rest" | "attacks" | "ghost">): Bod
 export function bossBody(kind: BossKind, thud: Frame["thud"], pipes?: Pipe[]): Body {
   if (kind === "wraith") return robed(kind, WRAITH);
   if (kind === "lich") return robed(kind, LICH);
+  if (kind === "magister") return robed(kind, MAGISTER);
   const body = beast(kind === "golem" ? "elder" : kind);
   if (kind === "basilisk") {
     body.body.traverse((o) => (o.frustumCulled = false)); // (it's all over the place)

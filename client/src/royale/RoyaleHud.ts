@@ -54,6 +54,8 @@ export class RoyaleHud {
   private picker: HTMLElement;
   private boss: boolean;
   bossHint = "get out of the red circles"; // what the boss fight's HUD line says (Game sets it)
+  downText = "You're down! Watching the others";
+  startText = "Bring it down!";
   private ctf: boolean;
   private monsterKinds: HTMLElement;
   private monsterKind: MonsterKind | "mixed" = "mixed";
@@ -634,7 +636,7 @@ export class RoyaleHud {
     this.showReady();
     if (this.lastLineup) this.lineup(...this.lastLineup); // "next round" wording depends on the state
     if (state === "countdown") this.banner("Get ready!", 1500);
-    if (state === "playing") this.banner(this.horde ? "Hold the line!" : this.boss ? "Bring it down!" : "Last wizard standing wins!", 2500);
+    if (state === "playing") this.banner(this.horde ? "Hold the line!" : this.boss ? this.startText : "Last wizard standing wins!", 2500);
   }
 
   // Horde: the wave, monsters left, the breather.
@@ -647,7 +649,7 @@ export class RoyaleHud {
     const wasAlive = this.amAlive;
     this.aliveCount = count;
     this.amAlive = amAlive;
-    if (this.state === "playing" && wasAlive && !amAlive) this.banner(this.horde ? "You're down! Back next wave" : this.boss ? "You're down! Watching the others" : "You're out! Spectating", 3000);
+    if (this.state === "playing" && wasAlive && !amAlive) this.banner(this.horde ? "You're down! Back next wave" : this.boss ? this.downText : "You're out! Spectating", 3000);
     document.body.classList.toggle("spectating", this.state === "playing" && !amAlive);
   }
 

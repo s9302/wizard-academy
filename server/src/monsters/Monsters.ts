@@ -48,6 +48,7 @@ type Monster = {
   windupTarget: number | null;
   owner?: number; // a Druid's beast: whose
   until?: number; // ...and when it goes back to the wild
+  waits?: boolean; // nobody around? It stays where it is (place)
   managed?: boolean; // let in from the Esc panel (counts toward `wanted`, comes back when killed)
   max?: number; // tougher than usual (Horde waves): its full health
   dmgMul?: number; // ...and how much harder it hits
@@ -71,6 +72,14 @@ const GAIT: Record<MonsterKind, { accel: number; turn: number }> = {
   witch: { accel: 8, turn: 4.5 },
   dragon: { accel: 6, turn: 2.8 },
   golem: { accel: 5, turn: 2.6 },
+  // Chessmen glide: heavy, but they turn where they stand.
+  pawn: { accel: 12, turn: 5 },
+  knight: { accel: 22, turn: 7 },
+  bishop: { accel: 10, turn: 5 },
+  rook: { accel: 6, turn: 3 },
+  queen: { accel: 18, turn: 6 },
+  king: { accel: 6, turn: 3 },
+  briar: { accel: 1, turn: 2.5 },
 };
 
 const SPAWN_CLEARANCE = 12; // meters from any player
@@ -229,6 +238,17 @@ export class Monsters {
     }
   }
 
+  // Put one down on exactly this spot of the floor, looking that way. It stays
+  // there until it sees somebody (the Warden's Vault).
+  place(kind: MonsterKind, at: Vec3, yaw: number, tough: { hp: number; damage: number }): void {
+    const def = MONSTERS[kind];
+    const m = this.monsters.get(this.add(kind, [at[0], at[1] + rideHeight(def), at[2]]))!;
+    m.body = newBody(yaw);
+    m.waits = true;
+    m.hp = m.max = Math.round(def.hp * tough.hp);
+    m.dmgMul = tough.damage;
+  }
+
   // A Druid calls a beast: it fights for them until `until`.
   callBeast(kind: MonsterKind, near: Vec3, owner: number, until: number): void {
     const grid = this.host.grid();
@@ -296,7 +316,7 @@ export class Monsters {
   // meanwhile, and walls and edges stop it sideways.
   shove(id: number, v: Vec3, seconds: number): void {
     const m = this.monsters.get(id);
-    if (!m) return;
+    if (!m || MONSTERS[m.kind].rooted) return;
     m.push = { v: [...v], until: Date.now() + seconds * 1000 };
     m.body = newBody(m.body.ry);
     m.windupUntil = 0;
@@ -399,7 +419,8 @@ export class Monsters {
       if (now >= m.replanAt || !m.goal || Math.hypot(goal[0] - m.goal[0], goal[1] - m.goal[1]) > 2) this.plan(m, goal, now);
       // Close by, or flying with them in sight, it looks at them; else where it's going.
       this.walk(m, def.speed, dt, true, bestD < def.reach + 1.5 || (def.fly !== undefined && see) ? toward : undefined);
-    } else {
+    } else if (m.waits) this.hold(m, dt);
+    else {
       // Nobody around: amble somewhere.
       if (!m.path.length || now >= m.replanAt) this.plan(m, this.host.grid().randomSpot(), now + 5000);
       this.walk(m, def.speed * 0.45, dt, false);
@@ -422,7 +443,7 @@ export class Monsters {
   // tick, slowed while it lasts. It keeps fighting; walls and edges stop it.
   drag(id: number, to: Vec3, speed: number, dt: number): void {
     const m = this.monsters.get(id);
-    if (!m || m.push) return;
+    if (!m || m.push || MONSTERS[m.kind].rooted) return;
     m.slowUntil = Date.now() + 500;
     const dx = to[0] - m.p[0];
     const dz = to[2] - m.p[2];
@@ -525,7 +546,7 @@ export class Monsters {
         for (const [m, way] of [[a, -1], [b, 1]] as const) {
           const x = m.p[0] + (dx / d) * push * way;
           const z = m.p[2] + (dz / d) * push * way;
-          if (grid.isWalkable(x, z)) m.p = [x, m.p[1], z];
+          if (grid.isWalkable(x, z) && !MONSTERS[m.kind].rooted) m.p = [x, m.p[1], z];
         }
       }
     }

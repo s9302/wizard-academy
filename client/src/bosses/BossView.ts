@@ -18,7 +18,8 @@ import type { ServerMsg, Vec3 } from "../../../shared/src/protocol.ts";
 import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
 import { redden, stomp } from "../graphics/creatureFx.ts";
-import { blink, celebrate, flash, lightning, shockwave, smoke, sparks } from "../graphics/effects.ts";
+import { lights } from "../graphics/lightPool.ts";
+import { blink, celebrate, debris, flames, flash, lightning, shockwave, smoke, sparks } from "../graphics/effects.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
@@ -34,7 +35,7 @@ import { Gaze } from "./Gaze.ts";
 const DOWN_MS = 3200; // knocked out: how long it lies there,
 const SINK_MS = 1300; // the last of it sinking away
 // Lying on the ground: how high its middle is.
-const THICK: Record<BossKind, number> = { golem: 0.9, wraith: 0.5, tyrant: 0.9, wyrm: 0.9, lich: 0.4, basilisk: 0.8 };
+const THICK: Record<BossKind, number> = { golem: 0.9, wraith: 0.5, tyrant: 0.9, wyrm: 0.9, lich: 0.4, basilisk: 0.8, magister: 0.4 };
 
 export class BossView {
   readonly kind: BossKind;
@@ -53,6 +54,7 @@ export class BossView {
   private down: { at: number; y: number; floor: number } | null = null; // knocked out
   private windup = false;
   private hp = 0;
+  private part = 1; // of its health
   private hurtAt = -Infinity;
   private at = new THREE.Vector3();
   private ahead = new THREE.Vector3();
@@ -138,6 +140,7 @@ export class BossView {
         this.state = msg.state;
         this.windup = msg.windup;
         this.hp = msg.hp;
+        this.part = msg.hp / Math.max(1, msg.max);
         if (this.snake) this.snake.blind = msg.state !== "sleep" && msg.hp < msg.max * TYRANT.phase3;
         this.fill.style.width = `${(100 * msg.hp) / Math.max(1, msg.max)}%`;
         return true;
@@ -146,7 +149,7 @@ export class BossView {
         const { shot } = msg;
         this.attacks.shoot(shot);
         // (Thrown without drawing back first; else it's in the middle of it already.)
-        if (shot.kind !== "frost" && shot.kind !== "venom") this.mover.act.strike(shot.kind === "rock" ? "throw" : "cast", performance.now());
+        if (shot.kind !== "frost" && shot.kind !== "venom" && shot.kind !== "lance") this.mover.act.strike(shot.kind === "rock" ? "throw" : "cast", performance.now());
         return true;
       }
       case "bossShotEnd":
@@ -219,20 +222,41 @@ export class BossView {
     const from = root.position.clone();
     root.position.set(pose.x, pose.y, pose.z);
     root.rotation.y = pose.yaw;
-    // The Lich blinks: a puff where it was, and one where it is.
-    if (this.kind === "lich" && this.state === "fight" && from.distanceTo(root.position) > 3) {
-      for (const at of [from, root.position]) blink([at.x, at.y, at.z]);
+    // The Lich and the Magister blink: a puff where it was, and one where it is.
+    const slips = this.kind === "lich" || this.kind === "magister";
+    if (slips && this.state === "fight" && from.distanceTo(root.position) > 3) {
+      for (const at of [from, root.position]) this.kind === "lich" ? blink([at.x, at.y, at.z]) : blink([at.x, at.y, at.z], "#ffd08a", "#ff5a14", "#2a1410");
       sound.fx("blink", { at: [pose.x, pose.y, pose.z] });
     }
     mover.update({ now, dt, x: pose.x, y: pose.y, z: pose.z, yaw: pose.yaw, vx: pose.vx, vy: pose.vy, vz: pose.vz, ground });
     redden(this.model.mats, mover.act.up, now - this.hurtAt);
+    if (this.kind === "magister") this.unmask(dt);
     this.trail(dt);
+  }
+
+  // The Magister's mask hangs crooked from phase 2, and is gone in phase 3.
+  private off = 0;
+  private unmask(dt: number): void {
+    const { mask } = this.model.joints;
+    const want = this.state !== "fight" ? 0 : this.part < TYRANT.phase3 ? 2 : this.part < TYRANT.phase2 ? 1 : 0;
+    const was = this.off;
+    this.off += (want - this.off) * (want < was ? 1 : Math.min(1, dt * 5));
+    if (was < 1.5 && this.off >= 1.5) {
+      const at = mask.getWorldPosition(new THREE.Vector3()).toArray();
+      debris(at, "#e0a544", "#8a5a2a", { count: 22, speed: 3.5, up: 3, size: 0.14 });
+      flash(at, "#ffe2a0", 2, 60, 500);
+      sound.play("glass", { at, rate: 0.6 });
+    }
+    mask.visible = this.off < 1.5;
+    mask.scale.setScalar(mask.visible ? 1 : 0.001);
+    mask.rotation.z = 0.28 * Math.min(1, this.off);
+    mask.rotation.x = -0.12 * Math.min(1, this.off);
   }
 
   // Snow, sparks and shreds of cloud. (each: how many a second)
   private trail(dt: number): void {
     const { x, y, z } = this.root.position;
-    const each = { golem: 0, wraith: 14, tyrant: this.state === "fight" ? 15 : 0, wyrm: 22, lich: 16, basilisk: 0 }[this.kind];
+    const each = { golem: 0, wraith: 14, tyrant: this.state === "fight" ? 15 : 0, wyrm: 22, lich: 16, basilisk: 0, magister: 18 }[this.kind];
     if (Math.random() >= each * dt) return;
     if (this.kind === "wyrm") {
       particles.emit({ at: [x, y, z], kind: "flake", count: 1, color: "#ffffff", color2: "#a8e4ff", speed: 0.5, spread: 3, gravity: 1.1, wander: 0.5, spin: 1.5, size: 0.13, grow: 0.9, life: 2 });
@@ -240,6 +264,15 @@ export class BossView {
     } else if (this.kind === "lich") {
       smoke([x, y - 1.6, z], "#2c1a4c", "#120a22", { count: 1, alpha: 0.4, spread: 1.2, speed: 0.3, up: 0.1, gravity: 0.2, size: 0.6, grow: 2.2, life: 1.5 });
       particles.emit({ at: [x, y - 1, z], kind: "star", count: 1, color: "#e2ccff", color2: "#8a5cff", spread: 1.8, up: 0.5, gravity: -0.4, wander: 0.4, size: 0.12, life: 1.4 });
+    } else if (this.kind === "magister") {
+      particles.emit({ at: [x, y - 1.4, z], count: 1, color: "#ffb45a", color2: "#ff4a10", spread: 1.8, up: 0.9, gravity: -0.7, wander: 0.6, size: 0.06, grow: 0.4, life: 1.8 });
+      if (Math.random() < 0.5) smoke([x, y - 2, z], "#2a1a18", "#120a0a", { count: 1, alpha: 0.35, spread: 1.2, speed: 0.3, up: 0.1, gravity: 0.2, size: 0.6, grow: 2, life: 1.4 });
+      // (The lance, gathering in his hand.)
+      if (this.windup && this.mover.act.kind === "lance") {
+        const at = this.model.joints.handR.getWorldPosition(new THREE.Vector3()).toArray();
+        flames(at, "#ffe2a0", "#ff5a14", { count: 3, spread: 0.25, speed: 0.6, size: 0.4 * (0.4 + this.mover.act.up), life: 0.3 });
+        lights.flash(at, "#ff8a3a", 16, 9, 90);
+      }
     } else if (this.kind === "wraith") {
       particles.emit({ at: [x, y - 0.4, z], kind: "wisp", count: 1, color: "#8fe3ff", color2: "#6a5cff", solid: 0.2, alpha: 0.35, spread: 1.6, speed: 0.4, up: -0.3, wander: 0.5, spin: 1.2, size: 0.8, grow: 1.7, life: 1.5 });
     } else {
