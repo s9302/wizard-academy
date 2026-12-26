@@ -16,11 +16,14 @@ import type { NavGrid } from "../bots/NavGrid.ts";
 import { Trail } from "../Trail.ts";
 import { angleBetween, type Body, halt, type Legs, newBody, stride, turnTo, type Vec2, yawOf } from "../bots/stride.ts";
 
-export type Prey = { id: number; p: Vec3 };
+// radius, height: of a big one (a boss), so reach counts from its edge.
+export type Prey = { id: number; p: Vec3; radius?: number; height?: number };
 
 export type MonsterHost = {
   grid(): NavGrid;
   prey(): Prey[]; // who monsters may hunt right now
+  // What only a Druid's beasts hunt, besides monsters: a boss that's awake.
+  foes?(): Prey[];
   everyone(): Vec3[]; // where all players are (monsters don't appear right next to anyone)
   // A monster's hit on a player; owner: the Druid whose beast it is (credit).
   hurt(targetId: number, amount: number, from: Vec3, kind: MonsterKind, owner?: number): void;
@@ -357,6 +360,7 @@ export class Monsters {
       const hostile = m.owner === undefined ? o.owner !== undefined : o.owner === undefined || (o.owner !== m.owner && !this.host.friendly?.(m.owner, o.owner));
       if (hostile) prey.push({ id: o.id, p: o.p });
     }
+    if (m.owner !== undefined) prey.push(...(this.host.foes?.() ?? []));
     const gait = GAIT[m.kind];
     // Finishing an attack.
     if (m.windupUntil) {
@@ -371,10 +375,10 @@ export class Monsters {
       this.news = true;
       if (t && def.ranged) {
         // Throw it where they are now (they had the windup to move).
-        if (this.inReach(m, t.p, 2)) this.host.shoot?.(m.id, [m.p[0], m.p[1] + 0.3, m.p[2]], t.p, m.dmgMul ?? 1);
-      } else if (t && this.inReach(m, t.p, 0.5)) {
+        if (this.inReach(m, t, 2)) this.host.shoot?.(m.id, [m.p[0], m.p[1] + 0.3, m.p[2]], t.p, m.dmgMul ?? 1);
+      } else if (t && this.inReach(m, t, 0.5)) {
         const damage = Math.round(def.damage * (m.dmgMul ?? 1));
-        if (this.monsters.has(t.id)) this.host.hurtMonster?.(t.id, damage, m.owner);
+        if (this.monsters.has(t.id) || t.radius !== undefined) this.host.hurtMonster?.(t.id, damage, m.owner);
         else this.host.hurt(t.id, damage, m.p, m.kind, m.owner);
       }
       m.windupTarget = null;
@@ -385,7 +389,7 @@ export class Monsters {
     let best: Prey | null = null;
     let bestD = def.sight;
     for (const p of prey) {
-      const d = Math.hypot(p.p[0] - m.p[0], p.p[2] - m.p[2]);
+      const d = Math.hypot(p.p[0] - m.p[0], p.p[2] - m.p[2]) - (p.radius ?? 0);
       if (d < bestD && Math.abs(p.p[1] - m.p[1]) < 7) {
         best = p;
         bestD = d;
@@ -397,7 +401,7 @@ export class Monsters {
       const toward = yawOf(best.p[0] - m.p[0], best.p[2] - m.p[2]);
       const ranged = def.ranged;
       const see = !ranged || (this.host.canSee?.([m.p[0], m.p[1] + 0.3, m.p[2]], best.p) ?? true);
-      if (this.inReach(m, best.p, 0) && see && now >= m.nextAttack) {
+      if (this.inReach(m, best, 0) && see && now >= m.nextAttack) {
         m.windupUntil = now + def.windupMs;
         m.windupTarget = best.id;
         this.news = true;
@@ -477,10 +481,10 @@ export class Monsters {
     if (now >= push.until && y <= ground + 0.01) m.push = null;
   }
 
-  private inReach(m: Monster, p: Vec3, slack: number): boolean {
+  private inReach(m: Monster, { p, radius = 0, height = 0 }: Prey, slack: number): boolean {
     const def = MONSTERS[m.kind];
     const flat = Math.hypot(p[0] - m.p[0], p[2] - m.p[2]);
-    return flat <= def.reach + slack && Math.abs(p[1] - m.p[1]) < (def.ranged ? 8 : def.height + 1.4);
+    return flat <= def.reach + radius + slack && Math.abs(p[1] - m.p[1]) < (def.ranged ? 8 : def.height + 1.4) + height;
   }
 
   private plan(m: Monster, goal: Vec2, now: number): void {

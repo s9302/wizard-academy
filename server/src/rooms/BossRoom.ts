@@ -162,6 +162,12 @@ export class BossRoom extends RoyaleRoom {
     return body ? [...super.bodies(ago), body, ...this.boss.coils()] : super.bodies(ago);
   }
 
+  // The Druid's beasts go for it too, once it's awake.
+  protected override beastFoes(): Body[] {
+    const body = this.state === "playing" && this.boss.fighting ? this.boss.target(BOSS_BODY_ID) : null;
+    return body ? [body, ...this.boss.coils()] : [];
+  }
+
   protected override hitOther(id: number, amount: number, by: Player | null): boolean {
     if (id < BOSS_BODY_ID) return false;
     // A blast that reaches several parts of a long one hurts it once.

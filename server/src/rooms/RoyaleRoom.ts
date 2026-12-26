@@ -287,6 +287,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
           .map((p) => ({ id: p.conn.id, p: p.p })),
         ...[...this.decoys.values()].map((d) => ({ id: d.id, p: d.p })),
       ],
+      foes: () => this.beastFoes(),
       everyone: () => [...this.players.values()].map((p) => p.p),
       hurt: (id, amount, from, kind, owner) => {
         if (this.decoys.has(id)) return this.breakDecoy(id);
@@ -371,6 +372,11 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected bodies(ago = 0): Body[] {
     const when = Date.now() - ago;
     return [...this.monsters.bodies(ago), ...[...this.decoys.values()].map((d) => ({ id: d.id, p: (ago && d.trail.at(when)) || d.p, radius: 0.45, height: 0.9 }))];
+  }
+
+  // What a Druid's beasts hunt besides players and monsters (BossRoom: the boss).
+  protected beastFoes(): Body[] {
+    return [];
   }
 
   // How far in the past this player sees others, or (creatures) monsters,
@@ -1109,6 +1115,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   private stepProjectiles(dt: number): void {
+    const foes = new Set(this.beastFoes().map((b) => b.id));
     for (const spell of [...this.projectiles.values()]) {
       const def = SPELLS[spell.spell];
       const end = Math.min(def.range / def.speed, spell.drowns ?? Infinity);
@@ -1142,7 +1149,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         // A monster's bolt only hits what monsters hunt: Druid beasts and Rogue copies.
         if (byMonster && m.id === spell.caster) continue;
         if (byMonster && owner === null && !(this.monsters.ownerOf(m.id) !== undefined || this.decoys.has(m.id))) continue;
-        if (byMonster && owner !== null && (this.monsters.kindOf(m.id) === null || this.monsters.ownerOf(m.id) === owner)) continue; // monsters only, not its own pack
+        if (byMonster && owner !== null && ((this.monsters.kindOf(m.id) === null && !foes.has(m.id)) || this.monsters.ownerOf(m.id) === owner)) continue; // monsters and a boss only, not its own pack
         const t = segmentHitsCapsule(spell.p, to, m.p, Math.max(0, m.height - m.radius), m.radius, def.radius);
         if (t !== null && (hitT === null || t < hitT)) {
           hitT = t;
