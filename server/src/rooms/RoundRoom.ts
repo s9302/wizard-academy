@@ -17,6 +17,9 @@ import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
 import { BotPeer } from "../Connection.ts";
 import { XP } from "../xp.ts";
+import { BROOM_MODES, flightRoom, outOfSky } from "../../../shared/src/flight.ts";
+import { BROOM_BOOST, BROOM_SPEED, RUN_SPEED } from "../../../shared/src/constants.ts";
+import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { Player } from "./Room.ts";
 import { Room } from "./Room.ts";
 
@@ -46,6 +49,9 @@ export function navGridFor(level: Level): NavGrid {
   }
   return grid;
 }
+
+// After brooms are switched off, moves made before a player's game heard of it still count.
+const BROOMS_OFF_GRACE_MS = 1_000;
 
 export type RoomBot = { peer: BotPeer };
 
@@ -102,13 +108,42 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     return this.players.get(id)?.conn.name ?? "someone";
   }
 
+  // ---- Brooms: a room setting anyone can switch on or off ----
+
+  protected broomsOn = false;
+  private broomsUntil = 0;
+
+  protected override allowsBrooms(): boolean {
+    return this.broomsOn || Date.now() < this.broomsUntil;
+  }
+
+  // (You can get on one on top of the outer wall. From there: any way but out.)
+  protected override canFlyTo(from: Vec3, to: Vec3): boolean {
+    const sky = flightRoom(this.level);
+    return outOfSky(to, sky) <= Math.max(1, outOfSky(from, sky));
+  }
+
+  private setBrooms(player: Player, on: boolean): void {
+    if (player.conn.isBot || on === this.broomsOn || !BROOM_MODES.includes(this.info.mode)) return;
+    this.broomsOn = on;
+    if (!on) this.broomsUntil = Date.now() + BROOMS_OFF_GRACE_MS;
+    this.broadcast({ t: "brooms", on });
+    this.broadcast({ t: "announce", text: `${player.conn.name} turned brooms ${on ? "on (B to get on and off)" : "off"}.` });
+  }
+
+  // The fastest anyone goes here before a spell or a powerup makes them faster.
+  protected get topSpeed(): number {
+    return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
+  }
+
   // Bots move by setting their position directly; relay it like a real move.
-  protected moveBot(me: Player, p: Player["p"], ry: number, now: number, how: { air?: boolean; climbing?: boolean; look?: number } = {}): void {
+  protected moveBot(me: Player, p: Player["p"], ry: number, now: number, how: { air?: boolean; climbing?: boolean; look?: number; broom?: boolean } = {}): void {
     const from = me.p;
     me.p = p;
     me.ry = ry;
     me.air = !!how.air;
     me.ladder = !!how.climbing;
+    me.broom = !!how.broom;
     me.look = Math.round((how.look ?? 0) * 100) / 100;
     me.at = me.timer.moved(now);
     this.relayMove(me);
@@ -223,6 +258,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   protected onPlayerJoined(player: Player): void {
     player.conn.send({ t: "round", state: this.state, endsAt: this.endsAt });
     player.conn.send({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
+    if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
   }
@@ -250,6 +286,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     if (msg.t === "bots" && !player.conn.isBot) {
       if (msg.action === "add") this.addBot(player);
       else this.removeBot(player);
+      return;
+    }
+    if (msg.t === "brooms") {
+      this.setBrooms(player, msg.on);
       return;
     }
     this.onRoundMessage(player, msg);

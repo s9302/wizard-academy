@@ -131,6 +131,8 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.powerups !== undefined && typeof msg.powerups !== "boolean") return null;
       if (msg.grapple === undefined && msg.powerups === undefined) return null;
       return { t: "chaseSetting", grapple: msg.grapple as boolean | undefined, powerups: msg.powerups as boolean | undefined };
+    case "brooms":
+      return typeof msg.on === "boolean" ? { t: "brooms", on: msg.on } : null;
     case "grapple": {
       if (!isVec3(msg.d)) return null;
       const len = Math.hypot(msg.d[0], msg.d[1], msg.d[2]);

@@ -85,6 +85,9 @@ export type UnstuckMsg = { t: "unstuck" };
 // Tag and infection: turn the Knight's grapple on or off for the room, and use it (E).
 export type ChaseSettingMsg = { t: "chaseSetting"; grapple?: boolean; powerups?: boolean };
 export type GrappleMsg = { t: "grapple"; d: Vec3 };
+// Tag, infection and the battle royale: let everyone in the room ride a broom (B),
+// or stop it. The server tells everyone with the same message. (flight.ts)
+export type BroomsMsg = { t: "brooms"; on: boolean };
 // Vote for the next arena (a level id from the options offered).
 export type VoteMsg = { t: "vote"; arena: string };
 // Battle royale: add or remove a monster.
@@ -109,7 +112,7 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg;
+export type ClientMsg = SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg;
 
 // ---- Server -> Client ----
 
@@ -357,6 +360,7 @@ export type ServerMsg =
   | LineupMsg
   | ChaseMapsMsg
   | ChaseSettingsMsg
+  | BroomsMsg
   | DqTeamsMsg
   | DqBallMsg
   | DqScoreMsg

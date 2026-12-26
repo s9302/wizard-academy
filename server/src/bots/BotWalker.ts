@@ -1,6 +1,7 @@
 // Walking for server-side bots: follow a path from the NavGrid the way a
 // person would (see stride), climb its ladders, fly off its jump pads and
-// step through its teleporters. The bot brains (ChaseBot, RoyaleBot) decide
+// step through its teleporters. Where brooms are on, it can fly, too (flying.ts).
+// The bot brains (ChaseBot, RoyaleBot) decide
 // where to go; this gets them there.
 
 import { GRAVITY } from "../../../shared/src/constants.ts";
@@ -8,6 +9,7 @@ import type { Ladder } from "../../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
 import type { Player } from "../rooms/Room.ts";
+import { clearFor, Flight, type Sky } from "./flying.ts";
 import type { NavGrid, Waypoint } from "./NavGrid.ts";
 import { type Body, newBody, stride, turnTo, type Vec2, yawOf } from "./stride.ts";
 
@@ -22,6 +24,9 @@ const STEP_OFF = 3; // m/s, from the ladder to the ledge
 const ON_LADDER = 0.42; // m from the wall
 const DIVE = 2.8; // m/s, down or up through the water
 const CLEAR = 0.15; // m over the bottom
+const HEADROOM = 3; // m, to get on a broom
+const AFOOT_MS = 5_000; // stuck in the air: it walks for this long
+const ALOFT_MS = 4_000; // once it's up, it stays up this long
 
 export const flatDist = (a: Vec3, b: Vec3) => Math.hypot(a[0] - b[0], a[2] - b[2]);
 const approach = (from: number, to: number, most: number) => from + Math.max(-most, Math.min(most, to - from));
@@ -61,6 +66,85 @@ export class BotWalker {
     return this.body.air || this.crossing?.kind === "pad";
   }
 
+  // ---- On a broom ----
+
+  private flight: Flight | null = null;
+  private flyAgainAt = 0;
+  private landAt = 0;
+
+  get broom(): boolean {
+    return this.flight !== null;
+  }
+
+  // Get on or off, as it would like. sky: null where brooms are off. Says
+  // whether it's flying: if so, fly() moves it, not step().
+  protected rideIf(want: boolean, sky: Sky | null, now: number): boolean {
+    const at = this.lastPos;
+    if (this.flight) {
+      if (this.flight.stuck) this.flyAgainAt = now + AFOOT_MS;
+      if (want && sky && now >= this.flyAgainAt) this.landAt = now + ALOFT_MS;
+      return true;
+    }
+    if (!want || !sky || now < this.flyAgainAt || this.crossing || this.deep) return false;
+    if (clearFor([at[0], at[1] + 0.15, at[2]], [at[0], at[1] + HEADROOM, at[2]], sky.boxes) < 1) return false;
+    this.path = [];
+    this.flight = new Flight([this.body.vx, 3, this.body.vz]);
+    this.landAt = now + ALOFT_MS;
+    this.spot = null;
+    this.lastPos = [at[0], at[1] + 0.15, at[2]];
+    return true;
+  }
+
+  // One tick in the air, toward goal. It comes down once it no longer wants to
+  // fly (rideIf), or can't. boxes: what's in the way (also with brooms off again).
+  protected fly(goal: Vec3, speed: number, now: number, dt: number, sky: Sky, on: boolean, chasing: boolean, facing?: Vec3): Vec3 {
+    const f = this.flight!;
+    const down = !on || now >= this.landAt || now < this.flyAgainAt;
+    if (down) {
+      const [x, z] = this.landing(sky);
+      goal = [x, this.grid.floorAt(x, z) + EYE + 0.05, z];
+      chasing = false;
+      speed = Math.min(speed, 9);
+    } else this.spot = null;
+    let p = f.step(this.lastPos, goal, speed, sky, dt, chasing);
+    const floor = this.grid.floorAt(p[0], p[2]);
+    // (Not into the water: its toes over it, no lower.)
+    if (this.grid.isWater(p[0], p[2]) && p[1] < floor + EYE + 0.6) p = [p[0], floor + EYE + 0.6, p[2]];
+    if (facing) turnTo(this.body, yawOf(facing[0] - p[0], facing[2] - p[2]), LOOK_TURN, dt);
+    else if (Math.hypot(f.v[0], f.v[2]) > 0.5) turnTo(this.body, yawOf(f.v[0], f.v[2]), TURN, dt);
+    if (down && this.grid.isWalkable(p[0], p[2]) && Math.abs(p[1] - floor - EYE) < 0.7) {
+      // Off it: it steps down the last bit.
+      this.flight = null;
+      this.body = newBody(this.body.ry);
+      this.replanAt = 0;
+    }
+    this.lastPos = p;
+    return p;
+  }
+
+  // Somewhere to put its feet down: right below, or as near to it as there is.
+  private spot: Vec2 | null = null;
+  private landing(sky: Sky): Vec2 {
+    const [x, y, z] = this.lastPos;
+    const fits = ([sx, sz]: Vec2) => this.grid.isWalkable(sx, sz) && this.grid.floorAt(sx, sz) + EYE < y + 0.5;
+    // (Straight down to it, with nothing in between.)
+    const open = (at: Vec2) => fits(at) && clearFor(this.lastPos, [at[0], this.grid.floorAt(at[0], at[1]) + EYE + 0.15, at[1]], sky.boxes) === 1;
+    if (this.flight?.stuck) {
+      this.flight.retry();
+      return (this.spot = this.grid.randomSpot());
+    }
+    if (this.spot && fits(this.spot)) return this.spot;
+    if (open([x, z])) return (this.spot = [x, z]);
+    for (let r = 1; r < 30; r += 1.5) {
+      const turn = Math.random() * 6;
+      for (let i = 0; i < 8; i++) {
+        const at: Vec2 = [x + Math.sin(turn + (i * Math.PI) / 4) * r, z + Math.cos(turn + (i * Math.PI) / 4) * r];
+        if (open(at)) return (this.spot = at);
+      }
+    }
+    return (this.spot = this.grid.randomSpot());
+  }
+
   get climbing(): boolean {
     return this.crossing?.kind === "ladder" && this.crossing.stage !== "off";
   }
@@ -87,9 +171,16 @@ export class BotWalker {
       this.lastTp = me.tp;
       this.forget();
       this.deep = 0;
+      this.flight = null;
       this.body = newBody(me.ry);
     } else if (moved) {
       this.crossing = null;
+      // Thrown, or pulled along: off its broom, unless it's up in the air still.
+      if (this.flight && me.p[1] <= this.grid.floorAt(me.p[0], me.p[2]) + EYE + 0.4) this.flight = null;
+      if (this.flight) {
+        this.flight.v = [0, 0, 0];
+        return;
+      }
       this.deep = this.grid.isWater(me.p[0], me.p[2]) ? Math.max(0, this.grid.surface + EYE - me.p[1]) : 0;
       this.body = newBody(this.body.ry);
     }

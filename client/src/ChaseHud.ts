@@ -52,7 +52,7 @@ export class ChaseHud {
     mode: RoomMode,
     roomName: string,
     onBots: (action: "add" | "remove") => void,
-    extra: { onMap: (map: string) => void; onUnstuck: () => void; onGrapple: (on: boolean) => void; onPowerups: (on: boolean) => void },
+    extra: { onMap: (map: string) => void; onUnstuck: () => void; onGrapple: (on: boolean) => void; onPowerups: (on: boolean) => void; brooms: HTMLElement },
   ) {
     this.clock = clock;
     this.mode = mode;
@@ -79,7 +79,7 @@ export class ChaseHud {
     this.powerupsButton.className = "secondary";
     this.powerupsButton.onclick = () => extra.onPowerups(!this.powerupsOn);
     this.setPowerups(true);
-    this.extras.append(respawn, this.grappleButton, this.powerupsButton, this.mapBox);
+    this.extras.append(respawn, this.grappleButton, this.powerupsButton, extra.brooms, this.mapBox);
     document.querySelector("#overlay .panel")!.appendChild(this.extras);
 
     // Bot controls live in the pause panel (press Esc), where the mouse is free.

@@ -967,10 +967,16 @@ export class Motion {
     x.gripL.rotation.x = -Math.PI / 2 - c.lw;
     if (this.swimming > 0.002) this.swimArms(j);
     const busy = Math.max(this.ladder, this.broom);
-    x.gripL.visible = x.gripR.visible = x.shield.visible = Math.max(busy, this.swimming) < 0.5;
+    // Armed on a broom, the right hand keeps its weapon and the left one steers,
+    // unless it's needed too: for a shield, or for a shot.
+    const armed = !!weapon && this.broom > this.ladder;
+    const both = armed && (x.shield.children.length > 0 || ((weapon === "bow" || weapon === "staff") && !!this.clip));
+    const [busyL, busyR] = [both ? 0 : busy, armed ? 0 : busy];
+    x.gripR.visible = Math.max(busyR, this.swimming) < 0.5;
+    x.gripL.visible = x.shield.visible = Math.max(busyL, this.swimming) < 0.5;
 
-    if (weapon === "bow" && busy < 0.5 && this.swimming < 0.5) this.drawBow(j, x, now);
-    if (weapon === "staff" && this.clip && busy < 0.5) {
+    if (weapon === "bow" && busyL < 0.5 && this.swimming < 0.5) this.drawBow(j, x, now);
+    if (weapon === "staff" && this.clip && busyL < 0.5) {
       // Both hands on the staff for the thrust.
       const k = (now - this.clipAt) / this.clip.ms;
       const w = smooth(k / 0.1) * (1 - smooth((k - 0.62) / 0.3));
@@ -984,6 +990,8 @@ export class Motion {
       j.chest.updateMatrix();
       m1.multiplyMatrices(j.body.matrix, j.chest.matrix).invert();
       for (const [side, arm, elbow] of [[-1, j.armL, j.elbowL], [1, j.armR, j.elbowR]] as const) {
+        const busy = side < 0 ? busyL : busyR;
+        if (!busy) continue;
         if (this.ladder >= this.broom) v1.set(side * 0.16, 0.6 + rung(this.climbed + (side < 0 ? 0.5 : 0)) * 0.42, -0.32);
         else v1.set(side * 0.035, -0.2, -0.4 - (side > 0 ? 0.12 : 0)).applyMatrix4(j.body.matrix);
         v1.applyMatrix4(m1);

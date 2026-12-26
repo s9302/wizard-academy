@@ -105,6 +105,7 @@ const a = await enter(await signIn(base, pin, adminUser, adminPassword));
 const b = await enter(await signIn(base, pin, "test_horde_b"));
 
 check("one player is enough: the fight starts", await waitFor(() => a.me.state === "playing", 25000), a.me.state);
+await waitFor(() => !!horde(a.msgs)?.nextAt, 1000); // (it comes right after the round does)
 check("...with a breather before wave 1", horde(a.msgs)?.wave === 0 && horde(a.msgs)?.nextAt !== null, JSON.stringify(horde(a.msgs)));
 check("wave 1 comes", await waitFor(() => horde(a.msgs)?.wave === 1 && monsters.length > 0, 8000), JSON.stringify(horde(a.msgs)));
 check("...with monsters left to beat", (horde(a.msgs)?.left ?? 0) > 0, `${horde(a.msgs)?.left}`);

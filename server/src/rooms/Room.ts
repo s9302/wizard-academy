@@ -219,6 +219,11 @@ export abstract class Room {
     return false;
   }
 
+  // Is that as far as a broom goes? (The arenas have a ceiling: flight.ts.)
+  protected canFlyTo(_from: Vec3, _to: Vec3): boolean {
+    return true;
+  }
+
   // Can players be smaller or bigger here? (The academy says yes.)
   protected allowsSizes(): boolean {
     return false;
@@ -231,6 +236,10 @@ export abstract class Room {
 
     // On a broom only where they're allowed (the check uses its speeds).
     player.moveCheck.broom = !!msg.b && this.allowsBrooms();
+    if (player.moveCheck.broom && !player.conn.isAdmin && !this.canFlyTo(player.p, msg.p)) {
+      this.teleport(player, player.p);
+      return;
+    }
     // Admins can fly (and pass through walls), so they skip the speed check.
     if (!player.conn.isAdmin && !player.moveCheck.allow(player.p, msg.p)) {
       const conn = player.conn;

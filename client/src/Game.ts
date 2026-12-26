@@ -6,6 +6,7 @@
 // into the elapsed time (the "accumulator"), then draw the camera part-way
 // between the last two steps so motion still looks smooth.
 
+import { BROOM_MODES, flightRoom } from "../../shared/src/flight.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { CROUCH_DROP, EYE_HEIGHT, GRAVITY, NET_INTERVAL_MS, TAG_RANGE } from "../../shared/src/constants.ts";
@@ -312,6 +313,7 @@ export class Game {
         onUnstuck: () => this.net.send({ t: "unstuck" }),
         onGrapple: (on) => this.net.send({ t: "chaseSetting", grapple: on }),
         onPowerups: (on) => this.net.send({ t: "chaseSetting", powerups: on }),
+        brooms: this.broomsButton,
       });
       this.chasePickups = new Pickups(this.scene);
     } else if (room.mode === "ditchquid") {
@@ -330,16 +332,17 @@ export class Game {
         send,
         myId: () => this.myId,
         horde: room.mode === "horde",
+        brooms: room.mode === "royale" ? this.broomsButton : undefined,
         onSlowed: (ms) => this.player.slow(ms / 1000, slowFactor),
         onSpeed: (m) => (this.player.speedMul = m),
         feed: (text) => this.addFeed(text),
         onConjure: (id, box) => this.addConjured(id, box),
         onUnconjure: (id) => this.removeConjured(id),
-        onCharge: (dir, speed, seconds) => this.player.dash(dir.x, dir.z, speed, seconds),
-        onKnock: (v, seconds) => this.player.knock(v[0], v[1], v[2], seconds),
-        onGlide: (seconds) => this.player.glide(seconds, GLIDE.lift, GLIDE.fall, GLIDE.speed),
-        onSoar: (seconds) => this.player.soar(seconds, DRAGON.climb, DRAGON.speed),
-        onFreeze: (seconds) => this.player.freeze(seconds),
+        onCharge: (dir, speed, seconds) => this.offBroom().dash(dir.x, dir.z, speed, seconds),
+        onKnock: (v, seconds) => this.offBroom("Knocked off your broom! B gets you back on.").knock(v[0], v[1], v[2], seconds),
+        onGlide: (seconds) => this.offBroom().glide(seconds, GLIDE.lift, GLIDE.fall, GLIDE.speed),
+        onSoar: (seconds) => this.offBroom().soar(seconds, DRAGON.climb, DRAGON.speed),
+        onFreeze: (seconds) => this.offBroom("Frozen, and off your broom!").freeze(seconds),
         onInvert: (ms) => (this.invertUntil = performance.now() + ms),
         onGiant: (ms) => (this.giantUntil = performance.now() + ms),
         onSpin: (ms) => (this.spinUntil = performance.now() + ms),
@@ -502,10 +505,12 @@ export class Game {
     this.player.ladders = level.ladders ?? [];
     this.player.jumpPads = level.jumpPads ?? [];
     this.player.mere = level.mere;
+    if (BROOM_MODES.includes(this.room.mode)) this.player.sky = flightRoom(level);
     if (old) {
       this.player.perks = old.perks;
       this.player.speedMul = old.speedMul;
       this.player.flying = old.flying;
+      this.player.setBroom(old.broom);
       this.player.teleport(old.position.x, old.position.y, old.position.z);
     }
     this.royale?.setLevel(level);
@@ -801,6 +806,9 @@ export class Game {
         this.chase?.setGrapple(msg.grapple);
         this.chase?.setPowerups(msg.powerups);
         break;
+      case "brooms":
+        this.setBrooms(msg.on);
+        break;
       case "pickups":
         this.chasePickups?.set(msg.items);
         break;
@@ -811,7 +819,7 @@ export class Game {
         break;
       case "knock":
         // Pulled by a grapple (the arena's knocks go through Royale).
-        this.player.knock(msg.v[0], msg.v[1], msg.v[2], msg.s);
+        this.offBroom("Pulled off your broom! B gets you back on.").knock(msg.v[0], msg.v[1], msg.v[2], msg.s);
         break;
       case "effect":
         if (msg.kind === "chain" && msg.from && msg.to) this.drawChain(msg.from, msg.to, msg.ms, msg.id === this.myId);
@@ -1143,9 +1151,40 @@ export class Game {
     }
   }
 
-  // Brooms: anywhere in the academy (B gets on and off).
+  // Brooms: anywhere in the academy, and in tag, infection and the battle
+  // royale when somebody has turned them on (B gets on and off).
+  private broomsOn = false;
   private get brooms(): boolean {
-    return this.room.mode === "hub";
+    return this.room.mode === "hub" || this.broomsOn;
+  }
+
+  // The pause panel's button for that: a room setting, on or off for everyone.
+  private readonly broomsButton = this.makeBroomsButton();
+  private makeBroomsButton(): HTMLButtonElement {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.id = "brooms-button";
+    b.className = "secondary";
+    b.textContent = "Brooms (B to fly): off";
+    b.onclick = () => this.net.send({ t: "brooms", on: !this.broomsOn });
+    return b;
+  }
+
+  private setBrooms(on: boolean): void {
+    this.broomsOn = on;
+    this.broomsButton.textContent = `Brooms (B to fly): ${on ? "ON" : "off"}`;
+    this.broomsButton.classList.toggle("on", on);
+    if (!on) this.offBroom();
+    this.showKeys();
+  }
+
+  // Thrown about, or doing something you can't do on a broom: you're off it.
+  private offBroom(why?: string): PlayerController {
+    if (this.player.broom && this.room.mode !== "ditchquid") {
+      this.player.setBroom(false);
+      if (why) this.addFeed(why);
+    }
+    return this.player;
   }
 
   // Movement perks from unlocks. Not in the trials, so times stay comparable.
@@ -1171,6 +1210,7 @@ export class Game {
     const all: Keys = [
       ...(air ? FLY : WALK),
       ...(KEYS[mode] ?? []),
+      ...(this.broomsOn ? ([["B", "broom"]] as Keys) : []),
       ...(perks.dash && !air ? ([["Q", "dash"]] as Keys) : []),
       ["G", "emotes"],
       ["V", "first or third person"],
@@ -1185,7 +1225,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? BROOM_HINTS : swimming ? SWIM_HINTS : (HINTS[mode] ?? []);
+    const hints = broom ? BROOM_HINTS : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.broomsOn ? ([["B", "broom"]] as Keys) : [])];
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
@@ -1677,7 +1717,7 @@ export class Game {
         this.royale.ability(e ? 0 : 1, origin, dir, at);
       }
     }
-    if (this.input.consumeBroom() && this.brooms && !this.player.flying && !this.player.frozen) {
+    if (this.input.consumeBroom() && this.brooms && !this.player.flying && !this.player.frozen && !this.player.soaring && !this.view.fallen) {
       this.player.setBroom(!this.player.broom);
       sound.fx("blink", { rate: this.player.broom ? 1.3 : 0.8, volume: 0.6 });
       this.addFeed(this.player.broom ? "On your broom: look where you want to go." : "Off your broom.");
