@@ -4,7 +4,7 @@
 // the spot where you reappear after coming back must be clear ground,
 // outside every portal.
 //
-//   node client/scripts/walk-hub.ts
+//   node client/scripts/walk-hub.ts [part/parts]     (2/3: only every third walk, from the second)
 
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
@@ -16,6 +16,8 @@ import { PlayerController } from "../src/PlayerController.ts";
 import type { Input } from "../src/Input.ts";
 
 await RAPIER.init();
+const [part, parts] = (process.argv[2] ?? "1/1").split("/").map(Number);
+const mine = (_: unknown, i: number): boolean => i % parts === part - 1;
 
 // A world as a player sees it: with every barrier (new player), or with
 // the barriers they've opened left out.
@@ -82,7 +84,7 @@ const toSanctum: [number, number][] = [...toHall, [0, -47], [0, -54], [0, -63]];
 const inAcademy = (p: Portal) => p.pos[2] < -30;
 const inSanctum = (p: Portal) => p.pos[2] < -50.5 || p.room === "trial9";
 
-for (const portal of portals) {
+for (const portal of portals.filter(mine)) {
   // From the spawn to the south edge of the plaza, around it (the pedestal
   // is in the middle) to the portal's path, and in.
   player.teleport(...academy.spawn);
@@ -179,24 +181,24 @@ function reaches(id: string): number {
 // Chapters IV-V not done yet: the barriers stop you walking into Trials V
 // and VI (everything else open).
 player = new PlayerController(makeWorld((g) => g !== "area:trial5" && g !== "area:trial6"), academy.killY);
-for (const room of ["trial5", "trial6"]) {
+for (const room of ["trial5", "trial6"].filter(mine)) {
   const portal = academy.portals!.find((p) => p.room === room)!;
   player.teleport(...academy.spawn);
   const entered = walk([...toSanctum, xz(portalPoint(portal, 0, 0, 6)), xz(portalPoint(portal, 0, 0, -1))]);
   check(entered === null, `locked: the barrier keeps you out of ${room} (entered: ${entered})`);
 }
 
-// A new player: plaza stations yes, story areas no. (The house rolls are up
-// in the towers, reached by pad or broom: fly-houses.ts checks those.)
+// A new player: plaza stations yes, story areas no. (The house rolls are
+// in the common rooms: walk-castle.ts, walk-lion.ts and fly-houses.ts go there.)
 player = new PlayerController(makeWorld(false), academy.killY);
-for (const id of [...stations.keys()].filter((id) => !id.startsWith("house:"))) {
+for (const id of [...stations.keys()].filter((id) => !id.startsWith("house:")).filter(mine)) {
   const miss = reaches(id);
   if (AREAS[id]) check(miss > 2.5, `locked: ${id} can't be reached (stopped ${miss.toFixed(1)} m away)`);
   else check(miss < 2.2, `${id} station can be reached (${miss.toFixed(2)} m)`);
 }
 // Everything opened.
 player = new PlayerController(makeWorld(true), academy.killY);
-for (const id of Object.keys(AREAS)) {
+for (const id of Object.keys(AREAS).filter(mine)) {
   const miss = reaches(id);
   check(miss < 2.2, `unlocked: ${id} tablet can be reached (${miss.toFixed(2)} m)`);
 }

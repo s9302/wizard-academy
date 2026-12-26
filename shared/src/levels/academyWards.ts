@@ -228,5 +228,7 @@ export function wards(boxes: Box[], props: Prop[]): { labels: Label[]; ladders: 
   // The Schoolroom Wing's two doors.
   steps([[55.6, -26], [55.4, -21], [53.4, -17.4]]);
   steps([[62, -67.3], [59, -76], [50.4, -80], [48.2, -84]]);
+  // From the East Range's back door round to Hufflepuff's.
+  steps([[48.2, -68], [44.4, -72], [43.6, -80], [40, -84.4], [35, -84.4]]);
   return { labels, ladders, lights };
 }

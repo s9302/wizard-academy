@@ -17,7 +17,7 @@ import { NOTICES } from "../../shared/src/levels/willow.ts";
 import type { Vec3 } from "../../shared/src/protocol.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
 import { castleSpots, TIMETABLES } from "../src/npcs/castleLife.ts";
-import { endOf, legs, wayKey } from "../src/npcs/routines.ts";
+import { endOf, isDoor, legs, wayKey } from "../src/npcs/routines.ts";
 import { castleWorld } from "./npcWorld.ts";
 
 const CELL = 0.25;
@@ -116,7 +116,7 @@ for (const [id, stops] of Object.entries(TIMETABLES)) {
   stops.forEach((s, i) => {
     const last = stops[(i + stops.length - 1) % stops.length].spot;
     for (const name of [last, s.spot]) if (!spots[name]) throw new Error(`${id}: no such spot as ${name}`);
-    if (last !== s.spot) for (const [a, b] of legs(spots, last, s.spot)) wanted.set(wayKey(a, b), a < b ? [a, b] : [b, a]);
+    if (last !== s.spot) for (const [a, b] of legs(spots, last, s.spot)) if (!isDoor(a, b)) wanted.set(wayKey(a, b), a < b ? [a, b] : [b, a]);
   });
 }
 const ends = new Set([...wanted.values()].flat());
