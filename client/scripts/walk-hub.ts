@@ -149,8 +149,8 @@ check(touching() === null, "spawn is outside every portal");
 // Routes from the spawn: the maze is out of the west gate, the observatory on
 // top of the Divination tower; the sanctum is through the academy doors and on
 // through the Hall of Trials' inner doors.
-const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17, -30.2], [20, -30.2], [13, -33], [13, -48.4]];
-const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17, -30.2], [-20, -30.2], [-13, -33], [-13, -48.4]];
+const upEast: [number, number][] = [...toHall, [4, -33], [4.4, -30.2], [17.7, -30.2], [17.7, -33.3], [13, -33.5], [13, -48.4]];
+const upWest: [number, number][] = [...toHall, [-4, -33], [-4.4, -30.2], [-17.7, -30.2], [-17.7, -33.3], [-13, -33.5], [-13, -48.4]];
 const wing: [number, number][] = [...toHall, [0, -39], [24, -39], [42, -39], [55.6, -39]];
 const up = (sides: number): [number, number][] => [[55.6, -64], ...Array.from({ length: sides + 1 }, (_, i): [number, number] => [57.6 + (i % 4 < 2 ? -2.2 : 2.2), -69.4 + (i % 4 === 1 || i % 4 === 2 ? -2.2 : 2.2)]), [55.6, -64]];
 // Up into the Divination tower, and up a flight of its stairs.
@@ -170,10 +170,10 @@ const routes: Record<string, [number, number][]> = {
   garden: [[0, 12], [-9, 9], [-9.5, -4], [-9.5, -16], [-49.6, -15.6], [-51.6, 4], ...MAZE_WAY],
   observatory: [...seer, ...flight, [60, -28.2], [60, -33.4], [58.6, -35.4], [58.6, -39], ...flight, [59.6, -33.4]],
   sanctum: [...toHall, [0, -47], [0, -56], [-6.5, -56]],
-  // Upstairs: round the open door, up the east or west flight, across the
-  // gallery and through the inner wall's upper doorways.
+  // Upstairs: round the open door, up the east or west flight, through the
+  // Study Hall or the Common Room and through the inner wall's upper doorways.
   office: [...upEast, [20, -48.4], [20, -53], [19, -57], [19, -66.8]],
-  champions: [...upEast, [13, -48.4], [0, -48.4], [0, -53], [0, -57], [3.6, -67], [3.6, -73]],
+  champions: [...upEast, [20, -48.4], [20, -53], [0, -53], [0, -57], [3.6, -67], [3.6, -73]],
   // The Schoolroom Wing: through the Grand Staircase, along the corridor, and up the stair at its end.
   staffroom: [...wing, [55.6, -46.5], [59.3, -46.5], [60.6, -49.5]],
   quarters: [...wing, [55.6, -64], [55.4, -67.2], [55.4, -71.6], [55.4, -75], [62, -76]],

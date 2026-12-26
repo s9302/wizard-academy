@@ -1,7 +1,8 @@
 // The academy's upper floor (Spencer's 2026-10-06 request): a grand staircase
 // up from either side of the great doors, and over the Hall of Trials an open
-// atrium with a gallery round it: the Common Room on the west side, the
-// Study Hall on the east, and a bridge over the Sanctum's doors. Over
+// atrium: the Common Room on its west side, the Study Hall on its east (both
+// walled off from it: you can't see into them from the hall), and a bridge over
+// the Sanctum's doors. Over
 // the Sanctum, the Portrait Gallery (armor and paintings) leads to the
 // Library, the Hall of Champions (the leaderboards) and the Headmaster's
 // Office. None of it is gated: it's somewhere to explore and hang out.
@@ -10,6 +11,7 @@
 // furnish.ts); academy.ts calls upperFloor() with its own boxes and props.
 
 import { Furnisher, type Gap } from "./furnish.ts";
+import { Mason } from "./mason.ts";
 import type { Box, Label, PointLightDef, Prop, Station } from "./types.ts";
 
 export const UPPER = 7.6; // the upper floor's walking height
@@ -48,6 +50,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
     boxes.push({ pos: [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2], size: [Math.abs(x1 - x0), y1 - y0, Math.abs(z1 - z0)], color, ...extra });
   const floor = (x0: number, x1: number, z0: number, z1: number) => box(x0, x1, F - SLAB, F, z0, z1, STONE);
   const kit = new Furnisher(boxes, props);
+  const mason = new Mason(boxes);
   const rail = (x0: number, z0: number, x1: number, z1: number) => kit.rail(x0, z0, x1, z1, F);
   // A beam under a ceiling.
   const beam = (x0: number, x1: number, z0: number, z1: number, top: number, deep = 0.34) => box(x0, x1, top - deep, top, z0, z1, WOOD_DARK);
@@ -101,13 +104,26 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   // ---- The gallery over the Hall of Trials ----
   const WING = 11; // the atrium (open to the roof) is |x| < WING
   const BRIDGE = mid + 2.8; // the bridge over the Sanctum's doors: z from here to the inner wall
+  const [SCREEN, SCREEN_IN] = [WING + 0.25, WING + 0.7]; // the rooms' walls: the atrium's side, the room's side
+  const LAND = 19.6; // the end wall of the landings at the top of the stairs
+  const DOOR = 17.7; // the middle of the doorway from there into the room
   for (const s of [-1, 1]) {
     const lo = (a: number, b: number) => Math.min(s * a, s * b);
     const hi = (a: number, b: number) => Math.max(s * a, s * b);
     floor(lo(WING, inner), hi(WING, inner), zMidN, sz0); // the wing
     floor(lo(X1, inner), hi(X1, inner), sz0, zFront); // the landing at the top of the stairs
-    rail(s * WING, sz0 + 0.12, s * (X1 - 0.2), sz0 + 0.12); // beside the top of the flight
     rail(s * WING, sz0, s * WING, BRIDGE); // the atrium's edge
+    // The wall that closes the room off from the atrium, just behind the
+    // columns, and on past the end of the bridge. A stained window in every bay.
+    mason.wallZ(lo(SCREEN, SCREEN_IN), hi(SCREEN, SCREEN_IN), zMidN, sz0, F, CEIL, WALL);
+    for (let i = 0; i < 3; i++) kit.glass(s * SCREEN, F + 1.3, sz0 + ((BRIDGE - sz0) * (i + 0.5)) / 3, (-s * Math.PI) / 2, 2.4);
+    // The stairs end on a landing of their own. The door is round the corner
+    // from the top step, so nobody on the stairs or below sees into the room.
+    mason.wallX(sz0 - 0.4, sz0, lo(SCREEN, LAND + 0.3), hi(SCREEN, LAND + 0.3), F, CEIL, WALL, [[s * DOOR - 1.5, s * DOOR + 1.5, F, F + 3.4]]);
+    mason.wallZ(lo(LAND, LAND + 0.3), hi(LAND, LAND + 0.3), sz0, zFront, F, CEIL, WALL);
+    doorFrame(s * DOOR, sz0 - 0.2, 3);
+    sconce(s * (LAND - 0.02), F + 2.6, sz0 + 0.6, (-s * Math.PI) / 2);
+    lights.push({ pos: [s * (LAND - 1.6), F + 3.6, (sz0 + zFront) / 2], color: "#ffd08a", intensity: 9, distance: 9 });
     // Columns and arches down both sides of the atrium, holding up the
     // gallery and the ceiling over it.
     const line: [number, number][] = [0, 1, 2, 3].map((i) => [s * WING, sz0 + ((BRIDGE - sz0) * i) / 3]);
@@ -140,8 +156,11 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   {
     const paint = "#b08d62";
     kit.wall(-inner, zFront, -inner, zMidN, F, CEIL, paint, 1.2, [[zFront - CR.z - 2, zFront - CR.z + 2]]);
-    kit.wall(-X1 - 0.1, zFront, -inner, zFront, F, CEIL, paint);
+    kit.wall(-LAND - 0.3, zFront, -inner, zFront, F, CEIL, paint);
     kit.wall(-inner, zMidN, -WING - 0.6, zMidN, F, CEIL, paint, 1.2, [[2.1, 7.9, 4.3], [7.9, 11.2, 3.6]]);
+    kit.wall(-SCREEN_IN, zMidN, -SCREEN_IN, sz0 - 0.4, F, CEIL, paint);
+    kit.wall(-SCREEN_IN, sz0 - 0.4, -LAND - 0.3, sz0 - 0.4, F, CEIL, paint, 1.2, [[DOOR - 1.84 - SCREEN_IN, DOOR + 1.84 - SCREEN_IN, 3.6]]);
+    kit.wall(-LAND - 0.3, sz0 - 0.4, -LAND - 0.3, zFront, F, CEIL, paint);
   }
   kit.fireplace(-inner, F, CR.z, Math.PI / 2);
   painting(-inner + 0.9, F + 3.55, CR.z, Math.PI / 2, 2.2, 1.7, "landscape|The Academy in Spring");
@@ -153,7 +172,9 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   kit.table(-inner + 5.6, F, CR.z, 1.6, 1, 0.5);
   props.push({ kind: "candle", pos: [-inner + 5.6, F + 0.5, CR.z], scale: 1 });
   kit.in("openBook", -inner + 5.9, F + 0.5, CR.z + 0.1, 0.5, { color: "#7a3b9e" });
-  // A chess table by the railing.
+  painting(-SCREEN_IN - 0.08, F + 3.2, CR.z - 3.6, -Math.PI / 2, 3.4, 2.2, "landscape|The Lake at Dusk");
+  painting(-SCREEN_IN - 0.08, F + 3.2, CR.z + 3.6, -Math.PI / 2, 3.4, 2.2, "dragon|A Dragon, Resting");
+  // A chess table by the wall.
   const CH = { x: -WING - 3.2, z: front - 17 };
   kit.in("chessTable", CH.x, F, CH.z);
   kit.solid([CH.x, F + 0.4, CH.z], [1.4, 0.8, 1.4]);
@@ -167,12 +188,15 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   kit.glass(-inner, F + 1.5, front - 17.3, Math.PI / 2, 2.2);
   for (const [x, z] of [[-inner + 1, sz0 - 1], [-WING - 1.2, zMidN + 1.2]]) kit.potted(x, F, z);
   labels.push({ pos: [-20, F + 4.5, zMidN + 1], title: "The Common Room", color: "#ff9a6a", near: 24 });
+  labels.push({ pos: [-LAND + 0.6, F + 4.5, (sz0 + zFront) / 2], yaw: Math.PI / 2, title: "The Common Room", color: "#ff9a6a", near: 12, width: 2 });
   lights.push({ pos: [CR.x, F + 4, CR.z], color: "#ffc890", intensity: 30, distance: 18 });
 
   // ---- The Study Hall (east wing) ----
   // (Potions was taught here, until it moved down to the dungeons.)
   const SH = { x: (WING + inner) / 2, z: (sz0 + zMidN) / 2 };
   painting(inner - 0.05, F + 3.3, SH.z, -Math.PI / 2, 3.2, 2.1, "castle|The Academy, before the Towers");
+  painting(SCREEN_IN + 0.05, F + 3.3, SH.z - 3.6, Math.PI / 2, 3.2, 2.1, "stars|The Winter Sky");
+  painting(SCREEN_IN + 0.05, F + 3.3, SH.z + 3.6, Math.PI / 2, 3.2, 2.1, "seascape|The Northern Sea");
   // The desk of whoever has to keep it quiet.
   kit.table(inner - 3, F, SH.z, 1.2, 3, 0.9);
   kit.chair(inner - 1.9, F, SH.z, -Math.PI / 2, "#7a1f3a", true);
@@ -194,6 +218,7 @@ export function upperFloor(boxes: Box[], props: Prop[], f: AcademyFrame): { stat
   for (const cx of [14.6, 25.4]) kit.books(cx, zMidN + 0.3, 5.2, 0, F, 4.4);
   kit.glass(inner, F + 1.5, front - 19, -Math.PI / 2, 2.2);
   labels.push({ pos: [20, F + 4.5, zMidN + 1], title: "The Study Hall", color: "#8fb8ff", near: 24 });
+  labels.push({ pos: [LAND - 0.6, F + 4.5, (sz0 + zFront) / 2], yaw: -Math.PI / 2, title: "The Study Hall", color: "#8fb8ff", near: 12, width: 2 });
   lights.push({ pos: [SH.x, F + 4, SH.z], color: "#ffd7a0", intensity: 30, distance: 18 });
 
   // ---- The upper floor over the Sanctum ----
