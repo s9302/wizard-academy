@@ -2072,7 +2072,7 @@ export class Game {
     }
     this.parkour?.update();
     this.chase?.update();
-    this.minimap?.update(this.level, this.player.position, this.camera.rotation.y, this.dots, this.royale?.stormCircle(this.clock.now()) ?? null);
+    this.minimap?.update(this.level, this.player.position, this.camera.rotation.y, this.dots, this.royale?.stormCircle(this.clock.now()) ?? null, this.royale?.nextStormCircle(this.clock.now()) ?? null);
 
     this.statusTimer -= dt;
     if (this.statusTimer <= 0) {

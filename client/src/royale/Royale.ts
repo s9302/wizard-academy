@@ -460,6 +460,9 @@ export class Royale {
   stormCircle(now: number): [number, number, number] | null {
     return this.storm.circle(now);
   }
+  nextStormCircle(now: number): [number, number, number] | null {
+    return this.storm.closingInto(now);
+  }
 
   // E (slot 0) / R (slot 1): this class's ability. The server does the work
   // (and says if it didn't); a Knight's charge is our own movement.

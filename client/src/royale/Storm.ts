@@ -34,6 +34,13 @@ export class Storm {
     return this.zone ? stormCircle(this.zone, now) : null;
   }
 
+  // The circle it's closing into (radius 0: a point, at the very end), or null
+  // if it won't get any smaller.
+  closingInto(now: number): [number, number, number] | null {
+    const c = this.circle(now);
+    return c && this.zone && this.zone.to[2] < c[2] - 0.1 ? this.zone.to : null;
+  }
+
   // Damage per second outside the circle, this stage.
   get dps(): number {
     return this.zone?.dps ?? 0;
@@ -51,7 +58,7 @@ export class Storm {
   update(now: number): void {
     const c = this.circle(now);
     this.wall.visible = !!c;
-    this.next.visible = !!c && !!this.zone && this.zone.to[2] > 0 && this.zone.to[2] < c[2] - 0.1;
+    this.next.visible = (this.closingInto(now)?.[2] ?? 0) > 0;
     if (!c || !this.zone) return;
     const r = Math.max(c[2], 0.05);
     this.wall.position.set(c[0], -2, c[1]);
