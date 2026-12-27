@@ -1420,7 +1420,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? BROOM_HINTS : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.broomsOn ? ([["B", "broom"]] as Keys) : [])];
+    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Right click", "aim"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.broomsOn ? ([["B", "broom"]] as Keys) : [])];
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
@@ -1790,11 +1790,10 @@ export class Game {
     if (zoom && controls.third && !this.royale && !this.charms) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
   }
 
-  // The gun arena: what your hands do this frame. (Not on a broom.)
+  // The gun arena: what your hands do this frame (on a broom, too).
   private useGuns(guns: Gunfight, dt: number, input: GunInput): void {
     const shots = guns.shots;
-    if (this.player.broom) guns.frame(dt, { ...input, clicked: false, held: false, aim: false, nade: false, knife: false }, () => this.aim());
-    else guns.frame(dt, input, () => this.aim());
+    guns.frame(dt, input, () => this.aim());
     if (guns.shots !== shots) this.clickedAt = -Infinity; // (that click's been used)
     this.input.slower = guns.zoom;
   }

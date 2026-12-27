@@ -227,6 +227,32 @@ n = a.msgs.length;
 a.fire([pb[0], pb[1], pb[2]]);
 await sleep(200);
 check("the second gun shoots too", a.shots(n)[0]?.gun === "m1911" && a.kit?.slot === 1);
+
+// ---- On a broom ----
+a.send({ t: "brooms", on: true });
+await sleep(200);
+const ride = async (y: number) => {
+  while (Math.abs(y - a.p[1]) > 0.01) {
+    a.p = [a.p[0], a.p[1] + Math.max(-0.3, Math.min(0.3, y - a.p[1])), a.p[2]];
+    a.send({ t: "move", p: a.p, ry: 0, tp: a.tp, b: true });
+    await sleep(50);
+  }
+};
+await ride(4);
+await sleep(500);
+n = a.msgs.length;
+hp = a.hp.get(b.id)!;
+a.fire([pb[0], pb[1], pb[2]]);
+await sleep(200);
+check("shooting from a broom hits", a.shots(n)[0]?.hits[0] === b.id && a.hp.get(b.id)! < hp, `${hp} -> ${a.hp.get(b.id)}, from ${a.shots(n)[0]?.o[1]} m up`);
+n = a.msgs.length;
+a.send({ t: "nade", ...a.aim([a.p[0] - 12, 0, a.p[2]]) });
+check("...and grenades fly from there", await waitFor(() => a.msgs.slice(n).some((m) => m.t === "spell" && m.caster === a.id), 1000));
+await ride(0.95);
+a.send({ t: "move", p: a.p, ry: 0, tp: a.tp });
+a.send({ t: "brooms", on: false });
+await waitFor(() => a.hp.get(b.id) === full, 9000);
+
 b.send({ t: "ability", slot: 0, o: [0, 1, 0], d: [1, 0, 0] });
 await sleep(200);
 check("Heavy's special: armor plates", (a.hp.get(b.id) ?? 0) >= full - 26 + 50, a.hp.get(b.id));

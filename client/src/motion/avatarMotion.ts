@@ -994,7 +994,11 @@ export class Motion {
     x.gripL.visible = x.shield.visible = Math.max(busyL, this.swimming) < 0.5;
 
     if (weapon === "bow" && busyL < 0.5 && this.swimming < 0.5) this.drawBow(j, x, now);
-    if (isGun(weapon) && busy < 0.5 && this.swimming < 0.5) this.holdGun(j, x, weapon, pitch, now);
+    // (A gun on a broom: in one hand, pointing where you look.)
+    if (isGun(weapon) && this.ladder < 0.5 && this.swimming < 0.5) {
+      j.armR.rotation.x -= j.chest.rotation.x * this.broom;
+      this.holdGun(j, x, weapon, pitch, now, busy < 0.5);
+    }
     if (weapon === "staff" && this.clip && busyL < 0.5) {
       // Both hands on the staff for the thrust.
       const k = (now - this.clipAt) / this.clip.ms;
@@ -1056,7 +1060,7 @@ export class Motion {
 
   // A gun points where they look, whatever the arms are doing; hanging down a
   // little at a run. The left hand goes to its place on it.
-  private holdGun(j: Joints, x: Extras, gun: GunId, pitch: number, now: number): void {
+  private holdGun(j: Joints, x: Extras, gun: GunId, pitch: number, now: number, both: boolean): void {
     const { hold, left } = LOOK_OF[gun];
     const low = this.lowered * 0.6;
     const kick = this.clip && this.clip.ms < 200 ? Math.exp(-(now - this.clipAt) / 45) * 0.09 : 0;
@@ -1066,6 +1070,7 @@ export class Motion {
     q1.multiply(q2.setFromEuler(gunTurn.set(pitch * (1 - low) + kick - low * 0.7, low * 0.7, 0, "YXZ"))).multiply(q2.setFromAxisAngle(xAxis, Math.PI / 2));
     x.gripR.rotation.x = -Math.PI / 2;
     j.handR.quaternion.copy(j.armR.quaternion).multiply(j.elbowR.quaternion).invert().multiply(q1);
+    if (!both) return;
     v1.set(...left).multiplyScalar(0.8);
     this.handTo(j, x.gripR, v1, 1, elbowOut.set(-0.6, hold === "pistol" ? -0.3 : -0.7, 0.4));
   }

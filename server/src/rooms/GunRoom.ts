@@ -553,7 +553,7 @@ export class GunRoom extends RoyaleRoom {
     const now = Date.now();
     const id = player.conn.id;
     const k = this.kits.get(id);
-    if (!k || !this.canAct(player, this.fighters.get(id)) || player.broom) return;
+    if (!k || !this.canAct(player, this.fighters.get(id))) return;
     this.stepReload(player, k, now);
     const gun = k.guns[k.slot];
     const def = GUNS[gun.id];
@@ -647,7 +647,7 @@ export class GunRoom extends RoyaleRoom {
   private stab(player: Player, d: Vec3): void {
     const now = Date.now();
     const k = this.kits.get(player.conn.id);
-    if (!k || !this.canAct(player, this.fighters.get(player.conn.id)) || now < k.nextStab || player.broom) return;
+    if (!k || !this.canAct(player, this.fighters.get(player.conn.id)) || now < k.nextStab) return;
     k.nextStab = now + KNIFE.ms - SHOT_SLACK_MS;
     k.safeUntil = 0;
     k.reloadAt = 0;
@@ -686,7 +686,7 @@ export class GunRoom extends RoyaleRoom {
   private throwNade(player: Player, o: Vec3, d: Vec3): void {
     const now = Date.now();
     const k = this.kits.get(player.conn.id);
-    if (!k || !this.canAct(player, this.fighters.get(player.conn.id)) || k.nades <= 0 || now < k.nextNade || player.broom) return;
+    if (!k || !this.canAct(player, this.fighters.get(player.conn.id)) || k.nades <= 0 || now < k.nextNade) return;
     k.nextNade = now + G.NADE_GAP_MS - SHOT_SLACK_MS;
     if (this.state === "playing") k.nades -= 1;
     k.safeUntil = 0;
