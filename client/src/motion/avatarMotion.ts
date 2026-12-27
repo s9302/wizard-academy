@@ -20,6 +20,8 @@
 
 import * as THREE from "three";
 import { MANEUVER_MS, type Maneuver } from "../../../shared/src/protocol.ts";
+import { type GunId, isGun } from "../../../shared/src/guns.ts";
+import { LOOK_OF } from "../guns/models.ts";
 import { CHANNELS, type Channel, type Clip, CLIPS, type Held, type Hold, HOLDS, sample } from "./clips.ts";
 import { clamp, easing, mix, smooth, table, wrap } from "./ease.ts";
 import { type Emote, Stance } from "./emotes.ts";
@@ -129,6 +131,8 @@ const foot = (side: -1 | 1): Foot => ({ side, x: 0, y: 0, z: 0, yaw: 0, from: { 
 const v1 = new THREE.Vector3();
 const v2 = new THREE.Vector3();
 const hinge = new THREE.Vector3();
+const gunTurn = new THREE.Euler();
+const xAxis = new THREE.Vector3(1, 0, 0);
 const elbowOut = new THREE.Vector3();
 const q1 = new THREE.Quaternion();
 const q2 = new THREE.Quaternion();
@@ -990,6 +994,7 @@ export class Motion {
     x.gripL.visible = x.shield.visible = Math.max(busyL, this.swimming) < 0.5;
 
     if (weapon === "bow" && busyL < 0.5 && this.swimming < 0.5) this.drawBow(j, x, now);
+    if (isGun(weapon) && busy < 0.5 && this.swimming < 0.5) this.holdGun(j, x, weapon, pitch, now);
     if (weapon === "staff" && this.clip && busyL < 0.5) {
       // Both hands on the staff for the thrust.
       const k = (now - this.clipAt) / this.clip.ms;
@@ -1047,6 +1052,22 @@ export class Motion {
     qHand.setFromRotationMatrix(m2);
     grip.rotation.x = mix(grip.rotation.x, -Math.PI / 2, w);
     v1.copy(grip.position).applyQuaternion(qHand).negate().add(grab);
+  }
+
+  // A gun points where they look, whatever the arms are doing; hanging down a
+  // little at a run. The left hand goes to its place on it.
+  private holdGun(j: Joints, x: Extras, gun: GunId, pitch: number, now: number): void {
+    const { hold, left } = LOOK_OF[gun];
+    const low = this.lowered * 0.6;
+    const kick = this.clip && this.clip.ms < 200 ? Math.exp(-(now - this.clipAt) / 45) * 0.09 : 0;
+    j.chest.updateMatrix();
+    q1.setFromRotationMatrix(m1.multiplyMatrices(j.body.matrix, j.chest.matrix)).invert();
+    // (Into the chest's space; then how the hand is turned for that.)
+    q1.multiply(q2.setFromEuler(gunTurn.set(pitch * (1 - low) + kick - low * 0.7, low * 0.7, 0, "YXZ"))).multiply(q2.setFromAxisAngle(xAxis, Math.PI / 2));
+    x.gripR.rotation.x = -Math.PI / 2;
+    j.handR.quaternion.copy(j.armR.quaternion).multiply(j.elbowR.quaternion).invert().multiply(q1);
+    v1.set(...left).multiplyScalar(0.8);
+    this.handTo(j, x.gripR, v1, 1, elbowOut.set(-0.6, hold === "pistol" ? -0.3 : -0.7, 0.4));
   }
 
   // The left hand on the bowstring: let go of it, reach for an arrow, draw.

@@ -112,7 +112,7 @@ import { abilitiesFor, abilityAllowed, CLASS_LOOK } from "../../../shared/src/un
 import { boxTouchesPlayer, floorBelow, groundTarget, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import { aMonster, isMonsterId, MAX_MONSTERS, type MonsterKind, MONSTERS } from "../../../shared/src/monsters.ts";
 import { Monsters } from "../monsters/Monsters.ts";
-import type { CastMsg, ClientMsg, DecoyState, MapSet, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
+import type { CastMsg, ClientMsg, DecoyState, LineupEntry, MapSet, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
 import { RoyaleBot } from "../bots/RoyaleBot.ts";
@@ -152,7 +152,7 @@ const MELEE_HEIGHT = 1.8; // how far above or below you a swing reaches
 const BACKSTAB_ARC = 120; // degrees: hitting someone from within this arc behind them
 const ROUND_MS = (STORM_STAGES.reduce((ms, s) => ms + s.holdMs + s.shrinkMs, 0) + 30_000) * SCALE;
 
-type Fighter = {
+export type Fighter = {
   cls: ClassId;
   hand: Hand;
   handReadyAt: number; // swapping takes SWAP_MS
@@ -196,7 +196,7 @@ let nextDecoyId = DECOY_ID_BASE;
 
 // Flown by time since launch, so arrows can arc (see projectileAt).
 // caster: a player, or a monster (a Fire Imp's bolt; `power` scales its damage).
-type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number; rewindBodies?: number; drowns?: number | null }; // drowns: seconds until water stops it
+export type Projectile = { id: number; caster: number; spell: SpellId; o: Vec3; d: Vec3; t: number; p: Vec3; power?: number; owner?: number; rewind?: number; rewindBodies?: number; drowns?: number | null }; // drowns: seconds until water stops it
 type Pickup = PickupInfo & { spot: number };
 
 let nextSpellId = 1;
@@ -228,12 +228,12 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected alive = new Set<number>();
   protected inRound = new Set<number>(); // started this round (for XP)
   private outOrder: number[] = []; // eliminated, first out first
-  private projectiles = new Map<number, Projectile>();
+  protected projectiles = new Map<number, Projectile>();
   private pickups = new Map<number, Pickup>();
   private respawnAt = new Map<number, number>(); // pickup spot -> when it refills
-  private zone: ZoneState | null = null;
-  private stage = 0;
-  private nextStormTick = 0;
+  protected zone: ZoneState | null = null;
+  protected stage = 0;
+  protected nextStormTick = 0;
   private lastStep = Date.now();
   // Each player's chosen class (used from their next round), and recent
   // positions for melee lag compensation.
@@ -248,7 +248,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   private conjured = new Map<number, { box: Box; until: number }>();
   private boxCache: Box[] | null = null;
   private voteOptions: string[] = [];
-  private mapSet: MapSet = "original"; // which arenas the vote offers
+  protected mapSet: MapSet = "original"; // which arenas the vote offers
   private votes = new Map<number, string>();
   // Monsters (Phase 16), and players just thrown by a jump pad (no fall damage).
   protected monsters: Monsters;
@@ -267,10 +267,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected stormOn = true;
   // Teams or free-for-all: voted between rounds (ROYALE_TEAMS=1 pins teams, tests only).
   protected teamsMode = FORCE_TEAMS;
-  private teams = new Map<number, 0 | 1>();
+  protected teams = new Map<number, 0 | 1>();
   private damageDealt = new Map<number, number>(); // to other players this round, by player id
   private nextTeams = FORCE_TEAMS; // the mode for the next round (the toggle)
-  private teamPick = new Map<number, 0 | 1>(); // the team each person (or bot) wants
+  protected teamPick = new Map<number, 0 | 1>(); // the team each person (or bot) wants
   protected voting = true;
 
   // fixedArena: the ROYALE_ARENA test setting (BossRoom passes null: its level is its own).
@@ -381,7 +381,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // How far in the past this player sees others, or (creatures) monsters,
   // bosses and copies.
-  private onScreen(player: Player, creatures = false): number {
+  protected onScreen(player: Player, creatures = false): number {
     return player.conn.isBot ? 0 : Math.min(MAX_REWIND_MS, (creatures ? CREATURE_DELAY_MS : VIEW_DELAY_MS) + player.conn.rtt);
   }
 
@@ -441,7 +441,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // Who hurt the others most this round (everyone who tied; no line if nobody did any).
-  private mostDamage(): string[] {
+  protected mostDamage(): string[] {
     const dealt = [...this.damageDealt].filter(([id]) => this.players.has(id));
     if (!dealt.length) return [];
     const most = Math.max(...dealt.map(([, n]) => n));
@@ -549,7 +549,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.broadcastLineup();
   }
 
-  private broadcastTeams(): void {
+  protected broadcastTeams(): void {
     if (!this.teamsMode || !this.teams.size) {
       this.broadcast({ t: "teams", teams: null });
       return;
@@ -619,7 +619,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // A bot's class (from its next round, if it's mid-round) and team.
-  private setBot(by: Player, msg: { id: number; cls?: ClassId; team?: 0 | 1 }): void {
+  protected setBot(by: Player, msg: { id: number; cls?: ClassId; team?: 0 | 1 }): void {
     const target = this.players.get(msg.id);
     const bot = this.bots.get(msg.id);
     if (by.conn.isBot || !target || !bot) return;
@@ -628,12 +628,17 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.broadcastLineup();
   }
 
+  protected lineupMore(_player: Player): Partial<LineupEntry> {
+    return {};
+  }
+
   protected broadcastLineup(): void {
     const players = [...this.players.values()].map((p) => ({
       id: p.conn.id,
       name: p.conn.name,
       bot: p.conn.isBot,
       cls: this.classOf(p),
+      ...this.lineupMore(p),
       team: this.teams.get(p.conn.id) ?? this.teamPick.get(p.conn.id) ?? null,
       pick: this.teamPick.get(p.conn.id) ?? null,
     }));
@@ -736,7 +741,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.broadcastLineup();
   }
 
-  private classOf(player: Player): ClassId {
+  protected classOf(player: Player): ClassId {
     const id = player.conn.id;
     let cls = this.chosen.get(id);
     if (!cls) {
@@ -746,9 +751,17 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     return cls;
   }
 
+  // (The gun arena has classes of its own.)
+  protected healthOf(_player: Player, cls: ClassId): number {
+    return CLASSES[cls].maxHealth;
+  }
+  protected speedOf(_player: Player, cls: ClassId): number {
+    return CLASSES[cls].speed;
+  }
+
   protected resetFighter(player: Player, tell = true): void {
     const cls = this.classOf(player);
-    const maxHp = CLASSES[cls].maxHealth;
+    const maxHp = this.healthOf(player, cls);
     const f: Fighter = {
       cls,
       hand: "main",
@@ -793,7 +806,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
         this.broadcast({ t: "look", id, look });
       }
     }
-    player.moveCheck.speedMul = CLASSES[cls].speed;
+    player.moveCheck.speedMul = this.speedOf(player, cls);
     this.monsters.dismiss(id); // a new life: a Druid's beasts go back to the wild
     // ...and a Knight's Null Aura goes out.
     for (const field of [...this.fields.values()]) {
@@ -915,7 +928,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     this.broadcast({ t: "equip", id: player.conn.id, cls: f.cls, hand });
   }
 
-  private canAct(player: Player, f: Fighter | undefined): f is Fighter {
+  protected canAct(player: Player, f: Fighter | undefined): f is Fighter {
     if (!f || this.state === "countdown") return false;
     return !(this.state === "playing" && !this.alive.has(player.conn.id)); // spectators can't
   }
@@ -1011,7 +1024,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // A monster took a hit; finishing one off heals you a little.
-  private hitMonster(id: number, amount: number, by: Player | null): void {
+  protected hitMonster(id: number, amount: number, by: Player | null): void {
     if (by && Date.now() < (this.fighters.get(by.conn.id)?.furyUntil ?? 0)) amount = Math.round(amount * POWERUPS.fury.damage);
     const decoy = this.decoys.get(id);
     if (decoy) {
@@ -1080,12 +1093,12 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // Send projectiles flying (checks done by the caller).
   // Where the client says its eyes are, if that's believable: close to
   // where we think they are, and not through a wall.
-  private castOrigin(player: Player, clientO: Vec3): Vec3 {
+  protected castOrigin(player: Player, clientO: Vec3): Vec3 {
     const expected = eye(player.p);
     return dist3(clientO, expected) <= CAST_ORIGIN_SLACK && lineOfSight(expected, clientO, this.allBoxes()) ? clientO : expected;
   }
 
-  private launch(player: Player, spell: SpellId, clientO: Vec3, aim: Vec3, seq: number, now: number): void {
+  protected launch(player: Player, spell: SpellId, clientO: Vec3, aim: Vec3, seq: number, now: number): void {
     const o = this.castOrigin(player, clientO);
     const caster = player.conn.id;
     const rewind = this.onScreen(player);
@@ -1167,7 +1180,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     return this.state !== "playing" || this.alive.has(id);
   }
 
-  private endSpell(spell: Projectile, at: Vec3, hit: Player | null): void {
+  protected endSpell(spell: Projectile, at: Vec3, hit: Player | null): void {
     this.projectiles.delete(spell.id);
     this.broadcast({ t: "spellEnd", id: spell.id, p: at, hit: hit?.conn.id ?? null });
     if (this.state !== "playing") return;
@@ -1192,7 +1205,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // check starts a little back toward the caster so the wall it hit doesn't
   // block its own blast. Monsters get caught in it too; whoever is in a Null
   // Zone doesn't.
-  private splash(spell: Projectile, at: Vec3, hit: Player | null): void {
+  protected splash(spell: Projectile, at: Vec3, hit: Player | null): void {
     const def = SPELLS[spell.spell];
     if (!def.splashRadius) return;
     const attacker = this.players.get(spell.caster) ?? null;
@@ -1247,24 +1260,28 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       if (af) af.eliminations += 1;
     }
     this.broadcast({ t: "alive", ids: [...this.alive] });
-    this.announceLeft(byOther ? `${attacker.conn.name} blasted ${target.conn.name}!` : `${target.conn.name} ${cause}.`);
+    this.announceLeft(this.downText(target, byOther ? attacker : null, cause));
     return blocked;
   }
 
-  private announceLeft(first: string): void {
+  protected downText(target: Player, by: Player | null, cause: string): string {
+    return by ? `${by.conn.name} blasted ${target.conn.name}!` : `${target.conn.name} ${cause}.`;
+  }
+
+  protected announceLeft(first: string): void {
     const n = this.alive.size;
     this.broadcast({ t: "announce", text: n > 1 ? `${first} ${n} wizards left.` : first });
   }
 
   // ---- The storm ----
 
-  private setZone(zone: ZoneState | null): void {
+  protected setZone(zone: ZoneState | null): void {
     this.zone = zone;
     this.broadcast({ t: "zone", zone });
   }
 
   // Wait, then shrink from `from` to the next stage's circle.
-  private startStage(from: [number, number, number], now: number): void {
+  protected startStage(from: [number, number, number], now: number): void {
     const stage = STORM_STAGES[this.stage];
     if (!stage) {
       // Past the last stage: the storm covers everything and hurts a lot.
@@ -1313,7 +1330,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // ---- Pickups ----
 
-  private spawnPickup(spot: number): void {
+  protected spawnPickup(spot: number): void {
     const p = this.level.pickupSpots?.[spot];
     if (!p) return;
     // (Powerups are only in tag and infection now: ChaseRoom.)
@@ -1333,7 +1350,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // Where a player was `ago` ms back (between the moves we heard).
-  private seenAt(target: Player, ago: number): Vec3 {
+  protected seenAt(target: Player, ago: number): Vec3 {
     const list = this.history.get(target.conn.id);
     if (!list?.length) return target.p;
     const when = Date.now() - ago;
@@ -1410,7 +1427,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     super.relayMove(player);
   }
 
-  private breakStealth(player: Player): void {
+  protected breakStealth(player: Player): void {
     const f = this.fighters.get(player.conn.id);
     if (!f || !f.stealthUntil) return;
     f.stealthUntil = 0;
@@ -1419,7 +1436,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   }
 
   // Rock Disguise ends (time's up, or they attacked or were hit).
-  private breakRock(player: Player): void {
+  protected breakRock(player: Player): void {
     const f = this.fighters.get(player.conn.id);
     if (!f || !f.rockUntil) return;
     f.rockUntil = 0;
@@ -1428,7 +1445,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // Bots, monsters and auto-aimed abilities pass over the vanished and over
   // a Wizard who looks like a rock.
-  private unseen(id: number, now = Date.now()): boolean {
+  protected unseen(id: number, now = Date.now()): boolean {
     return this.isStealthed(id, now) || (this.fighters.get(id)?.rockUntil ?? 0) > now;
   }
 
@@ -2079,14 +2096,14 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     target.conn.send({ t: "knock", v: [vx, vy, vz], s: seconds });
   }
 
-  private addField(info: Omit<FieldInfo, "id" | "time" | "ms">, ms: number, now: number): void {
+  protected addField(info: Omit<FieldInfo, "id" | "time" | "ms">, ms: number, now: number): void {
     const field: Field = { ...info, id: nextFieldId++, time: now, ms, until: now + ms, nextTick: now, hit: new Set(), carried: new Map() };
     this.fields.set(field.id, field);
     const { until: _u, nextTick: _n, hit: _h, carried: _c, ...shown } = field;
     this.broadcast({ t: "field", field: shown });
   }
 
-  private clearFields(): void {
+  protected clearFields(): void {
     for (const id of this.fields.keys()) this.broadcast({ t: "fieldEnd", id });
     this.fields.clear();
     if (this.decoys.size) {
@@ -2117,7 +2134,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     return false;
   }
 
-  private inSmoke(p: Vec3, now: number): boolean {
+  protected inSmoke(p: Vec3, now: number): boolean {
     for (const f of this.fields.values()) if (f.kind === "smoke" && inField(f, p, now)) return true;
     return false;
   }
@@ -2637,7 +2654,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       fireballs: f?.fireball ?? 0,
       slowed: (f?.slowedUntil ?? 0) > now,
       circles: this.safeCircles(now),
-      pickups: this.pickupList(),
+      pickups: this.botPickups(),
       objective: this.botObjective(me),
       brooms: this.broomsOn,
       sky: flightRoom(this.level),
@@ -2663,6 +2680,11 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     if (action.cast) this.cast(me, { ...action.cast, o: eye(me.p), seq: 0 });
     if (action.attack) this.attack(me, eye(me.p), action.attack, 0);
     if (action.ability) this.ability(me, action.ability.slot, action.ability.d);
+  }
+
+  // What's lying around, for a bot.
+  protected botPickups(): PickupInfo[] {
+    return this.pickupList();
   }
 
   // A job for a bot besides fighting (CtfRoom: the flags). Default: none.

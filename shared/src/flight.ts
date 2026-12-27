@@ -7,7 +7,7 @@ import type { RoomMode } from "./rooms.ts";
 import type { Level } from "./levels/types.ts";
 import type { Vec3 } from "./protocol.ts";
 
-export const BROOM_MODES: RoomMode[] = ["tag", "infection", "royale"];
+export const BROOM_MODES: RoomMode[] = ["tag", "infection", "royale", "guns"];
 
 const EDGE = 2.9; // m in from the end of the ground (the walls stand 2 m in)
 const OVER = 7; // m over the highest roof

@@ -88,7 +88,7 @@ export type RoyaleAction = {
 const eye = (p: Vec3): Vec3 => [p[0], p[1] + EYE_HEIGHT, p[2]];
 
 export class RoyaleBot extends BotWalker {
-  private boxes: () => Box[]; // the level, plus any conjured walls
+  protected boxes: () => Box[]; // the level, plus any conjured walls
 
   setLevel(grid: NavGrid): void {
     this.setGrid(grid);
@@ -106,20 +106,28 @@ export class RoyaleBot extends BotWalker {
   // each class.
   cls: ClassId; // can be changed from the Esc panel (RoyaleRoom.setBot)
   readonly primary: PrimarySpell;
-  private target: number | null = null; // player id in sight
+  protected target: number | null = null; // player id in sight
   private sightCheckAt = 0;
-  private nextCastAt = 0;
-  private abilityAt = 0;
-  private strafeSide = 1;
-  private strafeFlipAt = 0;
+  protected nextCastAt = 0;
+  protected abilityAt = 0;
+  protected strafeSide = 1;
+  protected strafeFlipAt = 0;
   // Where each enemy was last tick, to guess where they're heading.
-  private seen = new Map<number, { p: Vec3; time: number; v: Vec3 }>();
+  protected seen = new Map<number, { p: Vec3; time: number; v: Vec3 }>();
 
   constructor(peer: BotPeer, grid: NavGrid, boxes: () => Box[], index: number) {
     super(peer, grid);
     this.boxes = boxes;
     this.cls = BOT_CLASSES[index % BOT_CLASSES.length];
     this.primary = BOT_SPELLS[Math.floor(index / BOT_CLASSES.length) % BOT_SPELLS.length];
+  }
+
+  // How fast it goes with what it's holding, and how far off it sees someone.
+  protected pace(hand: Hand): number {
+    return moveSpeed(this.cls, hand);
+  }
+  protected get sight(): number {
+    return SIGHT_RANGE;
   }
 
   think(view: RoyaleView): RoyaleAction {
@@ -173,7 +181,7 @@ export class RoyaleBot extends BotWalker {
       const treasure = target ? null : this.wantedPickup(view);
       if (treasure && this.below(treasure.p) > 0.3 && flatDist(me.p, treasure.p) < 6) this.diveTo = treasure.p[1];
     }
-    speed *= moveSpeed(this.cls, view.hand) * (view.slowed ? SLOW_FACTOR : 1);
+    speed *= this.pace(view.hand) * (view.slowed ? SLOW_FACTOR : 1);
     const p = this.airborne(view, way, (target && !safe ? FLY_FIGHT : FLY_TRAVEL) * (view.slowed ? SLOW_FACTOR : 1), target?.p) ?? this.step(me.p, speed, view.dt, target?.p); // (facing them while strafing)
     this.lookAt(target?.p ?? null, view.dt);
     const action: RoyaleAction = { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
@@ -205,7 +213,7 @@ export class RoyaleBot extends BotWalker {
     return [me.p[0] + (dx * forward - dz * side) / d, target.p[1] + 1.5, me.p[2] + (dz * forward + dx * side) / d];
   }
 
-  private get closeUp(): boolean {
+  protected get closeUp(): boolean {
     return (this.cls === "rogue" && this.soaked) || this.cls === "knight" || this.cls === "cleric" || this.cls === "monk";
   }
 
@@ -217,7 +225,7 @@ export class RoyaleBot extends BotWalker {
   // Abilities, when hurt: Wizards wall themselves off from someone at
   // range, Rogues shadow-step away from someone close, Knights fortify.
   // (The server checks cooldowns; a bot just tries every few seconds.)
-  private useAbility(view: RoyaleView, target: Player, from: Vec3, action: RoyaleAction): boolean {
+  protected useAbility(view: RoyaleView, target: Player, from: Vec3, action: RoyaleAction): boolean {
     if (view.now < this.abilityAt || view.hp > view.maxHp * 0.6) return false;
     const dist = flatDist(from, target.p);
     const [fx, fz] = [(target.p[0] - from[0]) / (dist || 1), (target.p[2] - from[2]) / (dist || 1)];
@@ -248,14 +256,14 @@ export class RoyaleBot extends BotWalker {
   private soaked = false;
 
   // Which hand suits the moment.
-  private wantedHand(view: RoyaleView, dist: number): Hand {
+  protected wantedHand(view: RoyaleView, dist: number): Hand {
     if (this.cls === "knight") return dist > 7 && view.hp < view.maxHp * 0.6 ? "backup" : "main"; // shield up while closing in, when hurt
     if (this.cls === "rogue") return dist < 3.5 || this.soaked ? "backup" : "main"; // daggers
     return dist < 3 ? "backup" : "main"; // the Wizard's staff
   }
 
   // Attack with what's in hand (or throw a Fireball if it's a good moment).
-  private fight(view: RoyaleView, target: Player, from: Vec3, action: RoyaleAction): void {
+  protected fight(view: RoyaleView, target: Player, from: Vec3, action: RoyaleAction): void {
     if (this.useAbility(view, target, from, action)) return;
     if (view.now < this.nextCastAt) return;
     const dist = flatDist(from, target.p);
@@ -300,7 +308,7 @@ export class RoyaleBot extends BotWalker {
     if (now < this.sightCheckAt) return current;
     this.sightCheckAt = now + SIGHT_CHECK_MS * (0.8 + Math.random() * 0.4);
     const visible = view.enemies
-      .filter((e) => flatDist(me.p, e.p) <= (this.below(e.p) > 1.5 && this.below(me.p) < 0 ? MURKY : SIGHT_RANGE) && lineOfSight(eye(me.p), eye(e.p), this.boxes()))
+      .filter((e) => flatDist(me.p, e.p) <= (this.below(e.p) > 1.5 && this.below(me.p) < 0 ? MURKY : this.sight) && lineOfSight(eye(me.p), eye(e.p), this.boxes()))
       .sort((a, b) => flatDist(me.p, a.p) - flatDist(me.p, b.p));
     const next = visible[0]?.conn.id ?? null;
     if (next !== null && next !== this.target) {
@@ -328,7 +336,7 @@ export class RoyaleBot extends BotWalker {
   }
 
   // Side to side across the line to the target, closing in if far, backing off if close.
-  private strafe(me: Player, target: Player, now: number): void {
+  protected strafe(me: Player, target: Player, now: number): void {
     if (now >= this.strafeFlipAt) {
       this.strafeSide = -this.strafeSide;
       this.strafeFlipAt = now + 900 + Math.random() * 1400;
@@ -374,13 +382,13 @@ export class RoyaleBot extends BotWalker {
 
   // Not in a room under the island, say: the map has one floor per spot, and
   // the bottom of the water where there's any.
-  private canReach([x, y, z]: Vec3): boolean {
+  protected canReach([x, y, z]: Vec3): boolean {
     const bed = this.grid.bedAt(x, z);
     return Math.abs(y - 0.9 - (Number.isNaN(bed) ? this.grid.floorAt(x, z) : bed)) < 0.6;
   }
 
   // A pickup worth a detour: healing when hurt, a tome when out of fireballs.
-  private wantedPickup(view: RoyaleView): PickupInfo | null {
+  protected wantedPickup(view: RoyaleView): PickupInfo | null {
     const useful = view.pickups.filter(
       (p) => (p.kind === "potion" && view.hp < view.maxHp * 0.7) || (p.kind === "tome" && view.fireballs === 0) || p.kind === "ward",
     );

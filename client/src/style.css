@@ -1013,3 +1013,51 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 .house-charms { margin: 10px 0; padding: 0; list-style: none; }
 .house-charms li { margin: 4px 0; }
 .house-charms b { color: #ffe58a; }
+
+/* ---- The gun arena (guns/GunHud.ts) ---- */
+body.in-guns #spell-slots, body.in-guns #class-badge { display: none; }
+body.in-guns #royale-bottom { width: min(340px, calc(100vw - 24px)); }
+#gun-hud, #gun-scope, #gun-white, #gun-hurts { position: absolute; inset: 0; pointer-events: none; }
+#gun-white { background: #fff; opacity: 0; }
+#gun-cross { position: absolute; left: 50%; top: 50%; --gap: 10px; }
+#gun-cross[hidden] { display: none; }
+#gun-cross i { position: absolute; background: rgba(255, 255, 255, 0.9); box-shadow: 0 0 2px rgba(0, 0, 0, 0.8); }
+#gun-cross .up, #gun-cross .down { width: 2px; height: 9px; left: -1px; }
+#gun-cross .left, #gun-cross .right { width: 9px; height: 2px; top: -1px; }
+#gun-cross .up { bottom: var(--gap); }
+#gun-cross .down { top: var(--gap); }
+#gun-cross .left { right: var(--gap); }
+#gun-cross .right { left: var(--gap); }
+#gun-scope { display: none; background:
+  linear-gradient(#000, #000) center / 100% 1px no-repeat,
+  linear-gradient(#000, #000) center / 1px 100% no-repeat,
+  radial-gradient(circle at center, transparent 41vmin, rgba(0, 0, 0, 0.75) 43vmin, #000 44.5vmin); }
+#gun-scope.on { display: block; }
+#gun-ammo { position: absolute; right: 18px; bottom: 16px; text-align: right; text-shadow: 0 1px 3px #000; }
+.gun-name { font-weight: 700; font-size: 14px; }
+.gun-rounds strong { font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.gun-rounds strong.low { color: #ff7a6e; }
+.gun-rounds span { font-size: 20px; opacity: 0.8; }
+.gun-other { font-size: 13px; opacity: 0.75; }
+.gun-extras { display: flex; gap: 6px; justify-content: flex-end; margin-top: 6px; }
+.gun-extra { position: relative; overflow: hidden; padding: 5px 9px; border-radius: 6px; font-size: 12px; font-weight: 700; background: rgba(14, 14, 20, 0.7); border: 1px solid #9ad06a; }
+.gun-extra.empty { border-color: #6a6a72; color: rgba(255, 255, 255, 0.6); }
+.gun-extra i { position: absolute; inset: 0 auto 0 0; background: rgba(0, 0, 0, 0.55); }
+.gun-extra span { position: relative; }
+#gun-feed { position: absolute; right: 14px; top: 206px; display: grid; gap: 3px; justify-items: end; font-size: 13px; text-shadow: 0 1px 2px #000; }
+#gun-feed > div { padding: 3px 9px; border-radius: 5px; background: rgba(0, 0, 0, 0.5); }
+#gun-feed > .mine { outline: 1px solid #ffe58a; }
+#gun-prompt { position: absolute; left: 50%; top: 62%; transform: translateX(-50%); padding: 6px 12px; border-radius: 6px; background: rgba(0, 0, 0, 0.6); font-weight: 700; }
+#gun-prompt:empty { display: none; }
+#gun-hurts i { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+#gun-hurts i::before { content: ""; position: absolute; left: -45px; top: -150px; width: 90px; height: 22px; border-top: 7px solid #ff3a2a; border-radius: 50%; }
+#gun-board { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); padding: 14px 20px; border-radius: 10px; background: rgba(12, 12, 18, 0.88); max-height: 80vh; }
+#gun-board[hidden] { display: none; }
+#gun-board th { font-size: 12px; opacity: 0.7; padding: 0 12px 6px; }
+#gun-board td { padding: 3px 12px; text-align: center; font-variant-numeric: tabular-nums; }
+#gun-board td:first-child { text-align: left; font-weight: 700; min-width: 150px; }
+#gun-board tr.me td { background: rgba(255, 229, 138, 0.14); }
+#gun-board tr.out td { opacity: 0.5; }
+body.in-guns #class-picker button.next strong::after { content: "  (next life)"; }
+@media (max-width: 1000px) { #gun-ammo { bottom: 60px; } }
+body.in-guns #feed { bottom: 176px; } /* (above the rounds) */

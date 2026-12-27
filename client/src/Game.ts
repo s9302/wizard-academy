@@ -85,6 +85,7 @@ import { Net } from "./Net.ts";
 import { ParkourHud } from "./ParkourHud.ts";
 import { PlayerController } from "./PlayerController.ts";
 import { RemotePlayers } from "./RemotePlayers.ts";
+import type { Gunfight, GunInput } from "./guns/Gunfight.ts";
 import { Royale } from "./royale/Royale.ts";
 import { dressFor, Viewmodel } from "./royale/Viewmodel.ts";
 import { BOSSES } from "../../shared/src/bosses.ts";
@@ -135,12 +136,14 @@ const KEYS: Record<string, Keys> = {
   horde: FIGHT,
   ctf: FIGHT,
   ditchquid: [["Click", "throw (or jinx without the ball)"]],
+  guns: [["Click", "shoot"], ["Right click", "hold to aim"], ["R", "reload"], ["Scroll", "or 1/2: swap guns"], ["F", "take the gun on the ground"], ["G", "grenade"], ["E", "your class's special"], ["T", "or middle click: knife"], ["Tab", "score"]],
 };
 const HINTS: Record<string, Keys> = {
   hub: [["Shift", "run"], ["E", "use"], ["B", "broom"], ["G", "emotes"]],
   parkour: [["Shift", "run"], ["R", "restart"]],
   tag: [["Click", "tag"], ["R", "respawn"]],
   infection: [["Click", "curse"], ["R", "respawn"]],
+  guns: [["Right click", "aim"], ["R", "reload"], ["G", "grenade"], ["E", "special"], ["T", "knife"], ["Tab", "score"]],
   ditchquid: [["Look", "to steer"], ["Space", "up"], ["C", "down"], ["Click", "throw or jinx"]],
 };
 const BROOM_HINTS: Keys = [["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"], ["B", "get off"]];
@@ -344,7 +347,7 @@ export class Game {
         feed: (text) => this.addFeed(text),
       });
       this.player.setBroom(true); // everyone's on a broom, all match
-    } else if (room.mode === "royale" || room.mode === "boss" || room.mode === "ctf" || room.mode === "horde") {
+    } else if (room.mode === "royale" || room.mode === "boss" || room.mode === "ctf" || room.mode === "horde" || room.mode === "guns") {
       const send = (msg: Parameters<Net["send"]>[0]) => this.net.send(msg);
       const slowFactor = SPELLS.frost.slowFactor!;
       this.scene.add(this.camera); // the weapon in view is a child of the camera
@@ -352,7 +355,14 @@ export class Game {
         send,
         myId: () => this.myId,
         horde: room.mode === "horde",
-        switches: room.mode === "royale" ? this.switches : undefined,
+        guns:
+          room.mode === "guns"
+            ? {
+                onKick: (pitch, yaw) => this.input.jolt(pitch, yaw),
+                nameOf: (id) => (id === this.myId ? this.name : (this.remotes.nameOf(id) ?? null)),
+              }
+            : undefined,
+        switches: room.mode === "royale" || room.mode === "guns" ? this.switches : undefined,
         onSlowed: (ms) => this.player.slow(ms / 1000, slowFactor),
         onSpeed: (m) => (this.player.speedMul = m),
         feed: (text) => this.addFeed(text),
@@ -813,6 +823,9 @@ export class Game {
         this.input.pitch = 0;
         this.view.dress(createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin, { nameTag: false }));
         this.view.teleported(this.input.yaw);
+        this.royale?.guns?.welcome();
+        this.input.slower = 1; // (the same input for every room: nothing left over from the last one)
+        this.input.consumeKnife();
         if (this.story) this.story.intro(chapterForTrial(this.room.id)!);
         for (const info of msg.players) {
           this.remotes.add(info, msg.time);
@@ -1394,7 +1407,7 @@ export class Game {
       ...(KEYS[mode] ?? []),
       ...(this.broomsOn ? ([["B", "broom"]] as Keys) : []),
       ...(perks.dash && !air ? ([["Q", "dash"]] as Keys) : []),
-      ["G", "emotes"],
+      ...(mode === "guns" ? [] : ([["G", "emotes"]] as Keys)),
       ["V", "first or third person"],
       ...(this.profile.isAdmin ? ([["F", "fly (admin)"]] as Keys) : []),
       ...(this.royale || this.charms ? [] : ([["Scroll", "third person: closer or farther"]] as Keys)),
@@ -1777,6 +1790,15 @@ export class Game {
     if (zoom && controls.third && !this.royale && !this.charms) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
   }
 
+  // The gun arena: what your hands do this frame. (Not on a broom.)
+  private useGuns(guns: Gunfight, dt: number, input: GunInput): void {
+    const shots = guns.shots;
+    if (this.player.broom) guns.frame(dt, { ...input, clicked: false, held: false, aim: false, nade: false, knife: false }, () => this.aim());
+    else guns.frame(dt, input, () => this.aim());
+    if (guns.shots !== shots) this.clickedAt = -Infinity; // (that click's been used)
+    this.input.slower = guns.zoom;
+  }
+
   // The camera, and your own body in third person.
   private updateSelf(dt: number): void {
     const now = performance.now();
@@ -1789,6 +1811,7 @@ export class Game {
       weapon: this.royale?.currentWeapon ?? this.remotes.holding,
       upsideDown: now < this.invertUntil,
       giant: now < this.giantUntil,
+      zoom: this.royale?.guns?.zoom,
       size: this.player.size,
       ground: this.ground,
     });
@@ -1932,7 +1955,7 @@ export class Game {
       const { dir } = this.aim();
       this.net.send({ t: "grapple", d: [dir.x, dir.y, dir.z] });
     }
-    if (this.royale) {
+    if (this.royale && !this.royale.guns) {
       const e = this.input.consumeInteract();
       // (The vault's birds and vials come before what else E does.)
       const deed = this.vaultDeed();
@@ -1950,9 +1973,10 @@ export class Game {
     // F uses the powerup you're carrying. Admins with empty pockets: F
     // toggles flying (Space up, C down, passes through walls).
     const f = this.input.consumeFly();
+    // (In the gun arena it takes the gun at your feet first: see useGuns.)
     if (f && this.royale?.heldPowerup) this.royale.usePowerup();
     else if (f && this.chaseHeld && this.chase?.playing) this.net.send({ t: "usePowerup" });
-    else if (f && this.profile.isAdmin) {
+    else if (f && this.profile.isAdmin && !this.royale?.guns?.canTake) {
       this.player.flying = !this.player.flying;
       this.addFeed(this.player.flying ? "Flying (F to land)" : "Flying off");
     }
@@ -1980,12 +2004,14 @@ export class Game {
     // Clicked a moment too early, or holding the button down: attack as soon
     // as you can again.
     const early = now - this.clickedAt < CLICK_KEEPS_MS;
-    if (this.royale && (early || this.input.attacking) && this.royale.ready(!early)) {
+    const guns = this.royale?.guns;
+    if (guns) this.useGuns(guns, dt, { clicked: early, held: this.input.attacking, aim: this.input.aiming, reload: r, nade: this.input.consumeEmotes(), knife: this.input.consumeKnife(), take: f, special: this.input.consumeInteract(), board: this.input.score });
+    else if (this.royale && (early || this.input.attacking) && this.royale.ready(!early)) {
       const { origin, dir } = this.aim();
       this.royale.attack("primary", origin, dir);
       this.clickedAt = -Infinity;
     }
-    if (this.royale && rightClicked) {
+    if (this.royale && !guns && rightClicked) {
       const { origin, dir } = this.aim();
       this.royale.attack("fireball", origin, dir);
     }

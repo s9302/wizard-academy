@@ -12,6 +12,7 @@
 import { HOUSES } from "../../shared/src/houses.ts";
 import * as THREE from "three";
 import { PLAYER_HALF_HEIGHT, PLAYER_RADIUS } from "../../shared/src/constants.ts";
+import { isGun } from "../../shared/src/guns.ts";
 import type { Held } from "./motion/clips.ts";
 import { type Broom, EYE_COLOR_VALUES, type Feature, type Hair, HAIR_COLOR_VALUES, MAKEUP_VALUES, type Makeup, type Outfit, type Skin, SKIN_COLORS } from "../../shared/src/appearance.ts";
 import { DEFAULT_LOOK, type Hat, type Look, ROBE_COLORS } from "../../shared/src/unlocks.ts";
@@ -357,7 +358,7 @@ function wear(on: THREE.Vector4, color: Makeup | undefined): void {
 const CLOSED: Partial<Record<Held, [boolean, boolean]>> = { wand: [true, false], sword: [true, false], mace: [true, false], sickle: [true, false], staff: [true, false], thorns: [true, false], holy: [true, false], shield: [false, true], bow: [true, true], daggers: [true, true], fists: [true, true] };
 
 function closeHands(parts: AvatarParts, weapon: Held | null, both = false): void {
-  const [right, left] = both ? [true, true] : ((weapon && CLOSED[weapon]) ?? [false, false]);
+  const [right, left] = both || isGun(weapon) ? [true, true] : ((weapon && CLOSED[weapon]) ?? [false, false]);
   const slots: Record<Slot, boolean> = { gripR: right, openR: !right, gripL: left, openL: !left };
   for (const slot of SLOTS) parts.figure.show(slot, slots[slot]);
 }
@@ -476,11 +477,12 @@ export function avatarSteps(group: THREE.Group): number {
 }
 
 // Attack with what's in hand (or cast a spell with none).
-export function swingAvatar(group: THREE.Group): void {
+// (as: with something else than what they hold, like a knife.)
+export function swingAvatar(group: THREE.Group, as?: Held): void {
   const { motion, face } = group.userData.parts as AvatarParts;
   const weapon = (group.userData.weapon as Held | null | undefined) ?? null;
-  motion.attack(weapon, performance.now());
-  face.feel(!weapon || CASTS[weapon] ? "casting" : "effort", performance.now(), 260);
+  motion.attack(as ?? weapon, performance.now());
+  if (!isGun(weapon) || as) face.feel(!weapon || CASTS[weapon] ? "casting" : "effort", performance.now(), 260);
 }
 const CASTS: Partial<Record<Held, true>> = { wand: true, staff: true, thorns: true, holy: true };
 

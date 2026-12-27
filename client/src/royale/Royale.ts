@@ -40,6 +40,9 @@ import { DragonForm } from "./DragonForm.ts";
 import { MonsterViews } from "./Monsters.ts";
 import { Fields } from "./Fields.ts";
 import { Decoys } from "./Decoys.ts";
+import { isNade } from "../../../shared/src/guns.ts";
+import { Gunfight } from "../guns/Gunfight.ts";
+import type { Held } from "../motion/clips.ts";
 import { setAvatarWeapon } from "../Avatar.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
@@ -55,7 +58,7 @@ import type { SynthId } from "../audio/synth.ts";
 import type { Hands, View } from "../View.ts";
 
 // The sound of casting each spell (and loosing an arrow).
-const CAST_SOUND: Record<SpellId, SynthId> = { bolt: "bolt", frost: "frost", spark: "spark", fireball: "fireball", arrow: "arrow", holy: "spark", thorn: "arrow", ember: "fireball", hex: "frost", flame: "fireball", knife: "swing" };
+const CAST_SOUND: Record<SpellId, SynthId> = { bolt: "bolt", frost: "frost", spark: "spark", fireball: "fireball", arrow: "arrow", holy: "spark", thorn: "arrow", ember: "fireball", hex: "frost", flame: "fireball", knife: "swing", rocket: "gunRocket", shell: "gunRocket", frag: "swing", flashbang: "swing", smokenade: "swing", molotov: "swing" };
 const FAINT = 0.3; // less of your health left than this: you hear your heart
 const HITS = ["punch0", "punch1", "punch2"] as const;
 const TEAM_COLORS = ["#ff4a4a", "#4a8cff"];
@@ -65,6 +68,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export type RoyaleHooks = {
   send: (msg: ClientMsg) => void;
   myId: () => number;
+  // The gun arena: guns, not spells.
+  guns?: { onKick: (pitch: number, yaw: number) => void; nameOf: (id: number) => string | null };
   horde?: boolean; // Horde mode (on an ordinary arena)
   onSlowed: (ms: number) => void; // hit by Frost Shard: slow the player down
   switches?: HTMLElement[]; // for the pause panel: brooms and the minimap, on or off (the battle royale)
@@ -92,6 +97,7 @@ export type RoyaleHooks = {
 
 export class Royale {
   readonly hud: RoyaleHud;
+  readonly guns: Gunfight | null = null; // (the gun arena)
   private spells: Spells;
   private storm: Storm;
   private pickups: Pickups;
@@ -123,9 +129,13 @@ export class Royale {
   private myHealth = { hp: -1, shield: 0 };
   private inStorm = false;
   private level: Level;
+  private boxes: Box[]; // its walls, and conjured ones
+  private camera: THREE.Camera;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, hudEl: HTMLElement, clock: ServerClock, level: Level, roomName: string, remotes: RemotePlayers, primary: SpellId, cls: ClassId, hooks: RoyaleHooks) {
     this.level = level;
+    this.boxes = level.boxes;
+    this.camera = camera;
     this.primary = primary;
     this.cls = cls;
     this.hooks = hooks;
@@ -158,6 +168,24 @@ export class Royale {
         return { hp: h.hp / h.max, shield: h.shield / MAX_SHIELD };
       },
     );
+    if (hooks.guns) {
+      this.guns = new Gunfight(scene, hudEl, this.viewmodel, remotes, {
+        send: hooks.send,
+        myId: hooks.myId,
+        nameOf: hooks.guns.nameOf,
+        teamOf: (id) => this.teams.get(id) ?? null,
+        isAlive: (id) => this.state !== "playing" || this.alive.has(id),
+        canAct: () => this.hud.canAct,
+        over: () => this.state === "ended",
+        landed: (dead) => this.landed(dead),
+        callout: (text) => this.hud.callout(text),
+        onSpeed: () => this.applySpeed(),
+        onKick: hooks.guns.onKick,
+        swing: () => hooks.self.swing(),
+        castLocal: (seq, spell, o, d) => this.spells.castLocal(seq, spell, o, [d]),
+        boxes: () => this.boxes,
+      });
+    }
     this.hud = new RoyaleHud(hudEl, clock, this.storm, roomName, {
       onBots: (action) => hooks.send({ t: "bots", action }),
       onMonsters: (action, kind) => hooks.send({ t: "monsters", action, kind }),
@@ -169,13 +197,14 @@ export class Royale {
       onBotSet: (id, change) => hooks.send({ t: "botSet", id, ...change }),
       onReady: () => hooks.send({ t: "ready" }),
       switches: hooks.switches,
+      guns: this.guns ? { picker: this.guns.hud.picker, rules: this.guns.hud.rules, summary: () => this.guns!.summary() } : undefined,
       onMap: (map) => hooks.send({ t: "chaseMap", map }),
       onAbilities: (e, r) => {
         this.chosen = [e, r];
         this.applyLoadout();
         hooks.send({ t: "abilities", cls: this.cls, e, r });
       },
-    }, hooks.horde ? "horde" : level.bossFight ? "boss" : level.ctf ? "ctf" : "royale");
+    }, hooks.horde ? "horde" : level.bossFight ? "boss" : level.ctf ? "ctf" : hooks.guns ? "guns" : "royale");
     this.applyLoadout();
     window.addEventListener("keydown", this.onKey);
   }
@@ -188,8 +217,8 @@ export class Royale {
   };
 
   // What's in hand (the third-person body holds it too).
-  get currentWeapon(): WeaponId {
-    return this.weapon;
+  get currentWeapon(): Held {
+    return this.guns?.gun ?? this.weapon;
   }
 
   private thirdPerson = false;
@@ -214,6 +243,7 @@ export class Royale {
 
   // Class or hand changed: HUD, the weapon in view, and movement speed.
   private applyLoadout(): void {
+    if (this.guns) return this.applySpeed();
     this.hud.loadout(this.cls, this.hand, this.primary, SPELLS[this.primary].name, SPELLS[this.primary].cooldownMs);
     this.viewmodel.show(this.weapon, SPELLS[this.primary].color);
     this.applySpeed();
@@ -223,6 +253,7 @@ export class Royale {
   // Returns true if it was a royale message.
   onMessage(msg: ServerMsg): boolean {
     const me = this.hooks.myId();
+    if (this.guns?.onMessage(msg)) return true;
     switch (msg.t) {
       case "round":
         if (msg.state === "playing" && this.state !== "playing") {
@@ -288,6 +319,7 @@ export class Royale {
         this.alive = next;
         this.hud.alive(msg.ids.length, this.alive.has(me));
         this.showTeams();
+        this.guns?.showScore();
         this.showHands();
         this.refreshVisibility();
         return true;
@@ -303,6 +335,7 @@ export class Royale {
         this.decoys.setHealth(msg.id, msg.hp / msg.max, msg.shield / MAX_SHIELD);
         return true;
       case "equip":
+        if (this.guns) return true; // ("gunEquip" says)
         this.held.set(msg.id, weaponOf(msg.cls, msg.hand));
         if (msg.id === me) {
           // The server's word on our class and hand. A new class starts with
@@ -319,7 +352,7 @@ export class Royale {
         return true;
       case "melee":
         this.meleeSounds(msg.id, me, msg.hits, msg.blocked, msg.backstabs);
-        if (msg.id !== me) this.remotes.swing(msg.id);
+        if (msg.id !== me) this.remotes.swing(msg.id, this.guns ? "daggers" : undefined);
         for (const id of msg.hits) if (id !== me && !this.monsters.flash(id)) this.remotes.flash(id);
         if (msg.id === me && msg.hits.length) this.landed();
         if (msg.id === me && msg.backstabs.length) this.hud.callout("Backstab!");
@@ -401,7 +434,7 @@ export class Royale {
         this.hud.charges(msg.fireball);
         return true;
       case "spell": {
-        const mine = msg.caster === me;
+        const mine = msg.caster === me && !isNade(msg.spell);
         this.spellKinds.set(msg.id, msg.spell);
         if (mine) this.myShots.add(msg.id);
         else if (msg.k === 0) this.castSound(msg.spell, msg.o);
@@ -429,6 +462,7 @@ export class Royale {
 
   // A new remote player appeared: health bar, weapon, and the right visibility.
   onRemoteAdded(id: number): void {
+    if (this.guns) this.remotes.setWeapon(id, this.guns.gunOf(id));
     const h = this.health.get(id) ?? { hp: 100, max: 100, shield: 0 };
     this.remotes.setHealth(id, h.hp / h.max, h.shield / MAX_SHIELD);
     this.refreshVisibility();
@@ -494,6 +528,7 @@ export class Royale {
     const kind = this.spellKinds.get(id);
     this.spellKinds.delete(id);
     const at = hit === me ? null : p;
+    if (kind && this.guns && (isNade(kind) || kind === "rocket" || kind === "shell")) return; // (they go off: Gunfight.ts)
     if (kind === "fireball") {
       sound.boom("boom", { at: p });
       return;
@@ -598,7 +633,8 @@ export class Royale {
     else this.remotes.disguise(id, model, hideTags);
   }
 
-  private weaponOf(id: number): WeaponId | null {
+  private weaponOf(id: number): Held | null {
+    if (this.guns) return this.guns.gunOf(id);
     return id === this.hooks.myId() ? this.weapon : (this.held.get(id) ?? null);
   }
 
@@ -622,7 +658,7 @@ export class Royale {
   private applySpeed(): void {
     const now = performance.now();
     const b = this.boosts;
-    this.hooks.onSpeed(moveSpeed(this.cls, this.hand) * (now < b.windstep ? WINDSTEP_SPEED : 1) * (now < b.ascend ? ASCEND.speed : 1) * (now < b.frozen ? 0 : 1) * (now < b.rock ? ROCK.speed : 1) * (now < b.haste ? POWERUPS.haste.speed : 1));
+    this.hooks.onSpeed((this.guns?.speed ?? moveSpeed(this.cls, this.hand)) * (now < b.windstep ? WINDSTEP_SPEED : 1) * (now < b.ascend ? ASCEND.speed : 1) * (now < b.frozen ? 0 : 1) * (now < b.rock ? ROCK.speed : 1) * (now < b.haste ? POWERUPS.haste.speed : 1));
   }
   private boost(kind: keyof Royale["boosts"], ms: number): void {
     this.boosts[kind] = performance.now() + ms;
@@ -840,6 +876,7 @@ export class Royale {
 
   // 1 / 2 / mouse wheel. The server confirms with an "equip" message.
   switchHand(hand: Hand | "toggle"): void {
+    if (this.guns) return this.guns.swap(hand);
     const next = hand === "toggle" ? (this.hand === "main" ? "backup" : "main") : hand;
     if (next === this.hand) return;
     this.hand = next;
@@ -939,6 +976,7 @@ export class Royale {
     this.spells.update();
     this.pickups.update(time);
     this.viewmodel.update(hands);
+    this.guns?.update(time, me, this.camera.rotation.y, this.camera, this.thirdPerson);
     this.monsters.update(serverNow, ground);
     const nowMs = performance.now();
     for (const [id, until] of this.rocks) {
@@ -979,12 +1017,15 @@ export class Royale {
   // A new arena: spells stop at its walls.
   setLevel(level: Level): void {
     this.level = level;
+    this.boxes = level.boxes;
+    this.guns?.clear();
     this.spells.setBoxes(level.boxes);
     this.spells.mere = level.mere;
   }
 
   // The level plus conjured walls (spells stop at those too).
   setBoxes(boxes: Box[]): void {
+    this.boxes = boxes;
     this.spells.setBoxesKeepFlying(boxes);
   }
 
@@ -994,6 +1035,7 @@ export class Royale {
     this.monsters.clear();
     this.fields.dispose();
     this.decoys.clear();
+    this.guns?.dispose();
     this.viewmodel.dispose();
     this.hud.dispose();
     this.hooks.onSpeed(1);

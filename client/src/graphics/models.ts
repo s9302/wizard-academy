@@ -179,5 +179,7 @@ export function model(name: string): Model {
   if (!m) throw new Error(`no model called ${name}`);
   return m;
 }
+// One made on the spot (guns/models.ts).
+export const addModel = (m: Model): void => void models.set(m.name, m);
 export const hasModel = (name: string): boolean => models.has(name);
 export const modelNames = (): string[] => [...models.keys()];

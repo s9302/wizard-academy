@@ -18,6 +18,8 @@ import { type HeldPart, magicOrb } from "../graphics/held.ts";
 import { model } from "../graphics/models.ts";
 import type { Held } from "../motion/clips.ts";
 import type { Hands } from "../View.ts";
+import { type GunId, GUN_IDS, isGun } from "../../../shared/src/guns.ts";
+import { gunModel, LOOK_OF, makeGuns } from "../guns/models.ts";
 import { chiRing, disposeWeapon, type Dress, heldMesh, heldParts, makeBow, MIRROR, PLAIN, setBowDraw, WAND_TIP, wandOf } from "./WeaponModels.ts";
 
 // A weapon, your wand, or the broomstick you're on.
@@ -36,7 +38,15 @@ const HALF = 0.62; // a bow drawn all the way would fill the screen with your ow
 
 type Triple = [number, number, number];
 // Where each weapon sits in view (camera space: x right, y up, -z ahead).
-export const POSE: Record<InHand, { pos: Triple; rot: Triple; scale: number }> = {
+type Pose = { pos: Triple; rot: Triple; scale: number };
+const GUN_POSE: Record<string, Pose> = {
+  pistol: { pos: [0.15, -0.2, -0.5], rot: [0, 0.03, 0], scale: 1 },
+  rifle: { pos: [0.17, -0.215, -0.36], rot: [0, 0.035, 0], scale: 0.95 },
+  shoulder: { pos: [0.2, -0.24, -0.34], rot: [0, 0.03, 0], scale: 0.95 },
+  hip: { pos: [0.2, -0.33, -0.42], rot: [0.02, 0.04, 0], scale: 0.95 },
+};
+export const POSE: Record<InHand, Pose> = {
+  ...(Object.fromEntries(GUN_IDS.map((gun) => [gun, GUN_POSE[LOOK_OF[gun].hold]])) as Record<GunId, Pose>),
   sword: { pos: [0.34, -0.31, -0.58], rot: [-0.45, 0.25, -0.12], scale: 0.9 },
   shield: { pos: [-0.4, -0.33, -0.72], rot: [0.05, 0.35, 0.05], scale: 0.8 },
   bow: { pos: [0.1, -0.23, -0.8], rot: [0.14, 0.12, -1], scale: 0.85 },
@@ -61,6 +71,7 @@ const ARM = 0.5; // how long a sleeve's model is
 type Arm = { on: THREE.Object3D; wrist: THREE.Vector3; side: 1 | -1; sleeve: THREE.Mesh };
 
 const UP = new THREE.Vector3(0, 1, 0);
+const UPRIGHT = new Set<GunId>(["thompson", "rpg", "launcher", "flamer"]); // guns with a second grip, up and down
 
 // Your arms, dressed like the rest of you.
 const ARMS: Partial<Record<Look["outfit"], Dress["arm"]>> = { monk: "armBare", rogue: "bracer", ranger: "bracer", traveler: "bracer", gown: "armBare", battlemage: "bracer", tunic: "bracer" };
@@ -83,6 +94,14 @@ export class Viewmodel {
   private broom = "broom";
   private steering: THREE.Object3D | null = null; // on a broom: your right hand on the stick...
   private casting: THREE.Object3D | null = null; // ...or up, with your wand
+  private support: THREE.Object3D | null = null; // a gun: your left hand,
+  private rest = new THREE.Vector3(); // and where it belongs
+  aiming = 0; // down the sights: 0..1
+  private reloadAt = -Infinity;
+  private reloadFor = 1;
+  private stabAt = -Infinity;
+  private recoil = 0; // jumps with each shot, and settles
+  private lastFrame = performance.now();
   private spellColor: string | undefined;
   private dress: Dress = PLAIN;
   private swingAt = -Infinity;
@@ -130,7 +149,7 @@ export class Viewmodel {
     this.current = null;
     this.arms = [];
     this.pair = null;
-    this.steering = this.casting = null;
+    this.steering = this.casting = this.support = null;
   }
 
   private build(weapon: InHand): void {
@@ -200,6 +219,22 @@ export class Viewmodel {
         group.add(heldMesh(made, hand("handCupped", 1)), magicOrb(this.spellColor ?? "#b48cff", 0.052, true).translateY(0.12));
         break;
       default: {
+        if (isGun(weapon)) {
+          // Your right hand round its grip, the left one on its own (it lets go to reload).
+          makeGuns();
+          const { left, hold } = LOOK_OF[weapon];
+          group.add(heldMesh(made, { model: gunModel(weapon) }, hand("handGrip", 1)));
+          // (Upright on a grip or round your other fist; from below along a barrel.)
+          const upright = hold === "pistol" || UPRIGHT.has(weapon);
+          const turn = new THREE.Matrix4();
+          if (!upright) turn.makeRotationZ(1.2).multiply(new THREE.Matrix4().makeRotationX(-Math.PI / 2));
+          this.support = heldMesh(made, hand("handGrip", -1, turn));
+          group.add(this.support);
+          this.rest.set(...left);
+          this.support.position.copy(this.rest);
+          on = [group, this.support];
+          break;
+        }
         const [name, y] = GRIPS[weapon] ?? ["handGrip", 0];
         group.add(heldMesh(made, { model: weapon }, hand(name, 1, move(0, y))));
       }
@@ -223,6 +258,67 @@ export class Viewmodel {
     this.swingAt = performance.now();
     this.reloadMs = reloadMs;
     this.stabSide = -this.stabSide;
+  }
+
+  // ---- Guns ----
+
+  shoot(kick: number): void {
+    this.recoil = Math.min(1.6, this.recoil + 0.35 + kick * 0.28);
+  }
+  reload(ms: number): void {
+    this.reloadAt = performance.now();
+    this.reloadFor = ms;
+  }
+  stab(): void {
+    this.stabAt = performance.now();
+  }
+  // Where the end of the barrel is, in the world (null: out of view).
+  get muzzle(): THREE.Vector3 | null {
+    if (!isGun(this.weapon) || !this.current || !this.root.visible) return null;
+    const [y, z] = LOOK_OF[this.weapon].muzzle;
+    this.current.updateWorldMatrix(true, false);
+    return this.current.localToWorld(new THREE.Vector3(0, y, z));
+  }
+
+  private holdGun(m: THREE.Group, gun: GunId, now: number, hands: Hands): void {
+    const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
+    this.lastFrame = now;
+    this.recoil *= Math.exp(-dt * 13);
+    const { sight, back = 0, hold } = LOOK_OF[gun];
+    const a = ease(this.aiming);
+    const pose = POSE[gun];
+    const scale = pose.scale;
+    // Aiming: the sights in the middle of the view, hardly moving with your steps.
+    m.position.x += (0 - pose.pos[0] - hands.x * 0.85) * a;
+    m.position.y += (-sight * scale - pose.pos[1] - hands.y * 0.85) * a;
+    m.position.z += ((hold === "pistol" ? -0.42 : -0.3) - back - pose.pos[2]) * a;
+    m.rotation.x += -pose.rot[0] * a;
+    m.rotation.y += -pose.rot[1] * a;
+    const r = this.recoil;
+    const strong = hold === "pistol" ? 1.6 : 1;
+    m.position.z += r * 0.045 * (1 - 0.35 * a);
+    m.position.y += r * 0.006 * (1 - a);
+    m.rotation.x += r * 0.05 * strong * (1 - 0.75 * a);
+    // Reloading: the gun tips over, the left hand goes away for more and comes back.
+    const k = (now - this.reloadAt) / this.reloadFor;
+    const tip = k >= 0 && k < 1 ? span(k, 0, 0.18) * (1 - span(k, 0.82, 1)) : 0;
+    m.rotation.z += tip * 0.55;
+    m.rotation.x += tip * 0.28;
+    m.position.y -= tip * 0.05;
+    if (this.support) {
+      const away = k >= 0 && k < 1 ? span(k, 0.12, 0.35) * (1 - span(k, 0.45, 0.68)) : 0;
+      const knock = k >= 0 && k < 1 ? Math.sin(span(k, 0.66, 0.8) * Math.PI) * 0.03 : 0;
+      this.support.position.set(this.rest.x - away * 0.12, this.rest.y - away * 0.34 + knock, this.rest.z + away * 0.16);
+    }
+    // The knife (or the butt of the gun): a quick thrust.
+    const s = (now - this.stabAt) / 320;
+    if (s >= 0 && s < 1) {
+      const out = Math.sin(Math.min(1, s * 1.15) * Math.PI);
+      m.position.x -= out * 0.12;
+      m.position.z -= out * 0.24;
+      m.rotation.y += out * 0.9;
+      m.rotation.z += out * 0.5;
+    }
   }
 
   // Seen from your own eyes at all (not in third person).
@@ -250,7 +346,8 @@ export class Viewmodel {
     this.current.scale.setScalar(pose.scale);
     if (this.casting && this.steering) this.wave(this.casting, this.steering, now - this.swingAt);
     if (this.pair) for (const [i, one] of this.pair.entries()) this.hold(one, i ? 1 : -1, this.weapon);
-    this.animate(this.current, this.weapon, now - this.swingAt);
+    if (isGun(this.weapon)) this.holdGun(this.current, this.weapon, now, hands);
+    else this.animate(this.current, this.weapon, now - this.swingAt);
     this.current.updateMatrix();
     for (const arm of this.arms) this.reach(arm);
   }

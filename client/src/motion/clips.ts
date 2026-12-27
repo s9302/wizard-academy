@@ -16,9 +16,12 @@
 // short: the blow should land within about an eighth of a second.
 
 import type { WeaponId } from "../../../shared/src/classes.ts";
+import { GUN_IDS, type GunId } from "../../../shared/src/guns.ts";
+import { LOOK_OF } from "../guns/models.ts";
 
 // What can be in someone's hand: a weapon, or (in the castle) their wand.
-export type Held = WeaponId | "wand";
+// weapon, or (in the gun arena) a gun.
+export type Held = WeaponId | "wand" | GunId;
 
 export const CHANNELS = ["rx", "ry", "rz", "re", "rw", "lx", "ly", "lz", "le", "lw", "cx", "cy", "cz", "go", "down"] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -34,7 +37,19 @@ export type Clip = { ms: number; keys: Key[] };
 export type Hold = { pose: Pose; run?: Pose; swing: [number, number]; side: number; stagger: number };
 
 const EMPTY: Hold = { pose: {}, swing: [1, 1], side: 0, stagger: 0.03 };
+// Guns: the arms bring the hand to where the gun belongs; which way it points and
+// where the left hand goes is worked out from there (avatarMotion.ts).
+const forGuns = <T>(each: (gun: GunId) => T): Record<GunId, T> => Object.fromEntries(GUN_IDS.map((gun) => [gun, each(gun)])) as Record<GunId, T>;
+const GUN_HOLDS: Record<string, Hold> = {
+  pistol: { pose: { rx: 1.2, ry: 0.32, rz: 0, re: 0.42, cy: 0.05, down: 0.01 }, run: { rx: 0.5, re: 1.2, ry: 0.3 }, swing: [0.1, 0.1], side: -0.15, stagger: 0.1 },
+  rifle: { pose: { rx: 0.62, ry: 0.12, rz: 0.12, re: 1.5, cx: -0.05, down: 0.02 }, run: { rx: 0.4, ry: 0.3, re: 1.35 }, swing: [0.1, 0.1], side: -0.4, stagger: 0.14 },
+  shoulder: { pose: { rx: 0.85, ry: 0.1, rz: 0.15, re: 1.55, cx: -0.04, down: 0.02 }, run: { rx: 0.6, re: 1.5 }, swing: [0.08, 0.08], side: -0.35, stagger: 0.14 },
+  hip: { pose: { rx: 0.0, ry: 0.1, rz: 0.2, re: 1.25, cx: 0.03, down: 0.05 }, run: { rx: -0.05, re: 1.25 }, swing: [0.1, 0.1], side: -0.35, stagger: 0.18 },
+};
+const KICKS: Clip[] = [{ ms: 170, keys: [{ at: 0.22, pose: { cx: 0.045, go: -0.015 }, shape: "out" }] }];
+
 export const HOLDS: Record<Held | "none", Hold> = {
+  ...forGuns((gun) => GUN_HOLDS[LOOK_OF[gun].hold]),
   none: EMPTY,
   // Down at their side, pointing ahead of their feet.
   wand: { pose: { rx: 0.06, ry: 0.04, rz: 0.17, re: 0.42, rw: 0.7, lx: 0, le: 0.2, lz: 0.17 }, run: { rx: -0.05, rz: 0.2, re: 1.3, rw: 0.5, le: 1.2 }, swing: [0.7, 1], side: 0, stagger: 0.03 },
@@ -124,6 +139,7 @@ const stab = (ms: number, wrist: number): Clip[] => [
 ];
 
 export const CLIPS: Record<Held | "none", Clip[]> = {
+  ...forGuns(() => KICKS),
   wand: flick(520),
   none: cast(440),
   sword: slash(560, 1),

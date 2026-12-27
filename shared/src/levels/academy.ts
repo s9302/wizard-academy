@@ -323,7 +323,8 @@ const portalAngles: [string, number, string][] = [
   ["ctf", 330, "#ffd25a"],
   ["royale", 180, "#ff3d8b"],
   ["horde", 210, "#ff7a2a"],
-  ["ditchquid", 150, "#ffd25a"],
+  ["ditchquid", 155, "#ffd25a"],
+  ["guns", 130, "#9ad06a"], // (past the Spellbook, which stands at 120)
 ];
 
 const ringPortals: Portal[] = portalAngles.map(([room, degrees, color]) => {
