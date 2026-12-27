@@ -16,6 +16,10 @@ const GLITCH_MS = 40;
 // Typing in a box or dragging a slider isn't playing.
 const inField = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement || e.target instanceof HTMLTextAreaElement;
 
+// Caps Lock is a switch on a Mac: a press that turns it on is only a keydown,
+// one that turns it off only a keyup. Elsewhere every press is both.
+const MAC = /Mac/.test(navigator.platform);
+
 export class Input {
   yaw = 0; // left/right look, radians
   pitch = 0; // up/down look, radians
@@ -39,6 +43,7 @@ export class Input {
   private lastTurnAt = -Infinity;
   private mouseHeld = false;
   private rightHeld = false;
+  private zoomedIn = false; // Caps Lock: aiming until you press it again
   slower = 1; // looking through a scope: the mouse turns you this much less
   private lastForwardTap = -Infinity;
   private sprintTap = false; // W was double-tapped and is still held
@@ -47,6 +52,7 @@ export class Input {
     this.element = element;
     window.addEventListener("keydown", (e) => {
       if (inField(e)) return;
+      if (e.code === "CapsLock" && !e.repeat) this.switchZoom();
       if (e.code === "Space" && !e.repeat) this.jumpQueued = true;
       if (e.code === "KeyR" && !e.repeat && this.locked) this.restartQueued = true;
       if (e.code === "KeyQ" && !e.repeat && this.locked) this.maneuverQueued = true;
@@ -74,18 +80,19 @@ export class Input {
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.code);
+      if (MAC && e.code === "CapsLock" && !inField(e)) this.switchZoom();
       if ((e.code === "KeyW" || e.code === "ArrowUp") && !this.down("KeyW", "ArrowUp")) this.sprintTap = false;
     });
     // Forget held keys when the window loses focus, or the player keeps walking.
     window.addEventListener("blur", () => {
       this.keys.clear();
       this.sprintTap = false;
-      this.mouseHeld = this.rightHeld = false;
+      this.mouseHeld = this.rightHeld = this.zoomedIn = false;
     });
     // Back in the game: a slider you just used in the pause panel would
     // otherwise still react to the arrow keys.
     document.addEventListener("pointerlockchange", () => {
-      this.mouseHeld = this.rightHeld = false;
+      this.mouseHeld = this.rightHeld = this.zoomedIn = false;
       this.lastTurnAt = -Infinity;
       if (this.locked && document.activeElement instanceof HTMLElement) document.activeElement.blur();
     });
@@ -100,7 +107,7 @@ export class Input {
     });
     document.addEventListener("mouseup", (e) => {
       if (e.button === 0) this.mouseHeld = false;
-      if (e.button === 2) this.rightHeld = false;
+      if (e.button === 2) this.rightHeld = this.zoomedIn = false;
     });
     // Right-click is a spell while playing, not the browser menu.
     document.addEventListener("contextmenu", (e) => {
@@ -173,9 +180,16 @@ export class Input {
     return this.mouseHeld && this.locked;
   }
 
-  // The right button is down (the gun arena: aiming).
+  // Caps Lock is switched on, or the right button is down (the gun arena: aiming).
   get aiming(): boolean {
-    return this.rightHeld && this.locked;
+    return (this.zoomedIn || this.rightHeld) && this.locked;
+  }
+  private switchZoom(): void {
+    this.zoomedIn = this.locked && !this.zoomedIn;
+  }
+  // (Knocked out: you come back with your gun down.)
+  zoomOut(): void {
+    this.zoomedIn = false;
   }
   // Tab is down (the gun arena: the score).
   get score(): boolean {
