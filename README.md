@@ -463,8 +463,7 @@ What works with your head under water (afloat on the surface, everything does):
 An arrow shot into the water from above gets 4.5 m, a thrown knife 6 m
 (`drownsAt` in `shared/src/combat.ts`, `DRY_ABILITIES` in `abilities.ts`; the
 client and server share them). Bots swim, dive for pickups and after people,
-come up for air, and take the weapon that works. If the first three arenas on
-offer in a vote have no water, the fourth one does.
+come up for air, and take the weapon that works.
 
 **Parkour maps, no bots** (`shared/src/levels/parkour.ts`, `noBots: true`):
 **The Sky Spires** (arena, medium: corner islands, stepping stones and
@@ -482,8 +481,8 @@ can't be added there, and any bots leave when a round moves to one.
 | **The Ziggurat**: a stepped pyramid, corner watchtowers | **The Canyon**: two plateaus, bridges across, a mesa below | **The Rooftops**: a city of roofs, ramps up, a bridge ring at 6 m |
 
 - **Voting:** while the room is waiting and on the results screen (now 12 s),
-  four arenas are on offer (one of each size, and one more of any size):
-  Esc to vote, the tally shows on screen.
+  every arena of the chosen set (Original or Call of Duty) is on offer:
+  Esc, Map to vote; the leaders show on screen.
   When the next countdown starts, the most votes wins (ties, or no votes:
   random among the leaders). The world is rebuilt in place, no reconnect.
 - **The storm** starts at each arena's size (35 / 50 / 72 m) and its stages

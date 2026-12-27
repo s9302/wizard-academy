@@ -1,5 +1,5 @@
-// The battle royale arenas, three of each size. Players vote between rounds
-// (one of each size is offered). Every arena has high ground to climb to:
+// The battle royale arenas, in three sizes. Players vote between rounds
+// (all of them are offered). Every arena has high ground to climb to:
 // ramps lead to everything you're meant to stand on, so the server-side
 // bots can get there too (client/scripts/walk-arenas.ts checks that).
 //
@@ -426,6 +426,5 @@ function rooftops(): Level {
 
 export const ARENAS: Level[] = [thePit(), twinTowers(), ziggurat(), ruins, skyBridges(), canyon(), highlands(), fortress(), rooftops(), ...ARENAS2, ...ARENAS3, ...WATER_ARENAS, skyspires];
 
-export function arenasOfSize(size: "small" | "medium" | "large"): Level[] {
-  return ARENAS.filter((a) => a.arena?.size === size);
-}
+// As the vote lists them: small, medium, large.
+export const ARENAS_BY_SIZE: Level[] = ["small", "medium", "large"].flatMap((size) => ARENAS.filter((a) => a.arena?.size === size));

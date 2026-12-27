@@ -121,7 +121,7 @@ import type { BotPeer } from "../Connection.ts";
 import { Trail } from "../Trail.ts";
 import { XP } from "../xp.ts";
 import type { Player } from "./Room.ts";
-import { ARENAS, arenasOfSize } from "../../../shared/src/levels/arenas.ts";
+import { ARENAS_BY_SIZE } from "../../../shared/src/levels/arenas.ts";
 import { COD_ARENAS } from "../../../shared/src/levels/codMaps.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import { AFLOAT, type Box, depthAt, inPit, type Level, type Pit, submerged } from "../../../shared/src/levels/types.ts";
@@ -573,27 +573,10 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // ---- Arenas: vote between rounds, switch before the countdown ----
 
-  // Offer one arena of each size.
+  // All maps of the set, so you can pick the one you want.
   private openVote(): void {
     if (FIXED_ARENA || !this.voting) return;
-    // The Call of Duty maps: all of them, so you can pick the one you want.
-    if (this.mapSet === "cod") {
-      this.voteOptions = COD_ARENAS.map((a) => a.id);
-      this.votes.clear();
-      this.broadcastVote();
-      return;
-    }
-    const pick = (size: "small" | "medium" | "large") => {
-      const list = arenasOfSize(size);
-      return list[Math.floor(Math.random() * list.length)].id;
-    };
-    // One of each size, and a fourth from any size (not one already offered).
-    const options = [pick("small"), pick("medium"), pick("large")];
-    // If none of those has water to swim in, the fourth does.
-    const others = ARENAS.filter((a) => !options.includes(a.id));
-    const rest = options.some((id) => LEVELS[id].mere) ? others : others.filter((a) => a.mere);
-    if (rest.length) options.push(rest[Math.floor(Math.random() * rest.length)].id);
-    this.voteOptions = options;
+    this.voteOptions = (this.mapSet === "cod" ? COD_ARENAS : ARENAS_BY_SIZE).map((a) => a.id);
     this.votes.clear();
     this.broadcastVote();
   }

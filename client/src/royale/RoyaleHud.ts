@@ -449,7 +449,7 @@ export class RoyaleHud {
     this.votePanel.replaceChildren();
     this.voteCard.replaceChildren();
     this.votePanel.hidden = this.voteCard.hidden = options.length === 0;
-    if (this.mapNote) this.mapNote.textContent = options.length ? "The map with the most votes is played next." : "The vote for the next map opens when this round is over.";
+    if (this.mapNote) this.mapNote.textContent = options.length ? "The map with the most votes is played next. No votes: a random one." : "The vote for the next map opens when this round is over.";
     if (!options.length) return;
     const title = document.createElement("div");
     title.className = "picker-title";
@@ -459,9 +459,31 @@ export class RoyaleHud {
     cardTitle.className = "vote-title";
     cardTitle.textContent = "Next arena (Esc to vote)";
     this.voteCard.appendChild(cardTitle);
+    // On screen only the leaders: all of them wouldn't fit.
+    const leaders = options.filter((id) => votes[id]).sort((a, b) => votes[b] - votes[a]).slice(0, 5);
+    for (const id of leaders) {
+      const n = votes[id];
+      const line = document.createElement("div");
+      line.className = id === this.myVote ? "mine" : "";
+      line.textContent = `${LEVELS[id]?.name ?? id} \u2014 ${n} vote${n === 1 ? "" : "s"}`;
+      this.voteCard.appendChild(line);
+    }
+    if (!leaders.length) {
+      const line = document.createElement("div");
+      line.textContent = "No votes yet: any map";
+      this.voteCard.appendChild(line);
+    }
+    let group = "";
     for (const id of options) {
       const level = LEVELS[id];
       const size = level?.arena?.size ?? "";
+      if (set === "original" && size !== group) {
+        group = size;
+        const heading = document.createElement("div");
+        heading.className = "picker-title";
+        heading.textContent = `${size[0]?.toUpperCase() ?? ""}${size.slice(1)}`;
+        this.votePanel.appendChild(heading);
+      }
       const n = votes[id] ?? 0;
       const label = `${level?.name ?? id}`;
       const count = `${n} vote${n === 1 ? "" : "s"}`;
@@ -471,17 +493,13 @@ export class RoyaleHud {
       const name = document.createElement("strong");
       name.textContent = label;
       const detail = document.createElement("span");
-      detail.textContent = `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
+      detail.textContent = set === "original" ? count : `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
       button.append(name, detail);
       button.onclick = () => {
         this.myVote = id;
         this.onVote(id);
       };
       this.votePanel.appendChild(button);
-      const line = document.createElement("div");
-      line.className = id === this.myVote ? "mine" : "";
-      line.textContent = `${size} \u00b7 ${label} \u2014 ${count}`;
-      this.voteCard.appendChild(line);
     }
   }
 
