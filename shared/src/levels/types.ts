@@ -365,6 +365,10 @@ export type Level = {
   // the oval it can't leave (ditchquid.ts).
   ditchquid?: { hoops: Hoop[]; spawns: [Vec3[], Vec3[]]; ball: Vec3; bounds: Oval };
   crowd?: Spectator[]; // people watching (client/src/levels/Crowd.ts draws them)
+  // Made for flying: no ground, only clouds. Everyone starts on a broom, whatever
+  // the room's setting says. low: fall this far (your middle) and the clouds have
+  // you; top: as high as a broom goes.
+  air?: { low: number; top: number };
   noBots?: boolean; // a parkour map: bots can't get around it, so they aren't allowed
 };
 

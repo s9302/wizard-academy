@@ -301,7 +301,7 @@ const LOOKS = {
     drift = vec2( time * 0.035, n * 0.12 );
     float m = mix( lumps( p1 * 2.6 + drift ), lumps( p2 * 2.6 + drift ), side );
     float cloud = n * 0.65 + m * 0.4;
-    float tall = 1.0 - smoothstep( 10.0, 34.0, h + ( cloud - 0.5 ) * 22.0 );
+    float tall = 1.0 - smoothstep( size.y * 0.25, size.y * 0.85, h + ( cloud - 0.5 ) * 22.0 );
     float low = smoothstep( 5.0, 0.0, h );
     // Lightning deep inside, here and there.
     float tick = floor( time * 7.0 );

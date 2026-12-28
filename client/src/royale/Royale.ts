@@ -1018,6 +1018,7 @@ export class Royale {
   setLevel(level: Level): void {
     this.level = level;
     this.boxes = level.boxes;
+    this.storm.setLevel(level);
     this.guns?.clear();
     this.spells.setBoxes(level.boxes);
     this.spells.mere = level.mere;

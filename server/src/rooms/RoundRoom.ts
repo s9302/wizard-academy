@@ -121,8 +121,13 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   protected broomsOn = false;
   private broomsUntil = 0;
 
+  // Can you ride one now? (Some maps are made for it: always, there.)
+  protected get riding(): boolean {
+    return this.broomsOn || !!this.level.air;
+  }
+
   protected override allowsBrooms(): boolean {
-    return this.broomsOn || Date.now() < this.broomsUntil;
+    return this.riding || Date.now() < this.broomsUntil;
   }
 
   // (You can get on one on top of the outer wall. From there: any way but out.)
@@ -174,7 +179,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
 
   // The fastest anyone goes here before a spell or a powerup makes them faster.
   protected get topSpeed(): number {
-    return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
+    return this.riding ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
   }
 
   // Bots move by setting their position directly; relay it like a real move.

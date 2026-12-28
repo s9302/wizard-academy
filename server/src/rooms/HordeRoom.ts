@@ -32,7 +32,7 @@ const FAR = 16; // monsters come in at least this far from everyone
 type Wave = { kind: MonsterKind }[];
 
 // Every map you can fight the horde on.
-export const HORDE_MAPS = [...new Set([...ARENAS.map((a) => a.id), ...CHASE_MAPS, "ctf", "trial7", "trial8", "trial9"])].filter((id) => LEVELS[id]);
+export const HORDE_MAPS = [...new Set([...ARENAS.map((a) => a.id), ...CHASE_MAPS, "ctf", "trial7", "trial8", "trial9"])].filter((id) => LEVELS[id] && !LEVELS[id].air); // (no brooms in Horde)
 
 // What wave n brings, for this many players. More of everything as it goes,
 // wolves from wave 2, golems from wave 4, and every fifth wave is an elite

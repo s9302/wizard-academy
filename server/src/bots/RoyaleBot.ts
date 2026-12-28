@@ -139,7 +139,7 @@ export class RoyaleBot extends BotWalker {
     if (!view.fighting) {
       this.target = null;
       this.wander(now);
-      const p = this.airborne(view, null, WANDER_SPEED) ?? this.step(me.p, WANDER_SPEED, view.dt);
+      const p = this.airborne(view, this.grid.air ? this.roam(view.sky, now) : null, this.grid.air ? FLY_FIGHT * 0.7 : WANDER_SPEED) ?? this.step(me.p, WANDER_SPEED, view.dt);
       this.lookAt(null, view.dt);
       return { p, ry: this.ry, cast: null, attack: null, hand: null, ability: null };
     }
@@ -161,18 +161,19 @@ export class RoyaleBot extends BotWalker {
     } else if (target) {
       speed = FIGHT_SPEED;
       this.strafe(me, target, now);
-      if (target.broom || target.p[1] - me.p[1] > HIGH_UP) way = this.dogfight(me, target);
+      if (this.grid.air || target.broom || target.p[1] - me.p[1] > HIGH_UP) way = this.dogfight(me, target);
     } else {
       const pickup = this.wantedPickup(view);
       const nearest = view.enemies.reduce<Player | null>((a, b) => (!a || flatDist(me.p, b.p) < flatDist(me.p, a.p) ? b : a), null);
       if (pickup) {
         if (now >= this.replanAt || !this.path.length) this.planTo([pickup.p[0], pickup.p[2]], now, 1500);
-        if (this.broom) way = pickup.p;
+        if (this.broom || this.grid.air) way = pickup.p;
       } else if (nearest) {
         if (now >= this.replanAt || !this.path.length) this.planTo([nearest.p[0], nearest.p[2]], now, 1500);
-        if (nearest.broom || flatDist(me.p, nearest.p) > FAR_OFF) way = [nearest.p[0], nearest.p[1] + 2, nearest.p[2]];
+        if (this.grid.air || nearest.broom || flatDist(me.p, nearest.p) > FAR_OFF) way = [nearest.p[0], nearest.p[1] + 2, nearest.p[2]];
       } else {
         this.wander(now);
+        if (this.grid.air) way = this.roam(view.sky, now);
       }
     }
 
@@ -210,7 +211,9 @@ export class RoyaleBot extends BotWalker {
     if (this.closeUp) return [target.p[0] - (dx / d) * 1.2, target.p[1], target.p[2] - (dz / d) * 1.2];
     const forward = d > 16 ? 6 : d < 9 ? -5 : 0;
     const side = 6 * this.strafeSide;
-    return [me.p[0] + (dx * forward - dz * side) / d, target.p[1] + 1.5, me.p[2] + (dz * forward + dx * side) / d];
+    // (All in the air, everyone wanting to be on top would take them to the ceiling.)
+    const over = this.grid.air ? 3 * this.strafeSide : 1.5;
+    return [me.p[0] + (dx * forward - dz * side) / d, target.p[1] + over, me.p[2] + (dz * forward + dx * side) / d];
   }
 
   protected get closeUp(): boolean {
@@ -383,6 +386,7 @@ export class RoyaleBot extends BotWalker {
   // Not in a room under the island, say: the map has one floor per spot, and
   // the bottom of the water where there's any.
   protected canReach([x, y, z]: Vec3): boolean {
+    if (this.grid.air) return true;
     const bed = this.grid.bedAt(x, z);
     return Math.abs(y - 0.9 - (Number.isNaN(bed) ? this.grid.floorAt(x, z) : bed)) < 0.6;
   }

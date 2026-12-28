@@ -17,10 +17,11 @@ import { STORM_STAGES, STORM_START_RADIUS } from "../../../shared/src/combat.ts"
 import { CROUCH_DROP, EYE_HEIGHT } from "../../../shared/src/constants.ts";
 import * as G from "../../../shared/src/guns.ts";
 import { BLASTS, FIRE, FLASH, GUNS, type BlastKind, type GunId, type GunItem, type GunRules, isGun, KNIFE, NADES, type NadeId, REGEN, SOLDIERS, SOLDIER_IDS, type SoldierId, SPECIALS, SUPPLIES, type SupplyId, TO_WIN } from "../../../shared/src/guns.ts";
+import { ARENAS_BY_SIZE } from "../../../shared/src/levels/arenas.ts";
 import { COD_ARENAS } from "../../../shared/src/levels/codMaps.ts";
 import { floorBelow, lerp3, lineOfSight, segmentHitsCapsule, segmentHitsLevel, segmentHitsPlayer } from "../../../shared/src/levels/geometry.ts";
 import type { Level } from "../../../shared/src/levels/types.ts";
-import type { BoomMsg, ClientMsg, LineupEntry, MapSet, PickupInfo, Vec3 } from "../../../shared/src/protocol.ts";
+import type { BoomMsg, ClientMsg, LineupEntry, PickupInfo, Vec3 } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import type { Look } from "../../../shared/src/unlocks.ts";
 import { GunBot } from "../bots/GunBot.ts";
@@ -96,7 +97,7 @@ function weighted<T extends string>(table: Record<T, { weight: number }>): T {
 }
 
 export class GunRoom extends RoyaleRoom {
-  protected override mapSet: MapSet = "cod";
+  protected override readonly oneSet = false;
   private rules: GunRules = { ...G.DEFAULT_RULES };
   private soldiers = new Map<number, SoldierId>(); // what each wants to be, from their next life
   private kits = new Map<number, Kit>();
@@ -112,6 +113,11 @@ export class GunRoom extends RoyaleRoom {
 
   constructor(info: RoomInfo) {
     super(info, any(COD_ARENAS));
+  }
+
+  // Every map there is, in one vote.
+  protected override ballot(): Level[] {
+    return [...COD_ARENAS, ...ARENAS_BY_SIZE];
   }
 
   protected override get maxBots(): number {
@@ -633,7 +639,7 @@ export class GunRoom extends RoyaleRoom {
     const sum = before ? before.hp + before.shield : 0;
     // (Hits that don't come from a gun or a bomb: hurt() says nothing about those.)
     const ours = !!this.how.by;
-    if (!ours) this.how = { by: attacker ? "Stomp" : cause?.includes("lava") ? "the lava" : cause?.includes("void") ? "the void" : source ? "a monster" : "the storm", head: false };
+    if (!ours) this.how = { by: attacker ? "Stomp" : cause?.includes("lava") ? "the lava" : cause?.includes("void") ? "the void" : cause?.includes("clouds") ? "a long fall" : source ? "a monster" : "the storm", head: false };
     const blocked = super.damage(target, raw, attacker, source, cause);
     if (!ours) this.how = { by: "", head: false };
     if (before && before.hp + before.shield < sum) {

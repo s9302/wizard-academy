@@ -286,6 +286,10 @@ export abstract class Room {
       player.moveCheck.grantUp((pad.power * pad.power) / (2 * GRAVITY) + 1.5);
       this.onJumpPad(player, now);
     }
+    if (L.air && p[1] < L.air.low) {
+      this.onPit(player, { pos: [p[0], L.air.low, p[2]], size: [1, 1], kind: "void" });
+      return;
+    }
     for (const pit of L.pits ?? []) {
       if (!inPit(p, pit)) continue;
       this.onPit(player, pit);

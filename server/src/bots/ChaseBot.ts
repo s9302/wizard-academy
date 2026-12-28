@@ -86,7 +86,7 @@ export class ChaseBot extends BotWalker {
         this.grappleAt = now + GRAPPLE_EVERY_MS;
       }
       // Close and on the same level: run straight at them.
-      if (this.broom || target.broom || flat > FAR_OFF || target.p[1] - me.p[1] > HIGH_UP) air = { to: target.p, speed: FLY_CHASE, chasing: true };
+      if (this.grid.air || this.broom || target.broom || flat > FAR_OFF || target.p[1] - me.p[1] > HIGH_UP) air = { to: target.p, speed: FLY_CHASE, chasing: true };
       if (flatDist(me.p, target.p) < 3 && Math.abs(target.p[1] - me.p[1]) < 0.5 && this.grid.clearLine([me.p[0], me.p[2]], [target.p[0], target.p[2]])) {
         this.path = [[target.p[0], target.p[2]]];
       }
@@ -103,6 +103,7 @@ export class ChaseBot extends BotWalker {
       this.wander(now);
     }
 
+    if (!air && this.grid.air && view.brooms) air = { to: this.roam(view.sky, now), speed: FLY_WANDER, chasing: false };
     const sky = { room: view.sky, boxes: view.boxes };
     if (this.rideIf(air !== null, view.brooms ? sky : null, now)) {
       const to = air?.to ?? this.refuge?.p ?? me.p;

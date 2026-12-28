@@ -115,6 +115,7 @@ import { Monsters } from "../monsters/Monsters.ts";
 import type { CastMsg, ClientMsg, DecoyState, LineupEntry, MapSet, PickupInfo, RoyaleMode, Vec3, ZoneState } from "../../../shared/src/protocol.ts";
 import { saveLoadout } from "../accounts.ts";
 import type { NavGrid } from "../bots/NavGrid.ts";
+import { clearFor } from "../bots/flying.ts";
 import { RoyaleBot } from "../bots/RoyaleBot.ts";
 import { type Body as Moving, newBody, stride, turnTo, type Vec2, yawOf } from "../bots/stride.ts";
 import type { BotPeer } from "../Connection.ts";
@@ -128,6 +129,7 @@ import { AFLOAT, type Box, depthAt, inPit, type Level, type Pit, submerged } fro
 import { navGridFor, navGridIfBuilt, RoundRoom, SCALE } from "./RoundRoom.ts";
 
 const STORM_TICK_MS = 500; // storm damage is dealt twice a second (half the dps each time)
+const CLOUD_FALL = 40; // falling into the clouds, on a map without ground
 const LAVA_BURN = 20; // lava: this much each time it catches you (it throws you out)
 const LAVA_EVERY_MS = 400;
 const STORM_CENTER_LIMIT = 16; // the safe circle's center stays this close to the middle (medium arena)
@@ -573,10 +575,16 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
 
   // ---- Arenas: vote between rounds, switch before the countdown ----
 
+  // Two sets of maps to switch between. (The gun arena offers both at once.)
+  protected readonly oneSet: boolean = true;
+  protected ballot(): Level[] {
+    return this.mapSet === "cod" ? COD_ARENAS : ARENAS_BY_SIZE;
+  }
+
   // All maps of the set, so you can pick the one you want.
   private openVote(): void {
     if (FIXED_ARENA || !this.voting) return;
-    this.voteOptions = (this.mapSet === "cod" ? COD_ARENAS : ARENAS_BY_SIZE).map((a) => a.id);
+    this.voteOptions = this.ballot().map((a) => a.id);
     this.votes.clear();
     this.broadcastVote();
   }
@@ -585,12 +593,12 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const votes: Record<string, number> = {};
     for (const id of this.voteOptions) votes[id] = 0;
     for (const v of this.votes.values()) votes[v] = (votes[v] ?? 0) + 1;
-    this.broadcast({ t: "arenaVote", options: this.voteOptions, votes, set: this.voting ? this.mapSet : undefined });
+    this.broadcast({ t: "arenaVote", options: this.voteOptions, votes, set: this.voting && this.oneSet ? this.mapSet : undefined });
   }
 
   // The other set of maps, from the next vote on (or this one, if it's open).
   private setMaps(player: Player, set: MapSet): void {
-    if (player.conn.isBot || !this.voting || FIXED_ARENA || set === this.mapSet) return;
+    if (player.conn.isBot || !this.voting || !this.oneSet || FIXED_ARENA || set === this.mapSet) return;
     this.mapSet = set;
     this.broadcast({ t: "announce", text: `${player.conn.name} switched to the ${set === "cod" ? "Call of Duty maps" : "original arenas"}. ${this.voteOptions.length ? "Vote for one in the Esc menu." : "They're up for the next vote."}` });
     if (this.voteOptions.length) this.openVote();
@@ -663,7 +671,9 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const tally = new Map(this.voteOptions.map((id) => [id, 0]));
     for (const v of this.votes.values()) tally.set(v, (tally.get(v) ?? 0) + 1);
     const top = Math.max(...tally.values());
-    const leaders = [...tally].filter(([, n]) => n === top).map(([id]) => id);
+    let leaders = [...tally].filter(([, n]) => n === top).map(([id]) => id);
+    // (Nobody asked for a map without bots: don't send them home by chance.)
+    if (!top && this.bots.size) leaders = leaders.filter((id) => !LEVELS[id]?.noBots);
     const winner = leaders[Math.floor(Math.random() * leaders.length)];
     this.voteOptions = [];
     this.votes.clear();
@@ -2573,12 +2583,24 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   // Lava or the void: out of the round (between rounds, just back to a spawn).
   protected override onPit(player: Player, pit: Pit): void {
     const id = player.conn.id;
+    if (this.level.air) return this.intoClouds(player);
     if (pit.kind === "lava") return this.burn(player, pit);
     if (this.state === "playing" && this.alive.has(id) && !player.conn.isAdmin) {
       this.damage(player, 9999, null, undefined, "was swallowed by the void");
     }
     this.falls.delete(id);
     this.teleport(player, this.spawnPoint());
+  }
+
+  // Off your broom over a map without ground: it hurts, and you're back on the
+  // nearest isle (getting knocked off shouldn't be the end by itself).
+  private intoClouds(player: Player): void {
+    const id = player.conn.id;
+    if (this.state === "playing" && this.alive.has(id)) this.damage(player, CLOUD_FALL, null, undefined, "fell through the clouds");
+    if (this.state === "playing" && this.alive.has(id) && !player.conn.isBot) player.conn.send({ t: "announce", text: "You fell into the clouds! Press B in the air to get back on your broom." });
+    this.falls.delete(id);
+    const off = (p: Vec3) => Math.hypot(p[0] - player.p[0], p[2] - player.p[2]);
+    this.teleport(player, (this.level.spawnPoints ?? [this.level.spawn]).reduce((a, b) => (off(b) < off(a) ? b : a)));
   }
 
   // Lava burns (LAVA_BURN every LAVA_EVERY_MS while you're in it) and
@@ -2616,6 +2638,19 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
   protected runBot(bot: RoyaleBot, me: Player, now: number, dt: number): void {
     // Thrown: the server flies it (like a monster), and it can't act.
     const push = this.botPush.get(me.conn.id);
+    if (push && this.level.air) {
+      // No ground to land on: it falls, until it has caught itself.
+      push.v[1] -= GRAVITY * dt;
+      const to: Vec3 = [me.p[0] + push.v[0] * dt, me.p[1] + push.v[1] * dt, me.p[2] + push.v[2] * dt];
+      const open = clearFor(me.p, to, this.allBoxes()) === 1;
+      if (now >= push.until) this.botPush.delete(me.conn.id);
+      this.moveBot(me, open ? to : me.p, me.ry, now, { air: open });
+      if (me.p[1] < this.level.air.low) {
+        this.botPush.delete(me.conn.id);
+        this.intoClouds(me);
+      }
+      return;
+    }
     if (push) {
       const grid = navGridFor(this.level);
       const nx = me.p[0] + push.v[0] * dt;
@@ -2638,7 +2673,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
     const f = this.fighters.get(me.conn.id);
     // Frozen on its broom: it drops, like anyone would.
     if (bot.broom && now < (f?.frozenUntil ?? 0)) {
-      this.botPush.set(me.conn.id, { v: [0, 0, 0], until: now });
+      this.botPush.set(me.conn.id, { v: [0, 0, 0], until: this.level.air ? (f?.frozenUntil ?? now) : now });
       return;
     }
     const action = bot.think({
@@ -2656,7 +2691,7 @@ export class RoyaleRoom extends RoundRoom<RoyaleBot> {
       circles: this.safeCircles(now),
       pickups: this.botPickups(),
       objective: this.botObjective(me),
-      brooms: this.broomsOn,
+      brooms: this.riding,
       sky: flightRoom(this.level),
     });
     // Inverted (a bot has no screen to turn upside down): it walks the wrong

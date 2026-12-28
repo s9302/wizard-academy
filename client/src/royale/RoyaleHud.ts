@@ -481,11 +481,14 @@ export class RoyaleHud {
     for (const id of options) {
       const level = LEVELS[id];
       const size = level?.arena?.size ?? "";
-      if (set === "original" && size !== group) {
-        group = size;
+      // (No set: the gun arena, where both are on the list.)
+      const cod = !!level?.pack;
+      const section = set === "cod" ? "" : cod ? MAP_SETS.cod : `${set ? "" : `${MAP_SETS.original}: `}${set ? `${size[0]?.toUpperCase() ?? ""}${size.slice(1)}` : size}`;
+      if (section !== group) {
+        group = section;
         const heading = document.createElement("div");
         heading.className = "picker-title";
-        heading.textContent = `${size[0]?.toUpperCase() ?? ""}${size.slice(1)}`;
+        heading.textContent = section;
         this.votePanel.appendChild(heading);
       }
       const n = votes[id] ?? 0;
@@ -497,7 +500,7 @@ export class RoyaleHud {
       const name = document.createElement("strong");
       name.textContent = label;
       const detail = document.createElement("span");
-      detail.textContent = set === "original" ? count : `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
+      detail.textContent = !cod ? count : `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
       button.append(name, detail);
       button.onclick = () => {
         this.myVote = id;

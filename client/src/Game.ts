@@ -616,9 +616,10 @@ export class Game {
       this.player.perks = old.perks;
       this.player.speedMul = old.speedMul;
       this.player.flying = old.flying;
-      this.player.setBroom(old.broom);
+      this.player.setBroom(old.broom && (this.brooms || this.room.mode === "ditchquid"));
       this.player.teleport(old.position.x, old.position.y, old.position.z);
     }
+    if (level.air && this.arenaBrooms) this.player.setBroom(true);
     this.royale?.setLevel(level);
   }
 
@@ -861,6 +862,7 @@ export class Game {
         this.teleportCount = msg.tp;
         this.courage?.letGo();
         this.player.teleport(...msg.p);
+        if (this.level.air && this.arenaBrooms) this.player.setBroom(true); // (every life starts on one)
         if (msg.yaw !== undefined) {
           this.input.yaw = msg.yaw;
           this.view.teleported(msg.yaw);
@@ -1342,7 +1344,11 @@ export class Game {
   // royale when somebody has turned them on (B gets on and off).
   private broomsOn = false;
   private get brooms(): boolean {
-    return this.room.mode === "hub" || this.broomsOn;
+    return this.room.mode === "hub" || this.arenaBrooms;
+  }
+  // (Some maps are made for flying: always on, there.)
+  private get arenaBrooms(): boolean {
+    return this.broomsOn || (!!this.level.air && BROOM_MODES.includes(this.room.mode));
   }
 
   // The pause panel's switches for that, the minimap and how the Call of Duty maps look: settings of the room, for everyone.
@@ -1369,7 +1375,7 @@ export class Game {
   private setBrooms(on: boolean): void {
     this.broomsOn = on;
     this.broomsSwitch.set(on);
-    if (!on) this.offBroom();
+    if (!this.brooms) this.offBroom();
     this.showKeys();
   }
 
@@ -1405,7 +1411,7 @@ export class Game {
     const all: Keys = [
       ...(air ? FLY : WALK),
       ...(KEYS[mode] ?? []),
-      ...(this.broomsOn ? ([["B", "broom"]] as Keys) : []),
+      ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : []),
       ...(perks.dash && !air ? ([["Q", "dash"]] as Keys) : []),
       ...(mode === "guns" ? [] : ([["G", "emotes"]] as Keys)),
       ["V", "first or third person"],
@@ -1420,7 +1426,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Caps Lock", "zoom"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.broomsOn ? ([["B", "broom"]] as Keys) : [])];
+    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Caps Lock", "zoom"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : [])];
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
