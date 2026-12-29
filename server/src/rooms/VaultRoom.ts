@@ -9,7 +9,7 @@
 // (or he is), and then he starts over, not you.
 
 import type { Box } from "../../../shared/src/levels/types.ts";
-import { teamUp } from "../../../shared/src/bosses.ts";
+import { magisterEasy, teamUp } from "../../../shared/src/bosses.ts";
 import { inZone, type Level } from "../../../shared/src/levels/types.ts";
 import { birdAt, BIRDS, BRIARS, DOOR_HIGH, DOOR_WIDE, EXTRA_PAWNS, LAST_STAGE, squareOf, THRONE_ROOM, VAULT_DOORS, VAULT_ENTRY, VAULT_ROOMS, type VaultState, VIALS, WAVES } from "../../../shared/src/levels/vaultRules.ts";
 import type { ClientMsg, Vec3 } from "../../../shared/src/protocol.ts";
@@ -169,7 +169,8 @@ export class VaultRoom extends BossRoom {
   }
 
   private bringBack(now: number): void {
-    if (this.trial === LAST_STAGE && this.boss.fighting) return;
+    // In his fight nobody comes back, unless he's the easier Magister for now.
+    if (this.trial === LAST_STAGE && this.boss.fighting && !magisterEasy(now)) return;
     let any = false;
     for (const [id, at] of this.backAt) {
       if (now < at) continue;

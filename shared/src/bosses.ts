@@ -98,6 +98,12 @@ export const BASILISK = {
 export const MAGISTER = { lanceMs: 1300, lanceSpeed: 27, keep: 9, knights: 2, summonMs: 22_000 };
 // His mask comes off piece by piece: one goes when his health is below each of
 // these (the last as phase 3 starts). Behind it there's only the fire.
+// For a while the Hollow Magister is easier: he has less health, his hits do
+// less, and knocked-out fighters come back during his fight. Until this time
+// (UTC); after it passes, remove this and the checks that use it.
+export const MAGISTER_EASY_UNTIL = Date.parse("2026-12-29T04:05:00Z");
+export const magisterEasy = (now = Date.now()): boolean => now < MAGISTER_EASY_UNTIL;
+export const MAGISTER_EASY = 0.6; // his health and his hits, times this
 export const MASK_BREAKS = [0.84, TYRANT.phase2, 0.55, 0.44, TYRANT.phase3];
 export const maskGone = (part: number): number => MASK_BREAKS.filter((at) => part < at).length;
 
