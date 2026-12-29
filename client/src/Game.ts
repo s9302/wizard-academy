@@ -137,14 +137,14 @@ const KEYS: Record<string, Keys> = {
   horde: FIGHT,
   ctf: FIGHT,
   ditchquid: [["Click", "throw (or jinx without the ball)"]],
-  guns: [["Click", "shoot"], ["Caps Lock", "zoom in and out"], ["Right click", "or hold this to zoom"], ["R", "reload"], ["Scroll", "or 1/2: swap guns"], ["F", "take the gun on the ground"], ["G", "grenade"], ["E", "your class's special"], ["T", "or middle click: knife"], ["Tab", "score"]],
+  guns: [["Click", "shoot"], ["Caps Lock", "hold to zoom"], ["Right click", "or hold this to zoom"], ["R", "reload"], ["Scroll", "or 1/2: swap guns"], ["F", "take the gun on the ground"], ["G", "grenade"], ["E", "your class's special"], ["T", "or middle click: knife"], ["Tab", "score"]],
 };
 const HINTS: Record<string, Keys> = {
   hub: [["Shift", "run"], ["E", "use"], ["B", "broom"], ["G", "emotes"]],
   parkour: [["Shift", "run"], ["R", "restart"]],
   tag: [["Click", "tag"], ["R", "respawn"]],
   infection: [["Click", "curse"], ["R", "respawn"]],
-  guns: [["Caps Lock", "zoom"], ["R", "reload"], ["G", "grenade"], ["E", "special"], ["T", "knife"], ["Tab", "score"]],
+  guns: [["Caps Lock", "hold to zoom"], ["R", "reload"], ["G", "grenade"], ["E", "special"], ["T", "knife"], ["Tab", "score"]],
   ditchquid: [["Look", "to steer"], ["Space", "up"], ["C", "down"], ["Click", "throw or jinx"]],
 };
 const BROOM_HINTS: Keys = [["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"], ["B", "get off"]];
@@ -1444,7 +1444,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Caps Lock", "zoom"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : [])];
+    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Caps Lock", "hold to zoom"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : [])];
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
