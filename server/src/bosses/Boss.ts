@@ -74,6 +74,10 @@ const LICH_WARD = { damageTaken: 0.35, maxDead: 6, summonMs: 14_000 };
 
 // Testing only: BOSS_HP_SCALE=0.05 makes bosses quick to beat.
 const HP_SCALE = Math.min(1, Math.max(0.01, Number(process.env.BOSS_HP_SCALE || 1)));
+// A temporary easier Hollow Magister: until this time (UTC), he has less
+// health and his hits do less. After it passes, nothing changes; remove it then.
+const MAGISTER_EASY_UNTIL = Date.parse("2026-12-29T04:05:00Z");
+const MAGISTER_EASY = 0.6;
 const RESPAWN_MS = 12_000;
 const STATE_MS = 100;
 // How fast each can turn to face you (radians/s).
@@ -124,6 +128,8 @@ export class Boss {
   // How many it woke up against, and what that does to it.
   private crowd = 1;
   private team: TeamUp = teamUp(1, false);
+  // Easier for a while (see MAGISTER_EASY_UNTIL): set when a fight wakes.
+  private easy = 1;
 
   constructor(kind: BossKind, arena: Zone, home: Vec3, host: BossHost) {
     this.kind = kind;
@@ -239,7 +245,8 @@ export class Boss {
     this.crowd = this.host.crowd?.() ?? count;
     const year = YEAR_BOSSES.includes(this.kind);
     this.team = teamUp(this.crowd, year);
-    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * this.team.hp);
+    this.easy = this.kind === "magister" && Date.now() < MAGISTER_EASY_UNTIL ? MAGISTER_EASY : 1;
+    this.max = this.hp = Math.round(BOSSES[this.kind].hp * HP_SCALE * this.team.hp * this.easy);
     this.state = "fight";
     this.phase = 1;
     this.nextAttack = now + 1800;
@@ -248,7 +255,7 @@ export class Boss {
   }
 
   private hurt(id: number, by: string, amount: number): void {
-    this.host.hurt(id, by, Math.round(amount * this.team.damage));
+    this.host.hurt(id, by, Math.round(amount * this.team.damage * this.easy));
   }
 
   // Whom it aims at in one go: this one, and (against a team) others too.
