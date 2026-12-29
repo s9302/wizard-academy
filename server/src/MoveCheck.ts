@@ -47,6 +47,8 @@ export class MoveCheck {
 
   // How much faster than normal this player may run (a fast class: the Monk).
   speedMul = 1;
+  // The room's pace (paces.ts): everyone may go this much faster than normal.
+  roomMul = 1;
   // Riding a broom (the room said yes): the broom's speeds apply. Getting
   // off drops whatever the broom had saved up back to walking amounts.
   private riding = false;
@@ -83,7 +85,7 @@ export class MoveCheck {
   allow(from: Vec3, to: Vec3, now = Date.now()): boolean {
     const seconds = Math.max(0, (now - this.last) / 1000);
     this.last = now;
-    const mul = Math.max(1, this.speedMul);
+    const mul = Math.max(1, this.speedMul) * Math.max(1, this.roomMul);
     const h = this.broom ? BROOM : HORIZONTAL;
     const u = this.broom ? BROOM : UP;
     this.horizontal = Math.max(this.horizontal, Math.min(h.cap * mul, this.horizontal + h.rate * mul * seconds));

@@ -138,6 +138,7 @@ export class PlayerController {
   private broomVel = new THREE.Vector3();
   private roll = { x: 0, z: 0, done: 1 }; // a barrel roll: which way, and how much of it is over (0..1)
   speedMul = 1; // battle royale class (and the Knight's raised shield)
+  roomPace = 1; // the room's pace (paces.ts)
   private airJumpsUsed = 0;
   private quadLeft = 0; // seconds of Cloud Boots (a powerup) remaining
   private pose: { kind: ManeuverKind; start: number } | null = null;
@@ -488,7 +489,7 @@ export class PlayerController {
     this.velocityY = 0;
     this.slowLeft = Math.max(0, this.slowLeft - dt);
     this.setCrouch(false);
-    const speed = BROOM_SPEED * (input.running ? BROOM_BOOST : 1) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1);
+    const speed = BROOM_SPEED * (input.running ? BROOM_BOOST : 1) * this.speedMul * this.roomPace * (this.slowLeft > 0 ? this.slowFactor : 1);
     const cp = Math.cos(input.pitch);
     const sp = Math.sin(input.pitch);
     const sin = Math.sin(input.yaw);
@@ -593,7 +594,7 @@ export class PlayerController {
     const jump = input.consumeJump();
     const frozen = this.frozenLeft > 0;
     if (jump && top && !frozen && this.grabLedge(input)) return;
-    const speed = (input.running ? SWIM_FAST : SWIM_SPEED) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1) * (frozen ? 0 : 1);
+    const speed = (input.running ? SWIM_FAST : SWIM_SPEED) * this.speedMul * this.roomPace * (this.slowLeft > 0 ? this.slowFactor : 1) * (frozen ? 0 : 1);
 
     // Where you look is where you go; but on the surface you stay on it,
     // unless you look well down.
@@ -819,7 +820,7 @@ export class PlayerController {
 
     // Horizontal movement relative to where the camera faces.
     const wade = 1 - 0.5 * clamp((this.depth + 0.65) / 1, 0, 1); // (up to your knees in water .. your chest)
-    const speed = wade * (this.crouched ? WALK_SPEED * CROUCH_SPEED : input.running ? RUN_SPEED : WALK_SPEED) * this.speedMul * (this.slowLeft > 0 ? this.slowFactor : 1) * (this.glideLeft > 0 ? this.glideSpeed : 1) * (this.soarLeft > 0 ? this.soarSpeed : 1);
+    const speed = wade * (this.crouched ? WALK_SPEED * CROUCH_SPEED : input.running ? RUN_SPEED : WALK_SPEED) * this.speedMul * this.roomPace * (this.slowLeft > 0 ? this.slowFactor : 1) * (this.glideLeft > 0 ? this.glideSpeed : 1) * (this.soarLeft > 0 ? this.soarSpeed : 1);
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
     let dx = frozen ? 0 : -sin * input.forward + cos * input.strafe;

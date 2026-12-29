@@ -1,3 +1,4 @@
+import type { PlayerPace } from "./paces.ts";
 // Every WebSocket message is a small JSON object with a "t" (type) field.
 // Client and server import these types so both sides agree on the shape.
 
@@ -109,6 +110,8 @@ export type MinimapMsg = { t: "minimap"; on: boolean };
 export const BOT_LEVELS = ["easy", "medium", "hard"] as const;
 export type BotLevel = (typeof BOT_LEVELS)[number];
 export type BotLevelMsg = { t: "botLevel"; level: BotLevel };
+// The same rooms: how fast everyone runs (paces.ts).
+export type PaceMsg = { t: "pace"; pace: PlayerPace };
 // The same rooms: photo textures on the Call of Duty maps, or not (realLook.ts).
 export type RealisticMsg = { t: "realistic"; on: boolean };
 // The same rooms: hold the sky at day or night, or let it be what it is on each map
@@ -145,7 +148,7 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | BotLevelMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
+export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | BotLevelMsg | PaceMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
@@ -443,6 +446,7 @@ export type ServerMsg =
   | BroomsMsg
   | MinimapMsg
   | BotLevelMsg
+  | PaceMsg
   | RealisticMsg
   | SkyTimeMsg
   | DqTeamsMsg

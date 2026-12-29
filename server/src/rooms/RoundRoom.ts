@@ -13,6 +13,7 @@
 
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { BOT_LEVEL_NAMES, BOT_TUNING, type BotTuning } from "../../../shared/src/botTuning.ts";
+import { PACE_NAMES, PACE_SPEED, type PlayerPace } from "../../../shared/src/paces.ts";
 import type { BotLevel, ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
@@ -168,6 +169,18 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} set the bots to ${BOT_LEVEL_NAMES[level]}.` });
   }
 
+  // ---- How fast everyone runs: a setting of the room ----
+
+  private pace: PlayerPace = "normal";
+
+  private setPace(player: Player, pace: PlayerPace): void {
+    if (player.conn.isBot || pace === this.pace) return;
+    this.pace = pace;
+    for (const p of this.players.values()) p.moveCheck.roomMul = PACE_SPEED[pace];
+    this.broadcast({ t: "pace", pace });
+    this.broadcast({ t: "announce", text: `${player.conn.name} set the running speed to ${PACE_NAMES[pace]}.` });
+  }
+
   // ---- How the Call of Duty maps look: photo textures, or the game's own style ----
 
   private realisticOn = false;
@@ -320,6 +333,8 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
     if (this.botLevel !== "medium") player.conn.send({ t: "botLevel", level: this.botLevel });
+    player.moveCheck.roomMul = PACE_SPEED[this.pace];
+    if (this.pace !== "normal") player.conn.send({ t: "pace", pace: this.pace });
     if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
     if (this.skyTime !== "auto") player.conn.send({ t: "skyTime", time: this.skyTime });
     this.broadcastReady(); // one more person: the number needed may change
@@ -365,6 +380,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     }
     if (msg.t === "minimap") {
       this.setMinimap(player, msg.on);
+      return;
+    }
+    if (msg.t === "pace") {
+      this.setPace(player, msg.pace);
       return;
     }
     if (msg.t === "botLevel") {

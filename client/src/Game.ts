@@ -7,6 +7,7 @@
 // between the last two steps so motion still looks smooth.
 
 import { BROOM_MODES, flightRoom } from "../../shared/src/flight.ts";
+import { PACE_SPEED, type PlayerPace } from "../../shared/src/paces.ts";
 import RAPIER from "@dimforge/rapier3d-compat";
 import * as THREE from "three";
 import { CROUCH_DROP, EYE_HEIGHT, GRAVITY, NET_INTERVAL_MS, TAG_RANGE } from "../../shared/src/constants.ts";
@@ -948,6 +949,10 @@ export class Game {
       case "botLevel":
         this.botLevelChoice.set(msg.level);
         break;
+      case "pace":
+        this.paceChoice.set(msg.pace);
+        this.player.roomPace = PACE_SPEED[msg.pace];
+        break;
       case "minimap":
         this.minimapSwitch.set(msg.on);
         this.minimap?.show(msg.on);
@@ -1375,8 +1380,9 @@ export class Game {
   private readonly skyTimeChoice = roomChoice("sky-time", "Time of day", "On every map", { auto: "Auto", day: "Day", night: "Night" }, (time) => this.net.send({ t: "skyTime", time }));
   private skyTime: SkyTime = "auto";
   private readonly botLevelChoice = roomChoice<BotLevel>("bot-level", "Bots", "How hard they fight", { easy: "Easy", medium: "Medium", hard: "Hard" }, (level) => this.net.send({ t: "botLevel", level }), "medium");
+  private readonly paceChoice = roomChoice<PlayerPace>("pace", "Running speed", "How fast everyone runs", { slow: "Slow", normal: "Normal", fast: "Fast", veryfast: "Very fast" }, (pace) => this.net.send({ t: "pace", pace }), "normal");
   private get switches(): HTMLElement[] {
-    return [this.skyTimeChoice.box, this.botLevelChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
+    return [this.skyTimeChoice.box, this.botLevelChoice.box, this.paceChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
   }
   private minimap: Minimap | null = null;
 
