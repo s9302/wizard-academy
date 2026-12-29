@@ -1258,8 +1258,83 @@ export const STUDENT_LINES = [
 const CLOTH = { liondor: "crimson", ravenhand: "frost", simpletonpuff: "gold", snakerins: "emerald" } as const;
 for (const s of HALL_STUDENTS) NPCS[s.id] = { name: s.name, look: S(CLOTH[s.house], { ...s.look, body: s.hers ? "pupil" : undefined } as Partial<Look>), lines: s.lines, says: { sleep: "Zzz... five more minutes... zzz..." } };
 
+// ---- Guests, staying a while: grown-ups all, and not on the staff (romance.ts) ----
+// (Last, so that nobody else's face changes: see the shapes below.)
+const GUESTS: Record<string, Npc> = {
+  charlie: {
+    name: "Charlie Weasley",
+    look: L({ hat: "none", robe: "ember", skin: "peach", hair: "tousled", hairColor: "ginger", face: "grin", features: ["stubble", "freckles"], outfit: "ranger", shape: "square" }),
+    at: {
+      "pumpkins": "Hagrid asked me to look at his pumpkins. I do dragons. He said it's nearly the same.",
+      "lookout": "Best seat in the castle. You see the weather before it sees you.",
+    },
+    says: {
+      sleep: "...easy, girl... that's my good sleeve...",
+      walk: "Walk with me! I can't stand still, it's a habit from work.",
+    },
+    lines: [
+      "I look after dragons, in Romania. I'm here for a rest. It's very quiet. I keep checking behind me.",
+      "Seven of us at home, and I'm the one with the safe job, if you ask my mother on a good day. She has had two.",
+      "I was at school here, over ten years ago. The third step still bites.",
+    ],
+  },
+  kingsley: {
+    name: "Kingsley Shacklebolt",
+    look: L({ hat: "none", robe: "storm", skin: "deep", hair: "bald", hairColor: "black", face: "calm", features: ["goatee"], acc: "earrings", outfit: "traveler", shape: "strong" }),
+    at: {
+      "cloister": "Seven hundred years of footsteps have worn that stone. I find it restful.",
+      "court": "I'm told I'm off duty. I'm only looking. It happens by itself.",
+    },
+    says: {
+      sleep: "...minuted... and adjourned...",
+      walk: "Do join me. I walk slowly on purpose.",
+    },
+    lines: [
+      "I catch dark wizards for the Ministry. This week I'm a guest, and the most dangerous thing I've met is the marmalade.",
+      "People think courage is loud. In my experience it mostly speaks in a low voice.",
+      "I was offered a tour of the castle. Three staircases disagreed about it.",
+    ],
+  },
+  hestia: {
+    name: "Hestia Jones",
+    look: L({ hat: "none", robe: "emerald", skin: "rosy", hair: "wavy", hairColor: "black", face: "smile", features: ["blush"], outfit: "duelist", shape: "heart" }),
+    at: {
+      "pitch": "I'm not racing anybody. I'm only sitting here, and winning in my head.",
+      "duel": "Ooh, nice footwork! Sorry. I promised not to shout.",
+      "library": "Whisper! I've already been shushed twice, and once was for my shoes.",
+    },
+    says: {
+      sleep: "...second place... but look at the hat...",
+      walk: "Come along! I know a shortcut. It's longer, but there's a window.",
+    },
+    lines: [
+      "I guard people for a living. Mostly from doors they were told not to open.",
+      "I'm from Wales. We've got more castles than umbrellas, and we need the umbrellas.",
+      "The Headmaster lets me stay till the thaw. I said there isn't any snow, and he said exactly.",
+    ],
+  },
+  rosmerta: {
+    name: "Madam Rosmerta",
+    look: L({ hat: "none", robe: "crimson", skin: "fair", hair: "curly", hairColor: "blonde", face: "smirk", features: ["mole"], acc: "earrings", outfit: "gown", shape: "round" }),
+    at: {
+      "kitchen": "Molly's showing me her crumble. I'm showing her how to throw out a troll. It's a fair swap.",
+      "plaza": "Sitting down! In daylight! If my regulars could see me.",
+    },
+    says: {
+      sleep: "...last orders, my loves...",
+      walk: "Mind your backs! Oh, listen to me. I'm not even carrying a tray.",
+    },
+    lines: [
+      "I keep the Three Broomsticks, down in the village. The roof's being mended, so I'm on holiday. My first in twenty years.",
+      "You can tell everything about people by how they give back a glass.",
+      "The house-elves won't let me wash up. I dried one spoon, and there were tears.",
+    ],
+  },
+};
+Object.assign(NPCS, GUESTS);
+
 // Whoever has a girl's or a woman's build.
-const HERS = `mcgonagall sprout sinistra trelawney vector babbling burbage hooch umbridge pince pomfrey molly greylady myrtle
+const HERS = `mcgonagall sprout sinistra trelawney vector babbling burbage hooch umbridge pince pomfrey molly hestia rosmerta greylady myrtle
   hermione ginny luna cho padma hannah susan pansy millicent
   rosalind imogen octavia tamsin clementine sabine phoebe odette isolde linnea maribel ottoline mara echo`;
 for (const id of HERS.split(/\s+/)) {

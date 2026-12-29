@@ -15,6 +15,7 @@ import { isEmote } from "../../shared/src/emotes.ts";
 import { isSoldier, type SoldierId, LIVES, type GunRules } from "../../shared/src/guns.ts";
 import { isSorting } from "../../shared/src/sorting.ts";
 import { findQuest } from "../../shared/src/quests.ts";
+import { findSweetheart, isHeartDeed } from "../../shared/src/romance.ts";
 import { NPCS } from "../../shared/src/npcs.ts";
 import { sanitizeAppearance } from "../../shared/src/appearance.ts";
 
@@ -99,6 +100,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.do === "accept" || msg.do === "finish") return { t: "questDo", do: msg.do, id: quest.id };
       if (msg.do !== "take" || !Number.isSafeInteger(msg.i) || !quest.spots[msg.i as number]) return null;
       return { t: "questDo", do: "take", id: quest.id, i: msg.i as number };
+    }
+    case "heartDo": {
+      const s = findSweetheart(msg.who);
+      return s && isHeartDeed(msg.do) ? { t: "heartDo", do: msg.do, who: s.id } : null;
     }
     case "charm": {
       if (!isCharm(msg.c)) return null;

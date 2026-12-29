@@ -72,6 +72,7 @@ import { Serpent } from "./levels/Serpent.ts";
 import { type HouseId, HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
+import { Hearts } from "./hub/Hearts.ts";
 import { Quests } from "./hub/Quests.ts";
 import { UNLOCKS } from "../../shared/src/unlocks.ts";
 import { SecretsFound } from "./hub/secrets.ts";
@@ -227,6 +228,7 @@ export class Game {
   private myTeam: 0 | 1 | null = null;
   private npcs: Npcs | null = null;
   private quests: Quests | null = null; // errands for them
+  private hearts: Hearts | null = null; // and those you're sweet on
   private talkHint: HTMLElement | null = null;
   private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
@@ -422,7 +424,13 @@ export class Game {
         who: (id) => npcs.residents?.people.find((p) => p.id === id) ?? npcs.others.find((p) => p.voice === id) ?? null,
         feed: (text) => this.addFeed(text),
       });
-      npcs.errands = (who, asleep) => this.quests?.choices(who, asleep) ?? [];
+      this.hearts = new Hearts(this.scene, {
+        send: (msg) => this.net.send(msg),
+        who: (id) => npcs.residents?.people.find((p) => p.id === id) ?? null,
+        feed: (text) => this.addFeed(text),
+      });
+      npcs.errands = (who, asleep) => [...(this.quests?.choices(who, asleep) ?? []), ...(this.hearts?.choices(who, asleep) ?? [])];
+      npcs.greets = (who) => this.hearts?.greets(who) ?? null;
     }
     if (room.mode === "hub") this.remotes.holding = "wand"; // (nobody walks around the castle without one)
     if (!this.royale) {
@@ -1016,6 +1024,12 @@ export class Game {
         if (mine) this.hubPanel?.sorted(msg.house);
         break;
       }
+      case "sweethearts":
+        this.hearts?.hear(msg.log);
+        if (msg.news) this.hearts?.news(msg.news.who, msg.news.did);
+        if (msg.news?.did === "together" || msg.news?.did === "again") this.view.feel("joy", 2500);
+        this.hubPanel?.heartsAre(msg.log);
+        break;
       case "quests": {
         const before = unlocksFor(this.profile);
         this.profile.quests = msg.log;
@@ -1468,7 +1482,7 @@ export class Game {
       return;
     }
     // Something you were asked to find.
-    const find = this.hubPanel?.isOpen || this.npcs?.isTalking ? null : this.quests?.prompt(this.player.position.toArray());
+    const find = this.hubPanel?.isOpen || this.npcs?.isTalking ? null : (this.quests?.prompt(this.player.position.toArray()) ?? this.hearts?.prompt(this.player.position.toArray()));
     if (find && this.stationHint) {
       this.stationHint.textContent = `E \u00b7 ${find.label}`;
       this.stationHint.classList.add("show");
@@ -1712,6 +1726,7 @@ export class Game {
     this.ctfView?.dispose();
     this.npcs?.dispose();
     this.quests?.dispose();
+    this.hearts?.dispose();
     this.story?.dispose();
     this.postfx?.dispose();
     this.reflection?.dispose();
@@ -2127,6 +2142,7 @@ export class Game {
     this.wilds?.update(this.clock.now(), this.player.position, this.camera.position);
     this.charms?.update(dt);
     this.quests?.update(now, this.player.position);
+    this.hearts?.update(now, this.player.position);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);

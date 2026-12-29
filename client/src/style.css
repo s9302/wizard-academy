@@ -923,6 +923,7 @@ body.in-royale #feed { max-width: max(160px, calc(50vw - 240px)); }
 #dialogue-choices b { display: inline-block; min-width: 18px; color: #ffe58a; }
 #dialogue-choices [data-mark]::after { content: attr(data-mark); float: right; font-weight: 900; color: #ffd23a; }
 #dialogue-choices [data-mark="?"]::after { color: #8dffb0; }
+#dialogue-choices [data-mark="♥"]::after { color: #ff7fa5; }
 #errands {
   position: absolute; left: 12px; top: 84px; width: min(270px, calc(100vw - 24px)); box-sizing: border-box;
   padding: 8px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.45); font-size: 13px; line-height: 1.4;

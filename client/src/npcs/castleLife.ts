@@ -428,3 +428,12 @@ for (const [i, { id, seat }] of HALL_STUDENTS.entries()) {
   const stops: [number, Doing][] = [[5.8, "eat"], [8.6, between], [11.5, "eat"], [13.8, after], [17.4, "eat"], [20.2, i % 3 ? "rest" : between], [23.2, i % 3 === 1 ? "sleep" : after]];
   TIMETABLES[id] = stops.map(([hour, doing]) => ({ hour: Math.round((hour + late) * 100) / 100, spot: seat, doing }));
 }
+
+// ---- Guests (romance.ts) ----
+// After supper they're where they'd like to be met.
+Object.assign(TIMETABLES, {
+  charlie: day("6.8 pumpkins work; 12.2 court.bench.0 rest; 18.8 lookout.s.1 rest; 23.6 staff.sofa.1 sleep"),
+  kingsley: day("7 plaza.bench1.0 rest; 9.4 cloister.walk patrol; 14 court.west patrol; 18.9 cloister.lake rest; 23.6 staff.sofa.2 sleep"),
+  hestia: day("7 pitch.bench.0 rest; 12.8 duel.watch learn; 18.7 library.gallery rest; 23.7 lounge.b sleep"),
+  rosmerta: day("6.6 kitchen.table.2 work; 10.6 plaza.bench3.0 rest; 18.8 plaza.bench3.1 rest; 23.5 lounge.a sleep"),
+});

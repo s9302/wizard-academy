@@ -16,10 +16,10 @@ const SEEN = 70; // m: from how far the marks and the things are drawn
 
 // ---- The things ----
 
-type Shape = [geometry: THREE.BufferGeometry, color: string, at: Vec3, scale?: Vec3, turn?: Vec3, glow?: number];
-const ball = () => new THREE.SphereGeometry(1, 16, 12);
-const rod = (r: number, long: number) => new THREE.CylinderGeometry(r, r, long, 10);
-const ring = (r: number, thick: number) => new THREE.TorusGeometry(r, thick, 8, 24);
+export type Shape = [geometry: THREE.BufferGeometry, color: string, at: Vec3, scale?: Vec3, turn?: Vec3, glow?: number];
+export const ball = () => new THREE.SphereGeometry(1, 16, 12);
+export const rod = (r: number, long: number) => new THREE.CylinderGeometry(r, r, long, 10);
+export const ring = (r: number, thick: number) => new THREE.TorusGeometry(r, thick, 8, 24);
 
 const SHAPES: Record<ItemKind, () => Shape[]> = {
   // A cushion of moss with little lamps on stalks.
@@ -67,9 +67,9 @@ const SHAPES: Record<ItemKind, () => Shape[]> = {
   ],
 };
 
-function thing(kind: ItemKind): THREE.Group {
+export function build(shapes: Shape[]): THREE.Group {
   const group = new THREE.Group();
-  for (const [geometry, color, at, scale, turn, glow] of SHAPES[kind]()) {
+  for (const [geometry, color, at, scale, turn, glow] of shapes) {
     const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color, roughness: 0.55, emissive: color, emissiveIntensity: glow ?? 0.18 }));
     mesh.position.set(...at);
     if (scale) mesh.scale.set(...scale);
@@ -157,7 +157,7 @@ export class Quests {
     });
     for (const { quest, i } of wanted) {
       if (this.things.some((t) => t.quest === quest && t.i === i)) continue;
-      const body = thing(quest.item.kind);
+      const body = build(SHAPES[quest.item.kind]());
       body.position.set(...quest.spots[i]);
       this.scene.add(body);
       this.things.push({ quest, i, body });

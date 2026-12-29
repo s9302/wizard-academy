@@ -1095,7 +1095,7 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-140 people live in the castle. 74 students never leave the Great Hall: they sit
+144 people live in the castle, four of them guests. 74 students never leave the Great Hall: they sit
 in twos and threes along all four tables (`shared/src/hallStudents.ts` has their
 names, seats and faces), and about 20 more join them for meals. Three in each
 common room never leave that; the other 54 go by names you may know, and each has a day of
@@ -1166,6 +1166,34 @@ castle's people are, so it can't check that you handed something over in person.
 ```sh
 node client/scripts/quest-spots.ts    # everything lies where you can get at it
 GAME_PIN=... node server/scripts/quests-check.ts http://localhost:3000
+```
+
+### Sweethearts
+
+Four guests are staying at the castle: Charlie Weasley, Kingsley Shacklebolt,
+Hestia Jones and Madam Rosmerta. You can get to know them (a hollow heart is over
+their head) and, if you like each other, go out together:
+
+1. Say hello, and answer their question well.
+2. Bring back something they've lost, or wished for. It sparkles where it lies.
+3. After supper, meet them at their favorite place (100 XP, once each).
+4. Ask. They greet you differently from then on, and there's more to say.
+
+One at a time; you can part, and make up again. The Chronicle shows how far you
+are, and nobody else can see it.
+
+**Only grown-ups, on both sides.** The castle's students and teachers are not in
+`shared/src/romance.ts` and must not be added: `romance-check.ts` fails for
+anybody with a uniform, a house, a seat at the students' tables or a class to
+teach. The first thing each guest asks is whether you're a student, and if you
+say yes, that's the end of it. It stays at holding hands and a kiss on the cheek.
+
+The server (`server/src/rooms/Hearts.ts`, table `hearts`) checks the order of the
+steps, that you were where the gift lay, and that you have one partner.
+
+```sh
+node client/scripts/romance-check.ts
+GAME_PIN=... node server/scripts/hearts-check.ts http://localhost:3000
 ```
 
 ### Names carved in stone

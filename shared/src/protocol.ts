@@ -13,6 +13,7 @@ import type { Hat, Look, PrimarySpell, Robe } from "./unlocks.ts";
 import type { Appearance } from "./appearance.ts";
 import type { MonsterKind, MonsterState } from "./monsters.ts";
 import type { QuestId, QuestLog } from "./quests.ts";
+import type { HeartDeed, HeartLog, SweetheartId } from "./romance.ts";
 import type { VaultState } from "./levels/vaultRules.ts";
 import type { BossAct, BossKind, BossShot, StrikeKind } from "./bosses.ts";
 import type { AbilityId, FieldInfo } from "./abilities.ts";
@@ -140,10 +141,13 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg;
+export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
+
+// Sweethearts (romance.ts): one step on with somebody, or parting ways.
+export type HeartDoMsg = { t: "heartDo"; do: HeartDeed; who: SweetheartId };
 
 // The Warden's Vault: "I've got hold of bird i", "I'm drinking from vial i".
 export type VaultDoMsg = { t: "vaultDo"; do: "catch" | "drink"; i: number };
@@ -345,6 +349,10 @@ export type LeapMsg = { t: "leap"; id: number };
 // To one player: how far they are with all of them, and what has just happened.
 export type QuestsMsg = { t: "quests"; log: QuestLog; news?: { id: QuestId; did: "accept" | "take" | "finish" } };
 
+// ---- Sweethearts ----
+// To one player: how far they are with each, and what has just happened.
+export type SweetheartsMsg = { t: "sweethearts"; log: HeartLog; news?: { who: SweetheartId; did: HeartDeed } };
+
 // ---- The Sorting Hat ----
 // It has made up its mind about someone, and shouts it through the hall.
 export type SortedMsg = { t: "sorted"; id: number; house: HouseId };
@@ -461,4 +469,5 @@ export type ServerMsg =
   | LeapMsg
   | SortedMsg
   | QuestsMsg
+  | SweetheartsMsg
   | XpMsg;
