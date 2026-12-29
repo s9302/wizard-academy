@@ -5,7 +5,7 @@ import { isWild } from "../../shared/src/levels/forestLife.ts";
 import { isHouse } from "../../shared/src/houses.ts";
 import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.ts";
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
-import { type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, SKY_TIMES, type Vec3 } from "../../shared/src/protocol.ts";
+import { BOT_LEVELS, type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, SKY_TIMES, type Vec3 } from "../../shared/src/protocol.ts";
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { BIRDS } from "../../shared/src/levels/vaultRules.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
@@ -202,6 +202,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
     }
     case "minimap":
       return typeof msg.on === "boolean" ? { t: "minimap", on: msg.on } : null;
+    case "botLevel": {
+      const level = BOT_LEVELS.find((l) => l === msg.level);
+      return level ? { t: "botLevel", level } : null;
+    }
     case "brooms":
       return typeof msg.on === "boolean" ? { t: "brooms", on: msg.on } : null;
     case "grapple": {

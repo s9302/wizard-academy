@@ -126,8 +126,12 @@ export class RoyaleBot extends BotWalker {
   protected pace(hand: Hand): number {
     return moveSpeed(this.cls, hand);
   }
+  // The wait after a shot or spell, for how hard the bot is (botTuning.ts).
+  protected reaction(): number {
+    return (REACTION_MS[0] + Math.random() * (REACTION_MS[1] - REACTION_MS[0])) * this.tuning.reaction;
+  }
   protected get sight(): number {
-    return SIGHT_RANGE;
+    return this.tuning.sight;
   }
 
   think(view: RoyaleView): RoyaleAction {
@@ -277,7 +281,7 @@ export class RoyaleBot extends BotWalker {
     const weapon = WEAPONS[weaponOf(this.cls, view.hand)];
     if (weapon.melee) {
       if (dist > weapon.melee.reach + 0.2 || Math.abs(target.p[1] - from[1]) > 1.8) return;
-      this.nextCastAt = view.now + weapon.melee.cooldownMs + REACTION_MS[0] + Math.random() * (REACTION_MS[1] - REACTION_MS[0]);
+      this.nextCastAt = view.now + weapon.melee.cooldownMs + this.reaction();
       const o = eye(from);
       const d: Vec3 = [target.p[0] - o[0], target.p[1] - o[1], target.p[2] - o[2]];
       const len = Math.hypot(...d) || 1;
@@ -364,7 +368,7 @@ export class RoyaleBot extends BotWalker {
     const dist = Math.hypot(flatDist(from, target.p), target.p[1] - from[1]);
     const def = SPELLS[spell];
     if (dist > def.range * 0.9) return null;
-    this.nextCastAt = view.now + def.cooldownMs + REACTION_MS[0] + Math.random() * (REACTION_MS[1] - REACTION_MS[0]);
+    this.nextCastAt = view.now + def.cooldownMs + this.reaction();
 
     // Lead the target: where they'll be when the spell arrives (roughly).
     const v = this.seen.get(target.conn.id)?.v ?? [0, 0, 0];
@@ -373,10 +377,10 @@ export class RoyaleBot extends BotWalker {
     const aimY = spell === "fireball" ? target.p[1] - 0.6 : target.p[1] + 0.2;
     const aimAt: Vec3 = [target.p[0] + v[0] * flight * LEAD, aimY + v[1] * flight * LEAD, target.p[2] + v[2] * flight * LEAD];
     const o = eye(from);
-    let yaw = Math.atan2(aimAt[0] - o[0], aimAt[2] - o[2]) + (Math.random() * 2 - 1) * AIM_ERROR;
+    let yaw = Math.atan2(aimAt[0] - o[0], aimAt[2] - o[2]) + (Math.random() * 2 - 1) * AIM_ERROR * this.tuning.aim;
     const x = Math.hypot(aimAt[0] - o[0], aimAt[2] - o[2]);
     const y = aimAt[1] - o[1];
-    let pitch = (def.gravity ? ballistic(def.speed, def.gravity, x, y) : Math.atan2(y, x)) + (Math.random() * 2 - 1) * AIM_ERROR * 0.5;
+    let pitch = (def.gravity ? ballistic(def.speed, def.gravity, x, y) : Math.atan2(y, x)) + (Math.random() * 2 - 1) * AIM_ERROR * 0.5 * this.tuning.aim;
     if (!Number.isFinite(yaw)) yaw = 0;
     if (!Number.isFinite(pitch)) pitch = 0;
     const d: Vec3 = [Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)];

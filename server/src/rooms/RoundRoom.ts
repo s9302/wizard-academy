@@ -12,7 +12,8 @@
 // won, and what bots do.
 
 import type { Level } from "../../../shared/src/levels/types.ts";
-import type { ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
+import { BOT_LEVEL_NAMES, BOT_TUNING, type BotTuning } from "../../../shared/src/botTuning.ts";
+import type { BotLevel, ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
 import { BotPeer } from "../Connection.ts";
@@ -53,7 +54,7 @@ export function navGridFor(level: Level): NavGrid {
 // After brooms are switched off, moves made before a player's game heard of it still count.
 const BROOMS_OFF_GRACE_MS = 1_000;
 
-export type RoomBot = { peer: BotPeer };
+export type RoomBot = { peer: BotPeer; setTuning?: (tuning: BotTuning) => void };
 
 export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   protected state: RoundState = "waiting";
@@ -153,6 +154,18 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.minimapOn = on;
     this.broadcast({ t: "minimap", on });
     this.broadcast({ t: "announce", text: `${player.conn.name} turned the minimap ${on ? "on: it shows where everyone is" : "off"}.` });
+  }
+
+  // ---- How hard the bots are: easy, medium or hard, for everyone ----
+
+  private botLevel: BotLevel = "medium";
+
+  private setBotLevel(player: Player, level: BotLevel): void {
+    if (player.conn.isBot || level === this.botLevel) return;
+    this.botLevel = level;
+    for (const bot of this.bots.values()) bot.setTuning?.(BOT_TUNING[level]);
+    this.broadcast({ t: "botLevel", level });
+    this.broadcast({ t: "announce", text: `${player.conn.name} set the bots to ${BOT_LEVEL_NAMES[level]}.` });
   }
 
   // ---- How the Call of Duty maps look: photo textures, or the game's own style ----
@@ -306,6 +319,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     player.conn.send({ t: "botCount", count: this.bots.size, max: this.maxBots });
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
+    if (this.botLevel !== "medium") player.conn.send({ t: "botLevel", level: this.botLevel });
     if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
     if (this.skyTime !== "auto") player.conn.send({ t: "skyTime", time: this.skyTime });
     this.broadcastReady(); // one more person: the number needed may change
@@ -353,6 +367,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
       this.setMinimap(player, msg.on);
       return;
     }
+    if (msg.t === "botLevel") {
+      this.setBotLevel(player, msg.level);
+      return;
+    }
     this.onRoundMessage(player, msg);
   }
 
@@ -368,7 +386,9 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     const name = BOT_NAMES.find((n) => !taken.has(n));
     if (!name) return;
     const peer = new BotPeer(name);
-    this.bots.set(peer.id, this.createBot(peer));
+    const bot = this.createBot(peer);
+    bot.setTuning?.(BOT_TUNING[this.botLevel]);
+    this.bots.set(peer.id, bot);
     this.join(peer); // through the normal join path: spawn, announce, late-joiner rules
     this.broadcast({ t: "botCount", count: this.bots.size, max: this.maxBots });
     this.broadcast({ t: "announce", text: `${by.conn.name} added ${name}.` });

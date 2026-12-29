@@ -15,7 +15,7 @@ import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import { inZone } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
-import type { CharmedMsg, MoveMsg, ServerMsg, SkyTime, Vec3 } from "../../shared/src/protocol.ts";
+import type { BotLevel, CharmedMsg, MoveMsg, ServerMsg, SkyTime, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
 import { ChaseHud } from "./ChaseHud.ts";
 import { type Dot, Minimap } from "./Minimap.ts";
@@ -945,6 +945,9 @@ export class Game {
         this.skyTimeChoice.set(msg.time);
         this.sky.pinned = heldHour(msg.time); // (the light follows by itself: passTime)
         break;
+      case "botLevel":
+        this.botLevelChoice.set(msg.level);
+        break;
       case "minimap":
         this.minimapSwitch.set(msg.on);
         this.minimap?.show(msg.on);
@@ -1371,8 +1374,9 @@ export class Game {
   private readonly realisticSwitch = roomSwitch("realistic-button", "Realistic look", "Photo textures on the Call of Duty maps", (on) => this.net.send({ t: "realistic", on }));
   private readonly skyTimeChoice = roomChoice("sky-time", "Time of day", "On every map", { auto: "Auto", day: "Day", night: "Night" }, (time) => this.net.send({ t: "skyTime", time }));
   private skyTime: SkyTime = "auto";
+  private readonly botLevelChoice = roomChoice<BotLevel>("bot-level", "Bots", "How hard they fight", { easy: "Easy", medium: "Medium", hard: "Hard" }, (level) => this.net.send({ t: "botLevel", level }), "medium");
   private get switches(): HTMLElement[] {
-    return [this.skyTimeChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
+    return [this.skyTimeChoice.box, this.botLevelChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
   }
   private minimap: Minimap | null = null;
 

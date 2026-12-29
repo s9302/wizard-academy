@@ -5,6 +5,7 @@
 // where to go; this gets them there.
 
 import { GRAVITY } from "../../../shared/src/constants.ts";
+import { BOT_TUNING, type BotTuning } from "../../../shared/src/botTuning.ts";
 import type { Ladder } from "../../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
@@ -53,6 +54,11 @@ export class BotWalker {
   protected diveTo: number | null = null;
   // How far up or down it's looking (radians), for others to see.
   look = 0;
+  // How hard it is (shared/src/botTuning.ts): the room's setting.
+  protected tuning: BotTuning = BOT_TUNING.medium;
+  setTuning(tuning: BotTuning): void {
+    this.tuning = tuning;
+  }
 
   constructor(peer: BotPeer, grid: NavGrid) {
     this.peer = peer;

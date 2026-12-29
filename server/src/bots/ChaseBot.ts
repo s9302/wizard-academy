@@ -72,7 +72,7 @@ export class ChaseBot extends BotWalker {
     if (view.playing && amChaser && runners.length) {
       const away = this.broom ? far : (a: Vec3, b: Vec3) => flatDist(a, b);
       const target = runners.reduce((a, b) => (away(me.p, a.p) < away(me.p, b.p) ? a : b));
-      speed = CHASE_SPEED;
+      speed = CHASE_SPEED * this.tuning.speed;
       if (now >= this.replanAt) this.planTo([target.p[0], target.p[2]], now, 400);
       const d = Math.hypot(target.p[0] - me.p[0], target.p[1] - me.p[1], target.p[2] - me.p[2]);
       if (d <= TAG_REACH) tag = target.conn.id;
@@ -86,7 +86,7 @@ export class ChaseBot extends BotWalker {
         this.grappleAt = now + GRAPPLE_EVERY_MS;
       }
       // Close and on the same level: run straight at them.
-      if (this.grid.air || this.broom || target.broom || flat > FAR_OFF || target.p[1] - me.p[1] > HIGH_UP) air = { to: target.p, speed: FLY_CHASE, chasing: true };
+      if (this.grid.air || this.broom || target.broom || flat > FAR_OFF || target.p[1] - me.p[1] > HIGH_UP) air = { to: target.p, speed: FLY_CHASE * this.tuning.speed, chasing: true };
       if (flatDist(me.p, target.p) < 3 && Math.abs(target.p[1] - me.p[1]) < 0.5 && this.grid.clearLine([me.p[0], me.p[2]], [target.p[0], target.p[2]])) {
         this.path = [[target.p[0], target.p[2]]];
       }

@@ -107,7 +107,8 @@ export function roomSwitch(id: string, name: string, hint: string, onClick: (on:
 }
 
 // A setting of the room with more than two answers: a button for each.
-export function roomChoice<T extends string>(id: string, name: string, hint: string, names: Record<T, string>, onClick: (value: T) => void): { box: HTMLElement; set: (value: T) => void } {
+// (start: the answer to show before the room says otherwise; the first by default.)
+export function roomChoice<T extends string>(id: string, name: string, hint: string, names: Record<T, string>, onClick: (value: T) => void, start?: T): { box: HTMLElement; set: (value: T) => void } {
   const box = document.createElement("div");
   box.id = id;
   box.className = "room-switch";
@@ -134,6 +135,6 @@ export function roomChoice<T extends string>(id: string, name: string, hint: str
     for (const b of buttons) b.classList.toggle("on", b.dataset.value === value);
     box.classList.toggle("on", value !== values[0]);
   };
-  set(values[0]);
+  set(start ?? values[0]);
   return { box, set };
 }
