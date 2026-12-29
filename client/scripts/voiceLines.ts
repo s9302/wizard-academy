@@ -5,6 +5,7 @@ import { HOUSE_IDS } from "../../shared/src/houses.ts";
 import { WILDS } from "../../shared/src/levels/forestLife.ts";
 import { NPCS, onMyWay, STUDENT_LINES } from "../../shared/src/npcs.ts";
 import { QUESTS, WHERE } from "../../shared/src/quests.ts";
+import { CHEEK, GROWN, HINT, PART, PART_SURE, PUPIL, PUPIL_ANSWER, SWEETHEARTS, WHEN } from "../../shared/src/romance.ts";
 import { MORE, TOPICS } from "../../shared/src/talk.ts";
 import { greeting, LOST_THREAD, MUTTERS, PONDERING, QUESTIONS, shouted, VERDICT, WHISPER } from "../../shared/src/sorting.ts";
 import { DOOR_SAYS, EAGLE, GARGOYLE, HAT, MAGISTER, voiceFile, WHISPERS, YOU } from "../../shared/src/voices.ts";
@@ -43,6 +44,13 @@ export function voiceLines(): Spoken[] {
     for (const line of [q.ask, q.yes, q.give]) add(YOU, line); // (after BYE and "no" the talk is over)
     for (const line of [...q.offer, q.start, q.waiting]) add(q.from, line);
     for (const line of q.thanks) add(q.to, line);
+  }
+
+  // Sweethearts. (STAY ends the talk, so it's never heard.)
+  for (const line of [GROWN, PUPIL, HINT, WHEN, CHEEK, PART, PART_SURE]) add(YOU, line);
+  for (const s of SWEETHEARTS) {
+    for (const line of [s.hello, s.quiz.right, ...s.quiz.wrong, s.gift.give, s.date.ask, s.date.say, s.ask, s.again, ...s.sweet.map((x) => x.say)]) add(YOU, line);
+    for (const line of [s.student, PUPIL_ANSWER, s.quiz.ask, s.quiz.yes, s.quiz.no, ...s.gift.thanks, s.lost, s.when, ...s.date.lines, ...s.date.end, ...s.yes, s.taken, s.greets, ...s.sweet.flatMap((x) => x.lines), s.cheek, s.part.sure, ...s.part.lines]) add(s.id, line);
   }
 
   for (const line of [greeting(undefined), ...HOUSE_IDS.map(greeting), ...MUTTERS, PONDERING, LOST_THREAD, ...Object.values(VERDICT), ...HOUSE_IDS.map(shouted)]) add(HAT, line);

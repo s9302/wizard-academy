@@ -119,7 +119,7 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   for (const box of here) {
     if (box.solid) continue;
     addCollider(world, box);
-    if (map && box.clear) addBarrier(parent, { ...box, color: "#8fb4ff" }, "edge"); // (the edge of the map: seen from close by)
+    if ((map || level.air) && box.clear) addBarrier(parent, { ...box, color: "#8fb4ff" }, "edge"); // (the edge of the map: seen from close by)
     if (box.invisible || box.clear) continue;
     if (box.gate) addBarrier(parent, box);
     else if (box.glow) {

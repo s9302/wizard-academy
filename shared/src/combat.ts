@@ -10,7 +10,9 @@ export const MAX_SHIELD = 50;
 
 // "arrow" is the Rogue's bow: not a spell, but it flies through the same system.
 // "holy" is the Cleric's Holy Light (also from a weapon, never cast directly).
-export type SpellId = "bolt" | "frost" | "spark" | "fireball" | "arrow" | "holy" | "thorn" | "ember" | "hex" | "flame" | "knife";
+export type SpellId = "bolt" | "frost" | "spark" | "fireball" | "arrow" | "holy" | "thorn" | "ember" | "hex" | "flame" | "knife"
+  // The gun arena's (guns.ts says what they do when they land):
+  | "rocket" | "shell" | "frag" | "flashbang" | "smokenade" | "molotov";
 
 // Which button, and whose cooldown: the three left-click spells share one
 // cooldown (you pick one in the Spellbook), so swapping can't fire faster.
@@ -80,6 +82,12 @@ export const SPELLS: Record<SpellId, SpellDef> = {
   flame: { name: "Dragonfire", slot: "primary", speed: 22, range: 24, radius: 0.55, damage: 18, cooldownMs: 2400, color: "#ff5a1a" },
   knife: { name: "Thrown Knife", slot: "primary", speed: 40, range: 26, radius: 0.18, damage: 14, cooldownMs: 600, color: "#dfe4ee" },
   thorn: { name: "Thorns", slot: "primary", speed: 36, range: 38, radius: 0.18, damage: 9, cooldownMs: 600, count: 2, spreadDeg: 4, slowMs: 600, slowFactor: 0.8, color: "#7fd06a" },
+  rocket: { name: "Rocket", slot: "primary", speed: 48, range: 140, radius: 0.15, damage: 60, cooldownMs: 700, color: "#ffb45a" },
+  shell: { name: "Grenade", slot: "primary", speed: 34, range: 100, radius: 0.12, damage: 40, cooldownMs: 650, gravity: 13, color: "#ffb45a" },
+  frag: { name: "Frag Grenade", slot: "primary", speed: 21, range: 90, radius: 0.12, damage: 5, cooldownMs: 900, gravity: 16, color: "#8fae6a" },
+  flashbang: { name: "Flashbang", slot: "primary", speed: 21, range: 90, radius: 0.12, damage: 5, cooldownMs: 900, gravity: 16, color: "#dfe4ee" },
+  smokenade: { name: "Smoke Grenade", slot: "primary", speed: 21, range: 90, radius: 0.12, damage: 5, cooldownMs: 900, gravity: 16, color: "#9aa3b8" },
+  molotov: { name: "Molotov", slot: "primary", speed: 19, range: 80, radius: 0.12, damage: 10, cooldownMs: 900, gravity: 16, color: "#ff7a2e" },
   // From a Fire Tome pickup (3 charges): slower, but it explodes.
   fireball: {
     name: "Fireball",

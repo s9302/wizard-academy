@@ -10,6 +10,7 @@ import type { Level } from "../../shared/src/levels/types.ts";
 import type { Connection } from "./Connection.ts";
 import { BossRoom } from "./rooms/BossRoom.ts";
 import { CtfRoom } from "./rooms/CtfRoom.ts";
+import { GunRoom } from "./rooms/GunRoom.ts";
 import { HordeRoom } from "./rooms/HordeRoom.ts";
 import { HubRoom } from "./rooms/HubRoom.ts";
 import { InfectionRoom } from "./rooms/InfectionRoom.ts";
@@ -32,6 +33,8 @@ function createRoom(info: RoomInfo, level: Level, manager: RoomManager): Room {
       return new InfectionRoom(info, level);
     case "royale":
       return new RoyaleRoom(info, level);
+    case "guns":
+      return new GunRoom(info);
     case "boss":
       return level.vault ? new VaultRoom(info, level) : new BossRoom(info, level);
     case "ctf":

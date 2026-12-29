@@ -8,13 +8,14 @@ import * as THREE from "three";
 import { type BossKind, type BossShot, bossShotAt, SHOT_RANGE, type StrikeKind, STRIKE_DELAY_MS, STRIKE_RADIUS, TYRANT, WAVE_RANGE, WAVE_SPEED } from "../../../shared/src/bosses.ts";
 import type { SpellId } from "../../../shared/src/combat.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
+import { ICE, RUBBLE, THUNDER } from "../audio/recorded.ts";
 import { sound } from "../audio/Sound.ts";
 import { type Beast, beast, thing } from "../graphics/beast.ts";
 import { type Comet, Comets, type StuffName } from "../graphics/Comets.ts";
 import { debris, dustRing, flash, impact, lightning, mark, shockwave, smoke, SPARKS, sparks } from "../graphics/effects.ts";
 import { type Glow, lights } from "../graphics/lightPool.ts";
 import { magic, type MagicMesh, place, warmUp } from "../graphics/magic.ts";
-import { crash, Meteor } from "../graphics/meteor.ts";
+import { crash, fallNoise, Meteor } from "../graphics/meteor.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
 import { clamp, smooth } from "../motion/ease.ts";
@@ -33,7 +34,7 @@ type Shot = {
   n: number;
 };
 type Wave = { mesh: MagicMesh; o: Vec3; start: number; next: number };
-type Strike = { circle: MagicMesh; bright: number; at: number; p: Vec3; r: number; kind: StrikeKind; born: number; struck: boolean; meteor: Meteor | null };
+type Strike = { circle: MagicMesh; bright: number; at: number; p: Vec3; r: number; kind: StrikeKind; born: number; struck: boolean; heard: boolean; meteor: Meteor | null };
 type Ice = { spikes: Beast; born: number; p: Vec3; r: number; broken: boolean };
 
 const STONE = { stone: "#a5a0b3", stoneDark: "#5c5768" };
@@ -129,10 +130,11 @@ export class BossAttacks {
     if (s.shot.kind === "rock") {
       debris(p, ...STONES, { count: 16, speed: 4.5, up: 2.6, size: 0.15 });
       smoke(p, "#a8a3ad", "#827d8a", { count: 9, speed: 1.6, size: 0.6, grow: 2.2, life: 0.9 });
-      sound.play("mining1", { at: p, volume: 0.7 });
+      sound.play(RUBBLE, { at: p });
     } else {
       impact(s.spell, p, null, this.cold);
-      sound.play("glass", { at: p, volume: 0.7 });
+      if (s.spell === "frost") sound.play(ICE, { at: p });
+      else sound.play("burst0", { at: p, volume: 0.8 });
     }
   }
 
@@ -221,7 +223,7 @@ export class BossAttacks {
     dustRing(o, 3.6, 1.2);
     debris(at, ...STONES, { count: 24, ring: 0.9, out: 3.5, speed: 2, up: 5, size: 0.17 });
     sound.fx("rumble", { at: o });
-    sound.play("softHeavy", { at: o });
+    sound.play("shock", { at: o, reach: 80 });
   }
 
   private roll(w: Wave, serverNow: number, now: number): boolean {
@@ -254,7 +256,7 @@ export class BossAttacks {
     this.scene.add(circle);
     place(circle);
     const meteor = kind === "meteor" ? new Meteor(this.scene, p, [8, 30, -4], 1.1, this.cold) : null;
-    this.strikes.push({ circle, bright: circle.material.uniforms.boost.value, at, p, r, kind, born: performance.now(), struck: false, meteor });
+    this.strikes.push({ circle, bright: circle.material.uniforms.boost.value, at, p, r, kind, born: performance.now(), struck: false, heard: false, meteor });
   }
 
   private fall(s: Strike, serverNow: number, now: number, dt: number): boolean {
@@ -264,6 +266,10 @@ export class BossAttacks {
     u.done.value = clamp(1 - left / STRIKE_DELAY[s.kind], 0.001, 1);
     u.boost.value = s.bright * (1 + 0.3 * Math.sin(now / 90));
     s.meteor?.update(Math.max(0, left / FALL_MS), dt);
+    if (s.meteor && !s.heard && left < 1050) {
+      s.heard = true;
+      fallNoise(s.p, left / 1000);
+    }
     if (left > 0) return true;
     if (!s.struck) {
       s.struck = true;
@@ -282,7 +288,7 @@ export class BossAttacks {
     const at: Vec3 = [p[0], p[1] + 0.3, p[2]];
     if (kind === "meteor") {
       crash(p, r, this.cold);
-      sound.fx("explosion", { at: p, volume: 0.8 });
+      sound.boom("blast", { at: p, volume: 0.8 });
     } else if (kind === "lightning") {
       const [pale, blue] = this.cold ?? ["#e6f7ff", "#7fcfff"];
       const from = (): Vec3 => [p[0] + (Math.random() - 0.5) * 12, p[1] + 36, p[2] + (Math.random() - 0.5) * 12];
@@ -294,8 +300,8 @@ export class BossAttacks {
       debris(at, ...STONES, { count: 10, speed: 4, up: 5 });
       mark(at, UP, "scorch", "#0e0d10", r * 1.5, 8);
       mark(at, UP, "crack", blue, r * 1.7, 1.6);
-      sound.fx("thunder", { at: p });
-      sound.fx("explosion", { at: p, volume: 0.6 });
+      sound.play(THUNDER, { at: p, reach: 110 });
+      sound.boom("boom", { at: p, volume: 0.6 });
     } else if (kind === "ice") {
       const spikes = beast("spikes");
       spikes.body.position.set(...p);
@@ -310,7 +316,7 @@ export class BossAttacks {
       flash(at, "#cfeeff", 1.4, 30, 300);
       smoke(at, "#eefaff", "#c4e8ff", { count: 12, alpha: 0.4, lit: 0.8, ring: r * 0.5, out: 1.8, up: 0.5, size: 0.7, grow: 2.4, life: 1.3 });
       particles.emit({ at, kind: "shard", count: 22, color: "#f2fdff", color2: "#9fdcff", solid: 1, lit: 0.6, ring: r * 0.4, out: 2.5, speed: 2, up: 5.5, gravity: 11, size: 0.2, spin: 7, life: 1 });
-      sound.play("glass", { at: p, rate: 0.8 });
+      sound.play(ICE, { at: p, rate: 0.85 });
     } else if (kind === "venom") {
       // A burst of it, up through the floor.
       flash(at, "#d8ff8a", r * 0.9, 45, 360);
@@ -329,8 +335,7 @@ export class BossAttacks {
       mark(at, UP, "crack", "#ffb35a", r * 2, 2.6);
       mark(at, UP, "scorch", "#15120f", r * 1.6, 7);
       flash(at, "#ffe0a8", 1.6, 40, 300);
-      sound.fx("explosion", { at: p });
-      sound.fx("rumble", { at: p });
+      sound.boom("blast", { at: p });
     }
   }
 
@@ -347,7 +352,7 @@ export class BossAttacks {
       const at: Vec3 = [ice.p[0], ice.p[1] + 0.9, ice.p[2]];
       particles.emit({ at, kind: "shard", count: 34, color: "#f2fdff", color2: "#8fd6ff", solid: 1, lit: 0.6, spread: ice.r * 1.1, speed: 2.4, up: 1.6, gravity: 11, size: 0.24, spin: 7, life: 1 });
       smoke(at, "#eefaff", "#c4e8ff", { count: 7, alpha: 0.3, lit: 0.8, spread: ice.r, up: 0, gravity: 0.4, size: 0.8, grow: 2, life: 1.1 });
-      sound.play("glass", { at: ice.p, volume: 0.5, rate: 1.2 });
+      sound.play(ICE, { at: ice.p, volume: 0.6, rate: 1.15 });
     }
     if (ms < ICE_MS + 480) return true;
     this.scene.remove(ice.spikes.body);

@@ -43,6 +43,13 @@ const LOOKS: Record<SpellId, FlightLook> = {
   hex: { stuff: "hex", ball: 1.05, tail: 0.17, shed: 0.4, light: 8 },
   flame: { stuff: "fire", ball: 1.05, tail: 0.17, shed: 0.35, light: 18 },
   knife: { stuff: "streak", ball: 0.3, tail: 0.05, dart: "knife", shed: 0 },
+  // The gun arena's.
+  rocket: { stuff: "fire", ball: 1.1, tail: 0.07, dart: "rocket", shed: 0.45, light: 14 },
+  shell: { stuff: "streak", ball: 0.35, tail: 0.05, dart: "nade", shed: 0 },
+  frag: { stuff: "streak", ball: 0.2, tail: 0.03, dart: "nade", shed: 0 },
+  flashbang: { stuff: "streak", ball: 0.2, tail: 0.03, dart: "nade", shed: 0 },
+  smokenade: { stuff: "streak", ball: 0.2, tail: 0.03, dart: "nade", shed: 0 },
+  molotov: { stuff: "fire", ball: 0.7, tail: 0.06, dart: "nade", shed: 0.5, light: 6 },
 };
 
 type Flying = {
@@ -214,7 +221,7 @@ export class Spells {
     }
     impact(spell, p, normal);
     const dart = LOOKS[spell].dart;
-    if (dart && dart !== "shard" && normal && flying) this.darts.stick(dart, new THREE.Vector3(...p), flying.comet.going);
+    if (dart && dart !== "shard" && dart !== "rocket" && dart !== "nade" && normal && flying) this.darts.stick(dart, new THREE.Vector3(...p), flying.comet.going);
   }
 
   // Someone vanishes, or steps out of nowhere (a Shadow Step's start and end).

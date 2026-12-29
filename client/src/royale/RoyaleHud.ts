@@ -8,6 +8,7 @@ import { abilityAllowed } from "../../../shared/src/unlocks.ts";
 import { abilityInfo, weaponInfo } from "../../../shared/src/abilityInfo.ts";
 import { attachTooltip, hideTooltip } from "../ui/Tooltip.ts";
 import { CLASS_IDS, CLASSES, type ClassId, type Hand, SWAP_MS, WEAPONS, weaponOf } from "../../../shared/src/classes.ts";
+import { isSoldier, SOLDIER_IDS, SOLDIERS, type SoldierId } from "../../../shared/src/guns.ts";
 import { MAX_HEALTH, PICKUPS, type PowerupKind, SPELLS } from "../../../shared/src/combat.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import { type MonsterKind, MONSTER_KINDS, MONSTERS } from "../../../shared/src/monsters.ts";
@@ -58,13 +59,14 @@ export class RoyaleHud {
   downText = "You're down! Watching the others";
   startText = "Bring it down!";
   private ctf: boolean;
+  private guns: { summary: () => string } | null = null;
   private monsterKinds: HTMLElement;
   private monsterKind: MonsterKind | "mixed" = "mixed";
   private horde: boolean;
   private hordeInfo: HordeMsg = { t: "horde", wave: 0, left: 0, nextAt: null, best: 0 };
   private respawnEl!: HTMLElement;
   private respawnAt = 0; // performance.now(): knocked out, back then (capture the flag)
-  private actions: { onMode: (mode: RoyaleMode) => void; onMapSet: (set: MapSet) => void; onPickTeam: (team: 0 | 1 | null) => void; onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void };
+  private actions: { onMode: (mode: RoyaleMode) => void; onMapSet: (set: MapSet) => void; onPickTeam: (team: 0 | 1 | null) => void; onBotSet: (id: number, change: { cls?: ClassId; soldier?: SoldierId; team?: 0 | 1 }) => void };
   private pages: PausePages | null = null; // the battle royale's: the menu, settings, the map
   private mapNote: HTMLElement | null = null;
   private match: HTMLElement; // left column: ready, mode, teams, arena vote, monsters
@@ -124,12 +126,13 @@ export class RoyaleHud {
       onMode: (mode: RoyaleMode) => void;
       onMapSet: (set: MapSet) => void;
       onPickTeam: (team: 0 | 1 | null) => void;
-      onBotSet: (id: number, change: { cls?: ClassId; team?: 0 | 1 }) => void;
+      onBotSet: (id: number, change: { cls?: ClassId; soldier?: SoldierId; team?: 0 | 1 }) => void;
       onReady: () => void;
       onMap: (map: string) => void;
+      guns?: { picker: HTMLElement; rules: HTMLElement[]; summary: () => string }; // the gun arena: its classes, its rules, how it stands
       switches?: HTMLElement[]; // the room's settings that are on or off (the battle royale)
     },
-    variant: "royale" | "boss" | "ctf" | "horde" = "royale", // a boss fight (other words; no monsters, no teams), capture the flag (always teams), or Horde (like a boss fight, in waves)
+    variant: "royale" | "boss" | "ctf" | "horde" | "guns" = "royale", // a boss fight (other words; no monsters, no teams), capture the flag (always teams), or Horde (like a boss fight, in waves)
   ) {
     this.clock = clock;
     this.boss = variant === "boss" || variant === "horde";
@@ -147,7 +150,8 @@ export class RoyaleHud {
     this.side = document.createElement("div");
     this.side.id = "arena-side";
     pausePanel.insertBefore(this.side, pausePanel.firstChild);
-    this.picker = this.makePicker(actions.onClass);
+    this.picker = actions.guns?.picker ?? this.makePicker(actions.onClass);
+    this.guns = actions.guns ?? null;
     this.onAbilities = actions.onAbilities;
     this.actions = actions;
     // Vote to start the next round (also Enter).
@@ -162,7 +166,7 @@ export class RoyaleHud {
     this.abilityPicker = document.createElement("div");
     this.abilityPicker.id = "ability-picker";
     this.abilityPicker.onclick = (e) => e.stopPropagation();
-    this.picker.appendChild(this.abilityPicker);
+    if (!this.guns) this.picker.appendChild(this.abilityPicker);
     this.votePanel = document.createElement("div");
     this.votePanel.id = "arena-vote";
     this.votePanel.hidden = true;
@@ -213,7 +217,7 @@ export class RoyaleHud {
     this.teamBox = document.createElement("div");
     this.teamBox.id = "team-box";
     const monsters = document.getElementById("monster-controls")!;
-    if (variant === "royale") {
+    if (variant === "royale" || variant === "guns") {
       // On pages of their own: the menu keeps your class and abilities.
       const pages = (this.pages = new PausePages());
       pages.top.appendChild(this.readyButton);
@@ -221,7 +225,7 @@ export class RoyaleHud {
       switches.className = "switch-grid";
       switches.append(...(actions.switches ?? []));
       botsTitle.className = "page-title";
-      pages.settings.append(this.modeBox, this.teamBox, pageTitle("This room"), switches, botsTitle, document.getElementById("bot-controls")!, this.botList, pageTitle("Monsters"), monsters, this.monsterKinds);
+      pages.settings.append(this.modeBox, this.teamBox, ...(actions.guns?.rules ?? []), pageTitle("This room"), switches, botsTitle, document.getElementById("bot-controls")!, this.botList, pageTitle("Monsters"), monsters, this.monsterKinds);
       this.mapNote = document.createElement("p");
       this.mapNote.className = "hint";
       pages.map.append(this.setBox, this.votePanel, this.mapNote);
@@ -449,7 +453,7 @@ export class RoyaleHud {
     this.votePanel.replaceChildren();
     this.voteCard.replaceChildren();
     this.votePanel.hidden = this.voteCard.hidden = options.length === 0;
-    if (this.mapNote) this.mapNote.textContent = options.length ? "The map with the most votes is played next." : "The vote for the next map opens when this round is over.";
+    if (this.mapNote) this.mapNote.textContent = options.length ? "The map with the most votes is played next. No votes: a random one." : "The vote for the next map opens when this round is over.";
     if (!options.length) return;
     const title = document.createElement("div");
     title.className = "picker-title";
@@ -459,9 +463,34 @@ export class RoyaleHud {
     cardTitle.className = "vote-title";
     cardTitle.textContent = "Next arena (Esc to vote)";
     this.voteCard.appendChild(cardTitle);
+    // On screen only the leaders: all of them wouldn't fit.
+    const leaders = options.filter((id) => votes[id]).sort((a, b) => votes[b] - votes[a]).slice(0, 5);
+    for (const id of leaders) {
+      const n = votes[id];
+      const line = document.createElement("div");
+      line.className = id === this.myVote ? "mine" : "";
+      line.textContent = `${LEVELS[id]?.name ?? id} \u2014 ${n} vote${n === 1 ? "" : "s"}`;
+      this.voteCard.appendChild(line);
+    }
+    if (!leaders.length) {
+      const line = document.createElement("div");
+      line.textContent = "No votes yet: any map";
+      this.voteCard.appendChild(line);
+    }
+    let group = "";
     for (const id of options) {
       const level = LEVELS[id];
       const size = level?.arena?.size ?? "";
+      // (No set: the gun arena, where both are on the list.)
+      const cod = !!level?.pack;
+      const section = set === "cod" ? "" : cod ? MAP_SETS.cod : `${set ? "" : `${MAP_SETS.original}: `}${set ? `${size[0]?.toUpperCase() ?? ""}${size.slice(1)}` : size}`;
+      if (section !== group) {
+        group = section;
+        const heading = document.createElement("div");
+        heading.className = "picker-title";
+        heading.textContent = section;
+        this.votePanel.appendChild(heading);
+      }
       const n = votes[id] ?? 0;
       const label = `${level?.name ?? id}`;
       const count = `${n} vote${n === 1 ? "" : "s"}`;
@@ -471,17 +500,13 @@ export class RoyaleHud {
       const name = document.createElement("strong");
       name.textContent = label;
       const detail = document.createElement("span");
-      detail.textContent = `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
+      detail.textContent = !cod ? count : `${size[0]?.toUpperCase() ?? ""}${size.slice(1)} \u00b7 ${count}`;
       button.append(name, detail);
       button.onclick = () => {
         this.myVote = id;
         this.onVote(id);
       };
       this.votePanel.appendChild(button);
-      const line = document.createElement("div");
-      line.className = id === this.myVote ? "mine" : "";
-      line.textContent = `${size} \u00b7 ${label} \u2014 ${count}`;
-      this.voteCard.appendChild(line);
     }
   }
 
@@ -547,7 +572,7 @@ export class RoyaleHud {
         for (const p of players.filter((x) => x.team === team)) {
           const line = document.createElement("div");
           line.className = p.id === myId ? "me" : "";
-          line.textContent = `${p.name}${p.bot ? "" : p.id === myId ? " (you)" : ""} \u00b7 ${CLASSES[p.cls].name}`;
+          line.textContent = `${p.name}${p.bot ? "" : p.id === myId ? " (you)" : ""} \u00b7 ${p.soldier ? SOLDIERS[p.soldier].name : CLASSES[p.cls].name}`;
           col.appendChild(line);
         }
         const join = document.createElement("button");
@@ -590,14 +615,14 @@ export class RoyaleHud {
       const name = document.createElement("span");
       name.textContent = p.name;
       const cls = document.createElement("select");
-      for (const c of CLASS_IDS) {
+      for (const c of p.soldier ? SOLDIER_IDS : CLASS_IDS) {
         const o = document.createElement("option");
         o.value = c;
-        o.textContent = CLASSES[c].name;
-        o.selected = c === p.cls;
+        o.textContent = isSoldier(c) ? SOLDIERS[c].name : CLASSES[c].name;
+        o.selected = c === (p.soldier ?? p.cls);
         cls.appendChild(o);
       }
-      cls.onchange = () => this.actions.onBotSet(p.id, { cls: cls.value as ClassId });
+      cls.onchange = () => this.actions.onBotSet(p.id, isSoldier(cls.value) ? { soldier: cls.value } : { cls: cls.value as ClassId });
       row.append(name, cls);
       if (next === "teams") {
         for (const team of [0, 1] as const) {
@@ -683,7 +708,7 @@ export class RoyaleHud {
     this.showReady();
     if (this.lastLineup) this.lineup(...this.lastLineup); // "next round" wording depends on the state
     if (state === "countdown") this.banner("Get ready!", 1500);
-    if (state === "playing") this.banner(this.horde ? "Hold the line!" : this.boss ? this.startText : "Last wizard standing wins!", 2500);
+    if (state === "playing") this.banner(this.horde ? "Hold the line!" : this.boss ? this.startText : this.guns ? "Fight!" : "Last wizard standing wins!", 2500);
   }
 
   // Horde: the wave, monsters left, the breather.
@@ -696,7 +721,7 @@ export class RoyaleHud {
     const wasAlive = this.amAlive;
     this.aliveCount = count;
     this.amAlive = amAlive;
-    if (this.state === "playing" && wasAlive && !amAlive) this.banner(this.horde ? "You're down! Back next wave" : this.boss ? this.downText : "You're out! Spectating", 3000);
+    if (this.state === "playing" && wasAlive && !amAlive) this.banner(this.horde ? "You're down! Back next wave" : this.boss ? this.downText : this.guns ? "Knocked out!" : "You're out! Spectating", 3000);
     document.body.classList.toggle("spectating", this.state === "playing" && !amAlive);
   }
 
@@ -711,7 +736,7 @@ export class RoyaleHud {
     this.hpFill.className = hp > max / 2 ? "" : hp > max / 4 ? "mid" : "low";
     this.shieldFill.style.width = `${(100 * shield) / max}%`;
     this.shieldFill.hidden = shield <= 0;
-    this.hpText.textContent = shield > 0 ? `${hp} + ${shield} ward` : `${hp}`;
+    this.hpText.textContent = shield > 0 ? `${hp} + ${shield} ${this.guns ? "armor" : "ward"}` : `${hp}`;
   }
 
   // The powerup you're carrying (one at a time; F uses it).
@@ -788,7 +813,7 @@ export class RoyaleHud {
         if (secs !== this.lastBeep && secs <= 5) sound.fx("beep", { volume: 0.5 });
         this.lastBeep = secs;
         this.timerEl.textContent = `Starting in ${secs}`;
-        this.infoEl.textContent = "Spells are locked until the round starts";
+        this.infoEl.textContent = this.guns ? "Pick your class: Esc" : "Spells are locked until the round starts";
         break;
       }
       case "playing": {
@@ -803,6 +828,11 @@ export class RoyaleHud {
         if (this.boss) {
           this.timerEl.textContent = clockText(Math.max(0, left));
           this.infoEl.textContent = this.amAlive ? `${this.aliveCount} fighting · ${this.bossHint}` : "Down · watching the others";
+          break;
+        }
+        if (this.guns) {
+          this.timerEl.textContent = clockText(Math.max(0, left));
+          this.infoEl.textContent = `${this.guns.summary()}${this.amAlive || back > 0 ? "" : " \u00b7 Spectating"}`;
           break;
         }
         if (this.team !== null) {

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { crystalShape } from "../graphics/crystal.ts";
 
-export type DartKind = "arrow" | "knife" | "thorn" | "shard";
+export type DartKind = "arrow" | "knife" | "thorn" | "shard" | "rocket" | "nade";
 const MOST = 64; // of each kind
 
 // Everything points along -z, its tip at about the origin.
@@ -80,7 +80,17 @@ const shard = (): THREE.BufferGeometry =>
     paint(crystalShape().clone().rotateX(-Math.PI / 2 - 0.45).scale(0.045, 0.045, 0.11).translate(-0.04, -0.045, 0.3), "#9ad8f8", "#f4fdff"),
   ]);
 
-const SHAPES: Record<DartKind, () => THREE.BufferGeometry> = { arrow, knife, thorn, shard };
+const rocket = (): THREE.BufferGeometry =>
+  mergeGeometries([
+    paint(rod(0.05, 0.012, 0.16, -0.06, 10), "#5a6440"),
+    paint(rod(0.03, 0.05, 0.1, 0.07, 10), "#5a6440"),
+    paint(rod(0.017, 0.017, 0.4, 0.3), "#7d7a6a"),
+    ...[0, 1].map((i) => paint(new THREE.BoxGeometry(0.2, 0.006, 0.1).translate(0, 0, 0.46).rotateZ((i * Math.PI) / 2), "#3a3d36")),
+  ]);
+const nade = (): THREE.BufferGeometry =>
+  mergeGeometries([paint(new THREE.SphereGeometry(0.06, 12, 9).scale(1, 1, 1.25), "#5f6e42"), paint(rod(0.022, 0.026, 0.05, 0.085), "#34373c")]);
+
+const SHAPES: Record<DartKind, () => THREE.BufferGeometry> = { arrow, knife, thorn, shard, rocket, nade };
 const made = new Map<DartKind, THREE.BufferGeometry>();
 export function dartShape(kind: DartKind): THREE.BufferGeometry {
   let g = made.get(kind);
@@ -128,7 +138,7 @@ export class Darts {
   // knife, head over heels).
   private pose(kind: DartKind, at: THREE.Vector3, going: THREE.Vector3, spin: number, size: number): THREE.Matrix4 {
     this.m.lookAt(this.ahead.set(0, 0, 0), going, Math.abs(going.y) > 0.99 * going.length() ? this.at.set(1, 0, 0) : this.at.set(0, 1, 0));
-    this.m.multiply(kind === "knife" ? this.spinning.makeRotationX(-spin) : this.spinning.makeRotationZ(spin));
+    this.m.multiply(kind === "knife" || kind === "nade" ? this.spinning.makeRotationX(-spin) : this.spinning.makeRotationZ(spin));
     if (kind === "knife") this.m.multiply(this.spinning.makeTranslation(0, 0, -0.2));
     this.m.scale(this.at.setScalar(size)).setPosition(at);
     return this.m;

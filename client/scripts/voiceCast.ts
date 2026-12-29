@@ -56,6 +56,10 @@ export const CAST: Record<string, Voice> = {
   dobby: v("fable 5 puck 5", { pace: 1.02, pitch: 1.36 }),
   winky: v("lily 6 sky 4", { pace: 0.96, pitch: 1.34 }),
   kreacher: v("lewis 5 santa 5", { pace: 0.86, pitch: 1.18 }),
+  charlie: v("daniel 5 puck 5", { pace: 0.98, pitch: 0.97 }),
+  kingsley: v("onyx 6 george 4", { pace: 0.86, pitch: 0.92 }),
+  hestia: v("alice 4 heart 6", { pace: 1.06, pitch: 1.01 }),
+  rosmerta: v("isabella 5 alloy 5", { pace: 0.98, pitch: 0.95 }),
   // ---- The ghosts ----
   binns: v("george 7 daniel 3", { pace: 0.74, pitch: 0.97, fx: "ghost" }),
   nick: v("fable 5 george 5", { pace: 0.93, fx: "ghost" }),
@@ -152,6 +156,7 @@ export const WORDS: Record<string, string> = {
   hermione: "hɜːmˈIəni", trevor: "tɹˈɛvə", wrackspurt: "ɹˈakspɜːt", hagrid: "hˈaɡɹɪd", pince: "pˈɪns", mcgonagall: "məɡˈɒnəɡəl", cedric: "sˈɛdɹɪk",
   rosalind: "ɹˈɒzəlɪnd", octavia: "ɒktˈAviə", wilfred: "wˈɪlfɹɪd", evander: "ɪvˈandə", odette: "Qdˈɛt", corwin: "kˈɔːwɪn", rufus: "ɹˈuːfəs",
   hagger: "hˈaɡə", hermy: "hˈɜːmi", grawp: "ɡɹˈɔːp",
+  norberta: "nɔːbˈɜːtə", kingsley: "kˈɪŋzli", hestia: "hˈɛstiə", rosmerta: "ɹɒzmˈɜːtə",
   shh: "ʃʃː", mmf: "ˈʌmf", thish: "ðˈɪʃ", aaaah: "ˈɑːː", "d'you": "ʤuː", "there'd": "ðˈɛːd", wetter: "wˈɛtə", heavier: "hˈɛviə",
   buckbeak: "bˈʌkbiːk", firenze: "fɪɹˈɛnzA", sinistra: "sˈɪnɪstɹə", thestral: "θˈɛstɹəl", lanternmoss: "lˈantənmɒs", bramblepup: "bɹˈambəlpʌp", popbulb: "pˈɒpbʌlb",
   "good'un": "ɡˈʊdən", "yeh'd": "jˈAd", glowin: "ɡlˈQɪn", lickin: "lˈɪkɪn", tha: "ðˈa", woan: "wˈQn",

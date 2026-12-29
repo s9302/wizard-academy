@@ -50,6 +50,7 @@ export type Situation = {
   upsideDown: boolean; // Inversion
   giant: boolean; // Giant Form
   size?: number; // a charm has made you smaller or bigger (1: neither)
+  zoom?: number; // aiming a gun: things look this much closer
   ground: Ground;
 };
 
@@ -305,7 +306,8 @@ export class View {
     // Speed widens the view a little.
     const rush = calm * (this.broom > 0.5 ? 8 * smooth((speed - 11.5) / 4) : 5 * smooth((speed - 5.2) / 2.6) + 5 * smooth((speed - 10) / 8));
     this.kick += (rush - this.kick) * easing(rush > this.kick ? 7 : 4.5, dt);
-    const fov = mix(FOV, FOV_THIRD, out) + this.kick + 4 * dash * calm;
+    const wide = mix(FOV, FOV_THIRD, out) + this.kick + 4 * dash * calm;
+    const fov = (s.zoom ?? 1) > 1 ? (360 / Math.PI) * Math.atan(Math.tan((wide * Math.PI) / 360) / s.zoom!) : wide;
     if (Math.abs(fov - camera.fov) > 0.02) {
       camera.fov = fov;
       camera.updateProjectionMatrix();

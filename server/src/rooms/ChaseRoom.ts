@@ -21,13 +21,14 @@ import { ChaseBot } from "../bots/ChaseBot.ts";
 import type { BotPeer } from "../Connection.ts";
 import { CHASE_MAPS } from "../../../shared/src/levels/chaseMaps.ts";
 import { COD_ARENAS } from "../../../shared/src/levels/codMaps.ts";
+import { brokenskies } from "../../../shared/src/levels/skyIsles.ts";
 import { LEVELS } from "../../../shared/src/levels/index.ts";
 import type { Player } from "./Room.ts";
 import { flightRoom } from "../../../shared/src/flight.ts";
 import { navGridFor, RoundRoom, SCALE } from "./RoundRoom.ts";
 
 // What you can pick: the maps made for this, and the Call of Duty ones.
-const MAPS = [...CHASE_MAPS, ...COD_ARENAS.map((a) => a.id)];
+const MAPS = [...CHASE_MAPS, brokenskies.id, ...COD_ARENAS.map((a) => a.id)];
 
 const ROUND_MS = 180_000 * SCALE; // 3 minutes
 const START_GRACE_MS = 3_000 * SCALE; // chasers can't tag right away: runners scatter
@@ -431,7 +432,7 @@ export abstract class ChaseRoom extends RoundRoom<ChaseBot> {
       chasers: this.chasers,
       playing: this.state === "playing",
       grapple: this.grappleOn,
-      brooms: this.broomsOn,
+      brooms: this.riding,
       sky: flightRoom(this.level),
       boxes: this.level.boxes,
     });

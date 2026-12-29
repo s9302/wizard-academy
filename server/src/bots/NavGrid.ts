@@ -90,7 +90,11 @@ export class NavGrid {
   // one you can step to: some walls are thinner than a cell.
   private ways: Uint16Array | null = null;
 
+  // A map made for flying: isles in the air, with nothing between them.
+  readonly air: boolean;
+
   constructor(level: Level) {
+    this.air = !!level.air;
     const solid = level.boxes.find((b) => b.solid)?.solid;
     if (solid) {
       const { cols, rows, x, z } = solid.head.nav;
@@ -191,7 +195,9 @@ export class NavGrid {
     // or pillars nobody can get to.
     const start = this.cellAt(level.spawn[0], level.spawn[2]);
     const queue = start >= 0 ? [start] : [];
-    if (start >= 0) this.walkable[start] = 1;
+    // (You fly from isle to isle: every one somebody starts on counts.)
+    if (level.air) for (const [x, , z] of level.spawnPoints ?? []) queue.push(this.cellAt(x, z));
+    for (const i of queue) this.walkable[i] = 1;
     while (queue.length) {
       const i = queue.pop()!;
       for (const j of this.neighbors(i)) {

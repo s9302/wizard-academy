@@ -105,3 +105,35 @@ export function roomSwitch(id: string, name: string, hint: string, onClick: (on:
   set(false);
   return { button, set };
 }
+
+// A setting of the room with more than two answers: a button for each.
+export function roomChoice<T extends string>(id: string, name: string, hint: string, names: Record<T, string>, onClick: (value: T) => void): { box: HTMLElement; set: (value: T) => void } {
+  const box = document.createElement("div");
+  box.id = id;
+  box.className = "room-switch";
+  const words = document.createElement("span");
+  const title = document.createElement("strong");
+  title.textContent = name;
+  const small = document.createElement("small");
+  small.textContent = hint;
+  words.append(title, small);
+  const row = document.createElement("span");
+  row.className = "choice-row";
+  const values = Object.keys(names) as T[];
+  const buttons = values.map((value) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.dataset.value = value;
+    b.textContent = names[value];
+    b.onclick = () => onClick(value);
+    return b;
+  });
+  row.append(...buttons);
+  box.append(words, row);
+  const set = (value: T): void => {
+    for (const b of buttons) b.classList.toggle("on", b.dataset.value === value);
+    box.classList.toggle("on", value !== values[0]);
+  };
+  set(values[0]);
+  return { box, set };
+}

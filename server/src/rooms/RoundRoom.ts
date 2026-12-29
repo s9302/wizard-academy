@@ -12,7 +12,7 @@
 // won, and what bots do.
 
 import type { Level } from "../../../shared/src/levels/types.ts";
-import type { ClientMsg, RoundState } from "../../../shared/src/protocol.ts";
+import type { ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
 import { BotPeer } from "../Connection.ts";
@@ -32,7 +32,7 @@ const MIN_PLAYERS = 2;
 const READY_OFF = process.env.ROUND_READY === "off";
 
 const MAX_BOTS = 6;
-const BOT_NAMES = ["Bot Ash", "Bot Briar", "Bot Cinder", "Bot Dusk", "Bot Ember", "Bot Fennel"];
+const BOT_NAMES = ["Bot Ash", "Bot Briar", "Bot Cinder", "Bot Dusk", "Bot Ember", "Bot Fennel", "Bot Gale", "Bot Hazel", "Bot Ivy", "Bot Jasper"];
 
 // Bots' walking maps take a moment to build; share one per level.
 const navGrids = new Map<string, NavGrid>();
@@ -64,6 +64,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
 
   constructor(info: RoomInfo, level: Level) {
     super(info, level);
+  }
+
+  protected get maxBots(): number {
+    return MAX_BOTS;
   }
 
   // ---- What each mode decides ----
@@ -117,8 +121,13 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   protected broomsOn = false;
   private broomsUntil = 0;
 
+  // Can you ride one now? (Some maps are made for it: always, there.)
+  protected get riding(): boolean {
+    return this.broomsOn || !!this.level.air;
+  }
+
   protected override allowsBrooms(): boolean {
-    return this.broomsOn || Date.now() < this.broomsUntil;
+    return this.riding || Date.now() < this.broomsUntil;
   }
 
   // (You can get on one on top of the outer wall. From there: any way but out.)
@@ -157,9 +166,20 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} turned the realistic look of the Call of Duty maps ${on ? "on" : "off"}.` });
   }
 
+  // ---- Day or night: held for the room, or left to each map ----
+
+  private skyTime: SkyTime = "auto";
+
+  private setSkyTime(player: Player, time: SkyTime): void {
+    if (player.conn.isBot || time === this.skyTime || !BROOM_MODES.includes(this.info.mode)) return;
+    this.skyTime = time;
+    this.broadcast({ t: "skyTime", time });
+    this.broadcast({ t: "announce", text: `${player.conn.name} ${time === "auto" ? "let the time of day go its own way again" : `made it ${time}`}.` });
+  }
+
   // The fastest anyone goes here before a spell or a powerup makes them faster.
   protected get topSpeed(): number {
-    return this.broomsOn ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
+    return this.riding ? BROOM_SPEED * BROOM_BOOST : RUN_SPEED;
   }
 
   // Bots move by setting their position directly; relay it like a real move.
@@ -283,10 +303,11 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
 
   protected onPlayerJoined(player: Player): void {
     player.conn.send({ t: "round", state: this.state, endsAt: this.endsAt });
-    player.conn.send({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
+    player.conn.send({ t: "botCount", count: this.bots.size, max: this.maxBots });
     if (this.broomsOn) player.conn.send({ t: "brooms", on: true });
     if (this.minimapOn) player.conn.send({ t: "minimap", on: true });
     if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
+    if (this.skyTime !== "auto") player.conn.send({ t: "skyTime", time: this.skyTime });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
   }
@@ -324,6 +345,10 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
       this.setRealistic(player, msg.on);
       return;
     }
+    if (msg.t === "skyTime") {
+      this.setSkyTime(player, msg.time);
+      return;
+    }
     if (msg.t === "minimap") {
       this.setMinimap(player, msg.on);
       return;
@@ -338,14 +363,14 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
       by.conn.send({ t: "announce", text: `No bots on ${this.level.name.replace(/ \(.*\)$/, "")}: it's all parkour, and they can't keep up.` });
       return;
     }
-    if (this.bots.size >= MAX_BOTS || this.isFull) return;
+    if (this.bots.size >= this.maxBots || this.isFull) return;
     const taken = new Set([...this.players.values()].map((p) => p.conn.name));
     const name = BOT_NAMES.find((n) => !taken.has(n));
     if (!name) return;
     const peer = new BotPeer(name);
     this.bots.set(peer.id, this.createBot(peer));
     this.join(peer); // through the normal join path: spawn, announce, late-joiner rules
-    this.broadcast({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
+    this.broadcast({ t: "botCount", count: this.bots.size, max: this.maxBots });
     this.broadcast({ t: "announce", text: `${by.conn.name} added ${name}.` });
   }
 
@@ -353,7 +378,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
   protected sendBotsHome(): void {
     if (!this.bots.size) return;
     for (const bot of [...this.bots.values()]) this.leave(bot.peer);
-    this.broadcast({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
+    this.broadcast({ t: "botCount", count: this.bots.size, max: this.maxBots });
     this.broadcast({ t: "announce", text: "The bots sit this one out: it's a parkour map." });
   }
 
@@ -361,7 +386,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     const last = [...this.bots.values()].at(-1);
     if (!last) return;
     this.leave(last.peer);
-    this.broadcast({ t: "botCount", count: this.bots.size, max: MAX_BOTS });
+    this.broadcast({ t: "botCount", count: this.bots.size, max: this.maxBots });
     this.broadcast({ t: "announce", text: `${by.conn.name} removed ${last.peer.name}.` });
   }
 

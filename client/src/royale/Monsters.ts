@@ -9,6 +9,7 @@ import * as THREE from "three";
 import { CREATURE_DELAY_MS } from "../../../shared/src/constants.ts";
 import { segmentHitsCapsule } from "../../../shared/src/levels/geometry.ts";
 import { CHESSMEN, type Chessman as ChessKind, type MonsterKind, MONSTERS, type MonsterState, rideHeight } from "../../../shared/src/monsters.ts";
+import { type FxId, RUBBLE } from "../audio/recorded.ts";
 import { sound } from "../audio/Sound.ts";
 import type { Beast } from "../graphics/beast.ts";
 import { knockedOut, redden, shatter, stomp } from "../graphics/creatureFx.ts";
@@ -101,11 +102,24 @@ function drawBar(bar: THREE.Sprite, frac: number): void {
   t.needsUpdate = true;
 }
 
+// What they leave with. (Those not here are stone, and crumble.)
+const LAST_CRY: Partial<Record<MonsterKind, FxId | readonly FxId[]>> = {
+  slime: ["slime0", "slime1"],
+  wolf: "beastDie",
+  imp: "impDie",
+  witch: "impDie",
+  skeleton: "bones",
+  zombie: "zombie1",
+  dragon: "drake",
+  briar: "thorns",
+};
+
 export class MonsterViews {
   private scene: THREE.Scene;
   private views = new Map<number, View>();
   private dying: Dying[] = [];
   private last = performance.now();
+  private howledAt = -Infinity; // (a pack howls once)
   private ground: Ground | null = null;
   // One of each kind, hidden, until the room has compiled its shaders: so the
   // first of them to turn up doesn't make the game stutter.
@@ -166,6 +180,10 @@ export class MonsterViews {
     const v: View = { kind: m.kind, root, model, mover, track: new Track(), speed: new THREE.Vector3(), bar, hp: -1, attacking: false, hurtAt: -Infinity, bornAt: now };
     this.views.set(m.id, v);
     blink(m.p);
+    if (m.kind === "wolf" && now - this.howledAt > 9000) {
+      this.howledAt = now;
+      sound.play("howl", { at: m.p, reach: 70 });
+    }
     return v;
   }
 
@@ -174,11 +192,16 @@ export class MonsterViews {
     if (v.kind === "bishop") sound.fx("charge", { at, volume: 0.5, rate: 1.1 });
     else if (v.kind === "briar") sound.fx("hiss", { at, volume: 0.5, rate: 1.5 });
     else if (v.kind in HEAVY) sound.play(["mining0", "mining1"], { at, rate: 1.1 - 0.35 * HEAVY[v.kind as ChessKind], volume: 0.8 });
-    else if (v.kind === "golem") sound.play(["mining0", "mining1"], { at, rate: 0.6 });
-    else if (v.kind === "wolf") sound.fx("sting", { at, volume: 0.5, rate: 1.6 });
-    else if (v.kind === "imp" || v.kind === "witch") sound.fx("charge", { at, volume: 0.5, rate: v.kind === "witch" ? 1.3 : 1.8 }); // winding up a throw
-    else if (v.kind === "dragon") sound.fx("rumble", { at, volume: 0.8, rate: 1.3 });
-    else if (v.kind === "skeleton") sound.play(["mining0", "mining1"], { at, rate: 1.6, volume: 0.6 });
+    else if (v.kind === "golem") sound.play("stoneRoar", { at, volume: 0.8 });
+    else if (v.kind === "wolf") sound.play(["wolf0", "wolf1"], { at });
+    else if (v.kind === "imp" || v.kind === "witch") {
+      if (v.kind === "imp") sound.play("impCry", { at, volume: 0.7 });
+      sound.fx("charge", { at, volume: 0.5, rate: v.kind === "witch" ? 1.3 : 1.8 }); // winding up a throw
+    }
+    else if (v.kind === "dragon") sound.play("drake", { at });
+    else if (v.kind === "skeleton") sound.play("bones", { at });
+    else if (v.kind === "zombie") sound.play(["zombie0", "zombie1"], { at });
+    else if (v.kind === "slime") sound.play(["slime0", "slime1"], { at });
     else sound.play("softHeavy", { at, rate: 1.4 });
   }
 
@@ -194,7 +217,8 @@ export class MonsterViews {
     const { x, y, z } = v.root.position;
     knockedOut(v.kind, [x, y, z], MONSTERS[v.kind].height);
     if ((CHESSMEN as MonsterKind[]).includes(v.kind)) shatter([x, y, z], MONSTERS[v.kind].height);
-    sound.play(v.kind === "golem" ? "metalHeavy0" : "punchHeavy1", { at: [x, y, z] });
+    sound.play("punchHeavy1", { at: [x, y, z], volume: 0.7 });
+    sound.play(LAST_CRY[v.kind] ?? RUBBLE, { at: [x, y, z], rate: v.kind === "dragon" ? 0.8 : 1 });
     this.views.delete(id);
     v.bar.visible = false;
     v.root.scale.setScalar(1);

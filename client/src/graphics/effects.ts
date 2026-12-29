@@ -6,6 +6,7 @@
 // second, a blast ring, fire that turns into smoke, sparks flying farther
 // than the fire, stones falling, and a black mark that stays behind.
 
+import { isNade } from "../../../shared/src/guns.ts";
 import * as THREE from "three";
 import type { SpellId } from "../../../shared/src/combat.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
@@ -38,6 +39,12 @@ export const SPARKS: Record<SpellId, [core: string, edge: string]> = {
   hex: ["#eab8ff", "#8a1fff"],
   flame: ["#ffcc62", "#ff4a10"],
   knife: ["#ffffff", "#9aa3b8"],
+  rocket: ["#ffc65a", "#ff5a14"],
+  shell: ["#ffe0a0", "#c98a4a"],
+  frag: ["#cfd8a8", "#6f7f4a"],
+  flashbang: ["#ffffff", "#b8c4dc"],
+  smokenade: ["#dfe4ee", "#8a93a6"],
+  molotov: ["#ffc65a", "#ff5a14"],
 };
 
 // ---- Building blocks ----
@@ -117,6 +124,7 @@ export function explosion(at: Vec3, r: number, normal: Vec3 | null, colors: [cor
 // at: where; normal: which way the wall or floor it hit faces (null: it hit
 // someone, or nothing). colors: for fire of another color.
 export function impact(spell: SpellId, at: Vec3, normal: Vec3 | null, colors?: [core: string, edge: string]): void {
+  if (spell === "rocket" || spell === "shell" || isNade(spell)) return; // (Gunfight.ts draws what they do)
   const [core, edge] = colors ?? SPARKS[spell];
   const away = normal ? along(normal, 1) : undefined;
   const kick = (k: number) => away?.clone().multiplyScalar(k);

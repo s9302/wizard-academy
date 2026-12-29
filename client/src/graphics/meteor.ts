@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
+import { sound } from "../audio/Sound.ts";
 import { ultra } from "../quality.ts";
 import { debris, explosion, flames, mark, shockwave, smoke, SPARKS, sparks } from "./effects.ts";
 import { type Glow, lights } from "./lightPool.ts";
@@ -82,6 +83,11 @@ export class Meteor {
     this.mesh.removeFromParent();
     this.mesh.material.dispose();
   }
+}
+
+// It's on its way down, and heard until it lands (in s).
+export function fallNoise(at: Vec3, s: number): void {
+  if (s > 0.25) sound.fx("falling", { at, reach: 70, rate: Math.max(1, 1 / s), delay: Math.max(0, s - 1) });
 }
 
 // It lands. feet: the ground there; r: how far the blast reaches.

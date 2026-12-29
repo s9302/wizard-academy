@@ -40,6 +40,9 @@ import { DragonForm } from "./DragonForm.ts";
 import { MonsterViews } from "./Monsters.ts";
 import { Fields } from "./Fields.ts";
 import { Decoys } from "./Decoys.ts";
+import { isNade } from "../../../shared/src/guns.ts";
+import { Gunfight } from "../guns/Gunfight.ts";
+import type { Held } from "../motion/clips.ts";
 import { setAvatarWeapon } from "../Avatar.ts";
 import type { Ground } from "../motion/avatarMotion.ts";
 import { DEATH_SHOW_MS } from "../motion/fall.ts";
@@ -49,12 +52,14 @@ import { family } from "../graphics/surface.ts";
 import { BASALT } from "../levels/dress.ts";
 import { blessing, burn, explosion, flash, flurry, freeze, frostNova, holyNova, lightning, rubble, shockwave, soul, sparks, ward, whirl } from "../graphics/effects.ts";
 import { isMonsterId } from "../../../shared/src/monsters.ts";
+import { BURSTS, ICE, RUBBLE, THUNDER, WHOOSHES } from "../audio/recorded.ts";
 import { sound } from "../audio/Sound.ts";
 import type { SynthId } from "../audio/synth.ts";
 import type { Hands, View } from "../View.ts";
 
 // The sound of casting each spell (and loosing an arrow).
-const CAST_SOUND: Record<SpellId, SynthId> = { bolt: "bolt", frost: "frost", spark: "spark", fireball: "fireball", arrow: "arrow", holy: "spark", thorn: "arrow", ember: "fireball", hex: "frost", flame: "fireball", knife: "swing" };
+const CAST_SOUND: Record<SpellId, SynthId> = { bolt: "bolt", frost: "frost", spark: "spark", fireball: "fireball", arrow: "arrow", holy: "spark", thorn: "arrow", ember: "fireball", hex: "frost", flame: "fireball", knife: "swing", rocket: "gunRocket", shell: "gunRocket", frag: "swing", flashbang: "swing", smokenade: "swing", molotov: "swing" };
+const FAINT = 0.3; // less of your health left than this: you hear your heart
 const HITS = ["punch0", "punch1", "punch2"] as const;
 const TEAM_COLORS = ["#ff4a4a", "#4a8cff"];
 
@@ -63,6 +68,8 @@ const round3 = (n: number) => Math.round(n * 1000) / 1000;
 export type RoyaleHooks = {
   send: (msg: ClientMsg) => void;
   myId: () => number;
+  // The gun arena: guns, not spells.
+  guns?: { onKick: (pitch: number, yaw: number) => void; nameOf: (id: number) => string | null };
   horde?: boolean; // Horde mode (on an ordinary arena)
   onSlowed: (ms: number) => void; // hit by Frost Shard: slow the player down
   switches?: HTMLElement[]; // for the pause panel: brooms and the minimap, on or off (the battle royale)
@@ -90,6 +97,7 @@ export type RoyaleHooks = {
 
 export class Royale {
   readonly hud: RoyaleHud;
+  readonly guns: Gunfight | null = null; // (the gun arena)
   private spells: Spells;
   private storm: Storm;
   private pickups: Pickups;
@@ -121,9 +129,13 @@ export class Royale {
   private myHealth = { hp: -1, shield: 0 };
   private inStorm = false;
   private level: Level;
+  private boxes: Box[]; // its walls, and conjured ones
+  private camera: THREE.Camera;
 
   constructor(scene: THREE.Scene, camera: THREE.Camera, hudEl: HTMLElement, clock: ServerClock, level: Level, roomName: string, remotes: RemotePlayers, primary: SpellId, cls: ClassId, hooks: RoyaleHooks) {
     this.level = level;
+    this.boxes = level.boxes;
+    this.camera = camera;
     this.primary = primary;
     this.cls = cls;
     this.hooks = hooks;
@@ -156,6 +168,24 @@ export class Royale {
         return { hp: h.hp / h.max, shield: h.shield / MAX_SHIELD };
       },
     );
+    if (hooks.guns) {
+      this.guns = new Gunfight(scene, hudEl, this.viewmodel, remotes, {
+        send: hooks.send,
+        myId: hooks.myId,
+        nameOf: hooks.guns.nameOf,
+        teamOf: (id) => this.teams.get(id) ?? null,
+        isAlive: (id) => this.state !== "playing" || this.alive.has(id),
+        canAct: () => this.hud.canAct,
+        over: () => this.state === "ended",
+        landed: (dead) => this.landed(dead),
+        callout: (text) => this.hud.callout(text),
+        onSpeed: () => this.applySpeed(),
+        onKick: hooks.guns.onKick,
+        swing: () => hooks.self.swing(),
+        castLocal: (seq, spell, o, d) => this.spells.castLocal(seq, spell, o, [d]),
+        boxes: () => this.boxes,
+      });
+    }
     this.hud = new RoyaleHud(hudEl, clock, this.storm, roomName, {
       onBots: (action) => hooks.send({ t: "bots", action }),
       onMonsters: (action, kind) => hooks.send({ t: "monsters", action, kind }),
@@ -167,13 +197,14 @@ export class Royale {
       onBotSet: (id, change) => hooks.send({ t: "botSet", id, ...change }),
       onReady: () => hooks.send({ t: "ready" }),
       switches: hooks.switches,
+      guns: this.guns ? { picker: this.guns.hud.picker, rules: this.guns.hud.rules, summary: () => this.guns!.summary() } : undefined,
       onMap: (map) => hooks.send({ t: "chaseMap", map }),
       onAbilities: (e, r) => {
         this.chosen = [e, r];
         this.applyLoadout();
         hooks.send({ t: "abilities", cls: this.cls, e, r });
       },
-    }, hooks.horde ? "horde" : level.bossFight ? "boss" : level.ctf ? "ctf" : "royale");
+    }, hooks.horde ? "horde" : level.bossFight ? "boss" : level.ctf ? "ctf" : hooks.guns ? "guns" : "royale");
     this.applyLoadout();
     window.addEventListener("keydown", this.onKey);
   }
@@ -186,8 +217,8 @@ export class Royale {
   };
 
   // What's in hand (the third-person body holds it too).
-  get currentWeapon(): WeaponId {
-    return this.weapon;
+  get currentWeapon(): Held {
+    return this.guns?.gun ?? this.weapon;
   }
 
   private thirdPerson = false;
@@ -212,6 +243,7 @@ export class Royale {
 
   // Class or hand changed: HUD, the weapon in view, and movement speed.
   private applyLoadout(): void {
+    if (this.guns) return this.applySpeed();
     this.hud.loadout(this.cls, this.hand, this.primary, SPELLS[this.primary].name, SPELLS[this.primary].cooldownMs);
     this.viewmodel.show(this.weapon, SPELLS[this.primary].color);
     this.applySpeed();
@@ -221,6 +253,7 @@ export class Royale {
   // Returns true if it was a royale message.
   onMessage(msg: ServerMsg): boolean {
     const me = this.hooks.myId();
+    if (this.guns?.onMessage(msg)) return true;
     switch (msg.t) {
       case "round":
         if (msg.state === "playing" && this.state !== "playing") {
@@ -251,7 +284,7 @@ export class Royale {
         return true;
       case "monsterDied":
         this.monsters.died(msg.id);
-        if (msg.by === me) this.hud.hitMarker();
+        if (msg.by === me) this.landed(true);
         return true;
       case "alive": {
         if (this.state === "playing" && this.alive.has(me) && !msg.ids.includes(me)) sound.fx("defeat");
@@ -286,6 +319,7 @@ export class Royale {
         this.alive = next;
         this.hud.alive(msg.ids.length, this.alive.has(me));
         this.showTeams();
+        this.guns?.showScore();
         this.showHands();
         this.refreshVisibility();
         return true;
@@ -294,12 +328,14 @@ export class Royale {
         this.health.set(msg.id, { hp: msg.hp, max: msg.max, shield: msg.shield });
         if (msg.id === me) {
           this.healthSound(msg.hp, msg.shield);
+          this.faint = msg.hp > 0 && msg.hp < msg.max * FAINT;
           this.hud.health(msg.hp, msg.max, msg.shield);
         }
         else this.remotes.setHealth(msg.id, msg.hp / msg.max, msg.shield / MAX_SHIELD);
         this.decoys.setHealth(msg.id, msg.hp / msg.max, msg.shield / MAX_SHIELD);
         return true;
       case "equip":
+        if (this.guns) return true; // ("gunEquip" says)
         this.held.set(msg.id, weaponOf(msg.cls, msg.hand));
         if (msg.id === me) {
           // The server's word on our class and hand. A new class starts with
@@ -316,9 +352,9 @@ export class Royale {
         return true;
       case "melee":
         this.meleeSounds(msg.id, me, msg.hits, msg.blocked, msg.backstabs);
-        if (msg.id !== me) this.remotes.swing(msg.id);
+        if (msg.id !== me) this.remotes.swing(msg.id, this.guns ? "daggers" : undefined);
         for (const id of msg.hits) if (id !== me && !this.monsters.flash(id)) this.remotes.flash(id);
-        if (msg.id === me && msg.hits.length) this.hud.hitMarker();
+        if (msg.id === me && msg.hits.length) this.landed();
         if (msg.id === me && msg.backstabs.length) this.hud.callout("Backstab!");
         if (msg.id === me && msg.blocked.length) this.hud.callout("Blocked");
         if (msg.blocked.includes(me)) this.hud.callout("Blocked!");
@@ -398,17 +434,17 @@ export class Royale {
         this.hud.charges(msg.fireball);
         return true;
       case "spell": {
-        const mine = msg.caster === me;
+        const mine = msg.caster === me && !isNade(msg.spell);
         this.spellKinds.set(msg.id, msg.spell);
         if (mine) this.myShots.add(msg.id);
-        else if (msg.k === 0) sound.fx(CAST_SOUND[msg.spell], { at: msg.o, volume: 0.8 });
+        else if (msg.k === 0) this.castSound(msg.spell, msg.o);
         this.spells.started(msg.id, msg.spell, msg.o, msg.d, msg.time, mine ? `${msg.seq}:${msg.k}` : null);
         if (!mine) this.remotes.swing(msg.caster);
         if (!mine) this.dragons.get(msg.caster)?.breathe();
         return true;
       }
       case "slowed":
-        sound.play("glass", { at: msg.id === me ? null : this.remotes.positionOf(msg.id), volume: 0.6 });
+        sound.play("shard", { at: msg.id === me ? null : this.remotes.positionOf(msg.id) });
         if (msg.id === me) this.hooks.onSlowed(msg.ms);
         this.chill(msg.id, msg.ms);
         return true;
@@ -416,7 +452,7 @@ export class Royale {
         this.impactSound(msg.id, msg.p, msg.hit, me);
         this.spells.ended(msg.id, msg.p);
         if (msg.hit !== null && msg.hit !== me && !(isMonsterId(msg.hit) && this.monsters.flash(msg.hit))) this.remotes.flash(msg.hit);
-        if (msg.hit !== null && this.myShots.has(msg.id)) this.hud.hitMarker();
+        if (msg.hit !== null && this.myShots.has(msg.id)) this.landed();
         this.myShots.delete(msg.id);
         return true;
       default:
@@ -426,6 +462,7 @@ export class Royale {
 
   // A new remote player appeared: health bar, weapon, and the right visibility.
   onRemoteAdded(id: number): void {
+    if (this.guns) this.remotes.setWeapon(id, this.guns.gunOf(id));
     const h = this.health.get(id) ?? { hp: 100, max: 100, shield: 0 };
     this.remotes.setHealth(id, h.hp / h.max, h.shield / MAX_SHIELD);
     this.refreshVisibility();
@@ -456,6 +493,9 @@ export class Royale {
   }
   stormCircle(now: number): [number, number, number] | null {
     return this.storm.circle(now);
+  }
+  nextStormCircle(now: number): [number, number, number] | null {
+    return this.storm.closingInto(now);
   }
 
   // E (slot 0) / R (slot 1): this class's ability. The server does the work
@@ -488,9 +528,39 @@ export class Royale {
     const kind = this.spellKinds.get(id);
     this.spellKinds.delete(id);
     const at = hit === me ? null : p;
-    if (kind === "fireball") sound.fx("explosion", { at: p });
-    else if (hit !== null) sound.play(kind === "arrow" ? "chop" : [...HITS], { at, volume: 0.9 });
-    else sound.fx("fizzle", { at: p, volume: kind === "arrow" ? 0.3 : 0.5 });
+    if (kind && this.guns && (isNade(kind) || kind === "rocket" || kind === "shell")) return; // (they go off: Gunfight.ts)
+    if (kind === "fireball") {
+      sound.boom("boom", { at: p });
+      return;
+    }
+    if (kind === "flame" || kind === "ember") sound.play(BURSTS, { at, volume: kind === "flame" ? 1 : 0.7, reach: 60 });
+    else if (kind === "frost") sound.play("shard", { at });
+    else if (kind === "spark") sound.fx("zap", { at, volume: 0.7 });
+    if (hit !== null) sound.play(kind === "arrow" || kind === "thorn" ? "chop" : [...HITS], { at, volume: 0.9 });
+    else if (kind === "arrow" || kind === "thorn") sound.play(["wood0", "wood1"], { at: p, volume: 0.4, rate: 1.5 });
+    else if (kind === "knife") sound.play(["metalMed0", "metalMed1"], { at: p, volume: 0.4, rate: 1.4 });
+    else sound.fx("fizzle", { at: p, volume: 0.5 });
+  }
+
+  // at: null when it's you.
+  private castSound(spell: SpellId, at: Vec3 | null, rate = 1): void {
+    sound.fx(CAST_SOUND[spell], { at, rate, volume: at ? 0.8 : 1 });
+    if (spell === "fireball" || spell === "flame") sound.play(WHOOSHES, { at, rate, volume: 0.8 });
+  }
+
+  // You hit someone (dead: and that was the end of it).
+  private landed(dead = false): void {
+    this.hud.hitMarker();
+    sound.fx(dead ? "killMark" : "hitMark", { volume: 1.1 });
+  }
+
+  // Nearly out: you hear your heart.
+  private faint = false;
+  private nextBeat = 0;
+  private heartbeat(now: number): void {
+    if (!this.faint || this.state !== "playing" || now < this.nextBeat || !this.alive.has(this.hooks.myId())) return;
+    this.nextBeat = now + 950;
+    sound.play("heart", { volume: 0.9 });
   }
 
   private meleeSounds(attacker: number, me: number, hits: number[], blocked: number[], backstabs: number[]): void {
@@ -563,7 +633,8 @@ export class Royale {
     else this.remotes.disguise(id, model, hideTags);
   }
 
-  private weaponOf(id: number): WeaponId | null {
+  private weaponOf(id: number): Held | null {
+    if (this.guns) return this.guns.gunOf(id);
     return id === this.hooks.myId() ? this.weapon : (this.held.get(id) ?? null);
   }
 
@@ -587,7 +658,7 @@ export class Royale {
   private applySpeed(): void {
     const now = performance.now();
     const b = this.boosts;
-    this.hooks.onSpeed(moveSpeed(this.cls, this.hand) * (now < b.windstep ? WINDSTEP_SPEED : 1) * (now < b.ascend ? ASCEND.speed : 1) * (now < b.frozen ? 0 : 1) * (now < b.rock ? ROCK.speed : 1) * (now < b.haste ? POWERUPS.haste.speed : 1));
+    this.hooks.onSpeed((this.guns?.speed ?? moveSpeed(this.cls, this.hand)) * (now < b.windstep ? WINDSTEP_SPEED : 1) * (now < b.ascend ? ASCEND.speed : 1) * (now < b.frozen ? 0 : 1) * (now < b.rock ? ROCK.speed : 1) * (now < b.haste ? POWERUPS.haste.speed : 1));
   }
   private boost(kind: keyof Royale["boosts"], ms: number): void {
     this.boosts[kind] = performance.now() + ms;
@@ -617,7 +688,7 @@ export class Royale {
   private rockUntil = 0;
   private rocks = new Map<number, number>(); // id -> until (performance.now)
   private rockEffect(mine: boolean, id: number, ms: number, where: Vec3 | null): void {
-    sound.play(["mining0", "mining1"], { at: mine ? null : where, rate: 0.7 });
+    sound.play(RUBBLE, { at: mine ? null : where });
     if (where) rubble(where);
     if (mine) {
       this.rockUntil = ms > 0 ? performance.now() + ms : 0;
@@ -648,7 +719,7 @@ export class Royale {
     const where = from ?? at ?? (mine ? null : this.remotes.positionOf(id));
     switch (kind) {
       case "freeze":
-        sound.play("glass", { at, rate: 0.7 });
+        sound.play(ICE, { at, rate: 0.9 });
         if (mine) {
           this.boost("frozen", ms);
           this.hooks.onFreeze(ms / 1000);
@@ -660,13 +731,13 @@ export class Royale {
       case "frostnova":
         if (where) frostNova(where, FROSTNOVA.radius, this.spells.surface([where[0], where[1] - 0.85, where[2]]));
         sound.fx("frost", { at, rate: 0.6 });
-        sound.play("glass", { at });
+        sound.play(ICE, { at });
         return true;
       case "whirlwind":
       case "cyclone":
         if (where) whirl(where, kind === "cyclone" ? CYCLONE.radius : WHIRLWIND.radius, kind === "cyclone" ? "#bff5ff" : "#e6e0cc", kind === "cyclone");
         sound.fx("heavySwing", { at, rate: 0.8 });
-        sound.fx("rumble", { at, volume: 0.5 });
+        sound.play("gust", { at });
         return true;
       case "holynova":
         if (where) holyNova(where, HOLYNOVA.radius);
@@ -701,8 +772,8 @@ export class Royale {
         this.powerupEffect(mine, id, kind, ms, where);
         return true;
       case "dragon": {
-        sound.fx("rumble", { at, rate: 1.3 });
-        sound.fx("fireball", { at });
+        sound.play("drake", { at, rate: 0.85, reach: 80 });
+        sound.boom("boom", { at, volume: 0.7 });
         if (where) {
           explosion(where, 1.8, null);
           burn(where, 1.5);
@@ -735,7 +806,7 @@ export class Royale {
         this.hooks.onSpin(ms);
         this.hud.callout("Caught in the tornado!");
       }
-      sound.fx("rumble", { at, volume: 0.6 });
+      sound.play("gust", { at });
       return;
     }
     if (kind === "invert") {
@@ -753,7 +824,7 @@ export class Royale {
         this.hud.callout("Giant!");
       } else this.remotes.setScale(id, GIANT.scale, ms);
     } else if (kind === "burn") {
-      sound.fx("fireball", { at, volume: 0.6 });
+      sound.play(BURSTS, { at, volume: 0.8 });
       if (mine) this.hud.callout("Too hot!");
       if (where) burn(where);
     } else if (kind === "windstep") {
@@ -772,7 +843,7 @@ export class Royale {
       flash(from, "#dff4ff", 1.1, 26, 300);
       shockwave([from[0], from[1] - 0.85, from[2]], SHOCKWAVE.radius, "#f2fbff", "#5ab8ff", 0.38);
       sparks(from, "#ffffff", "#7accff", { count: 40, speed: 10, up: 1, gravity: 4, life: 0.5 });
-      sound.fx("explosion", { at: mine ? null : from, volume: 0.8 });
+      sound.play("shock", { at: mine ? null : from, reach: 70 });
     } else if (kind === "heal" || kind === "aegis") {
       // Green and gold light rising (heal), or a blue shell (a shield).
       const heal = kind === "heal";
@@ -782,6 +853,7 @@ export class Royale {
       if (mine) this.hud.callout(heal ? "Healed!" : "Shielded!");
     } else if (kind === "judgment") {
       sound.fx("sting", { at, rate: 1.4, volume: 0.6 });
+      sound.play(THUNDER, { at, volume: 0.5, rate: 1.2 });
       if (where) lightning([where[0], where[1] + 7, where[2]], [where[0], where[1] + 0.6, where[2]], "#fffbe6", "#ffb52a", 0.16, 0.4, 9, 2);
       if (mine) this.hud.callout("Judged!");
       this.glow(id, "#ffd25a", ms);
@@ -804,6 +876,7 @@ export class Royale {
 
   // 1 / 2 / mouse wheel. The server confirms with an "equip" message.
   switchHand(hand: Hand | "toggle"): void {
+    if (this.guns) return this.guns.swap(hand);
     const next = hand === "toggle" ? (this.hand === "main" ? "backup" : "main") : hand;
     if (next === this.hand) return;
     this.hand = next;
@@ -854,7 +927,7 @@ export class Royale {
       if (now < this.readyAt.primary) return;
       this.readyAt.primary = now + DRAGON.fireMs;
       this.seq += 1;
-      sound.fx("fireball", { rate: 0.8 });
+      this.castSound("flame", null, 0.8);
       this.dragons.get(this.hooks.myId())?.breathe();
       this.spells.castLocal(this.seq, "flame", o, [d]);
       this.hooks.send({ t: "attack", o, d, seq: this.seq });
@@ -864,7 +937,7 @@ export class Royale {
       if (this.fireballs <= 0 || now < this.readyAt.fireball) return;
       this.readyAt.fireball = now + SPELLS.fireball.cooldownMs;
       this.seq += 1;
-      sound.fx("fireball");
+      this.castSound("fireball", null);
       this.hooks.self.swing();
       this.spells.castLocal(this.seq, "fireball", o, castDirections("fireball", d));
       this.hooks.send({ t: "cast", spell: "fireball", o, d, seq: this.seq });
@@ -898,10 +971,12 @@ export class Royale {
   // hands: how what you hold moves in view (see View). ground: the floor's
   // height under a point.
   update(time: number, me: THREE.Vector3, serverNow: number, hands: Hands, ground: Ground): void {
+    this.heartbeat(performance.now());
     this.storm.update(serverNow);
     this.spells.update();
     this.pickups.update(time);
     this.viewmodel.update(hands);
+    this.guns?.update(time, me, this.camera.rotation.y, this.camera, this.thirdPerson);
     this.monsters.update(serverNow, ground);
     const nowMs = performance.now();
     for (const [id, until] of this.rocks) {
@@ -942,12 +1017,16 @@ export class Royale {
   // A new arena: spells stop at its walls.
   setLevel(level: Level): void {
     this.level = level;
+    this.boxes = level.boxes;
+    this.storm.setLevel(level);
+    this.guns?.clear();
     this.spells.setBoxes(level.boxes);
     this.spells.mere = level.mere;
   }
 
   // The level plus conjured walls (spells stop at those too).
   setBoxes(boxes: Box[]): void {
+    this.boxes = boxes;
     this.spells.setBoxesKeepFlying(boxes);
   }
 
@@ -957,6 +1036,7 @@ export class Royale {
     this.monsters.clear();
     this.fields.dispose();
     this.decoys.clear();
+    this.guns?.dispose();
     this.viewmodel.dispose();
     this.hud.dispose();
     this.hooks.onSpeed(1);

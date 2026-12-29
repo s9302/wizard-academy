@@ -11,6 +11,7 @@ import type { IncomingMessage } from "node:http";
 import argon2 from "argon2";
 import { levelInfo, type LevelInfo } from "../../shared/src/progression.ts";
 import { allUnlocks, type Loadout, sanitizeLoadout, unlockedSet } from "../../shared/src/unlocks.ts";
+import { findSweetheart, HEART_DEEDS, type HeartDeed, type HeartLog, STEP, type SweetheartId } from "../../shared/src/romance.ts";
 import { findQuest, gotAll, type QuestId, type QuestLog } from "../../shared/src/quests.ts";
 import { config } from "./config.ts";
 import { pool, transaction } from "./db.ts";
@@ -225,6 +226,31 @@ export async function finishQuest(accountId: number, id: QuestId): Promise<boole
   const { got = 0 } = (await questLog(accountId))[id] ?? {};
   if (!gotAll(quest, got)) return false;
   const { rowCount } = await pool.query("UPDATE quests SET done_at = now() WHERE account_id = $1 AND quest_id = $2 AND done_at IS NULL", [accountId, id]);
+  return rowCount === 1;
+}
+
+// ---- Sweethearts (shared/src/romance.ts) ----
+
+export async function heartLog(accountId: number): Promise<HeartLog> {
+  const { rows } = await pool.query<{ who: string; step: number }>("SELECT who, step FROM hearts WHERE account_id = $1", [accountId]);
+  const log: HeartLog = {};
+  for (const r of rows) {
+    const s = findSweetheart(r.who);
+    if (s) log[s.id] = r.step;
+  }
+  return log;
+}
+
+// One step on (or back) with somebody. Says whether it changed anything.
+export async function heartStep(accountId: number, who: SweetheartId, deed: HeartDeed): Promise<boolean> {
+  const [from, to] = HEART_DEEDS[deed];
+  if (from === 0) {
+    const { rowCount } = await pool.query("INSERT INTO hearts (account_id, who, step) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING", [accountId, who, to]);
+    return rowCount === 1;
+  }
+  // (Two at once can't slip through together either: there's an index for that.)
+  const alone = to === STEP.together ? ` AND NOT EXISTS (SELECT 1 FROM hearts WHERE account_id = $1 AND step = ${STEP.together})` : "";
+  const { rowCount } = await pool.query(`UPDATE hearts SET step = $4, changed_at = now() WHERE account_id = $1 AND who = $2 AND step = $3${alone}`, [accountId, who, from, to]);
   return rowCount === 1;
 }
 

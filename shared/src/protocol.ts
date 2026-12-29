@@ -8,10 +8,12 @@ import type { HouseId } from "./houses.ts";
 import type { ClassId, Hand, WeaponId } from "./classes.ts";
 import type { PickupKind, PowerupKind, SpellId } from "./combat.ts";
 import type { Box } from "./levels/types.ts";
+import type { BlastKind, GunId, GunItem, GunRules, SoldierId } from "./guns.ts";
 import type { Hat, Look, PrimarySpell, Robe } from "./unlocks.ts";
 import type { Appearance } from "./appearance.ts";
 import type { MonsterKind, MonsterState } from "./monsters.ts";
 import type { QuestId, QuestLog } from "./quests.ts";
+import type { HeartDeed, HeartLog, SweetheartId } from "./romance.ts";
 import type { VaultState } from "./levels/vaultRules.ts";
 import type { BossAct, BossKind, BossShot, StrikeKind } from "./bosses.ts";
 import type { AbilityId, FieldInfo } from "./abilities.ts";
@@ -79,7 +81,17 @@ export type ModeMsg = { t: "mode"; mode: RoyaleMode };
 // Team rounds: the team you want (0 red, 1 blue; null: either).
 export type PickTeamMsg = { t: "pickTeam"; team: 0 | 1 | null };
 // A bot's class, and its team in team rounds (anyone can set them).
-export type BotSetMsg = { t: "botSet"; id: number; cls?: ClassId; team?: 0 | 1 };
+export type BotSetMsg = { t: "botSet"; id: number; cls?: ClassId; soldier?: SoldierId; team?: 0 | 1 };
+// The gun arena (guns.ts): fire what's in your hand (aim: down the sights; seq
+// also decides where the bullets stray), reload, throw a grenade, stab, take
+// the gun you're standing at, pick a class, change the match's rules.
+export type FireMsg = { t: "fire"; o: Vec3; d: Vec3; seq: number; aim?: true };
+export type ReloadMsg = { t: "reload" };
+export type NadeMsg = { t: "nade"; o: Vec3; d: Vec3 };
+export type StabMsg = { t: "stab"; d: Vec3 };
+export type TakeGunMsg = { t: "takeGun" };
+export type SoldierMsg = { t: "soldier"; cls: SoldierId };
+export type SetRulesMsg = { t: "setRules"; rules: Partial<GunRules> };
 // Vote to start the next round (toggles; battle royale and boss fight).
 export type ReadyMsg = { t: "ready" };
 // Tag and infection: pick the next round's map; respawn when stuck.
@@ -95,6 +107,11 @@ export type BroomsMsg = { t: "brooms"; on: boolean };
 export type MinimapMsg = { t: "minimap"; on: boolean };
 // The same rooms: photo textures on the Call of Duty maps, or not (realLook.ts).
 export type RealisticMsg = { t: "realistic"; on: boolean };
+// The same rooms: hold the sky at day or night, or let it be what it is on each map
+// (the hour that's passing, or the map's own dusk). Looks only (client: dayCycle.ts).
+export const SKY_TIMES = ["auto", "day", "night"] as const;
+export type SkyTime = (typeof SKY_TIMES)[number];
+export type SkyTimeMsg = { t: "skyTime"; time: SkyTime };
 // Vote for the next arena (a level id from the options offered).
 export type VoteMsg = { t: "vote"; arena: string };
 // Which arenas the battle royale's vote offers: the academy's own, or the Call
@@ -124,10 +141,13 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = RealisticMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg;
+export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
+
+// Sweethearts (romance.ts): one step on with somebody, or parting ways.
+export type HeartDoMsg = { t: "heartDo"; do: HeartDeed; who: SweetheartId };
 
 // The Warden's Vault: "I've got hold of bird i", "I'm drinking from vial i".
 export type VaultDoMsg = { t: "vaultDo"; do: "catch" | "drink"; i: number };
@@ -232,7 +252,7 @@ export type TeamsMsg = { t: "teams"; teams: [number[], number[]] | null };
 // (now, and for the next round). Sent whenever any of it changes.
 // team: the team they're on in this round (or, between rounds, the one they
 // picked); pick: the team they picked for the next round.
-export type LineupEntry = { id: number; name: string; bot: boolean; cls: ClassId; team: 0 | 1 | null; pick: 0 | 1 | null };
+export type LineupEntry = { id: number; name: string; bot: boolean; cls: ClassId; soldier?: SoldierId; team: 0 | 1 | null; pick: 0 | 1 | null };
 export type LineupMsg = { t: "lineup"; players: LineupEntry[]; mode: RoyaleMode; next: RoyaleMode };
 // Tag and infection: the maps on offer, this round's and the next one's.
 export type ChaseMapsMsg = { t: "chaseMaps"; maps: string[]; current: string; next: string };
@@ -250,6 +270,24 @@ export type CtfFlag = { state: "home" | "carried" | "dropped"; p: Vec3; carrier:
 export type CtfMsg = { t: "ctf"; score: [number, number]; flags: [CtfFlag, CtfFlag]; toWin: number };
 // To one player: you're knocked out, and back in this many ms (capture the flag).
 export type RespawnInMsg = { t: "respawnIn"; ms: number };
+// The gun arena. The match's rules; what someone is and holds; what you carry
+// (to you alone); a shot (o to each of `to`; hits: who it hit; mag: rounds left);
+// guns and supplies on the ground; who knocked out whom with what.
+export type RulesMsg = { t: "rules"; rules: GunRules };
+export type GunEquipMsg = { t: "gunEquip"; id: number; cls: SoldierId; gun: GunId };
+export type KitMsg = { t: "kit"; cls: SoldierId; next: SoldierId | null; guns: { id: GunId; mag: number; reserve: number }[]; slot: 0 | 1; nades: number; reloadMs: number; specialMs: number };
+export type ShotMsg = { t: "shot"; id: number; gun: GunId; o: Vec3; to: Vec3[]; hits: number[]; head: boolean; mag: number };
+export type GunItemsMsg = { t: "gunItems"; items: GunItem[] };
+export type GunKillMsg = { t: "gunKill"; by: number | null; id: number; how: string; head: boolean };
+// score: [knocked out others, was knocked out, lives left (-1: no limit)] by player.
+export type GunScoreMsg = { t: "gunScore"; score: Record<number, [number, number, number]>; teams: [number, number]; toWin: number };
+// Something's about to go off at p (a bomb still falling, or a grenade on the
+// ground) in ms; and there it goes. "fire" burns for ms.
+export type BombMsg = { t: "bomb"; id: number; kind: "strike" | "frag" | "flashbang" | "smokenade"; p: Vec3; ms: number };
+export type BoomMsg = { t: "boom"; id: number; kind: BlastKind | "flashbang" | "smokenade" | "fire"; p: Vec3; ms?: number; by?: number; hits?: number[] };
+// To one player: blinded for this long; hurt from there.
+export type FlashedMsg = { t: "flashed"; ms: number };
+export type HurtFromMsg = { t: "hurtFrom"; p: Vec3 };
 // Horde mode: the wave you're on, monsters still to beat (alive and on the
 // way), when the next wave comes (between waves; server time), and the
 // room's best wave so far.
@@ -311,6 +349,10 @@ export type LeapMsg = { t: "leap"; id: number };
 // To one player: how far they are with all of them, and what has just happened.
 export type QuestsMsg = { t: "quests"; log: QuestLog; news?: { id: QuestId; did: "accept" | "take" | "finish" } };
 
+// ---- Sweethearts ----
+// To one player: how far they are with each, and what has just happened.
+export type SweetheartsMsg = { t: "sweethearts"; log: HeartLog; news?: { who: SweetheartId; did: HeartDeed } };
+
 // ---- The Sorting Hat ----
 // It has made up its mind about someone, and shouts it through the hall.
 export type SortedMsg = { t: "sorted"; id: number; house: HouseId };
@@ -332,6 +374,17 @@ export type CharmedMsg = { t: "charmed"; by: number; c: CharmId; on: number | st
 export type EmotedMsg = { t: "emoted"; id: number; e: EmoteId };
 
 export type ServerMsg =
+  | RulesMsg
+  | GunEquipMsg
+  | KitMsg
+  | ShotMsg
+  | GunItemsMsg
+  | GunKillMsg
+  | GunScoreMsg
+  | BombMsg
+  | BoomMsg
+  | FlashedMsg
+  | HurtFromMsg
   | EmotedMsg
   | CharmedMsg
   | WildsMsg
@@ -386,6 +439,7 @@ export type ServerMsg =
   | BroomsMsg
   | MinimapMsg
   | RealisticMsg
+  | SkyTimeMsg
   | DqTeamsMsg
   | DqBallMsg
   | DqScoreMsg
@@ -415,4 +469,5 @@ export type ServerMsg =
   | LeapMsg
   | SortedMsg
   | QuestsMsg
+  | SweetheartsMsg
   | XpMsg;

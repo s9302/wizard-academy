@@ -395,7 +395,8 @@ export class Dresser {
     const rings = this.low ? 4 : 7;
     const [x, z] = [w / 2 - 0.05, d / 2 - 0.05];
     const s = new Solid().sheet(around, rings, (i, k) => {
-      const a = (i % around / around) * Math.PI * 2;
+      // (Round the other way, or you'd see it from the inside: people fly under these.)
+      const a = -(i % around / around) * Math.PI * 2;
       const [c, n] = [Math.cos(a), Math.sin(a)];
       const t = k / rings; // 0: the tip, 1: under the slab's edge
       const edge = 1 / Math.max(Math.abs(c) / x, Math.abs(n) / z);

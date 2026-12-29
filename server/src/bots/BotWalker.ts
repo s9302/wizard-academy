@@ -9,6 +9,7 @@ import type { Ladder } from "../../../shared/src/levels/types.ts";
 import type { Vec3 } from "../../../shared/src/protocol.ts";
 import type { BotPeer } from "../Connection.ts";
 import type { Player } from "../rooms/Room.ts";
+import type { FlightRoom } from "../../../shared/src/flight.ts";
 import { clearFor, Flight, type Sky } from "./flying.ts";
 import type { NavGrid, Waypoint } from "./NavGrid.ts";
 import { type Body, newBody, stride, turnTo, type Vec2, yawOf } from "./stride.ts";
@@ -74,6 +75,17 @@ export class BotWalker {
 
   get broom(): boolean {
     return this.flight !== null;
+  }
+
+  // Somewhere in the air to drift to when there's nothing to do.
+  private drift: { to: Vec3; until: number } | null = null;
+  protected roam(sky: FlightRoom, now: number): Vec3 {
+    const at = this.lastPos;
+    if (!this.drift || now >= this.drift.until || Math.hypot(at[0] - this.drift.to[0], at[1] - this.drift.to[1], at[2] - this.drift.to[2]) < 3) {
+      const [x, z] = this.grid.randomSpot();
+      this.drift = { to: [x, Math.min(sky.top - 1, this.grid.floorAt(x, z) + 2 + Math.random() * 10), z], until: now + 9000 };
+    }
+    return this.drift.to;
   }
 
   // Get on or off, as it would like. sky: null where brooms are off. Says
@@ -176,7 +188,9 @@ export class BotWalker {
     } else if (moved) {
       this.crossing = null;
       // Thrown, or pulled along: off its broom, unless it's up in the air still.
-      if (this.flight && me.p[1] <= this.grid.floorAt(me.p[0], me.p[2]) + EYE + 0.4) this.flight = null;
+      // (Below an isle in the sky isn't on it.)
+      const up = me.p[1] - EYE - this.grid.floorAt(me.p[0], me.p[2]);
+      if (this.flight && up <= 0.4 && (!this.grid.air || up > -1)) this.flight = null;
       if (this.flight) {
         this.flight.v = [0, 0, 0];
         return;

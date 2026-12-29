@@ -47,14 +47,14 @@ const all = (v: ArenaVoteMsg | null, of: (id: string) => boolean): boolean => !!
 
 const a = join(0);
 await waitFor(() => !!a.vote?.options.length, 5000);
-check("it starts with the original arenas", a.vote?.set === "original" && all(a.vote, (id) => old.has(id)), a.vote?.options.join(", "));
+check("it starts with the original arenas, all of them", a.vote?.options.length === old.size && a.vote?.set === "original" && all(a.vote, (id) => old.has(id)), a.vote?.options.join(", "));
 a.send({ t: "mapSet", set: "cod" });
 await waitFor(() => a.vote?.set === "cod", 2000);
 check("switched, the vote offers all the Call of Duty maps", a.vote?.options.join() === cod.join(), a.vote?.options.join(", "));
 check("and everyone's told", a.said.some((t) => /switched to the Call of Duty maps/.test(t)));
 a.send({ t: "mapSet", set: "original" });
 await waitFor(() => a.vote?.set === "original", 2000);
-check("and back", a.vote?.options.length === 4 && all(a.vote, (id) => old.has(id)), a.vote?.options.join(", "));
+check("and back", a.vote?.options.length === old.size && all(a.vote, (id) => old.has(id)), a.vote?.options.join(", "));
 a.send({ t: "mapSet", set: "cod" });
 await waitFor(() => a.vote?.set === "cod", 2000);
 a.send({ t: "vote", arena: "kalach" });

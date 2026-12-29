@@ -5,6 +5,8 @@
 // setBowDraw() pulls its string back.
 
 import * as THREE from "three";
+import { isGun } from "../../../shared/src/guns.ts";
+import { gunModel, makeGuns } from "../guns/models.ts";
 import type { Held } from "../motion/clips.ts";
 import { type HeldPart, heldMaterial, heldShape, magicOrb } from "../graphics/held.ts";
 import { quality } from "../quality.ts";
@@ -59,7 +61,8 @@ export function makeWeapon(weapon: Held, spellColor = "#b48cff", dress = PLAIN, 
       g.add(magicOrb(spellColor, 0.075).translateY(0.16));
       return g;
     default:
-      g.add(heldMesh(made, { model: weapon }));
+      if (isGun(weapon)) makeGuns();
+      g.add(heldMesh(made, { model: isGun(weapon) ? gunModel(weapon) : weapon }));
       return g;
   }
 }

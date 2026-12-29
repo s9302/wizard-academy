@@ -15,11 +15,11 @@ import { LEVELS } from "../../shared/src/levels/index.ts";
 import type { Box, Level } from "../../shared/src/levels/types.ts";
 import { inZone } from "../../shared/src/levels/types.ts";
 import { levelInfo } from "../../shared/src/progression.ts";
-import type { CharmedMsg, MoveMsg, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
+import type { CharmedMsg, MoveMsg, ServerMsg, SkyTime, Vec3 } from "../../shared/src/protocol.ts";
 import { HUB_ROOM, type RoomInfo } from "../../shared/src/rooms.ts";
 import { ChaseHud } from "./ChaseHud.ts";
 import { type Dot, Minimap } from "./Minimap.ts";
-import { roomSwitch } from "./ui/PausePages.ts";
+import { roomChoice, roomSwitch } from "./ui/PausePages.ts";
 import { Ditchquid } from "./ditchquid/Ditchquid.ts";
 import { Pickups } from "./royale/Pickups.ts";
 import { POWERUPS, type PowerupKind } from "../../shared/src/combat.ts";
@@ -72,6 +72,7 @@ import { Serpent } from "./levels/Serpent.ts";
 import { type HouseId, HOUSES } from "../../shared/src/houses.ts";
 import { SortingHat } from "./levels/SortingHat.ts";
 import { Willow } from "./levels/Willow.ts";
+import { Hearts } from "./hub/Hearts.ts";
 import { Quests } from "./hub/Quests.ts";
 import { UNLOCKS } from "../../shared/src/unlocks.ts";
 import { SecretsFound } from "./hub/secrets.ts";
@@ -80,10 +81,12 @@ import { Forest } from "./levels/Forest.ts";
 import { Trial } from "./trials/Trial.ts";
 import { Npcs } from "./npcs/Npcs.ts";
 import { Sky } from "./Sky.ts";
+import { heldHour } from "./dayCycle.ts";
 import { Net } from "./Net.ts";
 import { ParkourHud } from "./ParkourHud.ts";
 import { PlayerController } from "./PlayerController.ts";
 import { RemotePlayers } from "./RemotePlayers.ts";
+import type { Gunfight, GunInput } from "./guns/Gunfight.ts";
 import { Royale } from "./royale/Royale.ts";
 import { dressFor, Viewmodel } from "./royale/Viewmodel.ts";
 import { BOSSES } from "../../shared/src/bosses.ts";
@@ -100,6 +103,8 @@ import type { Feeling } from "./motion/face.ts";
 import { EmoteList } from "./ui/emoteList.ts";
 import { View } from "./View.ts";
 import { type Look, lookOf } from "../../shared/src/unlocks.ts";
+import { Fires } from "./audio/Fires.ts";
+import { RUBBLE } from "./audio/recorded.ts";
 import { sound } from "./audio/Sound.ts";
 import { type Heard, voices } from "./audio/voice.ts";
 import { shouted, VERDICT } from "../../shared/src/sorting.ts";
@@ -132,12 +137,14 @@ const KEYS: Record<string, Keys> = {
   horde: FIGHT,
   ctf: FIGHT,
   ditchquid: [["Click", "throw (or jinx without the ball)"]],
+  guns: [["Click", "shoot"], ["Caps Lock", "zoom in and out"], ["Right click", "or hold this to zoom"], ["R", "reload"], ["Scroll", "or 1/2: swap guns"], ["F", "take the gun on the ground"], ["G", "grenade"], ["E", "your class's special"], ["T", "or middle click: knife"], ["Tab", "score"]],
 };
 const HINTS: Record<string, Keys> = {
   hub: [["Shift", "run"], ["E", "use"], ["B", "broom"], ["G", "emotes"]],
   parkour: [["Shift", "run"], ["R", "restart"]],
   tag: [["Click", "tag"], ["R", "respawn"]],
   infection: [["Click", "curse"], ["R", "respawn"]],
+  guns: [["Caps Lock", "zoom"], ["R", "reload"], ["G", "grenade"], ["E", "special"], ["T", "knife"], ["Tab", "score"]],
   ditchquid: [["Look", "to steer"], ["Space", "up"], ["C", "down"], ["Click", "throw or jinx"]],
 };
 const BROOM_HINTS: Keys = [["Space", "up"], ["C", "down"], ["Shift", "fast"], ["Q", "roll"], ["B", "get off"]];
@@ -189,6 +196,7 @@ export class Game {
   private fpsFrames = 0;
   private compiled: Promise<unknown> = Promise.resolve();
   private props: { update(time: number, dt: number, camera: THREE.Camera): void } | null = null;
+  private fires: Fires | null = null; // (you hear them)
   private flames: { update(time: number): void } | null = null;
   private still: StaticBatch | null = null; // the level's solid parts
   private occlusion: Occlusion;
@@ -220,6 +228,7 @@ export class Game {
   private myTeam: 0 | 1 | null = null;
   private npcs: Npcs | null = null;
   private quests: Quests | null = null; // errands for them
+  private hearts: Hearts | null = null; // and those you're sweet on
   private talkHint: HTMLElement | null = null;
   private view!: View; // your eyes, or the camera behind your shoulder (V) and your own body
   private invertUntil = 0; // Inversion: the camera rolled upside down until then
@@ -340,7 +349,7 @@ export class Game {
         feed: (text) => this.addFeed(text),
       });
       this.player.setBroom(true); // everyone's on a broom, all match
-    } else if (room.mode === "royale" || room.mode === "boss" || room.mode === "ctf" || room.mode === "horde") {
+    } else if (room.mode === "royale" || room.mode === "boss" || room.mode === "ctf" || room.mode === "horde" || room.mode === "guns") {
       const send = (msg: Parameters<Net["send"]>[0]) => this.net.send(msg);
       const slowFactor = SPELLS.frost.slowFactor!;
       this.scene.add(this.camera); // the weapon in view is a child of the camera
@@ -348,7 +357,14 @@ export class Game {
         send,
         myId: () => this.myId,
         horde: room.mode === "horde",
-        switches: room.mode === "royale" ? this.switches : undefined,
+        guns:
+          room.mode === "guns"
+            ? {
+                onKick: (pitch, yaw) => this.input.jolt(pitch, yaw),
+                nameOf: (id) => (id === this.myId ? this.name : (this.remotes.nameOf(id) ?? null)),
+              }
+            : undefined,
+        switches: room.mode === "royale" || room.mode === "guns" ? this.switches : undefined,
         onSlowed: (ms) => this.player.slow(ms / 1000, slowFactor),
         onSpeed: (m) => (this.player.speedMul = m),
         feed: (text) => this.addFeed(text),
@@ -408,7 +424,13 @@ export class Game {
         who: (id) => npcs.residents?.people.find((p) => p.id === id) ?? npcs.others.find((p) => p.voice === id) ?? null,
         feed: (text) => this.addFeed(text),
       });
-      npcs.errands = (who, asleep) => this.quests?.choices(who, asleep) ?? [];
+      this.hearts = new Hearts(this.scene, {
+        send: (msg) => this.net.send(msg),
+        who: (id) => npcs.residents?.people.find((p) => p.id === id) ?? null,
+        feed: (text) => this.addFeed(text),
+      });
+      npcs.errands = (who, asleep) => [...(this.quests?.choices(who, asleep) ?? []), ...(this.hearts?.choices(who, asleep) ?? [])];
+      npcs.greets = (who) => this.hearts?.greets(who) ?? null;
     }
     if (room.mode === "hub") this.remotes.holding = "wand"; // (nobody walks around the castle without one)
     if (!this.royale) {
@@ -533,7 +555,7 @@ export class Game {
     const parts = levelParts(level.id);
     this.markers = buildLevel(this.levelRoot, this.world, level, parts, unlocked);
     this.decor = fancy() ? addDecor(this.levelRoot, level) : null;
-    this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime());
+    this.sky = new Sky(this.levelRoot, this.scene, level, fancy(), this.worldTime(), BROOM_MODES.includes(this.room.mode) ? heldHour(this.skyTime) : undefined);
     const country = addOutskirts(this.levelRoot, level, this.sky);
     this.mirrorSky();
     this.sun.shadow.camera.far = (level.shadowReach ?? SUN_DISTANCE) + 75;
@@ -583,6 +605,7 @@ export class Game {
     parts.clear.build(this.levelRoot, this.sky.sunDirection, this.sky.horizon);
     parts.flames.build(this.levelRoot);
     this.flames = parts.flames;
+    this.fires = new Fires(parts.flames.fires());
     this.still = parts.still;
     worldLight.bake(
       level,
@@ -601,9 +624,10 @@ export class Game {
       this.player.perks = old.perks;
       this.player.speedMul = old.speedMul;
       this.player.flying = old.flying;
-      this.player.setBroom(old.broom);
+      this.player.setBroom(old.broom && (this.brooms || this.room.mode === "ditchquid"));
       this.player.teleport(old.position.x, old.position.y, old.position.z);
     }
+    if (level.air && this.arenaBrooms) this.player.setBroom(true);
     this.royale?.setLevel(level);
   }
 
@@ -646,7 +670,7 @@ export class Game {
     this.skylight();
     if (this.sky.turned) this.sunTurned = true;
     worldLight.follow(this.sky.light, dt, this.sky.jumped);
-    this.mirrorIn -= dt;
+    this.mirrorIn = this.sky.jumped ? 0 : this.mirrorIn - dt;
     if (this.mirrorIn <= 0) this.mirrorSky();
   }
 
@@ -669,7 +693,7 @@ export class Game {
     );
     this.conjured.set(id, { mesh, collider, box, born: performance.now() });
     sound.fx("rumble", { at: box.pos });
-    sound.play(["mining0", "mining1"], { at: box.pos, volume: 0.7, rate: 0.8 });
+    sound.play(RUBBLE, { at: box.pos });
     this.royale?.setBoxes([...this.level.boxes, ...[...this.conjured.values()].map((c) => c.box)]);
   }
 
@@ -808,6 +832,9 @@ export class Game {
         this.input.pitch = 0;
         this.view.dress(createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin, { nameTag: false }));
         this.view.teleported(this.input.yaw);
+        this.royale?.guns?.welcome();
+        this.input.slower = 1; // (the same input for every room: nothing left over from the last one)
+        this.input.consumeKnife();
         if (this.story) this.story.intro(chapterForTrial(this.room.id)!);
         for (const info of msg.players) {
           this.remotes.add(info, msg.time);
@@ -843,6 +870,7 @@ export class Game {
         this.teleportCount = msg.tp;
         this.courage?.letGo();
         this.player.teleport(...msg.p);
+        if (this.level.air && this.arenaBrooms) this.player.setBroom(true); // (every life starts on one)
         if (msg.yaw !== undefined) {
           this.input.yaw = msg.yaw;
           this.view.teleported(msg.yaw);
@@ -911,6 +939,11 @@ export class Game {
       case "realistic":
         this.realisticSwitch.set(msg.on);
         setRealistic(msg.on);
+        break;
+      case "skyTime":
+        this.skyTime = msg.time;
+        this.skyTimeChoice.set(msg.time);
+        this.sky.pinned = heldHour(msg.time); // (the light follows by itself: passTime)
         break;
       case "minimap":
         this.minimapSwitch.set(msg.on);
@@ -991,6 +1024,12 @@ export class Game {
         if (mine) this.hubPanel?.sorted(msg.house);
         break;
       }
+      case "sweethearts":
+        this.hearts?.hear(msg.log);
+        if (msg.news) this.hearts?.news(msg.news.who, msg.news.did);
+        if (msg.news?.did === "together" || msg.news?.did === "again") this.view.feel("joy", 2500);
+        this.hubPanel?.heartsAre(msg.log);
+        break;
       case "quests": {
         const before = unlocksFor(this.profile);
         this.profile.quests = msg.log;
@@ -1319,15 +1358,21 @@ export class Game {
   // royale when somebody has turned them on (B gets on and off).
   private broomsOn = false;
   private get brooms(): boolean {
-    return this.room.mode === "hub" || this.broomsOn;
+    return this.room.mode === "hub" || this.arenaBrooms;
+  }
+  // (Some maps are made for flying: always on, there.)
+  private get arenaBrooms(): boolean {
+    return this.broomsOn || (!!this.level.air && BROOM_MODES.includes(this.room.mode));
   }
 
   // The pause panel's switches for that, the minimap and how the Call of Duty maps look: settings of the room, for everyone.
   private readonly broomsSwitch = roomSwitch("brooms-button", "Brooms", "B to get on one and fly", (on) => this.net.send({ t: "brooms", on }));
   private readonly minimapSwitch = roomSwitch("minimap-button", "Minimap", "Shows where everyone is", (on) => this.net.send({ t: "minimap", on }));
   private readonly realisticSwitch = roomSwitch("realistic-button", "Realistic look", "Photo textures on the Call of Duty maps", (on) => this.net.send({ t: "realistic", on }));
+  private readonly skyTimeChoice = roomChoice("sky-time", "Time of day", "On every map", { auto: "Auto", day: "Day", night: "Night" }, (time) => this.net.send({ t: "skyTime", time }));
+  private skyTime: SkyTime = "auto";
   private get switches(): HTMLElement[] {
-    return [this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
+    return [this.skyTimeChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
   }
   private minimap: Minimap | null = null;
 
@@ -1344,7 +1389,7 @@ export class Game {
   private setBrooms(on: boolean): void {
     this.broomsOn = on;
     this.broomsSwitch.set(on);
-    if (!on) this.offBroom();
+    if (!this.brooms) this.offBroom();
     this.showKeys();
   }
 
@@ -1380,9 +1425,9 @@ export class Game {
     const all: Keys = [
       ...(air ? FLY : WALK),
       ...(KEYS[mode] ?? []),
-      ...(this.broomsOn ? ([["B", "broom"]] as Keys) : []),
+      ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : []),
       ...(perks.dash && !air ? ([["Q", "dash"]] as Keys) : []),
-      ["G", "emotes"],
+      ...(mode === "guns" ? [] : ([["G", "emotes"]] as Keys)),
       ["V", "first or third person"],
       ...(this.profile.isAdmin ? ([["F", "fly (admin)"]] as Keys) : []),
       ...(this.royale || this.charms ? [] : ([["Scroll", "third person: closer or farther"]] as Keys)),
@@ -1395,7 +1440,7 @@ export class Game {
         item.append(b, ` ${does}`);
         return [item, " "];
       });
-    const hints = broom ? BROOM_HINTS : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.broomsOn ? ([["B", "broom"]] as Keys) : [])];
+    const hints = broom ? [...(mode === "guns" ? ([["Click", "shoot"], ["Caps Lock", "zoom"]] as Keys) : []), ...BROOM_HINTS] : swimming ? SWIM_HINTS : [...(HINTS[mode] ?? []), ...(this.arenaBrooms ? ([["B", "broom"]] as Keys) : [])];
     document.getElementById("help")!.replaceChildren(...line([...hints, ["Esc", "all controls"]]));
     document.getElementById("pause-help")!.replaceChildren(...line(all));
   }
@@ -1437,7 +1482,7 @@ export class Game {
       return;
     }
     // Something you were asked to find.
-    const find = this.hubPanel?.isOpen || this.npcs?.isTalking ? null : this.quests?.prompt(this.player.position.toArray());
+    const find = this.hubPanel?.isOpen || this.npcs?.isTalking ? null : (this.quests?.prompt(this.player.position.toArray()) ?? this.hearts?.prompt(this.player.position.toArray()));
     if (find && this.stationHint) {
       this.stationHint.textContent = `E \u00b7 ${find.label}`;
       this.stationHint.classList.add("show");
@@ -1660,6 +1705,7 @@ export class Game {
   // what it had on the graphics card, the physics world, and the mode's HUD
   // elements. The page can then start a new Game in another room.
   async dispose(): Promise<void> {
+    this.fires?.dispose();
     if (this.disposed) return;
     this.disposed = true;
     this.running = false;
@@ -1680,6 +1726,7 @@ export class Game {
     this.ctfView?.dispose();
     this.npcs?.dispose();
     this.quests?.dispose();
+    this.hearts?.dispose();
     this.story?.dispose();
     this.postfx?.dispose();
     this.reflection?.dispose();
@@ -1764,6 +1811,15 @@ export class Game {
     if (zoom && controls.third && !this.royale && !this.charms) setControls({ distance: controls.distance * Math.exp(zoom * 0.13) });
   }
 
+  // The gun arena: what your hands do this frame (on a broom, too).
+  private useGuns(guns: Gunfight, dt: number, input: GunInput): void {
+    const shots = guns.shots;
+    if (!this.royale?.hud.canAct) this.input.zoomOut();
+    guns.frame(dt, input, () => this.aim());
+    if (guns.shots !== shots) this.clickedAt = -Infinity; // (that click's been used)
+    this.input.slower = guns.zoom;
+  }
+
   // The camera, and your own body in third person.
   private updateSelf(dt: number): void {
     const now = performance.now();
@@ -1776,6 +1832,7 @@ export class Game {
       weapon: this.royale?.currentWeapon ?? this.remotes.holding,
       upsideDown: now < this.invertUntil,
       giant: now < this.giantUntil,
+      zoom: this.royale?.guns?.zoom,
       size: this.player.size,
       ground: this.ground,
     });
@@ -1919,7 +1976,7 @@ export class Game {
       const { dir } = this.aim();
       this.net.send({ t: "grapple", d: [dir.x, dir.y, dir.z] });
     }
-    if (this.royale) {
+    if (this.royale && !this.royale.guns) {
       const e = this.input.consumeInteract();
       // (The vault's birds and vials come before what else E does.)
       const deed = this.vaultDeed();
@@ -1937,9 +1994,10 @@ export class Game {
     // F uses the powerup you're carrying. Admins with empty pockets: F
     // toggles flying (Space up, C down, passes through walls).
     const f = this.input.consumeFly();
+    // (In the gun arena it takes the gun at your feet first: see useGuns.)
     if (f && this.royale?.heldPowerup) this.royale.usePowerup();
     else if (f && this.chaseHeld && this.chase?.playing) this.net.send({ t: "usePowerup" });
-    else if (f && this.profile.isAdmin) {
+    else if (f && this.profile.isAdmin && !this.royale?.guns?.canTake) {
       this.player.flying = !this.player.flying;
       this.addFeed(this.player.flying ? "Flying (F to land)" : "Flying off");
     }
@@ -1967,12 +2025,14 @@ export class Game {
     // Clicked a moment too early, or holding the button down: attack as soon
     // as you can again.
     const early = now - this.clickedAt < CLICK_KEEPS_MS;
-    if (this.royale && (early || this.input.attacking) && this.royale.ready(!early)) {
+    const guns = this.royale?.guns;
+    if (guns) this.useGuns(guns, dt, { clicked: early, held: this.input.attacking, aim: this.input.aiming, reload: r, nade: this.input.consumeEmotes(), knife: this.input.consumeKnife(), take: f, special: this.input.consumeInteract(), board: this.input.score });
+    else if (this.royale && (early || this.input.attacking) && this.royale.ready(!early)) {
       const { origin, dir } = this.aim();
       this.royale.attack("primary", origin, dir);
       this.clickedAt = -Infinity;
     }
-    if (this.royale && rightClicked) {
+    if (this.royale && !guns && rightClicked) {
       const { origin, dir } = this.aim();
       this.royale.attack("fireball", origin, dir);
     }
@@ -2059,7 +2119,7 @@ export class Game {
     }
     this.parkour?.update();
     this.chase?.update();
-    this.minimap?.update(this.level, this.player.position, this.camera.rotation.y, this.dots, this.royale?.stormCircle(this.clock.now()) ?? null);
+    this.minimap?.update(this.level, this.player.position, this.camera.rotation.y, this.dots, this.royale?.stormCircle(this.clock.now()) ?? null, this.royale?.nextStormCircle(this.clock.now()) ?? null);
 
     this.statusTimer -= dt;
     if (this.statusTimer <= 0) {
@@ -2072,6 +2132,7 @@ export class Game {
 
     this.props?.update(now / 1000, dt, this.camera);
     this.flames?.update(now / 1000);
+    this.fires?.update(this.view.eye, now / 1000);
     this.still?.update(this.camera.position);
     this.decor?.update(now / 1000, this.camera, this.player.position);
     this.trial?.update(now / 1000, this.ground);
@@ -2081,6 +2142,7 @@ export class Game {
     this.wilds?.update(this.clock.now(), this.player.position, this.camera.position);
     this.charms?.update(dt);
     this.quests?.update(now, this.player.position);
+    this.hearts?.update(now, this.player.position);
     this.chasePickups?.update(now / 1000);
     this.dq?.update(now, this.view.outside ? null : this.camera, this.view.at, this.view.heading);
     this.features?.update(now / 1000, dt);

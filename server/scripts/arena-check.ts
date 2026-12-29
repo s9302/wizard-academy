@@ -1,6 +1,7 @@
-// Checks Phase 11's arena features: the vote between rounds (one arena of
-// each size on offer, plus a fourth, the winner loads, spawns are in it, the storm fits
+// Checks Phase 11's arena features: the vote between rounds (all arenas
+// on offer, the winner loads, spawns are in it, the storm fits
 // it), no fall damage, and landing on someone (hurts them, bounces you).
+// Run it twice: with the storm, and with ROYALE_STORM=off (for landing on someone).
 //
 // The server has no collision for movement (by design), so the test
 // "climbs" by sending moves straight up at a legal speed.
@@ -13,6 +14,7 @@
 
 import WebSocket from "ws";
 import { LEVELS } from "../../shared/src/levels/index.ts";
+import { ARENAS_BY_SIZE } from "../../shared/src/levels/arenas.ts";
 import type { RoundState, ServerMsg, Vec3 } from "../../shared/src/protocol.ts";
 import { signIn } from "./signIn.ts";
 
@@ -106,7 +108,7 @@ const a = new P(cookies[0]);
 await waitFor(() => !!a.last("arenaVote")?.options.length, 5000);
 const offer = a.last("arenaVote")!;
 const sizes = offer.options.map((id) => LEVELS[id]?.arena?.size);
-check("a vote opens with four arenas: one of each size, and one more", sizes.length === 4 && sizes.slice(0, 3).join(",") === "small,medium,large" && new Set(offer.options).size === 4, offer.options.join(", "));
+check("a vote opens with all the arenas, small ones first", sizes.length === ARENAS_BY_SIZE.length && sizes[0] === "small" && sizes.at(-1) === "large" && new Set(offer.options).size === sizes.length, offer.options.join(", "));
 const pick = offer.options[0]; // the small one
 a.send({ t: "vote", arena: pick });
 await waitFor(() => a.last("arenaVote")?.votes[pick] === 1, 2000);
@@ -122,7 +124,8 @@ await waitFor(() => a.state === "playing", 15_000);
 await sleep(300);
 const spawns = level.spawnPoints!.map((s) => s.join(","));
 check(`everyone spawns in ${level.name}`, spawns.includes(a.pos.join(",")) && spawns.includes(b.pos.join(",")), `${a.pos} / ${b.pos}`);
-check(`the storm fits the arena (starts at ${level.arena!.stormRadius} m)`, a.last("zone")?.zone?.from[2] === level.arena!.stormRadius, JSON.stringify(a.last("zone")?.zone?.from));
+const storm = !!a.last("zone")?.zone; // (off with ROYALE_STORM=off)
+if (storm) check(`the storm fits the arena (starts at ${level.arena!.stormRadius} m)`, a.last("zone")?.zone?.from[2] === level.arena!.stormRadius, JSON.stringify(a.last("zone")?.zone?.from));
 
 // ---- Fall damage ----
 const floor = a.pos[1];
@@ -153,12 +156,13 @@ await Promise.all([a.hold(400), b.hold(400)]);
 const bLost = bBefore - (a.hp.get(b.id) ?? bBefore);
 check("landing on someone hurts them (25 + 3 per meter)", bLost >= 25 && bLost <= 55, `B lost ${bLost}`);
 check("...you bounce off", a.since("bounce", mark).length === 1);
-check("...and take no fall damage yourself", a.hp.get(a.id) === aBefore, `${aBefore} -> ${a.hp.get(a.id)}`);
+// (Only without the storm: it hurts you out here too.)
+if (!storm) check("...and take no fall damage yourself", a.hp.get(a.id) === aBefore, `${aBefore} -> ${a.hp.get(a.id)}`);
 check("...and everyone hears about it", a.since("announce", mark).some((m) => m.text.includes("landed on")));
 
 // ---- The vote reopens after the round ----
 a.ws.close();
-check("after the round, a new vote opens", await waitFor(() => (b.since("arenaVote", 0).at(-1)?.options.length ?? 0) === 4 && b.state === "waiting", 15_000), `state=${b.state}`);
+check("after the round, a new vote opens", await waitFor(() => (b.since("arenaVote", 0).at(-1)?.options.length ?? 0) === ARENAS_BY_SIZE.length && b.state === "waiting", 15_000), `state=${b.state}`);
 b.ws.close();
 
 console.log(failures ? `\n${failures} FAILED` : "\nall checks passed");

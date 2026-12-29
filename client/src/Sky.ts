@@ -176,18 +176,21 @@ export class Sky {
   readonly glow = new THREE.Color();
   readonly daylight = { value: 1 }; // 1 by day, less in the dark: for things that light themselves (water)
   readonly haze = { value: 300 };
-  readonly moves: boolean; // does time pass here?
+  readonly moves: boolean; // does time pass here, or can someone change it?
   turned = true; // did the light move this frame?
-  jumped = false; // ...from the sun to the moon, or back?
+  jumped = false; // ...from the sun to the moon or back, or to another hour altogether?
   hour = 12;
-  pinned: number | null = null; // for tests and pictures: always this hour
+  pinned: number | null; // always this hour (the room's day or night setting; tests and pictures)
+  private own: Mood | null; // a map with a mood of its own: what it is when no hour is pinned
   private moments: Record<SkyMoment, Mood> | null = null;
   private moonlit = false;
   private step = NaN;
+  private was: number | null = null; // pinned, last time
   private dome: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private fog: THREE.Fog;
   private clearAir = 1;
   private time = { value: Math.random() * 500 };
+  private ownSun = new THREE.Vector3();
   private toSun = new THREE.Vector3();
   private toMoon = new THREE.Vector3(0, -1, 0);
   private sunGlow = new THREE.Color();
@@ -200,9 +203,12 @@ export class Sky {
 
   // The dome and clouds go into `parent` (the level's group, so they go when
   // the level does); the fog is set on the scene. now: the server's clock.
-  constructor(parent: THREE.Object3D, scene: THREE.Scene, level: Level, clouds: boolean, now: number) {
+  // held: in a room where day and night can be switched, what `pinned` starts at.
+  constructor(parent: THREE.Object3D, scene: THREE.Scene, level: Level, clouds: boolean, now: number, held?: number | null) {
     const style = level.skyStyle ?? "day";
-    this.moves = hasDays(level);
+    this.own = hasDays(level) ? null : moodOf(style);
+    this.moves = !this.own || held !== undefined;
+    this.pinned = held ?? null;
     this.clouds = clouds;
     const p = PRESETS[style];
     const mood = (this.mood = moodOf(style));
@@ -213,16 +219,8 @@ export class Sky {
       const dusk = moodOf("dusk");
       const night = { ...moodOf("night"), sun: dusk.sun, sunLight: dusk.sunLight, sunIntensity: dusk.sunIntensity };
       this.moments = { night, dawn: moodOf("dawn"), golden: moodOf("golden"), day: moodOf("day"), dusk };
-    } else {
-      skyDirection(this.sunDirection, p.sunElevation, p.sunAzimuth);
-      this.toSun.copy(this.sunDirection);
-      this.glowDirection.copy(this.sunDirection);
-      this.sunGlow.copy(mood.sun);
-      this.glow.copy(mood.sun);
-      this.light.sun.copy(mood.sunLight);
-      this.light.sunIntensity = mood.sunIntensity;
-      this.cloudLit.set(this.toSun.x, this.toSun.z).setLength(0.22);
     }
+    if (this.own) skyDirection(this.ownSun, p.sunElevation, p.sunAzimuth);
 
     this.dome = new THREE.Mesh(
       new THREE.SphereGeometry(DOME_RADIUS, 32, 16),
@@ -372,11 +370,38 @@ export class Sky {
 
   private oga: { sphere: THREE.Mesh; sun: THREE.Sprite; moon: THREE.Sprite } | null = null;
 
+  // Is this a map's own sky, that doesn't change?
+  private get still(): boolean {
+    return !!this.own && this.pinned === null;
+  }
+
+  private keepOwn(own: Mood): void {
+    const { mood, light } = this;
+    this.step = NaN; // (the next hour that's pinned turns the light)
+    for (const c of COLORS) mood[c].copy(own[c]);
+    for (const n of NUMBERS) mood[n] = own[n];
+    mood.pictures.copy(own.pictures);
+    this.sunDirection.copy(this.ownSun);
+    this.toSun.copy(this.ownSun);
+    this.toMoon.set(0, -1, 0);
+    this.glowDirection.copy(this.ownSun);
+    this.sunGlow.copy(mood.sun);
+    this.glow.copy(mood.sun);
+    this.moonGlow.set(0, 0, 0);
+    this.moonUp.value = 0;
+    this.daylight.value = 1;
+    this.cloudLit.set(this.toSun.x, this.toSun.z).setLength(0.22);
+    light.sun.copy(mood.sunLight);
+    light.sunIntensity = mood.sunIntensity;
+  }
+
   // The sky at this moment (ms on the server's clock).
   private pass(now: number): void {
     const { mood, light } = this;
-    this.turned = this.jumped = false;
-    if (this.moments) {
+    this.turned = this.jumped = this.pinned !== this.was;
+    this.was = this.pinned;
+    if (this.still) this.keepOwn(this.own!);
+    else if (this.moments) {
       const hour = (this.hour = this.pinned ?? hourAt(now));
       const { from, to, k } = momentAt(hour);
       const [a, b] = [this.moments[from], this.moments[to]];
@@ -406,7 +431,7 @@ export class Sky {
         const at = this.pinned ?? hourAt(step * TURN_MS);
         const moonlit = isMoonlit(at);
         this.turned = true;
-        this.jumped = moonlit !== this.moonlit;
+        this.jumped ||= moonlit !== this.moonlit;
         this.moonlit = moonlit;
         lightFrom(this.sunDirection, moonlit ? moonPath(at) : sunPath(at));
       }
@@ -445,7 +470,7 @@ export class Sky {
       const { sphere, sun, moon } = this.oga;
       sphere.position.copy(camera.position);
       // (On a map where it's always night, the light is the moon.)
-      const night = !this.moves && this.mood.pictures.z > 0;
+      const night = this.still && this.mood.pictures.z > 0;
       const [toSun, toMoon] = [this.toSun, night ? this.toSun : this.toMoon];
       sun.position.copy(camera.position).addScaledVector(toSun, DOME_RADIUS * 0.85);
       moon.position.copy(camera.position).addScaledVector(toMoon, DOME_RADIUS * 0.85);

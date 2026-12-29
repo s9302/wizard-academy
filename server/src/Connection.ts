@@ -28,10 +28,10 @@ export interface Peer {
 // - Normal: bursts (a lag spike, clicking a button fast) are fine; past this
 //   rate, extra messages are dropped quietly and the player stays connected.
 // - Flood: several times that rate means a broken or hostile client: kicked.
-const MESSAGE_BURST = 60;
-const MESSAGES_PER_SECOND = 30;
+const MESSAGE_BURST = 80;
+const MESSAGES_PER_SECOND = 45 /* (a machine gun: 13 shots a second) */;
 const FLOOD_BURST = 150;
-const FLOOD_PER_SECOND = 60;
+const FLOOD_PER_SECOND = 80;
 
 let nextId = 1;
 

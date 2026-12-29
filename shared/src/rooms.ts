@@ -2,7 +2,7 @@
 // rooms could share a level (tag and infection each have their own now). You
 // arrive in the hub and walk through its portals to reach the others.
 
-export type RoomMode = "hub" | "free" | "parkour" | "tag" | "infection" | "royale" | "boss" | "ctf" | "horde" | "ditchquid";
+export type RoomMode = "hub" | "free" | "parkour" | "tag" | "infection" | "royale" | "boss" | "ctf" | "horde" | "ditchquid" | "guns";
 
 export type RoomInfo = {
   id: string;
@@ -30,6 +30,7 @@ export const ROOMS: RoomInfo[] = [
   { id: "tag", name: "Tag: The Clocktower Gardens", levelId: "clocktower", mode: "tag" },
   { id: "infection", name: "Infection: The Moonlit Graveyard", levelId: "graveyard", mode: "infection" },
   { id: "royale", name: "Battle Royale: Last Wizard Standing", levelId: "arena", mode: "royale" },
+  { id: "guns", name: "Gunfight: Call of Duty", levelId: "arena", mode: "guns" }, // (the server moves you on to its own map: GunRoom.ts)
   { id: "ctf", name: "Capture the Flag: Twin Keeps", levelId: "ctf", mode: "ctf" },
   { id: "horde", name: "Horde: Endless Waves", levelId: "arena", mode: "horde" },
   { id: "ditchquid", name: "Ditchquid: The Academy Pitch", levelId: "ditchfield", mode: "ditchquid" },

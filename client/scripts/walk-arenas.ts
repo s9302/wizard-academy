@@ -49,6 +49,7 @@ const DT = 1 / 60;
 
 for (const level of ARENAS) {
   if (only && !only.split(",").includes(level.id)) continue;
+  if (level.air) continue; // (nobody walks there: sky-check.ts)
   const grid = new NavGrid(level);
   const w = world(level);
   const start = level.spawnPoints![0];

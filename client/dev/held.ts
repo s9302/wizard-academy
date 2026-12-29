@@ -12,6 +12,7 @@ import { installWorldLight } from "../src/graphics/worldLight.ts";
 import { type Quality, setQuality } from "../src/quality.ts";
 import { DRAWING, type InHand, POSE, Viewmodel } from "../src/royale/Viewmodel.ts";
 import { type Dress, makeWeapon, PLAIN, setBowDraw } from "../src/royale/WeaponModels.ts";
+import { isGun } from "../../shared/src/guns.ts";
 import { devSky } from "./devSky.ts";
 import { Sky, type SkyStyle } from "../src/Sky.ts";
 
@@ -31,6 +32,7 @@ export type Sheet = {
   others?: boolean; // the weapon by itself, as others see it, from a few sides
   pose?: Partial<typeof POSE>; // try out how a weapon is held
   drawing?: [number, number, number];
+  aim?: number; // a gun: down its sights, 0..1
 };
 
 let clock = 1e6;
@@ -83,6 +85,7 @@ async function held(o: Sheet): Promise<string> {
   Object.assign(POSE, o.pose);
   if (o.drawing) for (const i of [0, 1, 2]) DRAWING[i] = o.drawing[i];
   const own = new Viewmodel(camera);
+  own.aiming = o.aim ?? 0;
   own.setOwner(o.id ?? 0, o.broom ?? "broom");
   own.setDress({ ...PLAIN, ...o.dress });
   let n = 0;
@@ -94,8 +97,8 @@ async function held(o: Sheet): Promise<string> {
       clock += 100_000;
       magicTime.value = clock / 1000;
       if (alone) {
-        alone.position.set(0, -0.25, -1.5);
-        alone.rotation.set(0.25, (n * Math.PI) / 2.6 + 0.4, 0);
+        alone.position.set(0, -0.05, isGun(weapon) ? -0.75 : -1.5);
+        alone.rotation.set(0.25, isGun(weapon) ? 1.4 : (n * Math.PI) / 2.6 + 0.4, 0);
         setBowDraw(alone.children[0], (n % 3) / 2, n % 3 > 0);
       } else if (t >= 0) {
         own.swing(900);

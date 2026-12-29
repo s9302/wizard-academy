@@ -48,7 +48,7 @@ export const WHERE: Record<string, Land> = {
   forge: ASH, magma: ASH, trial7: ASH, spire: ASH,
   harbor: SEA, lagoon: SEA,
   drowned: FOREST,
-  citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
+  brokenskies: { ...CLOUDS, drop: 0, peaks: 120 }, citadel: CLOUDS, skyspires: CLOUDS, skyrun: CLOUDS,
   trial8: SNOW,
   kalach: { ...SNOW, lies: "beside", drop: 0 }, toujane: DESERT, crossfire: DESERT, hill493: FOREST, pipeline: FOREST,
   trial1: VALLEY, trial2: VALLEY, trial3: VALLEY, trial4: VALLEY, trial5: VALLEY, trial6: VALLEY,

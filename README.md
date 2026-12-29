@@ -463,8 +463,7 @@ What works with your head under water (afloat on the surface, everything does):
 An arrow shot into the water from above gets 4.5 m, a thrown knife 6 m
 (`drownsAt` in `shared/src/combat.ts`, `DRY_ABILITIES` in `abilities.ts`; the
 client and server share them). Bots swim, dive for pickups and after people,
-come up for air, and take the weapon that works. If the first three arenas on
-offer in a vote have no water, the fourth one does.
+come up for air, and take the weapon that works.
 
 **Parkour maps, no bots** (`shared/src/levels/parkour.ts`, `noBots: true`):
 **The Sky Spires** (arena, medium: corner islands, stepping stones and
@@ -482,8 +481,8 @@ can't be added there, and any bots leave when a round moves to one.
 | **The Ziggurat**: a stepped pyramid, corner watchtowers | **The Canyon**: two plateaus, bridges across, a mesa below | **The Rooftops**: a city of roofs, ramps up, a bridge ring at 6 m |
 
 - **Voting:** while the room is waiting and on the results screen (now 12 s),
-  four arenas are on offer (one of each size, and one more of any size):
-  Esc to vote, the tally shows on screen.
+  every arena of the chosen set (Original or Call of Duty) is on offer:
+  Esc, Map to vote; the leaders show on screen.
   When the next countdown starts, the most votes wins (ties, or no votes:
   random among the leaders). The world is rebuilt in place, no reconnect.
 - **The storm** starts at each arena's size (35 / 50 / 72 m) and its stages
@@ -1096,7 +1095,7 @@ GAME_PIN=... node server/scripts/willow-check.ts http://localhost:3000  # its te
 
 ### The people in it
 
-140 people live in the castle. 74 students never leave the Great Hall: they sit
+144 people live in the castle, four of them guests. 74 students never leave the Great Hall: they sit
 in twos and threes along all four tables (`shared/src/hallStudents.ts` has their
 names, seats and faces), and about 20 more join them for meals. Three in each
 common room never leave that; the other 54 go by names you may know, and each has a day of
@@ -1167,6 +1166,34 @@ castle's people are, so it can't check that you handed something over in person.
 ```sh
 node client/scripts/quest-spots.ts    # everything lies where you can get at it
 GAME_PIN=... node server/scripts/quests-check.ts http://localhost:3000
+```
+
+### Sweethearts
+
+Four guests are staying at the castle: Charlie Weasley, Kingsley Shacklebolt,
+Hestia Jones and Madam Rosmerta. You can get to know them (a hollow heart is over
+their head) and, if you like each other, go out together:
+
+1. Say hello, and answer their question well.
+2. Bring back something they've lost, or wished for. It sparkles where it lies.
+3. After supper, meet them at their favorite place (100 XP, once each).
+4. Ask. They greet you differently from then on, and there's more to say.
+
+One at a time; you can part, and make up again. The Chronicle shows how far you
+are, and nobody else can see it.
+
+**Only grown-ups, on both sides.** The castle's students and teachers are not in
+`shared/src/romance.ts` and must not be added: `romance-check.ts` fails for
+anybody with a uniform, a house, a seat at the students' tables or a class to
+teach. The first thing each guest asks is whether you're a student, and if you
+say yes, that's the end of it. It stays at holding hands and a kiss on the cheek.
+
+The server (`server/src/rooms/Hearts.ts`, table `hearts`) checks the order of the
+steps, that you were where the gift lay, and that you have one partner.
+
+```sh
+node client/scripts/romance-check.ts
+GAME_PIN=... node server/scripts/hearts-check.ts http://localhost:3000
 ```
 
 ### Names carved in stone
@@ -1262,11 +1289,14 @@ the arenas) time passes: 24 hours take 24 minutes, with sunrise at 5:30 and
 sunset at 20:30. Maps with a mood of their own (dusk, moonlight) keep it. The
 hour comes from the server's clock (`client/src/dayCycle.ts`), so it's the
 same for everyone in every room, and nothing extra is sent. It changes only
-how things look, not the game. The colors of each hour are in
-`client/src/Sky.ts`.
+how things look, not the game. In tag, infection and the battle royale anyone
+can hold it at day or night for the whole room (Esc, Settings, Time of day),
+also on the dusk and moonlit maps; Auto lets it go again. The colors of each
+hour are in `client/src/Sky.ts`.
 
 ```sh
 node client/scripts/day-cycle.ts   # the light never jumps, and sun and moon take turns
+GAME_PIN=... node server/scripts/sky-time-check.ts http://localhost:3000   # the room's day or night setting
 ```
 
 - **One light is both sun and moon.** It changes over while both are at the

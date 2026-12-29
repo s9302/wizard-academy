@@ -21,6 +21,8 @@ import { levelInfo } from "../../../shared/src/progression.ts";
 import type { Station } from "../../../shared/src/levels/types.ts";
 import { MAX_ANSWER_LENGTH, type RiddleMsg } from "../../../shared/src/protocol.ts";
 import { type QuestLog, QUESTS } from "../../../shared/src/quests.ts";
+import { type HeartLog, partnerIn, SWEETHEARTS } from "../../../shared/src/romance.ts";
+import { nextStep } from "./Hearts.ts";
 import type { SecretsFound } from "./secrets.ts";
 import { CHAPTERS, chaptersDone, TABLETS } from "../../../shared/src/story.ts";
 import { type Loadout, PRIMARY_SPELLS, type PrimarySpell, requirementText, UNLOCKS, unlocksFor, unlocksForChapter } from "../../../shared/src/unlocks.ts";
@@ -38,6 +40,7 @@ const SPELL_TEXT: Record<PrimarySpell, string> = {
 export class HubPanel {
   private root: HTMLElement;
   private body: HTMLElement;
+  private hearts: HeartLog = {};
   private station: Station | null = null;
   private profile: PanelProfile;
   private myName: () => string;
@@ -161,6 +164,11 @@ export class HubPanel {
     if (this.station) this.render();
   }
 
+  heartsAre(log: HeartLog): void {
+    this.hearts = log;
+    if (this.station?.kind === "chronicle") this.render();
+  }
+
   private get current(): Loadout {
     return this.draft ?? this.profile.loadout;
   }
@@ -276,6 +284,23 @@ export class HubPanel {
       if (mine) el("div", card, mine.done ? "Done" : "On your way", mine.done ? "choice-on" : "choice-lock");
     }
     el("p", b, "Run them all, and the castle has one more robe for you.", "panel-hint");
+    this.sweethearts();
+  }
+
+  // Four guests who might like you (romance.ts), as far as you know them.
+  private sweethearts(): void {
+    const b = this.body;
+    const partner = partnerIn(this.hearts);
+    el("h2", b, "Sweethearts");
+    el("p", b, partner ? `You're going out with ${partner.name}. Only you can see this.` : "Four grown-up guests are staying at the castle. Look for a heart over somebody's head, and talk to them. Only you can see how far you are.", "panel-hint");
+    for (const s of SWEETHEARTS) {
+      const step = this.hearts[s.id] ?? 0;
+      const card = el("div", b, "", step ? "choice" : "choice locked");
+      const text = el("div", card, "", "choice-text");
+      el("div", text, NPCS[s.id].name, "choice-name");
+      el("div", text, nextStep(s, step, partner), "choice-detail");
+      if (step) el("div", card, "♥".repeat(Math.min(step, 5)), partner === s ? "choice-on" : "choice-lock");
+    }
   }
 
   // A house's roll, in its common room: join it (or switch to it).

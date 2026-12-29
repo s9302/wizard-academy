@@ -45,7 +45,7 @@ export const MUSIC: Record<MusicMood, string[]> = {
 export function moodFor(mode: string): MusicMood {
   if (mode === "hub") return "academy";
   if (mode === "parkour") return "trials";
-  if (mode === "royale") return "arenaLobby";
+  if (mode === "royale" || mode === "guns") return "arenaLobby";
   if (mode === "boss" || mode === "ctf" || mode === "horde") return "arenaBattle";
   return "chase";
 }

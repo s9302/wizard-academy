@@ -39,7 +39,7 @@ export type Speaker = { name: string; voice: string; avatar: THREE.Group; lines:
 
 // Something you can say to them, and what comes of it: they answer (lines), and
 // after that there's more to choose from (then), or everything there was before.
-export type Choice = { text: string; lines?: string[]; act?: () => void; then?: Choice[]; mark?: "!" | "?" };
+export type Choice = { text: string; lines?: string[]; act?: () => void; then?: Choice[]; mark?: "!" | "?" | "♥" };
 type Talk = {
   person: Speaker;
   lines: string[];
@@ -78,6 +78,7 @@ export class Npcs {
   private choicesEl: HTMLElement;
   private talking: Talk | null = null;
   errands: ((who: string, asleep: boolean) => Choice[]) | null = null; // what there is to say about those (hub/Quests.ts)
+  greets: ((who: string) => string | null) | null = null; // what somebody who's fond of you says first (hub/Hearts.ts)
   readonly residents: Residents | null; // the castle's
   private now = 0; // the clock everyone's moved by, ms
   others: Speaker[] = []; // who else there is to talk to: in the forest (hub/Wilds.ts)
@@ -176,8 +177,9 @@ export class Npcs {
     }
     const person = this.closest(p);
     if (!person) return false;
-    const all = this.residents?.says(person) ?? person.lines;
     const asleep = this.residents?.asleep(person) ?? false;
+    const fond = asleep ? null : (this.greets?.(person.voice) ?? null);
+    const all = [...(fond ? [fond] : []), ...(this.residents?.says(person) ?? person.lines)];
     this.talking = { person, lines: all, line: 0, next: null, menu: null, chosen: 0, asleep, more: all.slice(1) };
     // (Whoever there's nothing to ask just says what they have to say.)
     if (this.usual(this.talking).length > 1) this.talking.lines = all.slice(0, 1);

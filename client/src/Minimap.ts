@@ -124,8 +124,9 @@ export class Minimap {
     this.canvas.hidden = !on;
   }
 
-  // yaw: which way you look. dots: everyone else. storm: the safe circle (x, z, radius).
-  update(level: Level, me: { x: number; y: number; z: number }, yaw: number, dots: () => Dot[], storm: [number, number, number] | null): void {
+  // yaw: which way you look. dots: everyone else. storm: the safe circle (x, z, radius);
+  // next: the one it's closing into, in white, with a line to it while you're outside.
+  update(level: Level, me: { x: number; y: number; z: number }, yaw: number, dots: () => Dot[], storm: [number, number, number] | null, next: [number, number, number] | null): void {
     const now = performance.now();
     if (!this.on || now - this.last < EVERY_MS) return;
     this.last = now;
@@ -165,6 +166,29 @@ export class Minimap {
       g.lineWidth = 3 / scale;
       g.strokeStyle = "#c9a2ff";
       g.stroke();
+    }
+    if (next) {
+      const [x, z, r] = next;
+      const ring = Math.max(r, 5 / scale); // (the last one is a point)
+      const far = Math.hypot(x - me.x, z - me.z);
+      const path = new Path2D();
+      path.arc(x, z, ring, 0, Math.PI * 2);
+      const way = new Path2D();
+      const [from, to] = [20 / scale, far - ring]; // (from the tip of your arrow to its rim)
+      if (to > from) {
+        way.moveTo(me.x + ((x - me.x) / far) * from, me.z + ((z - me.z) / far) * from);
+        way.lineTo(me.x + ((x - me.x) / far) * to, me.z + ((z - me.z) / far) * to);
+      }
+      // Dark underneath, or white is lost on a light floor.
+      for (const [width, color] of [[7, "rgba(0, 0, 0, 0.55)"], [3.5, "#ffffff"]] as const) {
+        g.lineWidth = width / scale;
+        g.strokeStyle = color;
+        g.setLineDash([]);
+        g.stroke(path);
+        g.setLineDash([10 / scale, 8 / scale]);
+        g.stroke(way);
+      }
+      g.setLineDash([]);
     }
     g.restore();
 

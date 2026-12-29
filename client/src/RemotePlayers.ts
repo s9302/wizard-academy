@@ -207,9 +207,9 @@ export class RemotePlayers {
     if (remote) setAvatarWeapon(remote.avatar, weapon);
   }
 
-  swing(id: number): void {
+  swing(id: number, as?: Held): void {
     const remote = this.remotes.get(id);
-    if (remote) swingAvatar(remote.avatar);
+    if (remote) swingAvatar(remote.avatar, as);
   }
 
   glow(id: number, color: string, ms: number): void {
