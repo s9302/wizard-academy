@@ -1,10 +1,11 @@
-// Made by atlas-real.mjs (kept outside the repo, with the map converter): what's in
-// real-color.webp and real-height.webp, tile by tile. meters: how much one tile covers.
-// laid: 1 for roofs, whose rows run along the slope. Credits: public/textures/CREDITS.md.
+// The Call of Duty maps' photo textures, tile by tile: what's in real-color.jpg
+// (colors) and real-height.png (how high each spot stands out). meters: how much
+// one tile covers. laid: 1 for roofs, whose rows run along the slope. Textures are
+// from king.py's Day of the Dead gunfight map "mp_boneparade"; see public/textures/CREDITS.md.
 
 export const REAL_ATLAS = {
-  color: "/textures/real-color.webp",
-  height: "/textures/real-height.webp",
+  color: "/textures/real-color.jpg",
+  height: "/textures/real-height.png",
   tile: 512,
   columns: 10,
   layers: [

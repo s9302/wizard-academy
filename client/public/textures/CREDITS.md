@@ -21,105 +21,107 @@ are positions in the atlas (16 per row), as listed in
 | [5 Wood Textures](https://opengameart.org/content/5-wood-textures) | Luke.RUSTLTD | 2: 121, 122 |
 | [150 Roof Textures](https://opengameart.org/content/150-roof-textures) | Screaming Brain Studios | 19: 151, 152, 153, 154, 155, 156, 157, 158, 159, 160, 161, 162, 163, 164, 165, 166, 167, 168, 169 |
 
-`real-color.webp` and `real-height.webp` are the "Realistic" look of the Call of Duty maps (a switch in
-the pause menu's settings): photographs of real materials and how high each spot stands out. Every one is **CC0** (public domain),
-free to use, no attribution required; from Poly Haven (polyhaven.com) and ambientCG (ambientcg.com). Credited anyway,
-with thanks. Each was scaled to 512 x 512, and some made lighter, darker or paler. The last column is the name in
-`client/src/graphics/realAtlas.ts`.
+`real-color.jpg` and `real-height.png` are the "Realistic" look of the Call of Duty maps (a switch in
+the pause menu's settings): photographs of real materials and how high each spot stands out. They are
+the texture set of **king.py**'s Call of Duty 4 map "mp_boneparade" (a gunfight in the middle of a
+Day of the Dead parade; from the [CoD4 usermaps collection](https://gamebanana.com/cod4/maps/168334)),
+extracted from the map's own files, scaled to 512 x 512. The height picture comes from the
+map's normal maps, or from how light each spot is where it has none. The last column is the
+name in `client/src/graphics/realAtlas.ts`.
 
-| Texture | Author | Used as |
-|---|---|---|
-| [Brick Wall 006](https://polyhaven.com/a/brick_wall_006) | Jan Burghardt | brickOrange |
-| [Brick Wall 001](https://polyhaven.com/a/brick_wall_001) | Rob Tuytel, Dimitrios Savva | brickDark |
-| [Medieval Red Brick](https://polyhaven.com/a/medieval_red_brick) | Rob Tuytel | brickRed |
-| [Church Bricks 03](https://polyhaven.com/a/church_bricks_03) | Rob Tuytel | brickOld |
-| [Whitewashed Brick](https://polyhaven.com/a/whitewashed_brick) | Charlotte Baglioni | brickPale |
-| [Factory Brick](https://polyhaven.com/a/factory_brick) | Rob Tuytel | brickBrown |
-| [Brown Brick 02](https://polyhaven.com/a/brown_brick_02) | Rob Tuytel | brickYellow |
-| [Mixed Brick Wall](https://polyhaven.com/a/mixed_brick_wall) | Dimitrios Savva | brickMixed |
-| [Stone Wall](https://polyhaven.com/a/stone_wall) | Dario Barresi, Charlotte Baglioni | stoneField |
-| [Rustic Stone Wall](https://polyhaven.com/a/rustic_stone_wall) | Dimitrios Savva | stoneRough |
-| [Rustic Stone Wall 02](https://polyhaven.com/a/rustic_stone_wall_02) | Amal Kumar | stoneThin |
-| [Castle Wall Slates](https://polyhaven.com/a/castle_wall_slates) | Rob Tuytel | stoneSlate |
-| [Broken Wall](https://polyhaven.com/a/broken_wall) | Rob Tuytel | stoneGrey |
-| [Sandstone Blocks 05](https://polyhaven.com/a/sandstone_blocks_05) | Rob Tuytel | stoneCut |
-| [Japanese Stone Wall](https://polyhaven.com/a/japanese_stone_wall) | Rico Cilliers, Charlotte Baglioni, Dario Barresi | stoneFit |
-| [Medieval Blocks 03](https://polyhaven.com/a/medieval_blocks_03) | Rob Tuytel | blocksOld |
-| [Seaworn Sandstone Brick](https://polyhaven.com/a/seaworn_sandstone_brick) | Dimitrios Savva | blocksSmooth |
-| [White Sandstone Blocks 02](https://polyhaven.com/a/white_sandstone_blocks_02) | Rob Tuytel | blocksWhite |
-| [Large Sandstone Blocks 01](https://polyhaven.com/a/large_sandstone_blocks_01) | Rob Tuytel | blocksLarge |
-| [Concrete Wall 004](https://polyhaven.com/a/concrete_wall_004) | Dario Barresi, Charlotte Baglioni | concretePlates |
-| [Concrete Wall 008](https://polyhaven.com/a/concrete_wall_008) | Dario Barresi, Charlotte Baglioni | concrete |
-| [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | Rob Tuytel | concreteDirty |
-| [Concrete034](https://ambientcg.com/view?id=Concrete034) | ambientCG | concretePale |
-| [Concrete Wall 006](https://polyhaven.com/a/concrete_wall_006) | Dario Barresi, Charlotte Baglioni | concreteStained |
-| [Concrete Wall 001](https://polyhaven.com/a/concrete_wall_001) | Dimitrios Savva, Rico Cilliers | concreteLines |
-| [Concrete Block Wall](https://polyhaven.com/a/concrete_block_wall) | Charlotte Baglioni | cinder |
-| [Concrete Debris](https://polyhaven.com/a/concrete_debris) | Amal Kumar | rubble |
-| [White Rough Plaster](https://polyhaven.com/a/white_rough_plaster) | Rob Tuytel | plasterPeel |
-| [Damaged Plaster](https://polyhaven.com/a/damaged_plaster) | Amal Kumar | plasterBrick |
-| [Cracked Concrete Wall](https://polyhaven.com/a/cracked_concrete_wall) | Dimitrios Savva, Rico Cilliers | plasterCracked |
-| [Patterned Clay Plaster](https://polyhaven.com/a/patterned_clay_plaster) | Amal Kumar | plasterBeige |
-| [Worn Plaster Wall](https://polyhaven.com/a/worn_plaster_wall) | Dimitrios Savva | plasterWorn |
-| [Grey Plaster 02](https://polyhaven.com/a/grey_plaster_02) | Rob Tuytel | plasterDirty |
-| [Yellow Plaster](https://polyhaven.com/a/yellow_plaster) | Rob Tuytel | plasterYellow |
-| [White Plaster 02](https://polyhaven.com/a/white_plaster_02) | Rob Tuytel | plasterGrey |
-| [Sandstone Blocks 04](https://polyhaven.com/a/sandstone_blocks_04) | Rob Tuytel | plasterSand |
-| [Painted Plaster Wall](https://polyhaven.com/a/painted_plaster_wall) | Amal Kumar | paint |
-| [Peeling Painted Wall](https://polyhaven.com/a/peeling_painted_wall) | Dimitrios Savva | paintPeel |
-| [Clay Roof Tiles 02](https://polyhaven.com/a/clay_roof_tiles_02) | Amal Kumar | roofClay |
-| [Roof Tiles 14](https://polyhaven.com/a/roof_tiles_14) | Rob Tuytel | roofMoss |
-| [Roof Slates 02](https://polyhaven.com/a/roof_slates_02) | Rob Tuytel | roofWood |
-| [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) | Rob Tuytel | roofSlate |
-| [Roof 07](https://polyhaven.com/a/roof_07) | Rob Tuytel | roofOld |
-| [Bitumen](https://polyhaven.com/a/bitumen) | Rob Tuytel | tar |
-| [Cobblestone Floor 08](https://polyhaven.com/a/cobblestone_floor_08) | Rob Tuytel | cobble |
-| [Cobblestone Floor 04](https://polyhaven.com/a/cobblestone_floor_04) | Rob Tuytel | cobbleGrass |
-| [Cobblestone Large 01](https://polyhaven.com/a/cobblestone_large_01) | Rob Tuytel | cobbleSand |
-| [Large Grey Tiles](https://polyhaven.com/a/large_grey_tiles) | Rob Tuytel | flags |
-| [Floor Tiles 06](https://polyhaven.com/a/floor_tiles_06) | Rob Tuytel | tilesCheck |
-| [Interior Tiles](https://polyhaven.com/a/interior_tiles) | Charlotte Baglioni | tilesCream |
-| [Long White Tiles](https://polyhaven.com/a/long_white_tiles) | Jenelle van Heerden, Sergej Majboroda | tilesWhite |
-| [Marble Tiles](https://polyhaven.com/a/marble_tiles) | Charlotte Baglioni | tilesSmall |
-| [Asphalt 04](https://polyhaven.com/a/asphalt_04) | Jenelle van Heerden, Sergej Majboroda | asphalt |
-| [Dirt Floor](https://polyhaven.com/a/dirt_floor) | eye-candy.xyz | dust |
-| [Dirt](https://polyhaven.com/a/dirt) | Charlotte Baglioni | dirt |
-| [Brown Mud](https://polyhaven.com/a/brown_mud) | Rob Tuytel | mud |
-| [Brown Mud Dry](https://polyhaven.com/a/brown_mud_dry) | Rob Tuytel | earth |
-| [Ground003](https://ambientcg.com/view?id=Ground003) | ambientCG | earthGreen |
-| [Grass004](https://ambientcg.com/view?id=Grass004) | ambientCG | grass |
-| [Ground037](https://ambientcg.com/view?id=Ground037) | ambientCG | grassPatchy |
-| [Gravel Floor 02](https://polyhaven.com/a/gravel_floor_02) | Jenelle van Heerden, Dimitrios Savva | gravel |
-| [Rocky Trail](https://polyhaven.com/a/rocky_trail) | Amal Kumar | stones |
-| [Snow006](https://ambientcg.com/view?id=Snow006) | ambientCG | snow |
-| [Rock Face 03](https://polyhaven.com/a/rock_face_03) | Dario Barresi, Rico Cilliers | rock |
-| [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry) | Dimitrios Savva, Rico Cilliers | rockPale |
-| [Old Wood Floor](https://polyhaven.com/a/old_wood_floor) | Guillaume Monsergent | boardsOld |
-| [Wood Floor Worn](https://polyhaven.com/a/wood_floor_worn) | Dimitrios Savva | boardsWarm |
-| [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva | boardsDark |
-| [Weathered Brown Planks](https://polyhaven.com/a/weathered_brown_planks) | Dimitrios Savva, Rico Cilliers | boardsBrown |
-| [Brown Planks 09](https://polyhaven.com/a/brown_planks_09) | Rob Tuytel | boardsPale |
-| [Wood Planks Dirt](https://polyhaven.com/a/wood_planks_dirt) | Rob Tuytel | boardsDirt |
-| [Wood Planks Grey](https://polyhaven.com/a/wood_planks_grey) | Rob Tuytel | boardsGrey |
-| [Rough Wood](https://polyhaven.com/a/rough_wood) | Rob Tuytel | beam |
-| [Raw Plank Wall](https://polyhaven.com/a/raw_plank_wall) | Dimitrios Savva | planksNew |
-| [Distressed Painted Planks](https://polyhaven.com/a/distressed_painted_planks) | Rob Tuytel | paintedPale |
-| [Green Rough Planks](https://polyhaven.com/a/green_rough_planks) | Rob Tuytel | paintedGreen |
-| [White Planks Clean](https://polyhaven.com/a/white_planks_clean) | Rob Tuytel | paintedWhite |
-| [Wood Shutter](https://polyhaven.com/a/wood_shutter) | Dimitrios Savva | doorWood |
-| [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) | Amal Kumar | rust |
-| [Rust Coarse 01](https://polyhaven.com/a/rust_coarse_01) | Dimitrios Savva, Rico Cilliers | rustBrown |
-| [Rusty Metal 02](https://polyhaven.com/a/rusty_metal_02) | Rob Tuytel | ironPeel |
-| [Worn Corrugated Iron](https://polyhaven.com/a/worn_corrugated_iron) | Jenelle van Heerden, Dimitrios Savva | tinRust |
-| [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) | Jenelle van Heerden, Dimitrios Savva | tin |
-| [Painted Metal Shutter](https://polyhaven.com/a/painted_metal_shutter) | Dario Barresi, Rico Cilliers, Charlotte Baglioni | shutter |
-| [Metal Plate](https://polyhaven.com/a/metal_plate) | Rob Tuytel | treadPlate |
-| [Green Metal Rust](https://polyhaven.com/a/green_metal_rust) | Rob Tuytel | metal |
-| [Container Side](https://polyhaven.com/a/container_side) | Dimitrios Savva | ribs |
-| [Hessian 230](https://polyhaven.com/a/hessian_230) | colormass, Rico Cilliers | sack |
-| [Rough Linen](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers | cloth |
-| [Dirty Carpet](https://polyhaven.com/a/dirty_carpet) | Rohit Seervi | carpet |
-| [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) | Rob Tuytel | bark |
-| [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | Rob Tuytel | glass |
-| [Reed Roof 03](https://polyhaven.com/a/reed_roof_03) | Rob Tuytel | hay |
-| [Grass004](https://ambientcg.com/view?id=Grass004) | ambientCG | leaves |
+| Texture | Used as |
+|---|---|
+| bp_kpanel_c (painted panels) | brickOrange |
+| bp_mask_wall_c (a wall of festival masks) | brickDark |
+| bp_carpet_long_c (a striped carpet) | brickRed |
+| bp_brick_c (bricks) | brickOld |
+| bp_bone_orn_c (carved bone) | brickPale |
+| bp_terracotta_c (terracotta pots) | brickBrown |
+| bp_amber_c (amber glass) | brickYellow |
+| bp_kdisc_c (a gold disc) | brickMixed |
+| bp_mural_band_c (a painted wall band) | stoneField |
+| bp_flagstone_dark_c (dark flagstones) | stoneRough |
+| bp_signs_c (painted signs) | stoneThin |
+| bp_window_dark_c (a dark window) | stoneSlate |
+| bp_khem_c (a hemmed cloth) | stoneGrey |
+| bp_ashlar_c (cut stone) | stoneCut |
+| bp_tomb_fronts_c (tomb fronts) | stoneFit |
+| bp_retablo_c (a retablo) | blocksOld |
+| bp_bone_c (bone) | blocksSmooth |
+| bp_talavera_c (Talavera tiles) | blocksWhite |
+| bp_stone_cap_c (a stone coping) | blocksLarge |
+| bp_kpoints_c (gold points) | concretePlates |
+| bp_stone_step_c (stone steps) | concrete |
+| bp_hole_foot_c (a worn wall) | concreteDirty |
+| bp_holes_small_c (small holes in plaster) | concretePale |
+| bp_grime_c (wall grime) | concreteStained |
+| bp_terracotta_floor_c (terracotta floor tiles) | concreteLines |
+| bp_house_row_c (a row of houses) | cinder |
+| bp_rubble_c (rubble) | rubble |
+| bp_peel_a_c (peeling plaster) | plasterPeel |
+| bp_peel_b_c (peeling plaster) | plasterBrick |
+| bp_hole_adobe_c (a hole in adobe) | plasterCracked |
+| bp_plaster_cream_c (cream plaster) | plasterBeige |
+| bp_xi_c (a woven mat) | plasterWorn |
+| bp_plaster_ochre_c (ochre plaster) | plasterDirty |
+| bp_posters_c (layered posters) | plasterYellow |
+| bp_plaster_blue_c (grey-green plaster) | plasterGrey |
+| bp_plaster_in_c (inner plaster) | plasterSand |
+| bp_cloth_awning_teal_c (a teal awning) | paint |
+| bp_valance_c (a red valance) | paintPeel |
+| bp_tiles_roof_c (roof tiles) | roofClay |
+| bp_oilcloth_c (painted oilcloth) | roofMoss |
+| bp_kcarved_c (carved gold-wood) | roofWood |
+| bp_dome_tiles_c (dome tiles) | roofSlate |
+| bp_wing_c (painted wings) | roofOld |
+| bp_cracks_c (cracks) | tar |
+| bp_cobble_c (cobbles) | cobble |
+| bp_wreath_c (a wreath) | cobbleGrass |
+| bp_cobble_dry_c (dry cobbles) | cobbleSand |
+| bp_flagstone_c (flagstones) | flags |
+| bp_nave_floor_c (cathedral floor tiles) | tilesCheck |
+| bp_rose_window_c (a rose window) | tilesCream |
+| bp_papel_c (papel picado) | tilesWhite |
+| bp_lace_c (lace) | tilesSmall |
+| bp_streaks_c (wall streaks) | asphalt |
+| bp_frame_stone_c (a stone frame) | dust |
+| bp_damp_c (damp plaster) | dirt |
+| bp_hole_rubble_c (a rubble-filled hole) | mud |
+| bp_earth_c (earth) | earth |
+| bp_pot_flowers_c (flower pots) | earthGreen |
+| bp_mural_heart_c (a painted mural) | grass |
+| bp_earth_c (earth) | grassPatchy |
+| bp_brooch_c (a gold brooch) | gravel |
+| bp_skull_front_c (a skull) | stones |
+| bp_feathers_c (white feathers) | snow |
+| bp_hill_town_c (a hill town) | rock |
+| bp_kbone_c (gold bone) | rockPale |
+| bp_door_wood_c (a wooden door) | boardsOld |
+| bp_little_pictures_c (little pictures) | boardsWarm |
+| bp_wood_c (dark wood) | boardsDark |
+| bp_planks_c (planks) | boardsBrown |
+| bp_ktooth_c (a gold tooth) | boardsPale |
+| bp_planks_floor_c (floor planks) | boardsDirt |
+| bp_float_teal_c (a teal float) | boardsGrey |
+| bp_carved_c (carved wood) | beam |
+| bp_planks_pink_c (pink planks) | planksNew |
+| bp_white_c (white paint) | paintedPale |
+| bp_shutters_c (teal shutters) | paintedGreen |
+| bp_fx_wisp_c (a wisp) | paintedWhite |
+| bp_door_cathedral_c (a cathedral door) | doorWood |
+| bp_copper_c (copper) | rust |
+| bp_kbronze_c (bronze) | rustBrown |
+| bp_float_purple_c (a purple float) | ironPeel |
+| bp_fx_monarch_c (a monarch butterfly) | tinRust |
+| bp_gold_c (gold leaf) | tin |
+| bp_door_teal_c (a teal door) | shutter |
+| bp_carpet_round_c (a round carpet) | treadPlate |
+| bp_iron_c (iron) | metal |
+| bp_kbeam_c (a gilded beam) | ribs |
+| bp_cloth_stripe_c (striped cloth) | sack |
+| bp_cloth_awning_c (an awning) | cloth |
+| bp_rug_c (a rug) | carpet |
+| bp_bark_c (bark) | bark |
+| bp_stained_c (stained wood) | glass |
+| bp_straw_c (straw) | hay |
+| bp_bougainvillea_c (bougainvillea) | leaves |
