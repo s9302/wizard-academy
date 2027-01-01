@@ -180,6 +180,8 @@ uniform sampler2D uHaze;
 ${DEPTH}
 void main() {
   vec3 c = textureLod(uScene, vUv, 0.0).rgb;
+  // (One pixel that isn't a number would spoil the exposure of the whole picture.)
+  if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
   float d = textureLod(uDepth, vUv, 0.0).r;
   vec4 s = texture(uShade, vUv);
   if (d < 0.99999 && farOff(d) > 0.3) {
@@ -306,7 +308,8 @@ export class ModernFX {
   private depth = { value: null as THREE.Texture | null };
   private view = new THREE.Matrix4();
   private viewWas = new THREE.Matrix4();
-  private frames = 0;
+  private frames = 0; // since the last picture was of use
+  private metered = 0; // frames since the exposure started anew (not when only the size changes)
   private w = 1;
   private h = 1;
   private ratio = 1;
@@ -354,7 +357,13 @@ export class ModernFX {
   }
   private fit(): void {
     const [w, h] = [Math.max(2, Math.floor(this.w * this.ratio)), Math.max(2, Math.floor(this.h * this.ratio))];
+    if (this.whole.width === w && this.whole.height === h) return;
     for (const t of [...this.pictures, this.whole]) t.setSize(w, h);
+    // (three.js leaves a depth texture at its old size until its picture is
+    // drawn. But puddles look at the last picture before that, and then the old
+    // size sticks: that picture can't be drawn anymore, and every other frame
+    // is blank. So its size is set here.)
+    for (const t of this.pictures) Object.assign(t.depthTexture!.image, { width: w, height: h });
     const [sw, sh] = [Math.ceil(w / 2), Math.ceil(h / 2)];
     for (const t of this.small) t.setSize(sw, sh);
     for (const m of [this.shade, this.soften]) (m.uniforms.uTexel.value as THREE.Vector2).set(1 / sw, 1 / sh);
@@ -371,7 +380,7 @@ export class ModernFX {
 
   // Somewhere else all at once: the last picture says nothing about this one.
   cut(): void {
-    this.frames = 0;
+    this.frames = this.metered = 0;
   }
 
   private pass(material: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null): void {
@@ -433,7 +442,7 @@ export class ModernFX {
     const m = this.meter.uniforms;
     m.uScene.value = this.whole.texture;
     m.uWas.value = this.meters[1 - this.turn].texture;
-    m.uEase.value = this.frames < 2 ? 1 : 1 - Math.exp(-dt * 1.6);
+    m.uEase.value = this.metered < 2 ? 1 : 1 - Math.exp(-dt * 1.6);
     this.pass(this.meter, this.meters[this.turn]);
 
     const f = this.film.uniforms;
@@ -450,6 +459,7 @@ export class ModernFX {
     this.viewWas.copy(this.view);
     this.turn = 1 - this.turn;
     this.frames++;
+    this.metered++;
   }
 
   dispose(): void {

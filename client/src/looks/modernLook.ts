@@ -231,7 +231,9 @@ vec4 mirrored(vec3 from, vec3 way, float dither) {
         if (q.w > z) { b = m; at.xy = o; } else a = m;
       }
       vec2 edge = smoothstep(vec2(0.0), vec2(0.1), at.xy) * smoothstep(vec2(0.0), vec2(0.1), 1.0 - at.xy);
-      return vec4(min(textureLod(uLast, at.xy, 0.0).rgb, vec3(12.0)), edge.x * edge.y);
+      vec3 seen = textureLod(uLast, at.xy, 0.0).rgb;
+      if (any(isnan(seen))) return vec4(0.0);
+      return vec4(min(seen, vec3(12.0)), edge.x * edge.y);
     }
   }
   return vec4(0.0);
