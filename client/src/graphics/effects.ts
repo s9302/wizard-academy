@@ -13,6 +13,8 @@ import type { Vec3 } from "../../../shared/src/protocol.ts";
 import { fancy } from "../quality.ts";
 import { lights } from "./lightPool.ts";
 import { type Emit, particles } from "./Particles.ts";
+import { spellHits } from "../looks/impacts.ts";
+import { oldSprites } from "../looks/oldSprites.ts";
 
 // How much larger than usual the effect being set off is, and how high the
 // ground is there, if it's near any.
@@ -22,6 +24,7 @@ const emit = (e: Emit): void => {
   const grown = scale === 1 ? e : { ...e, size: (e.size ?? 0.2) * scale, speed: (e.speed ?? 0) * scale, up: (e.up ?? 0) * scale, spread: (e.spread ?? 0) * scale, dir: e.dir?.clone().multiplyScalar(scale) };
   particles.emit(ground === undefined || e.lies || e.to ? grown : { floor: ground, ...grown });
 };
+const NONE = new THREE.Vector3();
 const UP: Vec3 = [0, 1, 0];
 const lift = (p: Vec3, y: number): Vec3 => [p[0], p[1] + y, p[2]];
 const along = (n: Vec3, k: number) => new THREE.Vector3(...n).multiplyScalar(k);
@@ -61,6 +64,8 @@ export function sparks(at: Vec3, color: string, color2: string, o: Partial<Emit>
 }
 
 export function smoke(at: Vec3, color: string, color2: string, o: Partial<Emit> = {}): void {
+  const flat = oldSprites(); // (the old look: a few large flat pictures)
+  if (flat) return flat.smoke(new THREE.Vector3(...at).addScaledVector(o.dir ?? NONE, 0.3), (o.size ?? 0.5) * 1.5, o.life ?? 1.4, (o.alpha ?? 0.75) * 0.8, Math.ceil((o.count ?? 8) / 5));
   emit({ at, kind: "smoke", count: 8, color, color2, solid: 1, lit: 1, alpha: 0.75, speed: 0.9, up: 0.5, drag: 2, gravity: -0.35, size: 0.5, grow: 2.3, spin: 0.5, wander: 0.2, life: 1.4, ...o });
 }
 
@@ -106,6 +111,13 @@ export function shockwave(feet: Vec3, radius: number, color: string, color2: str
 export function explosion(at: Vec3, r: number, normal: Vec3 | null, colors: [core: string, edge: string] = SPARKS.fireball): void {
   const [core, edge] = colors;
   const usual = colors === SPARKS.fireball;
+  const flat = usual ? oldSprites() : null;
+  if (flat) {
+    mark(at, normal, "scorch", "#0d0a08", r * 1.15, 9);
+    lights.flash(at, core, 24 + r * 9, 4 + r * 4, 400);
+    flat.blast(at, r);
+    return debris(at, "#6d6258", "#3a3430", { count: 4 + r * 2, speed: r * 1.6, up: 3.2 });
+  }
   if (normal && normal[1] > 0.5) ground = at[1] - 0.02;
   mark(at, normal, "scorch", "#0d0a08", r * 1.15, 9);
   mark(at, normal, "crack", edge, r * 0.85, 1.7);
@@ -127,6 +139,7 @@ export function impact(spell: SpellId, at: Vec3, normal: Vec3 | null, colors?: [
   if (spell === "rocket" || spell === "shell" || isNade(spell)) return; // (Gunfight.ts draws what they do)
   const [core, edge] = colors ?? SPARKS[spell];
   const away = normal ? along(normal, 1) : undefined;
+  if (normal) spellHits(at, normal);
   const kick = (k: number) => away?.clone().multiplyScalar(k);
   // (Spells are mostly seen from across an arena.)
   scale = spell === "fireball" ? 1 : 1.5;

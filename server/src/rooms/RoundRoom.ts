@@ -14,7 +14,7 @@
 import type { Level } from "../../../shared/src/levels/types.ts";
 import { BOT_LEVEL_NAMES, BOT_TUNING, type BotTuning } from "../../../shared/src/botTuning.ts";
 import { PACE_NAMES, PACE_SPEED, type PlayerPace } from "../../../shared/src/paces.ts";
-import type { BotLevel, ClientMsg, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
+import type { BotLevel, ClientMsg, MapLook, RoundState, SkyTime } from "../../../shared/src/protocol.ts";
 import type { RoomInfo } from "../../../shared/src/rooms.ts";
 import { NavGrid } from "../bots/NavGrid.ts";
 import { BotPeer } from "../Connection.ts";
@@ -27,6 +27,7 @@ import { Room } from "./Room.ts";
 
 // Testing only: ROUND_TIME_SCALE=0.1 makes rounds 10x shorter.
 export const SCALE = Math.min(1, Math.max(0.02, Number(process.env.ROUND_TIME_SCALE ?? 1)));
+const LOOK_NAMES: Record<MapLook, string> = { storybook: "Storybook", realistic: "Realistic", old: "Old-school", modern: "Modern" };
 const COUNTDOWN_MS = 5_000 * SCALE;
 const RESULTS_MS = 8_000 * SCALE; // see resultsMs()
 const MIN_PLAYERS = 2;
@@ -181,15 +182,15 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     this.broadcast({ t: "announce", text: `${player.conn.name} set the running speed to ${PACE_NAMES[pace]}.` });
   }
 
-  // ---- How the Call of Duty maps look: photo textures, or the game's own style ----
+  // ---- How the Call of Duty maps look: the game's own style, or one of three others ----
 
-  private realisticOn = false;
+  private mapLook: MapLook = "storybook";
 
-  private setRealistic(player: Player, on: boolean): void {
-    if (player.conn.isBot || on === this.realisticOn || !BROOM_MODES.includes(this.info.mode)) return;
-    this.realisticOn = on;
-    this.broadcast({ t: "realistic", on });
-    this.broadcast({ t: "announce", text: `${player.conn.name} turned the realistic look of the Call of Duty maps ${on ? "on" : "off"}.` });
+  private setMapLook(player: Player, look: MapLook): void {
+    if (player.conn.isBot || look === this.mapLook || !BROOM_MODES.includes(this.info.mode)) return;
+    this.mapLook = look;
+    this.broadcast({ t: "mapLook", look });
+    this.broadcast({ t: "announce", text: `${player.conn.name} set the look of the Call of Duty maps to ${LOOK_NAMES[look]}.` });
   }
 
   // ---- Day or night: held for the room, or left to each map ----
@@ -335,7 +336,7 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
     if (this.botLevel !== "medium") player.conn.send({ t: "botLevel", level: this.botLevel });
     player.moveCheck.roomMul = PACE_SPEED[this.pace];
     if (this.pace !== "normal") player.conn.send({ t: "pace", pace: this.pace });
-    if (this.realisticOn) player.conn.send({ t: "realistic", on: true });
+    if (this.mapLook !== "storybook") player.conn.send({ t: "mapLook", look: this.mapLook });
     if (this.skyTime !== "auto") player.conn.send({ t: "skyTime", time: this.skyTime });
     this.broadcastReady(); // one more person: the number needed may change
     this.onJoinedRound(player);
@@ -370,8 +371,8 @@ export abstract class RoundRoom<B extends RoomBot = RoomBot> extends Room {
       this.setBrooms(player, msg.on);
       return;
     }
-    if (msg.t === "realistic") {
-      this.setRealistic(player, msg.on);
+    if (msg.t === "mapLook") {
+      this.setMapLook(player, msg.look);
       return;
     }
     if (msg.t === "skyTime") {

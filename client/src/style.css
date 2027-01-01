@@ -21,6 +21,8 @@ html, body {
   display: block;
 }
 
+body.old-look #game { background: #000; }
+
 #hud {
   position: fixed;
   inset: 0;

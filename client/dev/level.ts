@@ -10,10 +10,11 @@ import { LEVELS } from "../../shared/src/levels/index.ts";
 import { LightPool, lights } from "../src/graphics/lightPool.ts";
 import { loadArenas, loadModels } from "../src/graphics/models.ts";
 import { Particles, particles } from "../src/graphics/Particles.ts";
-import { PostFX } from "../src/graphics/PostFX.ts";
 import { installSoftShadows, softenShadow } from "../src/graphics/softShadows.ts";
 import { levelMaterial } from "../src/graphics/surface.ts";
-import { realisticShown } from "../src/graphics/realLook.ts";
+import { CodLook } from "../src/looks/CodLook.ts";
+import type { MapLook } from "../src/looks/mapLook.ts";
+import { mapLookShown } from "../src/graphics/realLook.ts";
 import { initTextures } from "../src/graphics/textures.ts";
 import { installWorldLight, worldLight } from "../src/graphics/worldLight.ts";
 import { addDecor, type Decor } from "../src/levels/Decor.ts";
@@ -56,17 +57,19 @@ export type View = {
   test?: { brave?: boolean; steps?: number[]; gates?: number[]; rides?: number; roars?: number }; // Gryffindor's test: as it looks at that moment (rides, roars: for how many seconds so far)
   stone?: { asleep?: boolean; open?: boolean; lit?: boolean; time?: number }; // under the trapdoor: the dog asleep, the plant and the doors open, purple fire behind you
   vault?: VaultState; // the Warden's Vault: how far you are
-  look?: "storybook" | "realistic"; // the Call of Duty maps' (realLook.ts)
+  look?: MapLook; // the Call of Duty maps' (realLook.ts)
   hour?: number; // the time of day (0 to 24)
   now?: number; // ms on the clock: where the castle's people are (an hour is 60000)
   sun?: boolean; // false: no shadow map (indoors it's only a waste of time)
 };
 
 let made = "";
+let lookWas: MapLook | undefined;
+let light: THREE.HemisphereLight;
 let renderer: THREE.WebGLRenderer;
 let scene: THREE.Scene;
 let camera: THREE.PerspectiveCamera;
-let post: PostFX | null = null;
+let cod: CodLook;
 let sky: Sky;
 let sun: THREE.DirectionalLight;
 let props: ReturnType<typeof addProps>;
@@ -95,6 +98,7 @@ function build(o: View): void {
   renderer.shadowMap.type = ultra() ? THREE.BasicShadowMap : THREE.PCFShadowMap;
   if (ultra()) installSoftShadows();
   document.body.appendChild(renderer.domElement);
+  Object.assign(window, { renderer });
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(75, 1, 0.1, 600);
   camera.rotation.order = "YXZ";
@@ -106,13 +110,13 @@ function build(o: View): void {
   const root = new THREE.Group();
   sun = new THREE.DirectionalLight("#fff", 1);
   const hemi = new THREE.HemisphereLight("#fff", "#444", 1);
-  scene.add(root, sun, sun.target, hemi);
+  scene.add(root, sun, sun.target, (light = hemi));
   worldLight.begin();
   const unlocked = new Set(o.unlocked ?? []);
   parts = levelParts(level.id);
   buildLevel(root, { createCollider: () => {} } as never, level, parts, unlocked);
   decor = fancy() ? addDecor(root, level) : null;
-  sky = new Sky(root, scene, level, fancy(), o.now ?? 0);
+  sky = new Sky(root, scene, level, fancy(), o.now ?? 0, level.boxes[0]?.solid ? (o.hour ?? null) : undefined);
   if (o.hour !== undefined) {
     sky.pinned = o.hour;
     sky.update(camera, 0, o.now ?? 0);
@@ -128,8 +132,8 @@ function build(o: View): void {
     softenShadow(sun.shadow);
     scene.environment = sky.reflection(new THREE.PMREMGenerator(renderer)).texture;
     scene.environmentIntensity = 0.6;
-    post = new PostFX(renderer, scene, camera);
   }
+  cod = new CodLook({ renderer, scene, camera, sun, hemi, changed: () => {} });
   hemi.color.copy(sky.light.hemi);
   hemi.groundColor.copy(sky.light.ground);
   hemi.intensity = sky.light.hemiIntensity;
@@ -157,7 +161,8 @@ function build(o: View): void {
   parts.glow.build(root);
   parts.clear.build(root, sky.sunDirection, sky.horizon);
   parts.flames.build(root);
-  worldLight.bake(level, sky.light, (b) => !!b.gate && unlocked.has(b.gate));
+  cod.setLevel(level.boxes[0]?.solid ?? null, level.id, sky, root);
+  worldLight.bake(level, sky.light, (b) => !!b.gate && unlocked.has(b.gate), sky.moves);
   if (o.people) npcs = new Npcs(scene, level);
 }
 
@@ -178,16 +183,35 @@ async function view(o: View): Promise<string> {
       await new Promise((r) => setTimeout(r, 30));
     }
   }
-  await realisticShown(o.look === "realistic");
+  await mapLookShown(o.look ?? "storybook");
+  await cod.fill();
+  if (o.look !== lookWas) {
+    // (Another sky, so another light.)
+    lookWas = o.look;
+    plain = null;
+    sky.update(camera, 0, o.now ?? 0);
+    sun.color.copy(sky.light.sun);
+    sun.intensity = sky.light.sunIntensity;
+    sun.castShadow = (o.sun ?? true) && o.look !== "old";
+    light.color.copy(sky.light.hemi);
+    light.groundColor.copy(sky.light.ground);
+    light.intensity = sky.light.hemiIntensity;
+    if (o.look === "modern") {
+      scene.environment = sky.reflection(new THREE.PMREMGenerator(renderer)).texture;
+      scene.environmentIntensity = 0.6;
+    }
+    worldLight.follow(sky.light, 0, true);
+    for (let i = 0; i < 200; i++) {
+      worldLight.update(1);
+      await new Promise((r) => setTimeout(r, 15));
+    }
+  }
   const t1 = performance.now();
   const [x, y, z, yaw, pitch] = o.at ?? [0, 0, 30, 0, 0.1];
   const [w, h] = [o.width ?? innerWidth, o.height ?? innerHeight];
-  renderer.setSize(w, h);
-  camera.aspect = w / h;
+  cod.resize(w, h, 1);
   camera.fov = o.fov ?? 75;
   camera.updateProjectionMatrix();
-  post?.setPixelRatio(1);
-  post?.setSize(w, h);
   camera.position.set(x, y + 1.6, z);
   camera.rotation.set(pitch, yaw, 0);
   sun.target.position.set(x, y, z);
@@ -250,8 +274,8 @@ async function view(o: View): Promise<string> {
   pool.update(camera, 0.5);
   renderer.info.autoReset = false;
   renderer.info.reset();
-  if (post) post.render(0.016);
-  else renderer.render(scene, camera);
+  cod.update(0.016, () => []);
+  for (let i = 0; i < (o.look === "modern" ? 3 : 1); i++) cod.render(0.016, true);
   let all = 0;
   scene.traverse((m) => {
     if (m instanceof THREE.Mesh && !(m.geometry instanceof THREE.InstancedBufferGeometry)) all += (m.geometry.index?.count ?? m.geometry.getAttribute("position").count) / 3;

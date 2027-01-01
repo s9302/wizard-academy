@@ -110,6 +110,13 @@ export class SolidMap {
     this.stamp = new Uint32Array(n + this.tris.length / 3);
   }
 
+  // What the last line that hit() something touched: its place on the palette
+  // (255: nothing you can see).
+  private touched = 0;
+  get touchedColor(): number {
+    return this.touched < this.hulls ? this.hullColor[this.touched] : this.triColor[this.touched - this.hulls];
+  }
+
   // How far the triangle's corners reach along an axis.
   private reach(t: number, axis: number): [number, number] {
     const [a, b, c] = [0, 1, 2].map((k) => this.points[this.tris[t * 3 + k] * 3 + axis] * UNIT);
@@ -178,7 +185,7 @@ export class SolidMap {
             if (this.stamp[i] === turn) continue;
             this.stamp[i] = turn;
             const t = i < this.hulls ? this.hitHull(i, from, to, pad) : this.hitTri(i - this.hulls, from, to, pad);
-            if (t < best) best = t;
+            if (t < best) [best, this.touched] = [t, i];
           }
         }
       }

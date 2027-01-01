@@ -1282,6 +1282,30 @@ what you bump into, stand on and hide behind. Three things turn them into places
 a map without playing it, run the dev server and open
 `/dev/level.html?level=canyon`.
 
+### Looks of the Call of Duty maps
+
+Anyone in the room can pick one for everybody (Esc, Settings, Look;
+`RoundRoom.setMapLook`). Nothing else changes: walls, players and what the
+server decides are the same in all of them.
+
+- **Storybook**: the game's own patterns. **Realistic**: photo textures in the
+  game's own light (`graphics/realLook.ts`).
+- **Old-school**, a shooter of the early 2000s: small blurry photos with the dirt
+  painted in, light baked in and nothing casting a shadow but a round dark spot
+  under everyone, an overcast sky, fog at 70 m, flat pictures for plants, smoke
+  and fire, and 800 x 600 in 4:3 stretched over the window (`looks/RetroFX.ts`,
+  `looks/oldSprites.ts`).
+- **Modern**: scanned surfaces (`looks/modernTiles.ts` packs them for the graphics
+  card while loading, `looks/modernLook.ts` lights them), puddles that mirror,
+  rubble, stains and wires (`looks/dressing.ts`), plants from pictures
+  (`looks/plantCards.ts`), and a camera's way of seeing (`looks/ModernFX.ts`:
+  contact shadows, haze with light shafts, exposure, motion blur, grain). Bullets
+  do to a wall what it's made of (`looks/impacts.ts`), steps sound like the
+  ground, guns have weight. Rubble is only for the eye: you walk through it.
+  It's the heaviest: "Lighter look" draws it as Realistic on your screen only.
+
+`looks/CodLook.ts` switches between them.
+
 ### Day and night
 
 On maps with a day sky (the academy, the pitch, the first trials, about half

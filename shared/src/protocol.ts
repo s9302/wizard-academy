@@ -112,8 +112,10 @@ export type BotLevel = (typeof BOT_LEVELS)[number];
 export type BotLevelMsg = { t: "botLevel"; level: BotLevel };
 // The same rooms: how fast everyone runs (paces.ts).
 export type PaceMsg = { t: "pace"; pace: PlayerPace };
-// The same rooms: photo textures on the Call of Duty maps, or not (realLook.ts).
-export type RealisticMsg = { t: "realistic"; on: boolean };
+// The same rooms: how the Call of Duty maps look (client: graphics/mapLook.ts).
+export const MAP_LOOKS = ["storybook", "realistic", "old", "modern"] as const;
+export type MapLook = (typeof MAP_LOOKS)[number];
+export type MapLookMsg = { t: "mapLook"; look: MapLook };
 // The same rooms: hold the sky at day or night, or let it be what it is on each map
 // (the hour that's passing, or the map's own dusk). Looks only (client: dayCycle.ts).
 export const SKY_TIMES = ["auto", "day", "night"] as const;
@@ -148,7 +150,7 @@ export type SortMsg = { t: "sort"; answers: SortAnswer[] };
 // A charm (charms.ts; only in the academy), on another player, on one of the
 // castle's people (npcs.ts), or (neither) on yourself.
 export type CharmMsg = { t: "charm"; c: CharmId; on?: number; npc?: string };
-export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | RealisticMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | BotLevelMsg | PaceMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
+export type ClientMsg = FireMsg | ReloadMsg | NadeMsg | StabMsg | TakeGunMsg | SoldierMsg | SetRulesMsg | MapLookMsg | SkyTimeMsg | SortMsg | EmoteMsg | CharmMsg | UseDoorMsg | DqThrowMsg | DqJinxMsg | UsePowerupMsg | HelloMsg | MoveMsg | RespawnMsg | RestartMsg | TagMsg | BotsMsg | CastMsg | LoadoutMsg | AttackMsg | HandMsg | ClassMsg | VoteMsg | AbilityMsg | MonstersCtlMsg | AbilitiesMsg | ModeMsg | MapSetMsg | PickTeamMsg | BotSetMsg | ReadyMsg | ChaseMapMsg | UnstuckMsg | ChaseSettingMsg | GrappleMsg | BroomsMsg | MinimapMsg | BotLevelMsg | PaceMsg | VaultDoMsg | QuestDoMsg | HeartDoMsg;
 
 // Errands (quests.ts): say yes to one, pick up its thing number i, or hand it over.
 export type QuestDoMsg = { t: "questDo"; do: "accept" | "take" | "finish"; id: QuestId; i?: number };
@@ -447,7 +449,7 @@ export type ServerMsg =
   | MinimapMsg
   | BotLevelMsg
   | PaceMsg
-  | RealisticMsg
+  | MapLookMsg
   | SkyTimeMsg
   | DqTeamsMsg
   | DqBallMsg

@@ -15,6 +15,8 @@ import { installSoftShadows } from "./softShadows.ts";
 
 let screen: THREE.WebGLRenderer | null = null;
 let madeFor: Quality | null = null;
+let made = 0; // how many there have been
+export const screenNumber = (): number => made;
 
 export function openScreen(): THREE.WebGLRenderer {
   // Smooth edges are a property of the canvas itself, so another quality
@@ -26,6 +28,7 @@ export function openScreen(): THREE.WebGLRenderer {
   }
   if (!screen) {
     madeFor = quality();
+    made++;
     // Smooth edges on High. Ultra does it in its post-processing chain
     // instead (PostFX.ts), and Low goes without.
     screen = new THREE.WebGLRenderer({ antialias: madeFor === "high", powerPreference: "high-performance" });

@@ -19,6 +19,7 @@ import { model } from "../graphics/models.ts";
 import type { Held } from "../motion/clips.ts";
 import type { Hands } from "../View.ts";
 import { type GunId, GUN_IDS, isGun } from "../../../shared/src/guns.ts";
+import { isModern } from "../looks/mapLook.ts";
 import { gunModel, LOOK_OF, makeGuns } from "../guns/models.ts";
 import { chiRing, disposeWeapon, type Dress, heldMesh, heldParts, makeBow, MIRROR, PLAIN, setBowDraw, WAND_TIP, wandOf } from "./WeaponModels.ts";
 
@@ -100,6 +101,10 @@ export class Viewmodel {
   private reloadAt = -Infinity;
   private reloadFor = 1;
   private stabAt = -Infinity;
+  // The modern look: a gun with weight. Springs for how far it's turned (x, y, z)
+  // and pushed back (w), that shots and turning round kick.
+  private off = new THREE.Vector4();
+  private offV = new THREE.Vector4();
   private recoil = 0; // jumps with each shot, and settles
   private lastFrame = performance.now();
   private spellColor: string | undefined;
@@ -263,7 +268,15 @@ export class Viewmodel {
   // ---- Guns ----
 
   shoot(kick: number): void {
-    this.recoil = Math.min(1.6, this.recoil + 0.35 + kick * 0.28);
+    this.recoil = Math.min(1.6, this.recoil + (0.35 + kick * 0.28) * (isModern() ? 0.45 : 1));
+    if (!isModern()) return;
+    // (No two shots kick the same way.)
+    const k = (0.5 + kick * 0.42) * (1 - 0.45 * this.aiming);
+    const r = () => Math.random() - 0.5;
+    this.offV.x += k * (1.5 + r() * 0.6);
+    this.offV.y += k * (r() * 1.5 - 0.15);
+    this.offV.z += k * r() * 2.6;
+    this.offV.w += k * 0.95;
   }
   reload(ms: number): void {
     this.reloadAt = performance.now();
@@ -272,6 +285,38 @@ export class Viewmodel {
   stab(): void {
     this.stabAt = performance.now();
   }
+  // Where empty cases come out.
+  get port(): THREE.Vector3 | null {
+    if (!isGun(this.weapon) || !this.current || !this.root.visible) return null;
+    const [y] = LOOK_OF[this.weapon].muzzle;
+    this.current.updateWorldMatrix(true, false);
+    return this.current.localToWorld(new THREE.Vector3(0.03, y, -0.06));
+  }
+
+  // Your hands are never quite still, the barrel trails behind when you turn,
+  // and a shot throws it about until the springs have it back.
+  private weigh(m: THREE.Group, dt: number, now: number, a: number, hands: Hands): void {
+    const t = now / 1000;
+    const { off, offV } = this;
+    const turnX = -hands.tilt * 1.1; // (how fast you're turning, about)
+    for (let left = dt; left > 1e-6; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      offV.x += (-off.x * 210 - offV.x * 17) * h;
+      offV.y += ((turnX - off.y) * 120 - offV.y * 13) * h;
+      offV.z += (-off.z * 150 - offV.z * 12) * h;
+      offV.w += (-off.w * 260 - offV.w * 21) * h;
+      off.addScaledVector(offV, h);
+    }
+    const still = 1 - 0.72 * a;
+    const sway = (w: number, p: number): number => Math.sin(t * w + p) * 0.6 + Math.sin(t * w * 1.73 + p * 2.1) * 0.4;
+    m.position.x += sway(0.9, 0) * 0.0032 * still;
+    m.position.y += sway(1.5, 1) * 0.0036 * still;
+    m.rotation.x += sway(1.3, 2) * 0.006 * still + off.x * (1 - 0.5 * a);
+    m.rotation.y += sway(0.8, 4) * 0.007 * still + off.y * (1 - 0.7 * a);
+    m.rotation.z += sway(0.7, 5) * 0.006 * still + off.z;
+    m.position.z += off.w * 0.55;
+  }
+
   // Where the end of the barrel is, in the world (null: out of view).
   get muzzle(): THREE.Vector3 | null {
     if (!isGun(this.weapon) || !this.current || !this.root.visible) return null;
@@ -299,6 +344,7 @@ export class Viewmodel {
     m.position.z += r * 0.045 * (1 - 0.35 * a);
     m.position.y += r * 0.006 * (1 - a);
     m.rotation.x += r * 0.05 * strong * (1 - 0.75 * a);
+    if (isModern()) this.weigh(m, dt, now, a, hands);
     // Reloading: the gun tips over, the left hand goes away for more and comes back.
     const k = (now - this.reloadAt) / this.reloadFor;
     const tip = k >= 0 && k < 1 ? span(k, 0, 0.18) * (1 - span(k, 0.82, 1)) : 0;

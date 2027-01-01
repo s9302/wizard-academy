@@ -76,14 +76,14 @@ class Chunk {
   }
   // The photo that corner i shows, and where. (Corners without one: none.)
   // more: 1 if it's gone in the realistic look; in soft ground, how much of it
-  // there is (0..255).
-  photo(i: number, layer: number, painted: boolean, tone: number, u: number, v: number, more = 0): void {
+  // there is (0..255); 2: a plant. high: meters above the ground.
+  photo(i: number, layer: number, painted: boolean, tone: number, u: number, v: number, more = 0, high = 0): void {
     const r = (this.real ??= { uv: new Floats(), mat: [] });
     while (r.mat.length < i * 4) {
       r.uv.push(0, 0, 0);
       r.mat.push(0, 0, 0, 0);
     }
-    r.uv.push(u, v, 0);
+    r.uv.push(u, v, high);
     r.mat.push(layer + 1, painted ? 255 : 0, Math.min(255, Math.round(tone * 200)), more);
   }
   tri(a: number, b: number, c: number): void {
@@ -156,14 +156,13 @@ class Chunk {
     g.setAttribute("aUv", new THREE.BufferAttribute(uvs, 2));
     g.setAttribute("aSurf", new THREE.BufferAttribute(surf, 4));
     if (this.real) {
-      const at = new Float32Array(n * 2);
+      const at = new Float32Array(n * 3);
       const what = new Uint8Array(n * 4);
       what.set(this.real.mat);
       for (let i = 0; i < this.real.mat.length / 4; i++) {
-        at[i * 2] = this.real.uv.data[i * 3];
-        at[i * 2 + 1] = this.real.uv.data[i * 3 + 1];
+        for (let a = 0; a < 3; a++) at[i * 3 + a] = this.real.uv.data[i * 3 + a];
       }
-      g.setAttribute("aRealUv", new THREE.BufferAttribute(at, 2));
+      g.setAttribute("aRealUv", new THREE.BufferAttribute(at, 3));
       g.setAttribute("aReal", new THREE.BufferAttribute(what, 4));
     }
     g.setIndex(n > 65535 ? new THREE.BufferAttribute(new Uint32Array(this.idx), 1) : new THREE.BufferAttribute(new Uint16Array(this.idx), 1));
@@ -191,6 +190,8 @@ export class StaticBatch {
 
   private levelId: string;
   private soft: StaticBatch | null = null;
+  plants = false; // what's being added now is a plant (the old and the modern look have their own)
+  private solid: SolidMap | null = null; // that map
   photos = false; // it's one of the Call of Duty maps, which have photo textures too
 
   // levelId: each map gets its own mix of textures (textures.ts).
@@ -339,7 +340,8 @@ export class StaticBatch {
         p.m.pattern === Pattern.Foliage ? m.uv[a * 2 + 1] + e[12] + e[14] : m.uv[a * 2 + 1] * sv + e[13],
         p.m, m.sur[a * 3] / 255,
       );
-      if (p.photo) to.photo(id, p.photo.layer, p.photo.painted, tone, (m.uv[a * 2] * su) / p.photo.meters, (-m.uv[a * 2 + 1] * sv) / p.photo.meters);
+      // (The old and the modern look have other plants: looks/plantCards.ts.)
+      if (p.photo || this.plants) to.photo(id, p.photo?.layer ?? -1, p.photo?.painted ?? false, tone, (m.uv[a * 2] * su) / (p.photo?.meters ?? 1), (-m.uv[a * 2 + 1] * sv) / (p.photo?.meters ?? 1), this.plants ? 2 : 0);
       return id;
     };
     for (let i = 0; i < m.idx.length; i += 3) {
@@ -365,10 +367,17 @@ export class StaticBatch {
     const hidden = new Set(soft ? [] : m.hidden);
     if (!soft && m.soft?.index.length) (this.soft = new StaticBatch(this.levelId)).map(m, true);
     this.photos = true;
+    if (!soft) this.solid = m;
     const paint = m.head.palette.map(([color, pattern, , photo]) => {
       this.c.set(color);
       return { photo: realTexture(photo), r: this.c.r, g: this.c.g, b: this.c.b, m: this.surface(pattern as PatternId, color), grain: pattern === Pattern.Wood || pattern === Pattern.Grain || pattern === Pattern.Bark };
     });
+    // How high above the ground a corner of a wall is, just in front of it (for
+    // the dirt at the foot of walls).
+    const above = (x: number, y: number, z: number, nx: number, nz: number): number => {
+      const floor = m.floor(x + nx * 0.25, z + nz * 0.25, y + 0.3);
+      return floor === null ? 20 : Math.min(20, Math.max(0, y - floor));
+    };
     // Corners already in a chunk, per direction the pattern is laid on from.
     const put = new Map<Chunk, Map<number, number>>();
     // way: how a photo lies on it (see below).
@@ -394,7 +403,7 @@ export class StaticBatch {
         const steep = way >> 5;
         const u = way === 16 ? x : z * c - x * s;
         const v = way === 16 ? z : steep ? -(x * c + z * s) / (steep / 20) : y;
-        to.photo(id, p.photo.layer, p.photo.painted, k, u / p.photo.meters, -v / p.photo.meters, alpha ? alpha[i] : gone ? 1 : 0);
+        to.photo(id, p.photo.layer, p.photo.painted, k, u / p.photo.meters, -v / p.photo.meters, alpha ? alpha[i] : gone ? 1 : 0, way === 16 ? 0 : above(x, y, z, nor[i * 3] / 127, nor[i * 3 + 2] / 127));
       }
       return id;
     };
@@ -592,7 +601,7 @@ export class StaticBatch {
       if (cell.near ?? cell.far) this.cells.push(cell);
     }
     this.chunks.clear();
-    if (this.photos) codMapDrawn(this.soft?.softMeshes(parent) ?? []);
+    if (this.solid) codMapDrawn(this.solid, this.meshes, material, this.soft?.softMeshes(parent) ?? []);
   }
 
   private softMeshes(parent: THREE.Object3D): THREE.Mesh[] {

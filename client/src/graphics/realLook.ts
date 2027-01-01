@@ -1,25 +1,29 @@
-// The Call of Duty maps' other look: photographs of real brick, plaster, planks
-// and mud (all CC0; credits in public/textures/CREDITS.md) in place of the
-// storybook patterns. A setting of the room, for everyone in it: anyone can
-// switch it in the Esc panel (RoundRoom.setRealistic), and it changes at once.
-// No other map changes.
+// The Call of Duty maps' other looks (looks/mapLook.ts says what they are): the
+// photographs that stand in for the storybook patterns, and which look shows.
+// No other map changes. This file has those of "realistic" and "old";
+// "modern" has its own (looks/modernTiles.ts), and a material of its own.
 //
 // The photos come as two pictures, a grid of square tiles listed in
 // realAtlas.ts: their colors, and how high each spot stands out. They're
 // fetched the first time a Call of Duty map is drawn this way, and copied into
-// one texture array: color in rgb, height in alpha.
+// one texture array: color in rgb, height in alpha. All CC0; credits in
+// public/textures/CREDITS.md.
 
 import * as THREE from "three";
+import type { SolidMap } from "../../../shared/src/levels/solidMap.ts";
+import { lighterLook, lookShown, type MapLook, nowShown } from "../looks/mapLook.ts";
+import { modernMaterial } from "../looks/modernLook.ts";
+import { forgetTiles, loadTiles } from "../looks/modernTiles.ts";
 import { quality } from "../quality.ts";
 import { REAL_ATLAS } from "./realAtlas.ts";
 
-let realistic = false;
+let asked: MapLook = "storybook"; // what the room says
 
 const placeholder = new THREE.DataArrayTexture(new Uint8Array([128, 128, 128, 128]), 1, 1, 1);
 placeholder.needsUpdate = true;
 placeholder.userData.shared = true; // (screen.ts)
 export const realUniforms = {
-  uRealOn: { value: 0 },
+  uRealOn: { value: 0 }, // 1: photos; 2: those of the old look
   uReal: { value: placeholder as THREE.DataArrayTexture },
 };
 
@@ -38,17 +42,21 @@ async function picture(url: string): Promise<ImageBitmap> {
   return createImageBitmap(await res.blob());
 }
 
-let loading: Promise<void> | null = null;
-function load(): Promise<void> {
-  return (loading ??= (async () => {
-    const [color, height] = await Promise.all([picture(REAL_ATLAS.color), picture(REAL_ATLAS.height)]);
+const sets = new Map<"realistic" | "old", Promise<THREE.DataArrayTexture>>();
+function load(which: "realistic" | "old"): Promise<THREE.DataArrayTexture> {
+  let job = sets.get(which);
+  if (job) return job;
+  job = (async () => {
+    const old = which === "old";
+    const [color, height] = await Promise.all([picture(old ? "/textures/old/old-color.webp" : REAL_ATLAS.color), picture(REAL_ATLAS.height)]);
     const { tile, columns, layers } = REAL_ATLAS;
-    const size = quality() === "low" ? tile / 2 : tile;
+    const size = old || quality() === "low" ? tile / 2 : tile;
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = size;
     const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     const read = (from: ImageBitmap, i: number): Uint8ClampedArray => {
-      ctx.drawImage(from, (i % columns) * tile, Math.floor(i / columns) * tile, tile, tile, 0, 0, size, size);
+      const t = from.width / columns;
+      ctx.drawImage(from, (i % columns) * t, Math.floor(i / columns) * t, t, t, 0, 0, size, size);
       return ctx.getImageData(0, 0, size, size).data;
     };
     const data = new Uint8Array(size * size * 4 * layers.length);
@@ -65,51 +73,82 @@ function load(): Promise<void> {
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.minFilter = old ? THREE.LinearMipmapNearestFilter : THREE.LinearMipmapLinearFilter; // (as it was then)
     tex.generateMipmaps = true;
-    tex.anisotropy = 8;
+    tex.anisotropy = old ? 1 : 8;
     tex.needsUpdate = true;
     tex.userData.shared = true;
-    realUniforms.uReal.value = tex;
-  })().catch((e) => {
-    loading = null;
-    throw e;
-  }));
+    return tex;
+  })();
+  sets.set(which, job);
+  job.catch(() => sets.delete(which));
+  return job;
 }
 
-let wanted = false; // a Call of Duty map has been drawn this visit
-let softGround: THREE.Object3D[] = []; // what only this look shows of the map you're in
+// The Call of Duty map being drawn, if it's one.
+type Drawn = { map: SolidMap; meshes: THREE.Mesh[]; plain: THREE.Material; soft: THREE.Mesh[]; softPlain: THREE.Material | null };
+let here: Drawn | null = null;
+
+let turn = 0;
 async function show(): Promise<void> {
-  if (realistic && wanted) await load();
-  const on = realistic && wanted;
-  realUniforms.uRealOn.value = on ? 1 : 0;
-  for (const mesh of softGround) mesh.visible = on;
+  const mine = ++turn;
+  const on = here;
+  const look: MapLook = !on ? "storybook" : asked === "modern" && lighterLook() ? "realistic" : asked;
+  const photos = look === "realistic" || look === "old" ? await load(look) : null;
+  if (look === "modern") await loadTiles(on!.map);
+  if (mine !== turn) return; // (something else was asked for meanwhile)
+  if (photos) realUniforms.uReal.value = photos;
+  realUniforms.uRealOn.value = look === "storybook" ? 0 : look === "old" ? 2 : 1;
+  if (on) {
+    const modern = look === "modern";
+    const [solid, soft] = modern ? [modernMaterial(false), modernMaterial(true)] : [on.plain, on.softPlain!];
+    for (const mesh of on.meshes) mesh.material = solid;
+    for (const mesh of on.soft) {
+      mesh.material = soft;
+      mesh.visible = look !== "storybook";
+    }
+  }
+  if (look !== "modern") forgetTiles();
+  nowShown(look);
 }
 
-// Until the photos are here it's the storybook look. If they can't be
-// fetched, it tries again a few times.
+// Until the photos are here it's the storybook look (or what it was). If they
+// can't be fetched, it tries again a few times.
 function showSoon(tries = 4): void {
   show().catch((e) => {
-    console.warn("realistic look:", e);
+    console.warn(`the ${asked} look:`, e);
     if (tries > 1) setTimeout(() => showSoon(tries - 1), 4000);
   });
 }
 
-export function setRealistic(on: boolean): void {
-  realistic = on;
+export function setMapLook(look: MapLook): void {
+  asked = look;
+  showSoon();
+}
+// (The player's own "lighter" setting changed.)
+export const lookAgain = (): void => showSoon();
+
+// One of the maps is about to be drawn: its walls and ground, and its soft
+// ground (staticBatch.ts).
+export function codMapDrawn(map: SolidMap, meshes: THREE.Mesh[], plain: THREE.Material, soft: THREE.Mesh[]): void {
+  here = { map, meshes, plain, soft, softPlain: (soft[0]?.material as THREE.Material) ?? null };
+  const on = lookShown() === "realistic" || lookShown() === "old";
+  for (const mesh of soft) mesh.visible = on;
+  if (lookShown() === "modern") realUniforms.uRealOn.value = 0;
   showSoon();
 }
 
-// One of the maps is about to be drawn.
-export function codMapDrawn(soft: THREE.Object3D[]): void {
-  wanted = true;
-  softGround = soft;
-  for (const mesh of soft) mesh.visible = realUniforms.uRealOn.value === 1;
-  showSoon();
+// Another map is being built: this one's gone.
+export function codMapGone(): void {
+  if (!here) return;
+  here = null;
+  turn++;
+  realUniforms.uRealOn.value = 0;
+  nowShown("storybook");
 }
 
 // Resolves once it shows (dev/level.ts).
-export function realisticShown(on: boolean): Promise<void> {
-  realistic = on;
+export function mapLookShown(look: MapLook): Promise<void> {
+  asked = look;
   return show();
 }

@@ -25,3 +25,6 @@ Explosion", "Muffled Distant Explosion", "Explosion somewhere far", "Battle at
 sea" (cannon), "Rain & long thunder", "Fire crackling", "Fireplace sound loop",
 "Heartbeat sounds" and "Ghost/monster voice moaning, growling". Wind and hum
 are synthesized.
+
+`sfx/stepWood*.wav` are from rubberduck's "100 CC0 SFX #2" (CC0, as above). The
+steps on metal, gravel, sand and snow are synthesized.

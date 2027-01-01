@@ -27,6 +27,7 @@ export type SampleId =
   | "punch0" | "punch1" | "punch2" | "punchHeavy0" | "punchHeavy1" | "wood0" | "wood1"
   | "mining0" | "mining1" | "softHeavy" | "bell" | "bell2" | "glass"
   | "stepGrass0" | "stepGrass1" | "stepGrass2" | "stepGrass3" | "stepStone0" | "stepStone1" | "stepStone2" | "stepStone3"
+  | "stepWood0" | "stepWood1" | "stepWood2" | "stepWood3" | "stepMetal0" | "stepMetal1" | "stepMetal2" | "stepMetal3" | "stepGravel0" | "stepGravel1" | "stepGravel2" | "stepGravel3" | "stepSand0" | "stepSand1" | "stepSand2" | "stepSand3" | "stepSnow0" | "stepSnow1" | "stepSnow2" | "stepSnow3"
   | "click" | "select" | "confirm" | "pickup" | "error" | "tick" | "maximize";
 
 const SAMPLES: SampleId[] = [
@@ -35,6 +36,7 @@ const SAMPLES: SampleId[] = [
   "punch0", "punch1", "punch2", "punchHeavy0", "punchHeavy1", "wood0", "wood1",
   "mining0", "mining1", "softHeavy", "bell", "bell2", "glass",
   "stepGrass0", "stepGrass1", "stepGrass2", "stepGrass3", "stepStone0", "stepStone1", "stepStone2", "stepStone3",
+  "stepWood0", "stepWood1", "stepWood2", "stepWood3", "stepMetal0", "stepMetal1", "stepMetal2", "stepMetal3", "stepGravel0", "stepGravel1", "stepGravel2", "stepGravel3", "stepSand0", "stepSand1", "stepSand2", "stepSand3", "stepSnow0", "stepSnow1", "stepSnow2", "stepSnow3",
   "click", "select", "confirm", "pickup", "error", "tick", "maximize",
 ];
 

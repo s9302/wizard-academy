@@ -48,12 +48,15 @@ import { discard, keepShaders, openScreen } from "./graphics/screen.ts";
 import { setStill, shadowsMoved } from "./graphics/shadowCache.ts";
 import { softenShadow } from "./graphics/softShadows.ts";
 import { StaticBatch } from "./graphics/staticBatch.ts";
-import { setRealistic } from "./graphics/realLook.ts";
+import { codMapGone, lookAgain, setMapLook } from "./graphics/realLook.ts";
+import { CodLook } from "./looks/CodLook.ts";
+import { underfoot } from "./looks/impacts.ts";
+import type { Stuff } from "./looks/ground.ts";
+import { isModern, lighterLook, type MapLook, setLighterLook } from "./looks/mapLook.ts";
 import { levelMaterial } from "./graphics/surface.ts";
 import { forgetLooks } from "./graphics/textures.ts";
 import { installWorldLight, worldLight } from "./graphics/worldLight.ts";
 import { fancy, quality, resolution, showFps, ultra } from "./quality.ts";
-import { PostFX } from "./graphics/PostFX.ts";
 import { Particles, particles } from "./graphics/Particles.ts";
 import { addProps } from "./levels/Props.ts";
 import { addFeatures, type Features } from "./levels/Features.ts";
@@ -106,7 +109,7 @@ import { View } from "./View.ts";
 import { type Look, lookOf } from "../../shared/src/unlocks.ts";
 import { Fires } from "./audio/Fires.ts";
 import { RUBBLE } from "./audio/recorded.ts";
-import { sound } from "./audio/Sound.ts";
+import { type SampleId, sound } from "./audio/Sound.ts";
 import { type Heard, voices } from "./audio/voice.ts";
 import { shouted, VERDICT } from "../../shared/src/sorting.ts";
 import { HAT } from "../../shared/src/voices.ts";
@@ -163,6 +166,11 @@ const BITTEN = ["All three heads agree about you. Out!", "He throws you across t
 const BLOWN = ["You stopped. The fire didn't.", "The flames only bow to someone who keeps walking.", "Don't think about it. Walk."];
 const THUMPED = ["The willow thumps you.", "Thump! The willow doesn't like visitors.", "The willow sends you off its lawn."];
 const CLICK_KEEPS_MS = 220; // a click just before you can attack again still counts
+const four = <T extends string>(n: T) => [`${n}0`, `${n}1`, `${n}2`, `${n}3`] as const;
+const STEPS_ON: Record<Stuff, readonly SampleId[]> = {
+  stone: four("stepStone"), plaster: four("stepStone"), brick: four("stepStone"), glass: four("stepGravel"), gravel: four("stepGravel"),
+  wood: four("stepWood"), metal: four("stepMetal"), dirt: four("stepSand"), sand: four("stepSand"), snow: four("stepSnow"), grass: four("stepGrass"), cloth: four("stepGrass"),
+};
 const STEPS = ["stepStone0", "stepStone1", "stepStone2", "stepStone3"] as const;
 const GRASS_STEPS = ["stepGrass0", "stepGrass1", "stepGrass2", "stepGrass3"] as const;
 
@@ -188,7 +196,7 @@ export class Game {
   private reflection: THREE.WebGLRenderTarget | null = null; // the sky, for Ultra's shiny surfaces
   private sun = new THREE.DirectionalLight("#fff4d6", 2.2);
   private sky!: Sky;
-  private postfx: PostFX | null = null;
+  private cod!: CodLook; // how the picture is finished, and the Call of Duty maps' other looks
   private particleSystem: Particles;
   private lightPool: LightPool;
   private governor = new Governor(() => this.resize());
@@ -326,6 +334,18 @@ export class Game {
 
     this.camera.rotation.order = "YXZ"; // yaw first, then pitch: standard FPS camera
     this.setupScene();
+    this.cod = new CodLook({
+      renderer: this.renderer,
+      scene: this.scene,
+      camera: this.camera,
+      sun: this.sun,
+      hemi: this.hemi,
+      changed: () => {
+        this.resize();
+        this.mirrorSky();
+        this.sunAt = null;
+      },
+    });
 
     this.loadLevel(level);
     this.view = new View(this.scene, this.camera);
@@ -395,7 +415,7 @@ export class Game {
       });
     }
     if (BROOM_MODES.includes(room.mode)) this.minimap = new Minimap(hud);
-    setRealistic(false); // (until this room says otherwise)
+    setMapLook("storybook"); // (until this room says otherwise)
     // Capture the flag: the arena's combat, plus the flags.
     if (room.mode === "ctf" && level.ctf) {
       this.ctfView = new CtfView(this.scene, hud, level.ctf.flags, {
@@ -479,12 +499,11 @@ export class Game {
     hud.appendChild(this.perkEl);
     this.applyPerks();
 
-    if (ultra()) this.postfx = new PostFX(this.renderer, this.scene, this.camera);
     this.resize();
     window.addEventListener("resize", this.onResize);
     // Build the shaders in the background while we wait for the server, so
     // the first frames don't stutter.
-    this.compiled = this.postfx ? this.postfx.compile() : this.renderer.compileAsync(this.scene, this.camera);
+    this.compiled = this.cod.compile();
 
     this.net = new Net({
       onMessage: (msg) => this.onServerMessage(msg),
@@ -543,6 +562,7 @@ export class Game {
   // grass, the sky. The player keeps their place, perks and speed.
   private loadLevel(level: Level): void {
     this.level = level;
+    codMapGone();
     discard(this.levelRoot);
     this.levelRoot.clear();
     this.lightPool.clear(); // the old level's torches
@@ -614,6 +634,7 @@ export class Game {
       (box) => !!box.gate && unlocked.has(box.gate),
       this.sky.moves,
     );
+    this.cod.setLevel(level.boxes[0]?.solid ?? null, level.id, this.sky, this.levelRoot);
     this.sunAt = null;
     this.world.step(); // builds the collision lookup structures before the first move
     this.player = new PlayerController(this.world, level.killY);
@@ -654,7 +675,10 @@ export class Game {
   private mirrorMaker: THREE.PMREMGenerator | null = null;
   private mirrorIn = 0;
   private mirrorSky(): void {
-    if (!ultra()) return;
+    if (!ultra() && !isModern()) {
+      this.scene.environment = null;
+      return;
+    }
     this.mirrorIn = MIRROR_EVERY;
     const old = this.reflection;
     this.mirrorMaker ??= new THREE.PMREMGenerator(this.renderer);
@@ -780,15 +804,7 @@ export class Game {
 
   // Fit the window (or a new resolution).
   resize(): void {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const ratio = this.pixelRatio();
-    this.renderer.setPixelRatio(ratio);
-    this.renderer.setSize(w, h);
-    this.camera.aspect = w / h;
-    this.camera.updateProjectionMatrix();
-    this.postfx?.setPixelRatio(ratio);
-    this.postfx?.setSize(w, h);
+    this.cod.resize(window.innerWidth, window.innerHeight, this.pixelRatio());
   }
 
   // The frames-per-second counter, when it's on.
@@ -833,6 +849,7 @@ export class Game {
         this.input.pitch = 0;
         this.view.dress(createAvatar(this.myId, this.name, lookOf(this.profile.loadout), this.profile.isAdmin, { nameTag: false }));
         this.view.teleported(this.input.yaw);
+        this.cod.cut();
         this.royale?.guns?.welcome();
         this.input.slower = 1; // (the same input for every room: nothing left over from the last one)
         this.input.consumeKnife();
@@ -875,6 +892,7 @@ export class Game {
         if (msg.yaw !== undefined) {
           this.input.yaw = msg.yaw;
           this.view.teleported(msg.yaw);
+          this.cod.cut();
         }
         this.respawnRequestedAt = null;
         break;
@@ -937,9 +955,9 @@ export class Game {
         this.chase?.setGrapple(msg.grapple);
         this.chase?.setPowerups(msg.powerups);
         break;
-      case "realistic":
-        this.realisticSwitch.set(msg.on);
-        setRealistic(msg.on);
+      case "mapLook":
+        this.mapLookChoice.set(msg.look);
+        setMapLook(msg.look);
         break;
       case "skyTime":
         this.skyTime = msg.time;
@@ -1376,13 +1394,24 @@ export class Game {
   // The pause panel's switches for that, the minimap and how the Call of Duty maps look: settings of the room, for everyone.
   private readonly broomsSwitch = roomSwitch("brooms-button", "Brooms", "B to get on one and fly", (on) => this.net.send({ t: "brooms", on }));
   private readonly minimapSwitch = roomSwitch("minimap-button", "Minimap", "Shows where everyone is", (on) => this.net.send({ t: "minimap", on }));
-  private readonly realisticSwitch = roomSwitch("realistic-button", "Realistic look", "Photo textures on the Call of Duty maps", (on) => this.net.send({ t: "realistic", on }));
+  private readonly mapLookChoice = roomChoice<MapLook>("map-look", "Look", "Of the Call of Duty maps", { storybook: "Storybook", realistic: "Realistic", old: "Old-school", modern: "Modern" }, (look) => this.net.send({ t: "mapLook", look }));
+  // (Your own, not the room's.)
+  private readonly lighterSwitch = this.ownLook();
+  private ownLook(): ReturnType<typeof roomSwitch> {
+    const s = roomSwitch("lighter-look", "Lighter look", "Only for you: Modern is drawn as Realistic, if it's slow", (on) => {
+      setLighterLook(on);
+      s.set(on);
+      lookAgain();
+    });
+    s.set(lighterLook());
+    return s;
+  }
   private readonly skyTimeChoice = roomChoice("sky-time", "Time of day", "On every map", { auto: "Auto", day: "Day", night: "Night" }, (time) => this.net.send({ t: "skyTime", time }));
   private skyTime: SkyTime = "auto";
   private readonly botLevelChoice = roomChoice<BotLevel>("bot-level", "Bots", "How hard they fight", { easy: "Easy", medium: "Medium", hard: "Hard" }, (level) => this.net.send({ t: "botLevel", level }), "medium");
   private readonly paceChoice = roomChoice<PlayerPace>("pace", "Running speed", "How fast everyone runs", { slow: "Slow", normal: "Normal", fast: "Fast", veryfast: "Very fast" }, (pace) => this.net.send({ t: "pace", pace }), "normal");
   private get switches(): HTMLElement[] {
-    return [this.skyTimeChoice.box, this.botLevelChoice.box, this.paceChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.realisticSwitch.button];
+    return [this.skyTimeChoice.box, this.botLevelChoice.box, this.paceChoice.box, this.minimapSwitch.button, this.broomsSwitch.button, this.mapLookChoice.box, this.lighterSwitch.button];
   }
   private minimap: Minimap | null = null;
 
@@ -1738,7 +1767,8 @@ export class Game {
     this.quests?.dispose();
     this.hearts?.dispose();
     this.story?.dispose();
-    this.postfx?.dispose();
+    this.cod.dispose();
+    codMapGone();
     this.reflection?.dispose();
     this.mirrorMaker?.dispose();
     this.particleSystem.dispose();
@@ -1901,6 +1931,20 @@ export class Game {
     return { origin, dir, at };
   }
 
+  // Where everyone stands, and how dark it is under them (the old look's shadows).
+  private feet(): [number, number, number, number, number][] {
+    const map = this.level.boxes[0]?.solid;
+    const all: [number, number, number, number, number][] = [];
+    if (!map) return all;
+    const add = (at: THREE.Vector3): void => {
+      const y = map.floor(at.x, at.z, at.y);
+      if (y !== null) all.push([at.x, y, at.z, 1.15, 0.6 * Math.max(0, 1 - (at.y - 0.9 - y) / 3)]);
+    };
+    this.remotes.forEachSeen((_, at) => add(at));
+    if (this.view.outside) add(this.view.at);
+    return all;
+  }
+
   // Footsteps, jumps and landings: only your own (others' would be noise).
   private movementSounds(dt: number): void {
     const e = this.player.events;
@@ -1915,7 +1959,9 @@ export class Game {
       const v = this.player.velocity;
       const f = this.player.position;
       const grassy = onGrass(this.level, f.x, f.y - 0.9, f.z);
-      sound.play([...(grassy ? GRASS_STEPS : STEPS)], { volume: Math.min(0.42, 0.16 + 0.028 * Math.hypot(v.x, v.z)) });
+      // (The modern look: what's really underfoot.)
+      const stuff = isModern() ? underfoot(f.x, f.y - 0.9, f.z) : null;
+      sound.play([...(stuff ? STEPS_ON[stuff] : grassy ? GRASS_STEPS : STEPS)], { volume: Math.min(0.42, 0.16 + 0.028 * Math.hypot(v.x, v.z)), rate: stuff ? 0.94 + Math.random() * 0.12 : undefined });
     }
     if (e.padded) {
       sound.fx("charge", { volume: 0.6, rate: 1.4 });
@@ -2171,8 +2217,9 @@ export class Game {
     this.crowd.update(this.sky.sunDirection);
     this.occlusion.update(this.camera);
     this.lightPool.update(this.camera, dt);
-    if (this.postfx) this.postfx.render(dt);
-    else this.renderer.render(this.scene, this.camera);
+    this.cod.aim = this.royale?.guns?.sights ?? 0;
+    this.cod.update(dt, () => this.feet());
+    this.cod.render(dt);
     keepShaders();
   }
 }

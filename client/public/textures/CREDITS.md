@@ -123,3 +123,20 @@ with thanks. Each was scaled to 512 x 512, and some made lighter, darker or pale
 | [Dirty Concrete](https://polyhaven.com/a/dirty_concrete) | Rob Tuytel | glass |
 | [Reed Roof 03](https://polyhaven.com/a/reed_roof_03) | Rob Tuytel | hay |
 | [Grass004](https://ambientcg.com/view?id=Grass004) | ambientCG | leaves |
+
+## The old and the modern look
+
+`modern/<name>.{c,n,m}.webp` are the surfaces above again, in full detail: color,
+slopes, and roughness / shade / height in one. `old/old-color.webp` is the same
+photos made small, drab and dirty. All CC0.
+
+`modern/debris.*`, `modern/plants.webp` and `old/old-plants.webp` are pictures and
+shapes made from these Poly Haven models (https://polyhaven.com/models, CC0):
+Can Rusted, Cardboard Box 01, Dry Branches Medium 01, Fir Sapling Medium,
+Jacaranda Tree, Moon Rock 02, Nettle Plant, Plastic Bottle Gallon, Rock 07,
+Searsia Lucida, Shrub 02, Shrub 04, Stone 01, Weed Plant 02, Wine Bottles 01,
+Wooden Crate 01. The grass, and the broken brick, plaster and glass, are our own.
+
+`modern/decals.webp`: leaks and cracks from ambientCG (https://ambientcg.com,
+CC0: the Leaking and AsphaltDamageSet series); bullet holes, soot and oil are our
+own, as is `old/old-sprites.webp`.

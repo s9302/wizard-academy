@@ -17,6 +17,7 @@ import { hasDays, hourAt, isMoonlit, lightFrom, momentAt, moonPath, skyDirection
 import { SKY_LAST } from "./graphics/drawOrder.ts";
 import { noiseTexture } from "./graphics/noiseTexture.ts";
 import { swapLook } from "./graphics/textures.ts";
+import type { MapLook } from "./looks/mapLook.ts";
 import type { Level } from "../../shared/src/levels/types.ts";
 
 export type SkyStyle = "day" | "dusk" | "golden" | "night";
@@ -180,6 +181,8 @@ export class Sky {
   turned = true; // did the light move this frame?
   jumped = false; // ...from the sun to the moon or back, or to another hour altogether?
   hour = 12;
+  look: MapLook = "storybook"; // the old and the modern look have a sky of their own (looks/mapLook.ts)
+  private lookWas: MapLook = "storybook";
   pinned: number | null; // always this hour (the room's day or night setting; tests and pictures)
   private own: Mood | null; // a map with a mood of its own: what it is when no hour is pinned
   private moments: Record<SkyMoment, Mood> | null = null;
@@ -199,6 +202,7 @@ export class Sky {
   private cloudLit = new THREE.Vector2();
   private cover = { value: 0 };
   private starlight = { value: 0 };
+  private flat = { value: 0 }; // 1: clouds with hardly any shape to them
   private clouds: boolean;
 
   // The dome and clouds go into `parent` (the level's group, so they go when
@@ -243,6 +247,7 @@ export class Sky {
           cloudLit: { value: this.cloudLit },
           cloudCover: this.cover,
           starlight: this.starlight,
+          flatSky: this.flat,
           time: this.time,
           uNoise: { value: noiseTexture() },
         },
@@ -256,7 +261,7 @@ export class Sky {
           uniform vec3 top, horizon, ground, sunColor, sunDir, moonColor, moonDir, cloudColor;
           uniform vec2 cloudLit;
           uniform vec3 sunGlow, moonGlow;
-          uniform float cloudCover, starlight, moonUp, time;
+          uniform float cloudCover, starlight, moonUp, time, flatSky;
           uniform sampler2D uNoise;
           varying vec3 vDir;
           // Stars: space cut into cells, a few of which hold one.
@@ -308,7 +313,7 @@ export class Sky {
                 float lit = clamp(0.62 + (thick - toward) * 3.2 - smoothstep(cloudCover, cloudCover + 0.3, thick) * 0.3, 0.0, 1.0);
                 vec3 shade = mix(mix(top, horizon, 0.62) * 0.8, cloudColor * 1.04, lit);
                 shade += (sunGlow * pow(s, 12.0) + moonGlow * pow(m, 16.0) * 0.6) * (1.0 - cover * 0.6) * 0.5; // glowing edges by the sun
-                sky = mix(sky, shade, cover * smoothstep(0.015, 0.16, h) * 0.94);
+                sky = mix(sky, shade, cover * smoothstep(0.015, 0.16, h) * mix(0.94, 0.5 * smoothstep(0.05, 0.5, h), flatSky));
               }
             }
             gl_FragColor = vec4(sky, 1.0);
@@ -398,7 +403,8 @@ export class Sky {
   // The sky at this moment (ms on the server's clock).
   private pass(now: number): void {
     const { mood, light } = this;
-    this.turned = this.jumped = this.pinned !== this.was;
+    this.turned = this.jumped = this.pinned !== this.was || this.look !== this.lookWas;
+    this.lookWas = this.look;
     this.was = this.pinned;
     if (this.still) this.keepOwn(this.own!);
     else if (this.moments) {
@@ -449,9 +455,72 @@ export class Sky {
     this.haze.value = mood.haze;
     this.cover.value = this.clouds ? mood.cover : 0;
     this.starlight.value = this.clouds ? mood.stars : 0;
+    this.flat.value = 0;
+    if (this.look === "old") this.overcast();
+    else if (this.look === "modern") this.natural();
     this.fog.color.copy(mood.horizon);
     this.fog.near = mood.near * this.clearAir;
     this.fog.far = mood.far * this.clearAir;
+  }
+
+  // (On such a map it's always night, and the light is the moon.)
+  private get alwaysNight(): boolean {
+    return this.still && this.mood.pictures.z > 0;
+  }
+
+  // The old look: one flat grey lid of cloud, and fog that hides how little is
+  // drawn. (At night, the same with the light turned down.)
+  private overcast(): void {
+    const { mood, light } = this;
+    const k = this.alwaysNight ? 0.4 : Math.min(1, 0.34 + 0.66 * this.daylight.value ** 1.5);
+    mood.horizon.set("#a8a18f").multiplyScalar(k);
+    mood.top.set("#918d83").multiplyScalar(k);
+    mood.ground.copy(mood.horizon); // (seen from up high, the map fades into it)
+    mood.cloud.set("#b3ada0").multiplyScalar(k);
+    for (const c of [this.sunGlow, this.moonGlow, this.glow]) c.setRGB(0, 0, 0);
+    this.moonUp.value = this.starlight.value = 0;
+    this.cover.value = 0.4;
+    this.flat.value = 1;
+    light.sun.set("#e9e2cf");
+    light.sunIntensity = 1.9 * k;
+    light.hemi.set("#cbc9c0");
+    light.ground.set("#8c8270");
+    light.hemiIntensity = 2.75 * k;
+    [mood.near, mood.far] = [5, 72];
+  }
+
+  // The modern look: one sun, as much brighter than the sky as the real one is
+  // through thin haze, and colors nobody has turned up.
+  private natural(): void {
+    const { mood, light } = this;
+    const grey = (c: THREE.Color, k: number): THREE.Color => {
+      const l = c.r * 0.2126 + c.g * 0.7152 + c.b * 0.0722;
+      return c.setRGB(c.r + (l - c.r) * k, c.g + (l - c.g) * k, c.b + (l - c.b) * k);
+    };
+    const { smoothstep } = THREE.MathUtils;
+    const night = this.alwaysNight ? 1 : 1 - smoothstep(this.daylight.value, 0.2, 0.55);
+    const day = smoothstep(this.daylight.value, 0.3, 1);
+    const high = smoothstep(this.sunDirection.y, 0.08, 0.5); // (a low sun is warmer, and so is the haze)
+    const other = new THREE.Color();
+    // By day: what a sky really is, pale at the edge and blue overhead. By night, what it was, duller.
+    const real = (c: THREE.Color, low: string, noon: string, k: number): void => {
+      grey(c, 0.6).multiplyScalar(0.7);
+      c.lerp(other.set(low).lerp(new THREE.Color(noon), high).multiplyScalar(k), 1 - night);
+    };
+    const bright = 0.5 + 0.5 * day;
+    real(mood.top, "#7f8fa6", "#5b80ae", bright);
+    real(mood.horizon, "#cfbfa9", "#c2cbd1", bright);
+    real(mood.ground, "#857a6c", "#98948a", bright);
+    real(mood.cloud, "#e2d3c0", "#f2f2ef", bright);
+    real(light.sun, "#ffc894", "#fff1e0", 1);
+    real(light.hemi, "#aab3c0", "#b9c8da", 1);
+    real(light.ground, "#776c5e", "#8d8474", 1);
+    for (const c of [this.sunGlow, this.glow]) grey(c, 0.7).multiplyScalar(1.2);
+    this.starlight.value *= night;
+    light.sunIntensity = THREE.MathUtils.lerp(1.75 * (2.1 + 0.6 * high), light.sunIntensity, night);
+    light.hemiIntensity = THREE.MathUtils.lerp(0.95, light.hemiIntensity * 0.62, night);
+    // (The haze is worked out properly, ModernFX.ts.)
+    [mood.near, mood.far] = [180, 900];
   }
 
   // The sky as a reflection map (Ultra): what shiny surfaces mirror. The

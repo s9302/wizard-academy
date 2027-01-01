@@ -401,7 +401,7 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
   }
   if (!spots.length) return uniforms;
   const trees = new THREE.ShaderMaterial({
-    uniforms,
+    uniforms: { ...uniforms, uDull: { value: 0 } },
     vertexShader: /* glsl */ `
       attribute vec4 aAt; // where it stands, and how tall it is
       attribute vec4 aLook; // its color, and its turn
@@ -423,9 +423,11 @@ export function addOutskirts(parent: THREE.Object3D, level: Level, sky: Sky): Co
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
       }`,
     fragmentShader: /* glsl */ `
+      uniform float uDull; // (the modern look: no greener than real trees from afar)
       varying vec3 vColor;
       void main() {
         gl_FragColor = vec4(clamp(vColor, 0.0, 1.5), 1.0);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, vec3(dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722))) * vec3(0.52, 0.55, 0.42), uDull);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,

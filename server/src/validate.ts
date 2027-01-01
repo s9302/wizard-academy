@@ -6,7 +6,7 @@ import { isHouse } from "../../shared/src/houses.ts";
 import { type AbilityId, CLASS_ABILITY_POOL } from "../../shared/src/abilities.ts";
 import { SPELL_IDS, type SpellId } from "../../shared/src/combat.ts";
 import { PLAYER_PACES } from "../../shared/src/paces.ts";
-import { BOT_LEVELS, type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, SKY_TIMES, type Vec3 } from "../../shared/src/protocol.ts";
+import { BOT_LEVELS, type ClientMsg, MANEUVER_MS, MAX_ANSWER_LENGTH, type MoveMsg, MAP_LOOKS, SKY_TIMES, type Vec3 } from "../../shared/src/protocol.ts";
 import { CLASS_IDS, type ClassId } from "../../shared/src/classes.ts";
 import { BIRDS } from "../../shared/src/levels/vaultRules.ts";
 import { MONSTER_KINDS, type MonsterKind } from "../../shared/src/monsters.ts";
@@ -195,8 +195,10 @@ export function parseClientMsg(raw: string): ClientMsg | null {
       if (msg.powerups !== undefined && typeof msg.powerups !== "boolean") return null;
       if (msg.grapple === undefined && msg.powerups === undefined) return null;
       return { t: "chaseSetting", grapple: msg.grapple as boolean | undefined, powerups: msg.powerups as boolean | undefined };
-    case "realistic":
-      return typeof msg.on === "boolean" ? { t: "realistic", on: msg.on } : null;
+    case "mapLook": {
+      const look = MAP_LOOKS.find((l) => l === msg.look);
+      return look ? { t: "mapLook", look } : null;
+    }
     case "skyTime": {
       const time = SKY_TIMES.find((s) => s === msg.time);
       return time ? { t: "skyTime", time } : null;

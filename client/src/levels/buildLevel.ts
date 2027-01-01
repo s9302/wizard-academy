@@ -113,7 +113,9 @@ export function buildLevel(parent: THREE.Object3D, world: RAPIER.World, level: L
   if (map) {
     addMap(world, map);
     parts.still.map(map);
+    parts.still.plants = true;
     for (const [kind, x, y, z, scale] of map.head.plants) plant(parts, kind, x, y - 0.05, z, scale, kind === "bush" ? undefined : "#3f7a3c");
+    parts.still.plants = false;
     for (const [x, y, z, color, intensity, distance] of map.head.lights) worldLight.add({ pos: [x, y, z], color, intensity, distance });
   }
   for (const box of here) {

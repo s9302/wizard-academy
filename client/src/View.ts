@@ -28,6 +28,7 @@ import type { Feeling } from "./motion/face.ts";
 import { cadence, dashLean, type Ground } from "./motion/avatarMotion.ts";
 import { clamp, easing, mix, smooth, wrap } from "./motion/ease.ts";
 import { DEATH_SHOW_MS } from "./motion/fall.ts";
+import { isModern } from "./looks/mapLook.ts";
 import type { PlayerController } from "./PlayerController.ts";
 import { ShoulderCam } from "./ShoulderCam.ts";
 
@@ -102,6 +103,11 @@ export class View {
   private dipV = 0;
   private lean = 0;
   private sway = { x: 0, y: 0 };
+  // The modern look: your head has weight. It lags a little when you set off or
+  // stop, and is never quite still. (Only the view: you move as always.)
+  private lag = new THREE.Vector3();
+  private lagV = new THREE.Vector3();
+  private was = new THREE.Vector3();
   private lastYaw = 0;
   private lastPitch = 0;
   private wasAir = false;
@@ -283,6 +289,17 @@ export class View {
     camera.position.y += (bob + this.dip) * own;
     camera.position.z -= Math.sin(input.yaw) * waver * own;
     camera.rotation.set(pitch, input.yaw, this.roll + calm * (this.lean * mix(1, 0.6 * this.broom, out) + this.barrel * (1 - out)));
+    if (isModern()) {
+      const d = this.headweight(dt, v, player.airborne);
+      const t = now / 1000;
+      const calmer = 1 - 0.6 * (this.stride > 0.5 ? 1 : 0);
+      camera.position.addScaledVector(d, own);
+      const ahead = -d.x * Math.sin(input.yaw) - d.z * Math.cos(input.yaw);
+      const aside = d.x * Math.cos(input.yaw) - d.z * Math.sin(input.yaw);
+      camera.rotation.x += own * (ahead * 0.22 + Math.sin(t * 1.25) * 0.0011 * calmer);
+      camera.rotation.z += own * (-aside * 0.2 + Math.sin(this.phase * Math.PI * 2) * 0.0035 * this.stride);
+      camera.position.y += own * Math.sin(t * 1.25 + 0.6) * 0.003 * calmer;
+    } else this.lag.setScalar(0);
     // Just knocked out: for a moment the view sinks toward the ground and
     // rolls, like falling over; then it's back for spectating.
     if (since < DEATH_VIEW_MS) {
@@ -314,6 +331,23 @@ export class View {
     }
 
     if (this.body) this.moveBody(this.body, dt, s, now, out, gone, maneuver);
+  }
+
+  private headweight(dt: number, v: { x: number; y: number; z: number }, airborne: boolean): THREE.Vector3 {
+    const { lag, lagV, was } = this;
+    const [dx, dz] = [v.x - was.x, v.z - was.z];
+    was.set(v.x, v.y, v.z);
+    const far = Math.hypot(dx, dz);
+    if (!airborne && far < 9) {
+      lagV.x -= dx * 0.12;
+      lagV.z -= dz * 0.12;
+    }
+    for (let left = dt; left > 1e-6; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      lagV.addScaledVector(lag, -90 * h).multiplyScalar(1 - 15 * h);
+      lag.addScaledVector(lagV, h);
+    }
+    return lag.clampLength(0, 0.06);
   }
 
   // How much higher than usual your eyes are, from being big (or small).

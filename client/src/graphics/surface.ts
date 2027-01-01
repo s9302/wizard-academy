@@ -557,15 +557,17 @@ vec4 realShade(vec4 base) {
   // (Its tone is squared: the light the map's makers painted on.)
   float tone = vReal.z / 200.0;
   vec3 c = vReal.y > 128.0 ? t.rgb * 2.0 * base.rgb : t.rgb * tone * tone * REAL_GAIN;
-  c *= 0.8 + 0.4 * texture(uNoise, vRealUv * 0.083).g;
+  if (uRealOn < 1.5) c *= 0.8 + 0.4 * texture(uNoise, vRealUv * 0.083).g;
   #ifdef SOFT_GROUND
   // Its high spots (blades of grass, pebbles) are the last to go.
   float much = vReal.w / 255.0;
   base.a = smoothstep(0.3, 0.7, much + (t.a - 0.5) * 0.9 * (1.0 - abs(2.0 * much - 1.0)));
   #endif
+  if (uRealOn > 1.5) return vec4(c, base.a); // (the old look: what there is of light and dirt is in the picture)
   return vec4(c * mix(0.72, 1.06, t.a), base.a);
 }
 vec3 realNormal(vec3 at, vec3 n) {
+  if (uRealOn > 1.5) return n;
   float keep = 1.0 - smoothstep(0.004, 0.03, length(fwidth(vRealUv)));
   if (keep <= 0.0) return n;
   const float step1 = 1.0 / 512.0;
@@ -606,8 +608,8 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
     if (photos) {
       Object.assign(shader.uniforms, realUniforms);
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec2 aRealUv;\nattribute vec4 aReal;\nvarying vec2 vRealUv;\nvarying vec4 vReal;\nuniform float uRealOn;")
-        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRealUv = aRealUv;\nvReal = aReal;" + (photos === "soft" ? "" : "\nif (uRealOn > 0.5 && aReal.w > 0.5) transformed = vec3(0.0); // (soft ground is there instead)"));
+        .replace("#include <common>", "#include <common>\nattribute vec3 aRealUv; // (the third: meters above the ground)\nattribute vec4 aReal;\nvarying vec2 vRealUv;\nvarying vec4 vReal;\nuniform float uRealOn;")
+        .replace("#include <begin_vertex>", "#include <begin_vertex>\nvRealUv = aRealUv.xy;\nvReal = aReal;" + (photos === "soft" ? "" : "\nif (uRealOn > 0.5 && (aReal.w > 1.5 ? uRealOn > 1.5 : aReal.w > 0.5)) transformed = vec3(0.0); // (soft ground is there instead, or other plants)"));
     }
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute vec2 aUv;\nattribute vec4 aSurf;\nvarying vec2 vSurfUv;\nvarying vec4 vSurf;\nvarying float vSurfY;\nuniform float uWind;")
@@ -690,7 +692,7 @@ export function withSurfaceDetail<T extends THREE.MeshLambertMaterial | THREE.Me
     }
     shader.fragmentShader = f.replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" + shade);
   };
-  material.customProgramCacheKey = () => `surface15-${relief}-${procedural}-${photos}`;
+  material.customProgramCacheKey = () => `surface16-${relief}-${procedural}-${photos}`;
   return material;
 }
 

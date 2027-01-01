@@ -13,18 +13,23 @@ import type { BombMsg, BoomMsg, ClientMsg, GunScoreMsg, KitMsg, ServerMsg, ShotM
 import { sound } from "../audio/Sound.ts";
 import type { SynthId } from "../audio/synth.ts";
 import { debris, explosion, flash, flames, smoke, sparks } from "../graphics/effects.ts";
+import { lights } from "../graphics/lightPool.ts";
 import { magic, type MagicMesh, place } from "../graphics/magic.ts";
 import { particles } from "../graphics/Particles.ts";
 import { discard } from "../graphics/screen.ts";
 import type { RemotePlayers } from "../RemotePlayers.ts";
 import type { Viewmodel } from "../royale/Viewmodel.ts";
 import { heldMesh, heldParts, PLAIN } from "../royale/WeaponModels.ts";
+import { bulletHits, dropCase } from "../looks/impacts.ts";
+import { isModern } from "../looks/mapLook.ts";
+import { oldSprites } from "../looks/oldSprites.ts";
 import { GunHud, type Who } from "./GunHud.ts";
 import { gunModel, makeGuns } from "./models.ts";
 
 const AIM_S = 0.17; // to bring the sights up
 const SAVED = "wa-soldier";
 const FLOOR = 0.9; // things lying about: the server's spot is this far above the ground
+const CASELESS = new Set<GunId>(["magnum", "doublebarrel"]); // (they keep theirs till you reload)
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 
 const SHOT_SOUND: Record<G.GunKind, SynthId> = {
@@ -125,6 +130,10 @@ export class Gunfight {
   get speed(): number {
     if (!this.kit) return 1;
     return SOLDIERS[this.kit.cls].speed * GUNS[this.gun].move * (this.wasAiming ? 0.62 : 1);
+  }
+  // Down the sights: 0..1.
+  get sights(): number {
+    return this.aimed;
   }
   // How much closer things look.
   get zoom(): number {
@@ -299,6 +308,10 @@ export class Gunfight {
     const kick = ((def.kick * Math.PI) / 180) * (aiming ? 0.7 : 1);
     this.hooks.onKick(kick, (Math.random() - 0.5) * kick * 0.7);
     this.bang(gun, null);
+    if (isModern() && !this.third && def.shoots === undefined && gun !== "flamer" && !CASELESS.has(gun)) {
+      const port = this.view.port;
+      if (port) dropCase(port, new THREE.Vector3(-dir.z, 0, dir.x).normalize(), def.kind === "Shotgun" || def.kind === "Sniper rifle");
+    }
     const from = this.third ? this.barrelOf(o, d) : (this.view.muzzle ?? new THREE.Vector3(...o).addScaledVector(dir, 0.6).add(new THREE.Vector3(0, -0.12, 0)));
     if (def.shoots === "rocket" || def.shoots === "shell") {
       this.hooks.castLocal(this.seq, def.shoots, o, d);
@@ -411,7 +424,15 @@ export class Gunfight {
 
   private muzzle(gun: GunId, from: Vec3, d: Vec3): void {
     const big = GUNS[gun].kind === "Shotgun" || GUNS[gun].kind === "Sniper rifle" || !!GUNS[gun].shoots;
-    flash(from, "#ffd58a", big ? 0.3 : 0.17, big ? 9 : 5, 70);
+    const flat = oldSprites();
+    if (flat) {
+      flat.star(from, big ? 0.5 : 0.3);
+      lights.flash(from, "#ffd58a", big ? 9 : 5, 5, 60);
+      return;
+    }
+    // (Modern: a smaller flash, but it lights up what's around.)
+    if (isModern()) flash(from, "#ffcf95", big ? 0.22 : 0.12, big ? 7 : 3.6, 55);
+    else flash(from, "#ffd58a", big ? 0.3 : 0.17, big ? 9 : 5, 70);
     if (big) smoke(from, "#8a8680", "#5a5650", { count: 3, size: 0.12, speed: 0.4, life: 0.6, alpha: 0.35, dir: new THREE.Vector3(...d).multiplyScalar(1.5) });
   }
 
@@ -431,6 +452,8 @@ export class Gunfight {
       const far = Math.hypot(end[0] - from[0], end[1] - from[1], end[2] - from[2]);
       if (far > 1.5) particles.emit({ at: from, to: end, count: 1, even: true, color: "#ffe9b0", color2: "#ffb45a", size: mine ? 0.022 : 0.03, grow: 0.3, alpha: mine ? 0.4 : 0.6, life: 0.07, stretch: 0 });
       if (far > range - 1) continue; // (off into the sky)
+      const way = norm([end[0] - from[0], end[1] - from[1], end[2] - from[2]]);
+      if (bulletHits(end, way, to.length > 1 ? 0.6 : GUNS[gun].kind === "Sniper rifle" ? 1.35 : 1)) continue;
       const back: Vec3 = [end[0] - d[0] * 0.06, end[1] - d[1] * 0.06, end[2] - d[2] * 0.06];
       sparks(back, "#fff0c0", "#ff9a3a", { count: to.length > 1 ? 1 : 3, speed: 2.6, size: 0.022, life: 0.25 });
       if (to.length === 1) smoke(back, "#a39a8c", "#6e675c", { count: 1, size: 0.12, speed: 0.4, life: 0.5, alpha: 0.4 });
